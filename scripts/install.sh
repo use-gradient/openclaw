@@ -3256,6 +3256,7 @@ resolve_openclaw_version() {
 
 gateway_service_refresh_plan() {
     local claw="$1" status_runtime=node
+    local -x OPENCLAW_RUNTIME="$INSTALL_RUNTIME"
     if [[ "$INSTALL_RUNTIME" == "bun" ]]; then
         status_runtime="$BUN_PATH"
     fi
@@ -3265,7 +3266,7 @@ try {
   const port = gateway?.portSource === "service args" ? " " + gateway.port : "";
   const state = service?.runtime?.state;
   const autoRestarting = state === "activating" && service.runtime.subState === "auto-restart";
-  if (process.platform === "darwin" && process.argv[1] === "bun" && service?.loaded === false && service.command) {
+  if (process.platform === "darwin" && process.env.OPENCLAW_RUNTIME === "bun" && service?.loaded === false && service.command) {
     console.log(service.runtime?.status === "stopped" ? "stage" + port : "unknown");
   } else if (process.platform === "linux" && service?.loaded === false && (state === "active" || autoRestarting)) console.log("verify");
   else if (service?.loaded !== true) console.log(service?.loaded === false ? "unloaded" : "unknown");
@@ -3275,7 +3276,7 @@ try {
 } catch {
   console.log("unknown");
 }
-' "$INSTALL_RUNTIME"
+'
 }
 
 gateway_service_should_restart() {

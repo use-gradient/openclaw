@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
+import { resolveGatewayHeapExecArgv } from "./gateway-heap.js";
 import { buildLaunchAgentEnvironmentWrapper } from "./launchd-env-wrapper.js";
 import { buildLaunchAgentPlist } from "./launchd-plist.js";
 import "./test-helpers/service-audit-mocks.js";
@@ -527,6 +528,36 @@ it("allows the installer to replace a macOS Node runtime and retire the legacy C
   expect(result.definitionDriftError).toBeUndefined();
   expect(await fs.readFile(sourcePath, "utf8")).toBe(content);
 });
+
+it.each(["", "--max-heap-size=3072"])(
+  "audits a runtime switch with saved NODE_OPTIONS %j",
+  async (NODE_OPTIONS) => {
+    const command = {
+      programArguments: [
+        "/usr/bin/node",
+        ...resolveGatewayHeapExecArgv(),
+        "/old/dist/index.js",
+        "gateway",
+      ],
+      environment: { NODE_OPTIONS },
+    };
+    const audit = await auditGatewayServiceConfig({
+      env: { HOME: runtimePinStateDir },
+      platform: "darwin",
+      command,
+      expectedCommand: {
+        programArguments: ["/opt/bun", "--no-install", "/new/dist/index.js", "gateway"],
+        environment: { NODE_OPTIONS },
+        retiredCliBinDirs: [],
+      },
+    });
+    expect(
+      audit.definitionDrift?.some(
+        (fact) => fact.kind === "unknown-edit" && fact.key === "ProgramArguments",
+      ) ?? false,
+    ).toBe(Boolean(NODE_OPTIONS));
+  },
+);
 
 it.each([
   [

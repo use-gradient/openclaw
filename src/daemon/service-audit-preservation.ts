@@ -10,7 +10,7 @@ import {
 } from "./constants.js";
 import {
   readServiceHeapExecArgv,
-  resolveGatewayHeapExecArgv,
+  resolveAutomaticGatewayHeapExecArgv,
   resolveGatewayHeapNodeOptions,
 } from "./gateway-heap.js";
 import { isBunRuntime, isNodeRuntime } from "./runtime-binary.js";
@@ -131,7 +131,6 @@ export function auditGatewayInstallPreservation(
   expected: GatewayServiceExpectedCommand,
   platform: NodeJS.Platform,
   findings: ServiceDefinitionDrift[],
-  replacedCliBinDirs?: readonly string[],
 ): void {
   const current = resolveManagedGatewayServiceCommand(command);
   if (!current) {
@@ -147,13 +146,14 @@ export function auditGatewayInstallPreservation(
     );
   let keepHeap = true;
   if (
-    replacedCliBinDirs &&
+    expected.retiredCliBinDirs &&
     isNodeRuntime(current.programArguments[0] ?? "") &&
     isBunRuntime(expected.programArguments[0] ?? "")
   ) {
     // Node sizes the Gateway in argv. Bun uses NODE_OPTIONS and owns its automatic budget.
     const heap = readServiceHeapExecArgv(current.programArguments);
-    const automatic = heap.length === 1 && heap[0] === resolveGatewayHeapExecArgv()[0];
+    const automatic =
+      heap.length === 1 && heap[0] === resolveAutomaticGatewayHeapExecArgv(command)[0];
     keepHeap =
       !automatic &&
       heap.join(" ") !== resolveGatewayHeapNodeOptions(expected.environment?.NODE_OPTIONS);
@@ -222,7 +222,7 @@ export function auditGatewayInstallPreservation(
       const nextPaths = paths(replacement);
       // Switching installations replaces the old runtime and its verified CLI bin directories.
       const previousPaths = paths(value).filter(
-        (dir) => !replacedCliBinDirs?.includes(dir) || nextPaths.includes(dir),
+        (dir) => !expected.retiredCliBinDirs?.includes(dir) || nextPaths.includes(dir),
       );
       const previousNode = current.programArguments[0] ?? "";
       const nextNode = expected.programArguments[0] ?? "";

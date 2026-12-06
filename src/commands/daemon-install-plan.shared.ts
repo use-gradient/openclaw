@@ -239,3 +239,28 @@ export function resolveDaemonServicePathDirs(params: {
 
   return dirs.size > 0 ? [...dirs] : undefined;
 }
+
+/** A CLI switch can retire its own bin directory, but a shared bin belongs on the service PATH. */
+export async function resolveRetiredServiceBinDirs(
+  cli: { runtime: string; entrypoint: string },
+  env: Record<string, string | undefined>,
+  nextPath: string | undefined,
+): Promise<string[]> {
+  const binDirs = resolveDaemonServicePathDirs({ argv: [cli.runtime, cli.entrypoint], env }) ?? [];
+  const executables = new Set(binDirs.map((dir) => path.join(dir, "openclaw")));
+  if (path.isAbsolute(cli.runtime)) {
+    executables.add(cli.runtime);
+  }
+  const saved = new Set(env.PATH?.split(path.delimiter));
+  const next = new Set(nextPath?.split(path.delimiter));
+  const retired: string[] = [];
+  for (const dir of new Set(Array.from(executables, (file) => path.dirname(file)))) {
+    if (saved.has(dir) && !next.has(dir)) {
+      const names = await fs.promises.readdir(dir).catch(() => []);
+      if (names.length && names.every((name) => executables.has(path.join(dir, name)))) {
+        retired.push(dir);
+      }
+    }
+  }
+  return retired;
+}

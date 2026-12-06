@@ -102,22 +102,26 @@ function stoppedLaunchAgent(
   });
 }
 
-it("refreshes an installed, unloaded LaunchAgent without registering it", async () => {
-  const configPath = process.env.OPENCLAW_CONFIG_PATH!;
-  const config = '{ "gateway": { "bind": "loopback" } }\n';
-  await fs.writeFile(configPath, config);
-  stoppedLaunchAgent({ OPENCLAW_GATEWAY_PORT: "28789" });
-  await parseInstall(["--force", "--stage-only", "--json"]);
-  expect(await fs.readFile(configPath, "utf8")).toBe(config);
-  expect(service.stage.mock.calls[0]?.[0].programArguments.slice(-4)).toEqual([
-    "gateway",
-    "--port",
-    "28789",
-    "--allow-unconfigured",
-  ]);
-  expect(service.install).not.toHaveBeenCalled();
-  expect(JSON.parse(runtimeLogs.at(-1)!)).toMatchObject({ ok: true, service: { loaded: false } });
-});
+it.each([undefined, "28789"])(
+  "refreshes an unloaded LaunchAgent with saved port override %s",
+  async (servicePort) => {
+    const configPath = process.env.OPENCLAW_CONFIG_PATH!;
+    const config = '{ "gateway": { "bind": "loopback", "port": 28888 } }\n';
+    await fs.writeFile(configPath, config);
+    vi.stubEnv("OPENCLAW_GATEWAY_PORT", "29999");
+    stoppedLaunchAgent(servicePort ? { OPENCLAW_GATEWAY_PORT: servicePort } : {});
+    await parseInstall(["--force", "--stage-only", "--json"]);
+    expect(await fs.readFile(configPath, "utf8")).toBe(config);
+    expect(service.stage.mock.calls[0]?.[0].programArguments.slice(-4)).toEqual([
+      "gateway",
+      "--port",
+      servicePort ?? "28888",
+      "--allow-unconfigured",
+    ]);
+    expect(service.install).not.toHaveBeenCalled();
+    expect(JSON.parse(runtimeLogs.at(-1)!)).toMatchObject({ ok: true, service: { loaded: false } });
+  },
+);
 
 it.each([
   ["OPENCLAW_CONFIG_PATH", "/other/config.json", "different"],
@@ -126,6 +130,19 @@ it.each([
   stoppedLaunchAgent({ [key]: value });
   await expectExit(() => parseInstall(["--force", "--stage-only", "--runtime", "node", "--json"]));
   expect(JSON.parse(runtimeLogs.at(-1)!).error).toContain(reason);
+  expect(service.stage).not.toHaveBeenCalled();
+});
+
+it("leaves a shared CLI bin directory available to the stopped Gateway", async () => {
+  const oldEntry = path.join(path.dirname(entrypoint), "entry.js");
+  const bin = path.join(process.env.HOME!, "shared-bin");
+  await fs.writeFile(oldEntry, "");
+  await fs.mkdir(bin);
+  await fs.symlink(oldEntry, path.join(bin, "openclaw"));
+  await fs.writeFile(path.join(bin, "other-tool"), "#!/bin/sh\n", { mode: 0o755 });
+  stoppedLaunchAgent({ PATH: bin }, [process.execPath, oldEntry, "gateway"]);
+  await expectExit(() => parseInstall(["--force", "--stage-only", "--json"]));
+  expect(JSON.parse(runtimeLogs.at(-1)!).error).toContain("Environment.PATH");
   expect(service.stage).not.toHaveBeenCalled();
 });
 

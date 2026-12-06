@@ -5,7 +5,10 @@ export type GatewayServiceCommand = GatewayServiceCommandConfig | null;
 export type GatewayServiceExpectedCommand = Pick<
   GatewayServiceInstallArgs,
   "programArguments" | "workingDirectory" | "environment" | "environmentValueSources"
->;
+> & {
+  /** During an explicit runtime switch, only directories exclusive to the retired executables may disappear. */
+  retiredCliBinDirs?: readonly string[];
+};
 
 export type ServiceDefinitionDrift = {
   key: string;

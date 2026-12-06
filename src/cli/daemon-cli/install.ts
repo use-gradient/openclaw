@@ -4,7 +4,7 @@ import { normalizeOptionalString } from "@openclaw/normalization-core/string-coe
 import { SUPPORTED_NODE_VERSIONS } from "../../../node-version.mjs";
 import { resolveNodeStartupTlsEnvironment } from "../../bootstrap/node-startup-env.js";
 import { buildGatewayInstallPlan } from "../../commands/daemon-install-helpers.js";
-import { resolveDaemonServicePathDirs } from "../../commands/daemon-install-plan.shared.js";
+import { resolveRetiredServiceBinDirs } from "../../commands/daemon-install-plan.shared.js";
 import {
   resolveGatewayDaemonRuntime,
   isGatewayDaemonRuntime,
@@ -31,7 +31,10 @@ import {
   readDaemonRuntimePinForInstall,
 } from "../../daemon/runtime-pin-state.js";
 import { auditGatewayInstallPreservation } from "../../daemon/service-audit-preservation.js";
-import type { ServiceDefinitionDrift } from "../../daemon/service-audit-types.js";
+import type {
+  GatewayServiceExpectedCommand,
+  ServiceDefinitionDrift,
+} from "../../daemon/service-audit-types.js";
 import { readEmbeddedGatewayToken } from "../../daemon/service-audit.js";
 import { mergeGatewayServiceEnv } from "../../daemon/service-env-merge.js";
 import {
@@ -318,7 +321,7 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
   const port =
     portOverride ??
     (stageUnloaded ? parseTcpPortFromArgs(existingManagedCommand?.programArguments) : undefined) ??
-    resolveGatewayPort(cfg, stageUnloaded ? effectiveServiceEnv : process.env);
+    resolveGatewayPort(cfg, stageUnloaded ? (existingServiceEnv ?? {}) : process.env);
   if (!Number.isFinite(port) || port <= 0 || port > 65_535) {
     fail(formatInvalidConfigPort("gateway.port"));
     return;
@@ -663,6 +666,10 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
     environmentValueSources,
     durableCliReplacement,
   } = plan;
+  const reconcileDefinition =
+    isUpdateOwnedGatewayServiceCommand() ||
+    isTruthyEnvValue(process.env.OPENCLAW_UPDATE_IN_PROGRESS);
+  let expectedCommand: GatewayServiceExpectedCommand = plan;
   if (stageUnloaded && existingManagedCommand) {
     const savedCli = await resolveReusableGatewayCli(existingManagedCommand);
     if (!savedCli || environment[OPENCLAW_WRAPPER_ENV_KEY]) {
@@ -671,25 +678,30 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
       );
       return;
     }
-    const drift: ServiceDefinitionDrift[] = [];
-    const switchingCli =
+    if (
       savedCli.runtime !== programArguments[0] ||
-      savedCli.entrypoint !== resolveServiceEntrypoint(plan);
-    const replacedDirs = switchingCli
-      ? (resolveDaemonServicePathDirs({
-          runtimePath: savedCli.runtime,
-          argv: [savedCli.runtime, savedCli.entrypoint],
-          env: existingServiceEnv ?? {},
-        }) ?? [])
-      : undefined;
-    auditGatewayInstallPreservation(existingManagedCommand, plan, "darwin", drift, replacedDirs);
-    const unsupported = drift.find((fact) => fact.kind === "unknown-edit");
-    if (unsupported) {
-      fail(
-        `The installer cannot preserve ${unsupported.key} for this Gateway. Its service files were left unchanged.`,
-        [`Check the saved settings with ${formatCliCommand("openclaw gateway status --deep")}.`],
-      );
-      return;
+      savedCli.entrypoint !== resolveServiceEntrypoint(plan)
+    ) {
+      expectedCommand = {
+        ...plan,
+        retiredCliBinDirs: await resolveRetiredServiceBinDirs(
+          savedCli,
+          existingServiceEnv ?? {},
+          environment.PATH,
+        ),
+      };
+    }
+    if (!reconcileDefinition) {
+      const drift: ServiceDefinitionDrift[] = [];
+      auditGatewayInstallPreservation(existingManagedCommand, expectedCommand, "darwin", drift);
+      const unsupported = drift.find((fact) => fact.kind === "unknown-edit");
+      if (unsupported) {
+        fail(
+          `The installer cannot preserve ${unsupported.key} for this Gateway. Its service files were left unchanged.`,
+          [`Check the saved settings with ${formatCliCommand("openclaw gateway status --deep")}.`],
+        );
+        return;
+      }
     }
   }
   // The hooks carry the durable-copy swap into the service's own mutation boundary and put
@@ -750,18 +762,16 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
       installDurableServiceCli({
         env: installEnv,
         replacement: durableCliReplacement,
+        // A disposable CLI keeps its package backup until the replacement service is verified loaded.
         verify: () => service.isLoaded({ env: process.env }),
         warn,
         install: async (beforeMutation, beforeRecovery) => {
-          if (
-            isUpdateOwnedGatewayServiceCommand() ||
-            isTruthyEnvValue(process.env.OPENCLAW_UPDATE_IN_PROGRESS)
-          ) {
+          if (reconcileDefinition) {
             definitionBackup = await reconcileGatewayServiceDefinition({
               env: installEnv,
               root: (await resolveOpenClawPackageRoot({ moduleUrl: import.meta.url })) ?? undefined,
               command: existingServiceCommand,
-              expectedCommand: plan,
+              expectedCommand,
               install: install(beforeMutation, beforeRecovery),
               warn,
             });

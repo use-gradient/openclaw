@@ -135,14 +135,20 @@ export function resolveGatewayHeapExecArgv(
 ): string[] {
   const managed = resolveManagedGatewayServiceCommand(existingCommand);
   const existing = readServiceHeapExecArgv(managed?.programArguments ?? []);
+  return existing.length ? existing : resolveAutomaticGatewayHeapExecArgv(existingCommand);
+}
+
+export function resolveAutomaticGatewayHeapExecArgv(
+  existingCommand?: GatewayServiceCommandConfig | null,
+): string[] {
+  const managed = resolveManagedGatewayServiceCommand(existingCommand);
   // Stored argv already has native precedence. A new automatic flag must not
   // shadow operator-owned NODE_OPTIONS, even an empty value or an environment reset.
   if (
-    existing.length ||
     resolveGatewayHeapNodeOptions(managed?.environment?.NODE_OPTIONS) ||
     hasGatewayServiceEnvironmentOverride(existingCommand, ["NODE_OPTIONS"])
   ) {
-    return existing;
+    return [];
   }
   const limit = resolveGatewayHeapLimit().maxOldSpaceSizeMiB;
   return limit === null ? [] : [`--max-old-space-size=${limit}`];
