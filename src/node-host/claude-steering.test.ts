@@ -29,7 +29,7 @@ function setup() {
   const { stdin, lines } = fakeStdin();
   const out: string[] = [];
   const emit = (record: Record<string, unknown>) => {
-    out.push(steering.filter(Buffer.from(`${JSON.stringify(record)}\n`)).toString("utf8"));
+    out.push(`${steering.filterLine(JSON.stringify(record))}\n`);
   };
   return {
     steering,
@@ -137,24 +137,5 @@ describe("createClaudeSteering", () => {
     t.emit(result);
     await expect(t.send("after")).resolves.toBe(false);
     expect(t.lines).toHaveLength(1);
-  });
-
-  it("forwards only whole lines and flushes the rest at exit", () => {
-    const t = setup();
-    t.steering.attach(t.stdin, "first");
-    const line = `${JSON.stringify({ type: "assistant", message: { content: "hi" } })}\n`;
-    expect(t.steering.filter(Buffer.from(line.slice(0, 10))).toString()).toBe("");
-    expect(t.steering.filter(Buffer.from(line.slice(10))).toString()).toBe(line);
-    expect(t.steering.filter(Buffer.from('{"type":"x"')).toString()).toBe("");
-    expect(t.steering.flush().toString()).toBe('{"type":"x"');
-  });
-
-  it("splits multibyte characters across chunks without corrupting them", () => {
-    const t = setup();
-    const bytes = Buffer.from(`${JSON.stringify({ type: "assistant", text: "héllo 🙂" })}\n`);
-    const cut = bytes.indexOf(0xf0) + 2;
-    const first = t.steering.filter(bytes.subarray(0, cut));
-    const second = t.steering.filter(bytes.subarray(cut));
-    expect(Buffer.concat([first, second]).equals(bytes)).toBe(true);
   });
 });

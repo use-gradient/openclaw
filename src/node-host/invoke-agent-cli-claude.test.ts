@@ -666,7 +666,9 @@ process.stdout.write(JSON.stringify({ type: "result", result: prompt }) + "\\n")
     },
   );
 
-  it("caps streamed output consistently with system.run", async () => {
+  it("caps streamed output and still forwards the terminal result", async () => {
+    // OUTPUT_CAP_BYTES from invoke-agent-cli-claude.ts.
+    const cap = 16 * 1024 * 1024;
     const executable = await executableScript(
       `let writes = 0;
 function writeChunk() {
@@ -678,7 +680,7 @@ function writeChunk() {
   process.stdout.write("\\n" + JSON.stringify({ type: "result", session_id: "tail-session", result: "done" }) + "\\n", () => process.stderr.write("late failure diagnostic"));
 }
 process.stdout.write(Buffer.concat([
-  Buffer.alloc(199_997, 120), Buffer.from([0xe2, 0x82]), Buffer.from("A\\n")
+  Buffer.alloc(${cap - 3}, 120), Buffer.from([0xe2, 0x82]), Buffer.from("A\\n")
 ]), writeChunk);`,
     );
     const calls: Calls = [];
@@ -688,12 +690,33 @@ process.stdout.write(Buffer.concat([
       .reduce((sum, call) => sum + Buffer.byteLength((call.params as { chunk: string }).chunk), 0);
 
     const progress = progressText(calls);
-    expect(progress.startsWith(`${"x".repeat(199_997)}�A`)).toBe(true);
+    expect(progress.startsWith("x".repeat(cap - 3))).toBe(true);
     // OUTPUT_CAP_BYTES + TERMINAL_EVENT_MAX_BYTES from invoke-agent-cli-claude.ts.
-    expect(progressBytes).toBeLessThanOrEqual(200_000 + 1024 * 1024);
+    expect(progressBytes).toBeLessThanOrEqual(cap + 1024 * 1024);
     expect(progress).toContain('"session_id":"tail-session"');
     expect(result.truncated).toBe(true);
     expect(result.stderr).toContain("late failure diagnostic");
+  });
+
+  it("forwards long turns past the old 200 KB cap without echoed image bytes", async () => {
+    const executable = await executableScript(
+      `const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "A".repeat(2 * 1024 * 1024) } };
+for (let i = 0; i < 3; i++) {
+  process.stdout.write(JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t" + i, content: [image] }] } }) + "\\n");
+  process.stdout.write(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "y".repeat(100_000) }] } }) + "\\n");
+}
+process.stdout.write(JSON.stringify({ type: "result", session_id: "long-session", result: "done" }) + "\\n");`,
+    );
+    const calls: Calls = [];
+    const result = await runCommand(executable, {}, { client: client(calls) });
+    const lines = progressText(calls)
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(lines).toHaveLength(7);
+    expect(lines.at(-1)).toMatchObject({ type: "result", session_id: "long-session" });
+    expect(lines[0].message.content[0].content[0]).toMatchObject({ type: "image", omitted: true });
+    expect(result.truncated).toBe(false);
   });
 
   it.each([
