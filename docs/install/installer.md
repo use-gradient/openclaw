@@ -202,8 +202,17 @@ Bun launcher, and gives Bun's global bin directory priority in the shell PATH.
 A mismatched packaged pin fails verification. Published releases that omit
 that file, including `2026.10.1`, use the verified pin from their exact release
 tag and must report the requested version through the generated launcher.
-Custom package specs still require a bundled pin. Re-running with a newer release stages its new pin and re-pins an
-existing Gateway service without resetting configuration. A stopped Linux service is re-pinned without starting it if the installed CLI supports file-only refresh.
+Custom package specs still require a bundled pin. Re-running with a newer release
+stages its new pin and re-pins an existing Gateway service without resetting configuration.
+If you stopped the Gateway with `openclaw gateway stop` on macOS, or stopped an
+enabled service on Linux, the installer re-pins it without starting it when the
+selected OpenClaw version supports file-only refresh on that platform. With an
+older version, the Gateway stays stopped and the installer reports that its service
+files still need attention. On macOS, the installer leaves the service files in place
+if it would discard a saved launch argument, working directory, environment setting,
+or custom launchd setting. It also leaves a custom launcher or a service belonging
+to a different config or state directory intact. Use `openclaw gateway status --deep`
+to identify the installation that manages the service.
 These service re-pins leave state and configuration untouched; run Doctor
 separately when you need repairs or migrations.
 If a shell profile cannot be safely updated, installation continues and prints

@@ -156,22 +156,23 @@ export async function installDaemonServiceAndEmit(params: {
   emit: (payload: Omit<DaemonActionResponse, "action">) => void;
   fail: (message: string, hints?: string[]) => void;
   install: () => Promise<void>;
+  expectedLoaded?: boolean;
   /** Distinguishes successful registration from application readiness. */
   successMessage?: string;
   /**
-   * Runs only after the service has been written AND verified as loaded, but
+   * Runs only after the service has been written and its expected load state verified, but
    * before the success payload is emitted. Use this for post-success
    * diagnostics (e.g. linger warnings) so they never accompany a failed
    * install or a verification failure. Throwing here surfaces as a failure.
    */
   onVerified?: () => Promise<void>;
 }) {
-  let installed: boolean;
+  let loaded: boolean;
   let phase = "install";
   try {
     await params.install();
     phase = "install verification";
-    installed = await params.service.isLoaded({ env: process.env });
+    loaded = await params.service.isLoaded({ env: process.env });
   } catch (err) {
     params.fail(
       `${params.serviceNoun} ${phase} failed: ${String(err)}`,
@@ -179,10 +180,9 @@ export async function installDaemonServiceAndEmit(params: {
     );
     return;
   }
-  if (!installed) {
-    params.fail(
-      `${params.serviceNoun} install verification failed: service is not ${params.service.loadedText}.`,
-    );
+  if (loaded !== (params.expectedLoaded ?? true)) {
+    const state = loaded ? params.service.loadedText : `not ${params.service.loadedText}`;
+    params.fail(`${params.serviceNoun} install verification failed: service is ${state}.`);
     return;
   }
   if (params.onVerified) {
@@ -197,7 +197,7 @@ export async function installDaemonServiceAndEmit(params: {
     ok: true,
     result: "installed",
     ...(params.successMessage ? { message: params.successMessage } : {}),
-    service: buildDaemonServiceSnapshot(params.service, installed),
+    service: buildDaemonServiceSnapshot(params.service, loaded),
     warnings: params.warnings.length ? params.warnings : undefined,
   });
 }

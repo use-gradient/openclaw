@@ -16,7 +16,7 @@ import {
   runtimeProcessExternalPackageEntrypoints,
   runtimeProcessGatewayEntrypointNames,
 } from "../infra/runtime-process-manifest.js";
-import { isBunRuntime, resolveRuntimeScriptPosition } from "./runtime-binary.js";
+import { isBunRuntime, isNodeRuntime, resolveRuntimeScriptPosition } from "./runtime-binary.js";
 import {
   hasGatewayServiceLauncherOverride,
   resolveManagedGatewayServiceProcessEnv,
@@ -312,6 +312,32 @@ export async function summarizeGatewayServiceLayout(
     ...(packageVersion ? { packageVersion } : {}),
     ...(entrypointSourceCheckout !== undefined ? { entrypointSourceCheckout } : {}),
   };
+}
+
+/** Identify an installed OpenClaw CLI before reusing or replacing its service command. */
+export async function resolveReusableGatewayCli(
+  command: Pick<GatewayServiceCommandConfig, "programArguments" | "workingDirectory">,
+) {
+  const index = resolveServiceEntrypointIndex(command.programArguments);
+  const entrypoint = resolveServiceEntrypoint(command);
+  if (index === undefined || !entrypoint) {
+    return undefined;
+  }
+  const runtime = command.programArguments[0] ?? "";
+  const cli = { index, entrypoint, runtime };
+  if (index === 0) {
+    return isStandaloneRuntimeExecutable(runtime) ? cli : undefined;
+  }
+  if (!isNodeRuntime(runtime) && !isBunRuntime(runtime)) {
+    return undefined;
+  }
+  const root = await resolveOpenClawPackageRoot(await tryRealpath(entrypoint));
+  return root &&
+    ["openclaw.mjs", "dist/index.js", "dist/index.mjs", "dist/entry.js"].some(
+      (name) => path.join(root, name) === entrypoint,
+    )
+    ? cli
+    : undefined;
 }
 
 /** Physical installation overlap only; deployment current/releases names are not evidence. */

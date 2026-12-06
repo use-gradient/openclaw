@@ -5,7 +5,6 @@ import path from "node:path";
 import { readRegularFile, readRegularFileSync, sameFileIdentity } from "@openclaw/fs-safe/advanced";
 import { replaceFileAtomic } from "@openclaw/fs-safe/atomic";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
-import { isStandaloneRuntimeExecutable } from "../../cli-invocation.mjs";
 import { normalizeProfileName, resolveProfileStateDir } from "../cli/profile-utils.js";
 import { quoteCliArg, quotePowerShellArg } from "../cli/quote-cli-arg.js";
 import { resolveConfigPath, resolveStateDir } from "../config/paths.js";
@@ -20,8 +19,7 @@ import { appendShellProfilePath, resolveShellConfigRoot } from "../infra/shell-p
 import { decodeUtf8Input } from "../infra/utf8-input.js";
 import { getWindowsPowerShellExePath } from "../infra/windows-install-roots.js";
 import { isDisposableInstallPath } from "./durable-service-entrypoint.js";
-import { isBunRuntime, isNodeRuntime } from "./runtime-binary.js";
-import { resolveServiceEntrypointIndex, summarizeGatewayServiceLayout } from "./service-layout.js";
+import { resolveReusableGatewayCli } from "./service-layout.js";
 import type { GatewayServiceInstallArgs } from "./service-types.js";
 
 const signature = "#!/bin/sh\n# OpenClaw managed terminal CLI\n";
@@ -101,30 +99,14 @@ export async function installGatewayTerminalCli(params: {
   }
   const { env, command, warn } = params;
   try {
-    const index = resolveServiceEntrypointIndex(command.programArguments);
-    const layout = await summarizeGatewayServiceLayout(command);
-    const entrypoint = layout?.entrypoint;
-    const packageRoot = layout?.packageRoot;
-    const runtime = command.programArguments[0] ?? "";
-    const packaged =
-      index !== undefined &&
-      index > 0 &&
-      (isNodeRuntime(runtime) || isBunRuntime(runtime)) &&
-      packageRoot &&
-      entrypoint &&
-      ["openclaw.mjs", "dist/index.js", "dist/index.mjs", "dist/entry.js"].some(
-        (name) => path.join(packageRoot, name) === entrypoint,
-      );
-    if (
-      index === undefined ||
-      !entrypoint ||
-      (!packaged && !(index === 0 && isStandaloneRuntimeExecutable(runtime)))
-    ) {
+    const cli = await resolveReusableGatewayCli(command);
+    if (!cli) {
       warn(
         "Terminal CLI setup skipped: the installed Gateway command has no reusable CLI entrypoint.",
       );
       return;
     }
+    const { index, entrypoint } = cli;
     const home = resolveRequiredHomeDir(env);
     const profile = normalizeProfileName(env.OPENCLAW_PROFILE) ?? "default";
     const state = resolveProfileStateDir(profile, env, () => home);

@@ -28,6 +28,7 @@ import { formatLine, normalizeWindowsPathSeparators } from "./output.js";
 import { resolveDaemonHomeDir, resolveGatewayStateDir } from "./paths.js";
 import { resolveGatewaySupervisorLogPaths } from "./restart-logs.js";
 import { isNodeRuntime, resolveRuntimeScriptPosition } from "./runtime-binary.js";
+import type { ServicePolicyXmlKeys } from "./service-policy-xml.js";
 import {
   publishServiceFile,
   matchesServiceFilePublication,
@@ -193,7 +194,7 @@ async function prepareLaunchAgentPlist(
     program?: string;
     label: string;
     plistPath: string;
-    preservePolicy?: readonly string[];
+    preservePolicy?: ServicePolicyXmlKeys;
     stdoutPath: string;
     stdout?: NodeJS.WritableStream;
     definitionTransaction: GatewayServiceDefinitionTransactionHooks;
@@ -279,7 +280,10 @@ async function prepareLaunchAgentPlist(
     // Diagnostics reads stdout; launchd needs both handles pointed at that same file.
     stderrPath: params.stdoutPath,
   });
-  if (!params.preservePolicy?.length) {
+  if (
+    !params.preservePolicy ||
+    ("length" in params.preservePolicy && !params.preservePolicy.length)
+  ) {
     return plist;
   }
   const { preserveServicePolicyXml } = await import("./service-policy-xml.js");
@@ -324,7 +328,6 @@ export async function readExistingLaunchAgentPlist(
 }
 
 type LaunchAgentFileState = NonNullable<Awaited<ReturnType<typeof readServiceFileState>>>;
-type LaunchAgentFilePublication = Awaited<ReturnType<typeof captureLaunchAgentInstallFiles>>;
 
 /** Captured file identities bound rollback to this install's actual publications. */
 export async function captureLaunchAgentInstallFiles(env: GatewayServiceEnv) {
@@ -498,14 +501,15 @@ async function ensureSecureDirectory(
 
 export async function writeLaunchAgentPlist(
   args: GatewayServiceInstallArgs,
-  publication?: LaunchAgentFilePublication,
+  definitionTransaction = args.definitionTransaction,
+  preservePolicy: ServicePolicyXmlKeys | undefined = definitionTransaction?.preservePolicy,
 ): Promise<{ plistPath: string; stdoutPath: string }> {
   assertGatewayServiceUpdateCurrent();
-  const definitionTransaction = args.definitionTransaction ?? publication?.hooks;
   if (!definitionTransaction) {
     const captured = await captureLaunchAgentInstallFiles(args.env);
+    const previous = captured.originals.get(resolveLaunchAgentPlistPath(args.env))!.snapshot;
     return withGatewayServiceInstallationRecovery(
-      () => writeLaunchAgentPlist(args, captured),
+      () => writeLaunchAgentPlist(args, captured.hooks, previous ? preservePolicy : undefined),
       captured.restore,
     );
   }
@@ -530,7 +534,7 @@ export async function writeLaunchAgentPlist(
     env,
     label,
     plistPath,
-    preservePolicy: definitionTransaction.preservePolicy,
+    preservePolicy,
     programArguments,
     workingDirectory,
     description,

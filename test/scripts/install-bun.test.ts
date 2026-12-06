@@ -61,7 +61,7 @@ case "$1" in
     printf 'cli:%s\\n' "$*" >> "$FIXTURE_ROOT/effects"
     case "$1" in
       --version) echo "OpenClaw \${CLI_VERSION:-${version}}" ;;
-      daemon) printf '{"service":{"loaded":%s,"runtime":{"state":"%s","subState":"%s"}},"gateway":{"port":28789,"portSource":"service args"}}\\n' "\${SERVICE_LOADED:-false}" "\${SERVICE_STATE:-active}" "\${SERVICE_SUBSTATE:-running}" ;;
+      daemon) printf '{"service":%s,"gateway":{"port":28789,"portSource":"service args"}}\\n' "$SERVICE_JSON" ;;
       gateway) printf '%s' "\${TMPDIR-unset}" > "$FIXTURE_ROOT/service-tmpdir" ;;
     esac
     ;;
@@ -155,6 +155,13 @@ exec "$REAL_NODE" -e 'const fs = require("node:fs"); const { createHash } = requ
         OPENCLAW_INSTALL_BUN_RELEASE_BASE_URL: "https://release.test",
         FIXTURE_ROOT: root,
         REAL_NODE: node,
+        SERVICE_JSON: JSON.stringify({
+          loaded: env.SERVICE_LOADED === "true",
+          runtime: {
+            state: env.SERVICE_STATE ?? "active",
+            subState: env.SERVICE_SUBSTATE ?? "running",
+          },
+        }),
         ...env,
       },
     });
@@ -372,6 +379,24 @@ describe("install.sh Bun runtime", () => {
       expect(existsSync(join(f.root, "requests"))).toBe(false);
     },
   );
+
+  it.runIf(process.platform === "darwin")("stages the Bun pin for an unloaded LaunchAgent", () => {
+    const f = fixture();
+    const result = f.run(["--runtime", "bun", "--no-onboard"], {
+      SERVICE_JSON: JSON.stringify({
+        loaded: false,
+        runtime: { status: "stopped" },
+        command: { programArguments: ["node"] },
+      }),
+    });
+    expect(result.status, output(result)).toBe(0);
+    const target = join(f.home, ".openclaw/tools", `bun-${tag}`, "bun");
+    expect(
+      readFileSync(join(f.root, "effects"), "utf8").match(/^cli:gateway install --runtime .*$/gm),
+    ).toEqual([
+      `cli:gateway install --runtime bun --runtime-path ${target} --force --port 28789 --stage-only`,
+    ]);
+  });
 
   it("keeps TMPDIR unset for service installation when the caller omits it", () => {
     const f = fixture();

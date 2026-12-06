@@ -40,7 +40,10 @@ import {
 import { isLaunchAgentOperatorDisabled } from "./launchd-operator-disable.js";
 import { decodeLaunchdPlistMetadata, LAUNCH_AGENT_ENV_WRAPPER_SHELL } from "./launchd-plist.js";
 import * as launchdRuntime from "./launchd-runtime.js";
-import { resolveLaunchAgentPlistPath } from "./launchd-service-files.js";
+import {
+  captureLaunchAgentInstallFiles,
+  resolveLaunchAgentPlistPath,
+} from "./launchd-service-files.js";
 import { launchdTestState as state } from "./launchd-state.test-support.js";
 import {
   isLaunchAgentEnabled,
@@ -316,21 +319,44 @@ describe("launchd uninstall", () => {
 });
 
 describe("launchd install", () => {
-  it("rebinds a running demand-only Gateway without enabling login startup or respawn", async () => {
+  it.each(["install", "stage", "update"])("retains demand-only startup on %s", async (action) => {
+    const running = action === "install";
     setLegacyGatewayLaunchAgentPlist(PLIST, [
-      "<key>RunAtLoad</key><false/>",
+      ...(running ? ["<key>RunAtLoad</key><false/>"] : []),
       "<key>KeepAlive</key><false/>",
     ]);
     state.bootstrapStartsService = false;
 
-    await install();
+    state.serviceRunning = running;
+    state.serviceLoaded = running;
+    if (running) {
+      await install();
+    } else {
+      const definitionTransaction =
+        action === "update"
+          ? { ...(await captureLaunchAgentInstallFiles(ENV)).hooks, preservePolicy: ["KeepAlive"] }
+          : undefined;
+      await stageLaunchAgent({
+        ...defaultLaunchAgentFixture(ENV),
+        preserveAutoStart: true,
+        definitionTransaction,
+      });
+    }
 
     await expect(decodeLaunchdPlistMetadata(await fs.readFile(PLIST))).resolves.toMatchObject({
       ProgramArguments: defaultProgramArguments,
       RunAtLoad: false,
       KeepAlive: false,
     });
-    expect(state.serviceRunning).toBe(true);
+    expect(state.serviceRunning).toBe(running);
+  });
+
+  it("leaves a scheduled LaunchAgent intact during a file-only refresh", async () => {
+    setLegacyGatewayLaunchAgentPlist(PLIST, ["<key>StartInterval</key><integer>60</integer>"]);
+    await expect(
+      stageLaunchAgent({ ...defaultLaunchAgentFixture(ENV), preserveAutoStart: true }),
+    ).rejects.toThrow("StartInterval");
+    expect(state.fileWrites).toEqual([]);
   });
 
   it.each(["replacement", "same command", "wrong directory"] as const)(

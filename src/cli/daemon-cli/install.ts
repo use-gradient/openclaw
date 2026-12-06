@@ -4,6 +4,7 @@ import { normalizeOptionalString } from "@openclaw/normalization-core/string-coe
 import { SUPPORTED_NODE_VERSIONS } from "../../../node-version.mjs";
 import { resolveNodeStartupTlsEnvironment } from "../../bootstrap/node-startup-env.js";
 import { buildGatewayInstallPlan } from "../../commands/daemon-install-helpers.js";
+import { resolveDaemonServicePathDirs } from "../../commands/daemon-install-plan.shared.js";
 import {
   resolveGatewayDaemonRuntime,
   isGatewayDaemonRuntime,
@@ -12,7 +13,7 @@ import { resolveGatewayInstallToken } from "../../commands/gateway-install-token
 import { resolveFutureConfigActionBlock } from "../../config/future-version-guard.js";
 import { readConfigFileSnapshotForWrite } from "../../config/io.js";
 import { replaceConfigFile } from "../../config/mutate.js";
-import { resolveGatewayPort } from "../../config/paths.js";
+import { resolveConfigPath, resolveGatewayPort, resolveStateDir } from "../../config/paths.js";
 import type { ConfigFileSnapshot } from "../../config/types.js";
 import {
   installDurableServiceCli,
@@ -29,13 +30,18 @@ import {
   withDaemonRuntimePinMigration,
   readDaemonRuntimePinForInstall,
 } from "../../daemon/runtime-pin-state.js";
+import { auditGatewayInstallPreservation } from "../../daemon/service-audit-preservation.js";
+import type { ServiceDefinitionDrift } from "../../daemon/service-audit-types.js";
 import { readEmbeddedGatewayToken } from "../../daemon/service-audit.js";
 import { mergeGatewayServiceEnv } from "../../daemon/service-env-merge.js";
 import {
   sanitizeServiceInspectionError,
   ServiceStartRefusalError,
 } from "../../daemon/service-inspection-error.js";
-import { resolveServiceEntrypoint } from "../../daemon/service-layout.js";
+import {
+  resolveReusableGatewayCli,
+  resolveServiceEntrypoint,
+} from "../../daemon/service-layout.js";
 import { reconcileGatewayServiceDefinition } from "../../daemon/service-reconciliation.js";
 import type {
   GatewayServiceDefinitionBackupReceipt,
@@ -58,6 +64,7 @@ import {
   isLoopbackHost,
   resolveGatewayBindHost,
 } from "../../gateway/net.js";
+import { resolveRealpathOrAbsolute } from "../../infra/boundary-path.js";
 import { isTruthyEnvValue } from "../../infra/env.js";
 import { hasErrnoCode, isMissingPathError } from "../../infra/errno.js";
 import {
@@ -66,7 +73,7 @@ import {
   normalizeEnvVarKey,
 } from "../../infra/host-env-security.js";
 import { resolveOpenClawPackageRoot } from "../../infra/openclaw-root.js";
-import { parseTcpPort } from "../../infra/tcp-port.js";
+import { parseTcpPort, parseTcpPortFromArgs } from "../../infra/tcp-port.js";
 import { defaultRuntime } from "../../runtime.js";
 import { omitSecretEgressProxyEnvironment } from "../../secrets/egress-proxy/environment.js";
 import { createLazyPromise } from "../../shared/lazy-promise.js";
@@ -180,9 +187,17 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
     }
     loaded = false;
   }
-  if (opts.stageOnly && (process.platform !== "linux" || !loaded || !opts.force)) {
-    fail("File-only refresh requires an installed, enabled Linux Gateway service and --force.");
-    return;
+  const stageUnloaded = opts.stageOnly && !loaded;
+  if (opts.stageOnly) {
+    const canStage =
+      (process.platform === "linux" && loaded) ||
+      (process.platform === "darwin" && stageUnloaded && existingServiceCommand !== null);
+    if (!opts.force || !canStage) {
+      fail(
+        "File-only refresh requires --force and an enabled Linux service or an installed, unloaded macOS service.",
+      );
+      return;
+    }
   }
   const existingManagedCommand = resolveManagedGatewayServiceCommand(existingServiceCommand);
   const existingServiceEnv = existingManagedCommand?.environment;
@@ -190,6 +205,23 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
     env: process.env,
     existingServiceEnv,
   });
+  const effectiveServiceEnv = mergeGatewayServiceEnv(process.env, existingServiceCommand);
+  if (
+    stageUnloaded &&
+    [resolveStateDir, resolveConfigPath].some(
+      (resolve) =>
+        resolveRealpathOrAbsolute(resolve(effectiveServiceEnv)) !==
+        resolveRealpathOrAbsolute(resolve(installEnv)),
+    )
+  ) {
+    fail(
+      "The stopped Gateway uses a different state directory or config file. Its service files were left unchanged.",
+      [
+        `Run ${formatCliCommand("openclaw gateway status --deep")} to identify the service, then retry from the installation that manages it.`,
+      ],
+    );
+    return;
+  }
   const readForInstall = async <T extends object>(
     read: () => Promise<T>,
     snapshotOf?: (value: T) => ConfigFileSnapshot,
@@ -245,7 +277,6 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
     });
   }
   let pinnedRuntimePath = opts.runtimePath ?? (opts.runtime ? undefined : pinSnapshot.pin?.path);
-  const effectiveServiceEnv = mergeGatewayServiceEnv(process.env, existingServiceCommand);
   const assertWritable = async () => {
     try {
       // Drop-ins can redirect effective state away from the files this install will publish.
@@ -284,7 +315,10 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
     fail(formatInvalidPortOption("--port"));
     return;
   }
-  const port = portOverride ?? resolveGatewayPort(cfg);
+  const port =
+    portOverride ??
+    (stageUnloaded ? parseTcpPortFromArgs(existingManagedCommand?.programArguments) : undefined) ??
+    resolveGatewayPort(cfg, stageUnloaded ? effectiveServiceEnv : process.env);
   if (!Number.isFinite(port) || port <= 0 || port > 65_535) {
     fail(formatInvalidConfigPort("gateway.port"));
     return;
@@ -313,7 +347,10 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
   }
   if (!wrapperPath) {
     try {
-      wrapperPath = await resolveOpenClawWrapperPath(installEnv[OPENCLAW_WRAPPER_ENV_KEY]);
+      const savedWrapper = stageUnloaded && existingServiceEnv?.[OPENCLAW_WRAPPER_ENV_KEY];
+      wrapperPath = await resolveOpenClawWrapperPath(
+        savedWrapper || installEnv[OPENCLAW_WRAPPER_ENV_KEY],
+      );
     } catch (err) {
       fail(`Invalid ${OPENCLAW_WRAPPER_ENV_KEY}: ${String(err)}`);
       return;
@@ -423,6 +460,8 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
       return;
     }
   }
+  const currentAllowsUnconfigured =
+    existingManagedCommand?.programArguments.includes("--allow-unconfigured");
   const buildInstallPlan = (
     options: Pick<
       Parameters<typeof buildGatewayInstallPlan>[0],
@@ -430,7 +469,8 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
     >,
   ) =>
     buildGatewayInstallPlan({
-      allowUnconfigured: opts.allowUnconfigured,
+      allowUnconfigured:
+        opts.allowUnconfigured ?? (stageUnloaded ? currentAllowsUnconfigured : undefined),
       env: installEnv,
       port,
       runtime,
@@ -466,8 +506,6 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
         const getPlannedInstall = createLazyPromise(() =>
           buildInstallPlan({ warn: () => undefined }),
         );
-        const currentAllowsUnconfigured =
-          currentCommand.programArguments.includes("--allow-unconfigured");
         if (currentAllowsUnconfigured || allowUnconfigured) {
           const plannedInstall = await getPlannedInstall();
           if (
@@ -556,7 +594,7 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
     warn(autoRefreshMessage);
   }
 
-  if (configSnapshot.valid && cfg.gateway?.mode === undefined) {
+  if (!stageUnloaded && configSnapshot.valid && cfg.gateway?.mode === undefined) {
     const baseConfig = configSnapshot.sourceConfig ?? configSnapshot.config;
     await replaceConfigFile({
       sourceConfig: { ...baseConfig, gateway: { ...baseConfig.gateway, mode: "local" } },
@@ -600,7 +638,9 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
     config: cfg,
     env: installEnv,
     explicitToken: opts.token,
-    generateIfMissing: { snapshot: configSnapshot, writeOptions: configWriteOptions },
+    generateIfMissing: stageUnloaded
+      ? undefined
+      : { snapshot: configSnapshot, writeOptions: configWriteOptions },
   });
   if (tokenResolution.unavailableReason) {
     fail(`Gateway install blocked: ${tokenResolution.unavailableReason}`);
@@ -611,17 +651,47 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
   }
 
   // Planning validates the runtime and wrapper; the durable copy is checked and placed during install.
+  const plan = await buildInstallPlan({
+    runtimeExplicit: opts.runtime !== undefined || opts.runtimePath !== undefined,
+    installDurableCli: true,
+    warn,
+  });
   const {
     programArguments,
     workingDirectory,
     environment,
     environmentValueSources,
     durableCliReplacement,
-  } = await buildInstallPlan({
-    runtimeExplicit: opts.runtime !== undefined || opts.runtimePath !== undefined,
-    installDurableCli: true,
-    warn,
-  });
+  } = plan;
+  if (stageUnloaded && existingManagedCommand) {
+    const savedCli = await resolveReusableGatewayCli(existingManagedCommand);
+    if (!savedCli || environment[OPENCLAW_WRAPPER_ENV_KEY]) {
+      fail(
+        "A custom launcher or wrapper starts this Gateway. Update it to switch runtimes. Its service files were left unchanged.",
+      );
+      return;
+    }
+    const drift: ServiceDefinitionDrift[] = [];
+    const switchingCli =
+      savedCli.runtime !== programArguments[0] ||
+      savedCli.entrypoint !== resolveServiceEntrypoint(plan);
+    const replacedDirs = switchingCli
+      ? (resolveDaemonServicePathDirs({
+          runtimePath: savedCli.runtime,
+          argv: [savedCli.runtime, savedCli.entrypoint],
+          env: existingServiceEnv ?? {},
+        }) ?? [])
+      : undefined;
+    auditGatewayInstallPreservation(existingManagedCommand, plan, "darwin", drift, replacedDirs);
+    const unsupported = drift.find((fact) => fact.kind === "unknown-edit");
+    if (unsupported) {
+      fail(
+        `The installer cannot preserve ${unsupported.key} for this Gateway. Its service files were left unchanged.`,
+        [`Check the saved settings with ${formatCliCommand("openclaw gateway status --deep")}.`],
+      );
+      return;
+    }
+  }
   // The hooks carry the durable-copy swap into the service's own mutation boundary and put
   // the previous copy back before a failed install's native recovery restarts the old service.
   const install =
@@ -629,6 +699,7 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
     async (definitionTransaction?: GatewayServiceDefinitionTransactionHooks) => {
       const write = opts.stageOnly ? service.stage : service.install;
       await write({
+        ...(stageUnloaded ? { preserveAutoStart: true } : {}),
         beforeMutation,
         beforeRecovery,
         runtimePinUpdate: {
@@ -658,13 +729,14 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
     ? "Gateway service files refreshed without starting the service."
     : `Gateway service installed. Runtime readiness has not been checked; startup may still be in progress. Run ${formatCliCommand("openclaw gateway start")} to wait until it is ready.`;
   await installDaemonServiceAndEmit({
+    expectedLoaded: !stageUnloaded,
     serviceNoun: "Gateway",
     service,
     successMessage,
     onVerified: async () => {
       await installGatewayTerminalCli({
         env: installEnv,
-        command: { programArguments, workingDirectory, environment },
+        command: plan,
         warn,
       });
       if (!json) {
@@ -689,12 +761,7 @@ export async function runDaemonInstall(opts: DaemonInstallOptions) {
               env: installEnv,
               root: (await resolveOpenClawPackageRoot({ moduleUrl: import.meta.url })) ?? undefined,
               command: existingServiceCommand,
-              expectedCommand: {
-                programArguments,
-                workingDirectory,
-                environment,
-                environmentValueSources,
-              },
+              expectedCommand: plan,
               install: install(beforeMutation, beforeRecovery),
               warn,
             });

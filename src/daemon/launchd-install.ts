@@ -29,6 +29,8 @@ import { waitForLaunchAgentUnloaded } from "./launchd-stop.js";
 import { assertNoSystemLaunchDaemonOwnership } from "./launchd-system.js";
 import { formatLine, normalizeWindowsPathSeparators, writeFormattedLines } from "./output.js";
 import { resolveDaemonHomeDir } from "./paths.js";
+import type { ServiceDefinitionDrift } from "./service-audit-types.js";
+import type { ServicePolicyXmlKeys } from "./service-policy-xml.js";
 import type { GatewayServiceInstallArgs, GatewayServiceManageArgs } from "./service-types.js";
 import {
   assertGatewayServiceUpdateCurrent,
@@ -114,7 +116,25 @@ async function assertExternalLaunchAgentMutation(
 export async function stageLaunchAgent(
   args: GatewayServiceInstallArgs,
 ): Promise<{ plistPath: string }> {
-  const { plistPath, stdoutPath } = await writeLaunchAgentPlist(args);
+  let policy: ServicePolicyXmlKeys | undefined = args.definitionTransaction?.preservePolicy;
+  if (args.preserveAutoStart && args.env.OPENCLAW_SERVICE_KIND !== NODE_SERVICE_KIND) {
+    if (!policy) {
+      const { auditLaunchdDefinition } = await import("./service-audit-launchd.js");
+      const drift: ServiceDefinitionDrift[] = [];
+      await auditLaunchdDefinition(args.env, [], drift, undefined, true);
+      const unsupported = drift.find((fact) => fact.kind === "unknown-edit");
+      if (unsupported) {
+        throw new Error(`${unsupported.message} The service files were left unchanged.`);
+      }
+      policy = drift.filter((fact) => fact.kind === "preserved").map((fact) => fact.key);
+    }
+    policy = { launchdStartup: policy };
+  }
+  const { plistPath, stdoutPath } = await writeLaunchAgentPlist(
+    args,
+    args.definitionTransaction,
+    policy,
+  );
   writeFormattedLines(args.stdout, [
     { label: "Staged LaunchAgent", value: plistPath },
     { label: "Logs", value: stdoutPath },
@@ -218,7 +238,7 @@ export async function installLaunchAgent(
   const install = async () => {
     const published = await writeLaunchAgentPlist(
       args,
-      publication.kind === "local" ? publication.files : undefined,
+      publication.kind === "local" ? publication.files.hooks : publication.hooks,
     );
     await (publication.kind === "local"
       ? publication.files.assertCurrent()

@@ -32,6 +32,7 @@ const service = vi.hoisted(() => ({
   loadedText: "loaded",
   notLoadedText: "not loaded",
   install: vi.fn<(args: GatewayServiceInstallArgs) => Promise<void>>(),
+  stage: vi.fn<(args: GatewayServiceInstallArgs) => Promise<void>>(),
   isLoaded: vi.fn(async () => true),
   readCommand: vi.fn<() => Promise<GatewayServiceCommandConfig | null>>(),
   readDefinitionMutationCapability: vi.fn(async () => ({ kind: "writable" as const })),
@@ -85,6 +86,55 @@ function parseInstall(args: string[]) {
 function expectExit(operation: () => Promise<unknown>) {
   return expect(operation()).rejects.toBe(exit);
 }
+
+function stoppedLaunchAgent(
+  environment: Record<string, string>,
+  programArguments = [process.execPath, entrypoint, "gateway", "--allow-unconfigured"],
+) {
+  service.isLoaded.mockResolvedValue(false);
+  service.readCommand.mockResolvedValue({
+    environment: {
+      OPENCLAW_STATE_DIR: process.env.OPENCLAW_STATE_DIR!,
+      OPENCLAW_CONFIG_PATH: process.env.OPENCLAW_CONFIG_PATH!,
+      ...environment,
+    },
+    programArguments,
+  });
+}
+
+it("refreshes an installed, unloaded LaunchAgent without registering it", async () => {
+  const configPath = process.env.OPENCLAW_CONFIG_PATH!;
+  const config = '{ "gateway": { "bind": "loopback" } }\n';
+  await fs.writeFile(configPath, config);
+  stoppedLaunchAgent({ OPENCLAW_GATEWAY_PORT: "28789" });
+  await parseInstall(["--force", "--stage-only", "--json"]);
+  expect(await fs.readFile(configPath, "utf8")).toBe(config);
+  expect(service.stage.mock.calls[0]?.[0].programArguments.slice(-4)).toEqual([
+    "gateway",
+    "--port",
+    "28789",
+    "--allow-unconfigured",
+  ]);
+  expect(service.install).not.toHaveBeenCalled();
+  expect(JSON.parse(runtimeLogs.at(-1)!)).toMatchObject({ ok: true, service: { loaded: false } });
+});
+
+it.each([
+  ["OPENCLAW_CONFIG_PATH", "/other/config.json", "different"],
+  ["OPENCLAW_WRAPPER", process.execPath, "wrapper"],
+])("leaves the stopped service intact when %s controls it", async (key, value, reason) => {
+  stoppedLaunchAgent({ [key]: value });
+  await expectExit(() => parseInstall(["--force", "--stage-only", "--runtime", "node", "--json"]));
+  expect(JSON.parse(runtimeLogs.at(-1)!).error).toContain(reason);
+  expect(service.stage).not.toHaveBeenCalled();
+});
+
+it("keeps a stopped Gateway's explicit listener binding", async () => {
+  stoppedLaunchAgent({}, [process.execPath, entrypoint, "gateway", "--bind", "loopback"]);
+  await expectExit(() => parseInstall(["--force", "--stage-only", "--json"]));
+  expect(JSON.parse(runtimeLogs.at(-1)!).error).toContain("ProgramArguments");
+  expect(service.stage).not.toHaveBeenCalled();
+});
 
 it.each([true, false])(
   "uses the running Bun on first install when Node is unavailable (verified package=%s)",
@@ -181,6 +231,8 @@ beforeEach(async () => {
   resetRuntimeCapture();
   executor.current = true;
   service.install.mockReset().mockResolvedValue(undefined);
+  service.stage.mockClear();
+  service.isLoaded.mockResolvedValue(true);
   service.readCommand.mockReset().mockResolvedValue(null);
   await fs.writeFile(
     path.join(state, "openclaw.json"),
