@@ -1,11 +1,8 @@
 /** Same-turn user input (steering) for a Claude CLI turn running on a headless node. */
 import { randomUUID } from "node:crypto";
-import { StringDecoder } from "node:string_decoder";
 import { safeParseJsonRecord } from "@openclaw/normalization-core/json-coercion";
 import type { ManagedRunStdin } from "../process/supervisor/types.js";
 
-// Longer lines (large tool output) pass through unread; receipts and results are small.
-const MAX_TRACKED_LINE_CHARS = 4 * 1024 * 1024;
 const INTERIM_RESULT_FIELD = '"openclaw_interim_result":true,';
 
 export function claudeStreamUserLine(text: string, uuid: string): string {
@@ -34,7 +31,7 @@ export function withClaudeSteeringArgs(argv: readonly string[]): string[] {
 }
 
 /**
- * Owns the open stdin of one Claude turn and filters its stdout.
+ * Owns the open stdin of one Claude turn and reads its stdout lines.
  *
  * Steered text is written as a stream-json user message with its own uuid. Its receipt is
  * Claude's `command_lifecycle` record for that uuid (`started`/`completed`), or the replayed
@@ -54,9 +51,6 @@ export function createClaudeSteering(params: {
   let ended = false;
   let steered = 0;
   const waiting = new Map<string, (accepted: boolean) => void>();
-  let lineBuffer = "";
-  let passthrough = false;
-  const decoder = new StringDecoder("utf8");
   const rewrite = params.rewrite ?? ((text: string) => text);
 
   const writable = () => Boolean(stdin && !stdin.writableEnded && stdin.destroyed !== true);
@@ -135,46 +129,8 @@ export function createClaudeSteering(params: {
       }
       stdin!.write(claudeStreamUserLine(openingText, randomUUID()));
     },
-    /** Raw Claude stdout in, the bytes to forward out (whole lines). */
-    filter(raw: Buffer): Buffer {
-      let text = decoder.write(raw);
-      let out = "";
-      while (text) {
-        if (passthrough) {
-          const newline = text.indexOf("\n");
-          if (newline < 0) {
-            out += text;
-            break;
-          }
-          out += text.slice(0, newline + 1);
-          text = text.slice(newline + 1);
-          passthrough = false;
-          continue;
-        }
-        lineBuffer += text;
-        text = "";
-        for (
-          let newline = lineBuffer.indexOf("\n");
-          newline >= 0;
-          newline = lineBuffer.indexOf("\n")
-        ) {
-          out += `${filterLine(lineBuffer.slice(0, newline))}\n`;
-          lineBuffer = lineBuffer.slice(newline + 1);
-        }
-        if (lineBuffer.length > MAX_TRACKED_LINE_CHARS) {
-          out += lineBuffer;
-          lineBuffer = "";
-          passthrough = true;
-        }
-      }
-      return Buffer.from(out, "utf8");
-    },
-    /** Stdout ended: whatever partial line is left. */
-    flush(): Buffer {
-      const rest = passthrough ? decoder.end() : `${lineBuffer}${decoder.end()}`;
-      lineBuffer = "";
-      return Buffer.from(rest ? filterLine(rest) : "", "utf8");
-    },
+    /** One whole stdout line in, the line to forward out. */
+    filterLine,
     /** The process ended or the invocation is closing. */
     close: end,
     get stats() {

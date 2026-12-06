@@ -10,6 +10,7 @@ import type { OpenClawPluginNodeHostCommandIo } from "../plugins/types.js";
 import { getProcessSupervisor } from "../process/supervisor/index.js";
 import type { RunExit, SpawnSecretInput } from "../process/supervisor/types.js";
 import { truncateUtf8Suffix } from "../utils/utf8-truncate.js";
+import { createClaudeOutputLines, omitClaudeEchoedBinary } from "./claude-output-lines.js";
 import { prepareNodeClaudeSkillSession } from "./claude-skill-session.js";
 import { createClaudeSteering, withClaudeSteeringArgs } from "./claude-steering.js";
 import type { NodeHostClient } from "./client.js";
@@ -17,7 +18,9 @@ import type { ClaudeCliNodeRunParams } from "./invoke-agent-cli-claude-params.js
 import type { NodeInvokeRequestPayload, RunResult } from "./invoke-types.js";
 import { createNodeInvokeProgressWriter } from "./node-invoke-progress.js";
 
-const OUTPUT_CAP_BYTES = 200_000;
+// Above the Gateway's own 8 MiB stream-json turn limit, which then applies with its own error.
+// Echoed images and PDFs are dropped before they count (omitClaudeEchoedBinary).
+const OUTPUT_CAP_BYTES = 16 * 1024 * 1024;
 const STDERR_TAIL_BYTES = 20_000;
 const TERMINAL_EVENT_MAX_BYTES = 1024 * 1024;
 
@@ -94,6 +97,9 @@ export async function runClaudeCliNodeCommand(params: {
     if (steering) {
       argv = withClaudeSteeringArgs(argv);
     }
+    const outputLines = createClaudeOutputLines((line) =>
+      omitClaudeEchoedBinary(steering ? steering.filterLine(line) : line),
+    );
     const openingInput =
       skillSession?.rewriteReferences(params.request.stdin ?? "") ?? params.request.stdin ?? "";
     const supervisor = getProcessSupervisor();
@@ -192,8 +198,8 @@ export async function runClaudeCliNodeCommand(params: {
         timeoutMs: params.timeoutMs ?? params.request.timeoutMs,
         noOutputTimeoutMs: params.request.idleTimeoutMs,
         captureOutput: false,
-        // Steering forwards whole lines, marking a result interim while input waits.
-        onStdoutRaw: (chunk) => forwardStdout(steering ? steering.filter(chunk) : chunk),
+        // Whole lines, without echoed binary; steering marks a result interim while input waits.
+        onStdoutRaw: (chunk) => forwardStdout(outputLines.filter(chunk)),
         onStderrRaw: (raw) => {
           retain(raw);
           stderr = truncateUtf8Suffix(`${stderr}${stderrDecoder.write(raw)}`, STDERR_TAIL_BYTES);
@@ -238,9 +244,7 @@ export async function runClaudeCliNodeCommand(params: {
       progress.stopHeartbeats();
     }
 
-    if (steering) {
-      forwardStdout(steering.flush());
-    }
+    forwardStdout(outputLines.flush());
     void writeProgress(decoder.end());
     terminalLineBuffer += terminalDecoder.end();
     stderr = truncateUtf8Suffix(`${stderr}${stderrDecoder.end()}`, STDERR_TAIL_BYTES);
