@@ -12,6 +12,7 @@ import {
 import { throwIfSettledRejected } from "../infra/error-graph-internal.js";
 import type { ComputerUseCapabilityDescriptor } from "../plugins/computer-use-contract.js";
 import type { NodeHostGatewayConfig } from "./config.js";
+import { resolveNodeReconnectBackoff } from "./reconnect-backoff.js";
 
 type GatewayCandidateEvent = Parameters<NonNullable<GatewayClientOptions["onEvent"]>>[0];
 type GatewayCandidateHello = Parameters<NonNullable<GatewayClientOptions["onHelloOk"]>>[0];
@@ -89,6 +90,9 @@ export function createNodeHostGatewayCandidateConnection(params: GatewayCandidat
     const url = params.candidateUrls?.get(candidate) ?? formatGatewayCandidateUrl(candidate);
     const cloudflareAccess = params.cloudflareAccessByCandidate?.get(candidate);
     const candidateClient = new GatewayClient({
+      ...(params.clientOptions.reconnectBackoff
+        ? {}
+        : { reconnectBackoff: resolveNodeReconnectBackoff() }),
       ...params.clientOptions,
       url,
       tlsFingerprint: candidate.tlsFingerprint,

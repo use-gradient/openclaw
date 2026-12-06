@@ -136,6 +136,12 @@ export type GatewayClientOptions = GatewayWebSocketTargetOptions &
     assertConnectionCurrent?: () => void;
     tickWatchMinIntervalMs?: number;
     tickWatchTimeoutMs?: number;
+    /**
+     * Reconnect backoff after a dropped connection: first retry delay and cap (milliseconds).
+     * Defaults to 1 s doubling to 30 s. Hosts that resume from suspension (where the socket is
+     * always gone) can retry sooner.
+     */
+    reconnectBackoff?: { initialMs?: number; maxMs?: number };
     requestTimeoutMs?: number;
     /** Prefer one setup credential for the first successful device-auth exchange. */
     preferBootstrapToken?: boolean;
@@ -585,7 +591,7 @@ export class GatewayClient {
         timeoutMessage: (elapsedMs) =>
           `gateway connect challenge timeout (waited ${elapsedMs}ms, limit ${connectChallengeTimeoutMs}ms)`,
       },
-      reconnect: { initialMs: 1_000, multiplier: 2, maxMs: 30_000 },
+      reconnect: resolveReconnectBackoff(this.opts.reconnectBackoff),
       connectTimeoutMs: handshakeTimeoutMs,
       requestTimeoutMs: this.requestTimeoutMs,
       shouldRetrySocketFactoryError: (error) =>
@@ -1213,4 +1219,24 @@ export class GatewayClient {
       timeoutMs,
     });
   }
+}
+
+const DEFAULT_RECONNECT_INITIAL_MS = 1_000;
+const DEFAULT_RECONNECT_MAX_MS = 30_000;
+
+/** Bounded reconnect backoff; invalid values fall back to the defaults. */
+export function resolveReconnectBackoff(backoff?: { initialMs?: number; maxMs?: number }): {
+  initialMs: number;
+  multiplier: number;
+  maxMs: number;
+} {
+  const valid = (value: number | undefined) =>
+    typeof value === "number" && Number.isFinite(value) && value > 0;
+  const initialMs = valid(backoff?.initialMs)
+    ? Math.min(Math.round(backoff!.initialMs!), DEFAULT_RECONNECT_MAX_MS)
+    : DEFAULT_RECONNECT_INITIAL_MS;
+  const maxMs = valid(backoff?.maxMs)
+    ? Math.max(initialMs, Math.min(Math.round(backoff!.maxMs!), 300_000))
+    : Math.max(initialMs, DEFAULT_RECONNECT_MAX_MS);
+  return { initialMs, multiplier: 2, maxMs };
 }
