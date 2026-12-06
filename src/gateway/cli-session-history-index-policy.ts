@@ -9,6 +9,7 @@ import {
   readCliImageTurnContext,
 } from "../agents/cli-image-turn-correlation.js";
 import { stripCliSessionDriftNote } from "../agents/cli-session-drift.js";
+import { stripCliAppendedTurnContext } from "../agents/cli-turn-context.js";
 import { isOpenClawCliImageCachePath } from "../agents/embedded-agent-runner/run/images.media-refs.js";
 import { stripInboundMetadata } from "../auto-reply/reply/strip-inbound-meta.js";
 import { isMeaningfulMediaFact, readPersistedMediaFacts } from "../media/media-facts.js";
@@ -93,7 +94,12 @@ function extractComparableText(
     ).text;
     return visible.replace(/\s+/g, " ").trim();
   };
-  const normalized = normalizeText(stripResult.text);
+  // A node-placed Claude turn carries OpenClaw's turn context after the user's text in the
+  // native prompt; without stripping it the imported prompt never matches the user's message
+  // and shows up as a second user turn.
+  const normalized = normalizeText(
+    isClaudeImport ? stripCliAppendedTurnContext(stripResult.text) : stripResult.text,
+  );
   // Claude CLI turns written before inbound context moved to the prompt hook
   // carry the session drift note in the native prompt; v2026.11.3 prepended a
   // replay block before that note. Both stripped views are comparison-only.
