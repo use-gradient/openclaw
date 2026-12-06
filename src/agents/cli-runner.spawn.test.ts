@@ -478,6 +478,29 @@ describe("runCliAgent spawn path", () => {
     expect(invokeNode).not.toHaveBeenCalled();
   });
 
+  it("passes workspace image paths to a node that shares the Gateway workspace", async () => {
+    const previous = process.env.OPENCLAW_NODE_SHARED_WORKSPACE;
+    process.env.OPENCLAW_NODE_SHARED_WORKSPACE = "1";
+    try {
+      const invokeNode = vi.fn(async () => {
+        throw new Error("stop after dispatch");
+      });
+      vi.spyOn(nodeRuntime, "invokeNodeClaudeCliRun").mockImplementation(invokeNode);
+      const context = buildNodeContext();
+      context.params.images = [{ type: "image", data: "aGVsbG8=", mimeType: "image/png" }];
+
+      await executePreparedCliRun(context).catch(() => undefined);
+      expect(invokeNode).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(invokeNode.mock.calls[0])).toContain(".openclaw-cli-images/");
+    } finally {
+      if (previous === undefined) {
+        delete process.env.OPENCLAW_NODE_SHARED_WORKSPACE;
+      } else {
+        process.env.OPENCLAW_NODE_SHARED_WORKSPACE = previous;
+      }
+    }
+  });
+
   it("rejects prepared offloaded images before invoking a node-placed Claude session", async () => {
     const invokeNode = vi.fn();
     vi.spyOn(nodeRuntime, "invokeNodeClaudeCliRun").mockImplementation(invokeNode);
