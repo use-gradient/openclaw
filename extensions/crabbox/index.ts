@@ -5,7 +5,7 @@ import {
   CRABBOX_SANDBOX_BACKEND_ID,
   createCrabboxSandboxBackendFactory,
   createCrabboxSandboxBackendManager,
-  resolveCrabboxSandboxWorkdir,
+  createCrabboxSandboxWorkdirResolver,
 } from "./src/crabbox-sandbox-backend.js";
 import { resolveCrabboxSandboxConfig } from "./src/crabbox-sandbox-config.js";
 import { mintCrabboxSandboxLeaseId } from "./src/crabbox-sandbox-lease.js";
@@ -98,7 +98,7 @@ export default definePluginEntry({
         factory: createCrabboxSandboxBackendFactory(backendDependencies),
         reserveRuntimeId: mintCrabboxSandboxLeaseId,
         manager: createCrabboxSandboxBackendManager(backendDependencies),
-        resolveWorkdir: resolveCrabboxSandboxWorkdir,
+        resolveWorkdir: createCrabboxSandboxWorkdirResolver(sandboxConfig),
       });
       api.lifecycle.registerRuntimeLifecycle({
         id: "crabbox-sandbox-cleanup",

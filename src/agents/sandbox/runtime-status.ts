@@ -593,6 +593,8 @@ function resolveSandboxRuntimeStatusForClassification(
   mode: SandboxConfig["mode"];
   sandboxed: boolean;
   toolPolicy: SandboxToolPolicyResolved;
+  /** Session creator's profile, resolved only for `scope: "agentProfile"` runtime keying. */
+  creatorProfileId?: string;
 } & SandboxRuntimeIsolation {
   const {
     sessionKey,
@@ -660,6 +662,7 @@ function resolveSandboxRuntimeStatusForClassification(
     mainSessionKey,
     mode: sandboxCfg.mode,
     ...isolation,
+    ...(sandboxCfg.scope === "agentProfile" && profileId ? { creatorProfileId: profileId } : {}),
     sandboxed: params.grant !== undefined || isSandboxed(classification, session?.existing),
     toolPolicy: resolveSandboxToolPolicyForAgent(cfg, classificationAgentId),
   };

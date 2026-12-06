@@ -53,7 +53,7 @@ function resolveSandboxWorkspaceDir(root: string, sessionKey: string) {
 
 /** Resolves workspace-qualified registry identity for non-shared sandbox lifetimes. */
 function resolveSandboxScopeKey(
-  scope: "session" | "agent" | "shared",
+  scope: "session" | "agent" | "agentProfile" | "shared",
   sessionKey: string,
   workspaceDir: string,
   agentId?: string,

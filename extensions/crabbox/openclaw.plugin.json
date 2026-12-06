@@ -71,6 +71,11 @@
             "pattern": "^\\d+(?:ms|s|m|h)$",
             "description": "Idle release passed to crabbox warmup --idle-timeout."
           },
+          "sharedWorkspaceMount": {
+            "type": "string",
+            "pattern": "^/.+",
+            "description": "Absolute path of a filesystem (for example EFS) mounted at the same path on the Gateway and inside every sandbox lease. Agent workspaces below it are used in place, so every lease of an agent edits the same files instead of a seeded copy. Requires workspaceAccess=rw."
+          },
           "binary": {
             "type": "string",
             "minLength": 1,

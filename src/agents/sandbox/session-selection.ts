@@ -48,11 +48,21 @@ export async function resolveSandboxSession(params: {
       sessionKey: `${rawSessionKey}:skills:${hashTextSha256(JSON.stringify(librarySelections))}`,
     };
   }
+  // `agentProfile`: one runtime per agent and session creator, sharing the agent's
+  // workspace (unlike role-required sandboxes, workspace access is not capped).
+  // Sessions without a profile creator share the agent's runtime.
+  const agentProfile = configured.scope === "agentProfile";
+  const existingSubject = runtime.isolationSubject;
+  if (agentProfile && !existingSubject && runtime.creatorProfileId) {
+    Object.assign(runtime, {
+      isolationSubject: { kind: "profile" as const, profileId: runtime.creatorProfileId },
+    });
+  }
   // Docker and browser backends replace shared scope keys with a literal name;
   // agent scope lets the prepared isolation subject own every sandbox resource.
   const cfg = runtime.sandboxRequired
     ? { ...configured, scope: "agent" as const, workspaceAccess: runtime.workspaceAccess }
-    : librarySelections?.length
+    : librarySelections?.length || agentProfile
       ? { ...configured, scope: "agent" as const }
       : configured;
   return { rawSessionKey, runtime, cfg };

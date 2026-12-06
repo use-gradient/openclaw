@@ -9,7 +9,7 @@ function formatSandboxRecreateHint(params: Parameters<typeof handleHotSandboxCon
   if (params.scope === "session") {
     return formatCliCommand(`${command} --session ${params.sessionKey}`);
   }
-  if (params.scope === "agent") {
+  if (params.scope === "agent" || params.scope === "agentProfile") {
     const agentId = resolveSandboxAgentId(params.sessionKey) ?? "main";
     return formatCliCommand(`${command} --agent ${agentId}`);
   }

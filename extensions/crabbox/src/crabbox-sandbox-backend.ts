@@ -1,3 +1,4 @@
+import path from "node:path";
 // Crabbox owns provider admission and execution; the shared remote-shell backend
 // owns workspace seeding, skills, workdir validation, and file operations.
 import { coerceErrorMessage } from "openclaw/plugin-sdk/error-runtime";
@@ -215,9 +216,16 @@ export function createCrabboxSandboxBackendFactory(
       throw error;
     }
     assertRuntimeCurrent();
+    const sharedWorkspaceDir = resolveSharedWorkspaceDir(client.pluginConfig, params);
     return createRemoteShellSandboxBackend(params, {
       backendId: CRABBOX_SANDBOX_BACKEND_ID,
       runtimeId,
+      // A shared mount (for example EFS) exposes the agent workspace at the same
+      // path on every lease: no seeding, and every lease of the agent edits the
+      // same files as the Gateway.
+      ...(sharedWorkspaceDir
+        ? { preprovisionedWorkdir: { runtimeId, remoteWorkspaceDir: sharedWorkspaceDir } }
+        : {}),
       configLabel: configLabel(client.pluginConfig),
       configLabelKind: "Lease",
       createSession: async () =>
@@ -281,6 +289,30 @@ export function createCrabboxSandboxBackendManager(
       }
     },
   };
+}
+
+/**
+ * With `sandbox.sharedWorkspaceMount`, an agent workspace below that mount is
+ * mounted at the identical path inside every lease, so the remote workspace is
+ * the host workspace itself rather than a per-scope copy.
+ */
+export function resolveSharedWorkspaceDir(
+  config: Pick<ResolvedCrabboxSandboxConfig, "sharedWorkspaceMount">,
+  params: Pick<CreateSandboxBackendParams, "agentWorkspaceDir" | "cfg">,
+): string | undefined {
+  const mount = config.sharedWorkspaceMount?.replace(/\/+$/, "");
+  if (!mount || params.cfg.workspaceAccess !== "rw") {
+    return undefined;
+  }
+  const workspace = path.posix.normalize(params.agentWorkspaceDir);
+  return workspace.startsWith(`${mount}/`) ? workspace : undefined;
+}
+
+export function createCrabboxSandboxWorkdirResolver(
+  config: Pick<ResolvedCrabboxSandboxConfig, "sharedWorkspaceMount">,
+): (params: CreateSandboxBackendParams) => string {
+  return (params) =>
+    resolveSharedWorkspaceDir(config, params) ?? resolveCrabboxSandboxWorkdir(params);
 }
 
 export function resolveCrabboxSandboxWorkdir(params: CreateSandboxBackendParams): string {

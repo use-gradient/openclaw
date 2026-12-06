@@ -105,7 +105,8 @@ function configuredSnapshot(config: OpenClawConfig, agentId: string): AccessSnap
     },
     sandbox: {
       mode: sandbox.mode,
-      scope: sandbox.scope,
+      // Disclosure keeps the published contract: a per-creator agent scope is still agent-scoped.
+      scope: sandbox.scope === "agentProfile" ? "agent" : sandbox.scope,
       workspaceAccess: sandbox.workspaceAccess,
       backend:
         sandbox.backend === "docker" || sandbox.backend === "ssh" ? sandbox.backend : "other",

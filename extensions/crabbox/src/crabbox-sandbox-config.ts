@@ -7,7 +7,14 @@ import { isRecord, normalizeOptionalString } from "openclaw/plugin-sdk/string-co
  */
 export type ResolvedCrabboxSandboxConfig = Partial<Record<(typeof FIELDS)[number], string>>;
 
-const FIELDS = ["provider", "class", "binary", "ttl", "idleTimeout"] as const;
+const FIELDS = [
+  "provider",
+  "class",
+  "binary",
+  "ttl",
+  "idleTimeout",
+  "sharedWorkspaceMount",
+] as const;
 
 /** Returns undefined when no sandbox block is configured; the backend then stays unregistered. */
 export function resolveCrabboxSandboxConfig(
@@ -31,6 +38,10 @@ export function resolveCrabboxSandboxConfig(
       throw new Error(`Crabbox sandbox.${key} must be a non-empty string.`);
     }
     resolved[key] = trimmed;
+  }
+  const mount = resolved.sharedWorkspaceMount;
+  if (mount !== undefined && (!mount.startsWith("/") || mount === "/")) {
+    throw new Error("Crabbox sandbox.sharedWorkspaceMount must be an absolute, non-root path.");
   }
   return resolved;
 }

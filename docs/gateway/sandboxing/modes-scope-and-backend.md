@@ -13,7 +13,7 @@ Three independent settings control sandbox behavior:
 | Setting | Key                               | Values                                            | Default  |
 | ------- | --------------------------------- | ------------------------------------------------- | -------- |
 | Mode    | `agents.defaults.sandbox.mode`    | `off`, `non-main`, `all`                          | `off`    |
-| Scope   | `agents.defaults.sandbox.scope`   | `agent`, `session`, `shared`                      | `agent`  |
+| Scope   | `agents.defaults.sandbox.scope`   | `agent`, `agentProfile`, `session`, `shared`      | `agent`  |
 | Backend | `agents.defaults.sandbox.backend` | `docker`, `podman`, `ssh`, `openshell`, `crabbox` | `docker` |
 
 **Mode** controls when sandboxing applies:
@@ -73,6 +73,7 @@ execution placement remain independently enforced. See
 
 - `agent`: one container per agent.
 - `session`: one container per session.
+- `agentProfile`: one container per agent and session creator profile. Each person gets their own runtime, reused across their sessions, while every runtime uses the agent's workspace with the configured access (unlike a role-required sandbox, `rw` is not capped). Sessions without a profile creator, such as channel or scheduled runs, share the agent's runtime.
 - `shared`: one container shared by all sandboxed sessions (per-agent `docker`/`ssh`/`browser` overrides are ignored under this scope).
 
 For ordinary `session` scope, `/new` and `/reset` reset conversation context
