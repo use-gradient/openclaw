@@ -27,6 +27,7 @@ import {
 import { resolveSandboxRuntimeStatusAsync } from "../agents/sandbox/runtime-status.js";
 import { createScheduledMessageInvocationAdmission } from "../agents/scheduled-message-invocation.js";
 import { resolveScheduledToolCallerContext } from "../agents/scheduled-tool-policy.js";
+import { resolveSessionPermissionExecMode } from "../agents/session-permission-exec-mode.js";
 import { applySwarmCollectorToolContract } from "../agents/subagents/swarm/swarm-collector-capability.js";
 import { resolveCoreToolFactoryFamily } from "../agents/tool-catalog.js";
 import { buildDeclaredToolAllowlistContext } from "../agents/tool-policy-declared-context.js";
@@ -75,6 +76,7 @@ import {
   resolveGatewayRequesterToolPolicies,
   resolveGatewaySenderAuthority,
 } from "./tool-resolution-authority.js";
+import { resolveLoopbackSandbox } from "./tool-resolution-sandbox.js";
 
 type GatewayScopedToolSurface = "http" | "loopback";
 
@@ -111,6 +113,8 @@ export async function resolveGatewayScopedTools(
      * the loopback server. Run-contract tools re-check it before they write.
      */
     isGrantCurrent?: () => boolean;
+    /** Loopback client grant; scopes the sandbox context held for this CLI run. */
+    grantToken?: string;
     /** Authenticated standalone invocation lifetime supplied by its HTTP/RPC owner. */
     assertInvocationCurrent?: () => void;
     /** SQL-safe input policy, separate from invocation authority that may read state. */
@@ -501,36 +505,69 @@ export async function resolveGatewayScopedTools(
   const mediatedToolFamilies = new Set(Array.from(mediatedToolNames, resolveCoreToolFactoryFamily));
   const includeMediatedBaseCodingTools = mediatedToolFamilies.has("base-coding");
   const includeMediatedShellTools = mediatedToolFamilies.has("shell");
-  const mediatedCodingTools =
-    surface === "loopback" && (includeMediatedBaseCodingTools || includeMediatedShellTools)
-      ? await createOpenClawCodingToolsInternalAsync({
-          ...commonToolOptions(),
-          sessionEventSourcePolicy: params.sessionEventSourcePolicy,
-          agentId: policyAgentId,
-          sessionKey: runtimePolicySessionKey,
-          runSessionKey: params.sessionKey,
-          operationalRunInstance: params.admittedRunContext?.operationalRunInstance,
-          cwd: params.cwd?.trim() || workspaceDir,
-          messageProvider: params.messageProvider,
-          messageChannel: params.messageProvider,
-          currentChannelId: params.currentChannelId,
-          currentThreadTs: params.currentThreadTs,
-          channelContext: params.channelContext,
-          groupId: params.groupId,
-          groupChannel: params.groupChannel,
-          groupSpace: params.groupSpace,
-          spawnedBy: params.spawnedBy,
-          senderId: params.channelContext?.sender?.id,
-          senderName: params.senderName,
-          senderUsername: params.senderUsername,
-          senderE164: params.senderE164,
-          conversationToolPolicy: params.conversationToolPolicy,
-          inputProvenance: params.inputProvenance,
-          trustedInternalHandoff: params.trustedInternalHandoff,
-          trigger: params.trigger,
-          approvalReviewerDeviceId: params.approvalReviewerDeviceId,
-          runtimeToolAllowlist: [...mediatedToolNames],
-          exec: execDefaults
+  const includeMediatedCodingTools =
+    surface === "loopback" && (includeMediatedBaseCodingTools || includeMediatedShellTools);
+  // A runtime's own sandbox only covers its own tools, but these coding tools are
+  // OpenClaw's: they run in this process for the CLI, so a sandboxed session must
+  // get the same sandbox the embedded runtime would build. Fails closed.
+  const mediatedSandbox =
+    includeMediatedCodingTools && sandboxed
+      ? await resolveLoopbackSandbox({
+          config: params.cfg,
+          sandboxRuntime,
+          sessionKey: params.sessionKey,
+          workspaceDir,
+          execOverrides: params.execOverrides,
+          admittedRunContext: params.admittedRunContext,
+          grantToken: params.grantToken,
+          isGrantCurrent: params.isGrantCurrent,
+          assertCurrent,
+        })
+      : undefined;
+  assertCurrent();
+  const mediatedCodingTools = includeMediatedCodingTools
+    ? await createOpenClawCodingToolsInternalAsync({
+        ...commonToolOptions(),
+        ...(mediatedSandbox
+          ? { sandbox: mediatedSandbox.sandbox, workspaceDir: mediatedSandbox.workspaceDir }
+          : {}),
+        sessionEventSourcePolicy: params.sessionEventSourcePolicy,
+        agentId: policyAgentId,
+        sessionKey: runtimePolicySessionKey,
+        runSessionKey: params.sessionKey,
+        operationalRunInstance: params.admittedRunContext?.operationalRunInstance,
+        cwd: mediatedSandbox ? mediatedSandbox.workspaceDir : params.cwd?.trim() || workspaceDir,
+        messageProvider: params.messageProvider,
+        messageChannel: params.messageProvider,
+        currentChannelId: params.currentChannelId,
+        currentThreadTs: params.currentThreadTs,
+        channelContext: params.channelContext,
+        groupId: params.groupId,
+        groupChannel: params.groupChannel,
+        groupSpace: params.groupSpace,
+        spawnedBy: params.spawnedBy,
+        senderId: params.channelContext?.sender?.id,
+        senderName: params.senderName,
+        senderUsername: params.senderUsername,
+        senderE164: params.senderE164,
+        conversationToolPolicy: params.conversationToolPolicy,
+        inputProvenance: params.inputProvenance,
+        trustedInternalHandoff: params.trustedInternalHandoff,
+        trigger: params.trigger,
+        approvalReviewerDeviceId: params.approvalReviewerDeviceId,
+        runtimeToolAllowlist: [...mediatedToolNames],
+        // In a sandbox, exec takes the embedded runtime's inputs: explicit overrides
+        // and the session mode. The resolved defaults carry the sandbox host's
+        // implicit "deny" floor, which as an explicit value would refuse every command.
+        exec: mediatedSandbox
+          ? {
+              ...params.execOverrides,
+              ...(sessionPermissionPolicy
+                ? { mode: resolveSessionPermissionExecMode(sessionPermissionPolicy) }
+                : {}),
+              elevated: params.bashElevated,
+            }
+          : execDefaults
             ? {
                 host: execDefaults.host,
                 // A display mode must not replace an unrepresentable exact policy.
@@ -544,16 +581,16 @@ export async function resolveGatewayScopedTools(
                 elevated: params.bashElevated,
               }
             : undefined,
-          scheduledToolPolicy: params.scheduledToolPolicy,
-          toolConstructionPlan: {
-            includeBaseCodingTools: includeMediatedBaseCodingTools,
-            includeShellTools: includeMediatedShellTools,
-            includeChannelTools: false,
-            includeOpenClawTools: false,
-            includePluginTools: false,
-          },
-        })
-      : [];
+        scheduledToolPolicy: params.scheduledToolPolicy,
+        toolConstructionPlan: {
+          includeBaseCodingTools: includeMediatedBaseCodingTools,
+          includeShellTools: includeMediatedShellTools,
+          includeChannelTools: false,
+          includeOpenClawTools: false,
+          includePluginTools: false,
+        },
+      })
+    : [];
   assertCurrent();
   // CLI backends already own their local shell. This extra surface is deliberately
   // fixed to node so it cannot become a second path to Gateway-local execution.

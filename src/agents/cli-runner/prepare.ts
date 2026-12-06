@@ -94,6 +94,7 @@ import {
   resolveRuntimeChannelPromptContext,
   resolveSessionPromptRoute,
 } from "../runtime-capabilities.js";
+import { resolveSandboxRuntimeStatusAsync } from "../sandbox/runtime-status.js";
 import { waitForSessionMaintenance } from "../session-maintenance/coordinator.js";
 import { resolveStableCliSkillAuthoring } from "../stable-skill-authoring.js";
 import { buildSystemPromptReport } from "../system-prompt-report.js";
@@ -1564,7 +1565,14 @@ async function prepareCliRunContextWithinReadFence(
         analysis: bootstrapAnalysis,
         warning: bootstrapPromptWarning,
       }),
-      sandbox: { mode: "off", sandboxed: false },
+      // Report the session's actual sandbox: the CLI bridge's OpenClaw tools honor it.
+      sandbox: await resolveSandboxRuntimeStatusAsync({
+        cfg: runConfig,
+        sessionKey: policySessionKey,
+        agentId: policyAgentId,
+        preparedSessionEntry:
+          policySessionKey === params.sessionKey ? params.sessionEntry : undefined,
+      }).then((status) => ({ mode: status.mode, sandboxed: status.sandboxed })),
       systemPrompt,
       injectedWorkspaceFiles: bootstrapInjectionStats,
       skillsPrompt: preparedSkills.prompt,

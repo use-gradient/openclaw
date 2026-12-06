@@ -367,6 +367,7 @@ async function constructMcpLoopbackTools(
     admittedRunContext: params.admittedRunContext,
     sessionEventSourcePolicy: params.sessionEventSourcePolicy,
     isGrantCurrent: params.isGrantCurrent,
+    grantToken: params.grantToken,
     excludeToolNames,
     mediatedToolNames: mediatedNativeTools,
     includeNodeExecTool,
