@@ -206,8 +206,12 @@ export async function executePreparedCliRun(
   const sentForkHandoff =
     handoff &&
     (usePluginOwnedExecution ? promptContext?.prependContext : prompt)?.includes(handoff);
+  // A node that sees the Gateway workspace at the same path (for example a shared network
+  // filesystem) reads the workspace-scoped image files like a local turn does.
+  const nodeSharesWorkspace = process.env.OPENCLAW_NODE_SHARED_WORKSPACE === "1";
   if (
     nodePlacement &&
+    !nodeSharesWorkspace &&
     ((params.images?.length ?? 0) > 0 ||
       (params.mediaImageLayout
         ? params.mediaImageLayout.slots.length > 0
@@ -239,11 +243,12 @@ export async function executePreparedCliRun(
       sentImages = inherited.flatMap((image) => context.forkImageSources?.get(image) ?? []);
     }
   }
-  const skipFileImages = nodePlacement || promptContext?.forkInputImages;
+  const skipFileImages = (nodePlacement && !nodeSharesWorkspace) || promptContext?.forkInputImages;
   const imagePayload = skipFileImages
     ? { prompt, imagePaths: [] as string[] }
     : await prepareCliPromptImagePayload({
-        backend,
+        // A node reads image files only through the shared workspace, never the Gateway's temp dir.
+        backend: nodePlacement ? { ...backend, imagePathScope: "workspace" } : backend,
         prompt,
         imagePrompt: params.imagePrompt,
         workspaceDir: context.workspaceDir,
