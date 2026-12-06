@@ -13,7 +13,9 @@ import {
   encodeNodeClaudeSkillMessage,
   NODE_CLAUDE_SKILLS_MESSAGE_BYTES,
   NODE_CLAUDE_WORKSHOP_CALL_BYTES,
+  NODE_CLAUDE_STEER_INPUT_BYTES,
   NODE_CLAUDE_WORKSHOP_RESULT_BYTES,
+  NodeClaudeSkillInputSchema,
   NodeClaudeSkillResultSchema,
   type NodeClaudeSkillInit,
 } from "../infra/node-claude-skill-protocol.js";
@@ -33,6 +35,8 @@ export async function prepareNodeClaudeSkillSession(io: OpenClawPluginNodeHostCo
   const pending = new Map<string, ReturnType<typeof createDeferredCore<CallToolResult>>>();
   let receivedInit = false;
   let closed = false;
+  // Same-turn user input: the run that owns Claude's stdin installs this while it accepts input.
+  let inputHandler: ((text: string) => Promise<boolean>) | undefined;
   let artifacts: Awaited<ReturnType<typeof materializeSkillResources>> | undefined;
   let directory: string | undefined;
   let server: http.Server | undefined;
@@ -45,6 +49,7 @@ export async function prepareNodeClaudeSkillSession(io: OpenClawPluginNodeHostCo
   };
   const revoke = () => {
     closed = true;
+    inputHandler = undefined;
     const error = new Error("Claude node skill invocation closed. Send a fresh message.");
     initialized.reject(error);
     for (const call of pending.values()) {
@@ -84,10 +89,39 @@ export async function prepareNodeClaudeSkillSession(io: OpenClawPluginNodeHostCo
         initialized.resolve(decodeNodeClaudeSkillInit(bytes));
         return;
       }
+      if (
+        bytes.byteLength >
+        Math.max(NODE_CLAUDE_WORKSHOP_RESULT_BYTES, NODE_CLAUDE_STEER_INPUT_BYTES + 1024)
+      ) {
+        throw new Error("Claude node skill message exceeds its limit.");
+      }
+      const value: unknown = JSON.parse(Buffer.from(bytes).toString("utf8"));
+      if (Value.Check(NodeClaudeSkillInputSchema, value)) {
+        // Answered once Claude takes the input (or cannot), never dropped silently: rejected
+        // input (turn finishing, not started, process gone) is delivered as the next turn.
+        const handler = inputHandler;
+        void (async () => {
+          let accepted: boolean;
+          try {
+            accepted = (await handler?.(value.text)) === true;
+          } catch {
+            accepted = false;
+          }
+          if (closed) {
+            return;
+          }
+          await frames.send(
+            encodeNodeClaudeSkillMessage(
+              { type: "input-ack", id: value.id, accepted },
+              NODE_CLAUDE_WORKSHOP_RESULT_BYTES,
+            ),
+          );
+        })().catch(() => {});
+        return;
+      }
       if (bytes.byteLength > NODE_CLAUDE_WORKSHOP_RESULT_BYTES) {
         throw new Error("Claude Workshop response exceeds its limit.");
       }
-      const value: unknown = JSON.parse(Buffer.from(bytes).toString("utf8"));
       if (!Value.Check(NodeClaudeSkillResultSchema, value)) {
         throw new Error("Invalid Claude Workshop response.");
       }
@@ -230,6 +264,9 @@ export async function prepareNodeClaudeSkillSession(io: OpenClawPluginNodeHostCo
       argv,
       catalog: artifacts?.snapshot.prompt ?? "",
       rewriteReferences: (text: string) => artifacts?.rewriteReferences(text) ?? text,
+      setInputHandler: (handler: ((text: string) => Promise<boolean>) | undefined) => {
+        inputHandler = closed ? undefined : handler;
+      },
       writeStdout: async (text: string) => {
         assertCurrent();
         await frames.send(

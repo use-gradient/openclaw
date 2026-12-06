@@ -23,6 +23,8 @@ import { registerAgentRunDelegatedAuthorityClosedHandler } from "../infra/agent-
 import {
   NODE_CLAUDE_SKILLS_CAPABILITY,
   NODE_CLAUDE_SKILLS_MESSAGE_BYTES,
+  NODE_CLAUDE_STEER_CAPABILITY,
+  NODE_CLAUDE_STEER_INPUT_BYTES,
   NODE_CLAUDE_WORKSHOP_CALL_BYTES,
   NODE_CLAUDE_WORKSHOP_RESULT_BYTES,
   NodeClaudeSkillUpstreamSchema,
@@ -60,12 +62,38 @@ export async function prepareNodeClaudeSkillRuntime(
   signal: AbortSignal,
 ): Promise<NodeClaudeSkillRuntime | undefined> {
   const run = context.params;
-  if (
-    run.controlOperation ||
-    (!run.skillsSnapshot?.librarySelections?.length && !context.nodeSkillWorkshop)
-  ) {
+  if (run.controlOperation) {
     return undefined;
   }
+  const gateway = getInProcessGatewayRequestContext();
+  const target = context.executionTarget;
+  const node =
+    target.kind === "node" ? gateway?.nodeRegistry.get(target.placement.nodeId) : undefined;
+  const needsSkills = Boolean(
+    run.skillsSnapshot?.librarySelections?.length || context.nodeSkillWorkshop,
+  );
+  if (!needsSkills) {
+    // Same-turn input travels over this channel too: a steerable turn opens it without skills.
+    // Steering is optional, so a channel it cannot open leaves the turn as it was.
+    if (
+      !run.replyOperation ||
+      !node?.caps.includes(NODE_CLAUDE_STEER_CAPABILITY) ||
+      !node.caps.includes(NODE_CLAUDE_SKILLS_CAPABILITY) ||
+      !resolveAdmittedRunActiveAssertion(run.admittedRunContext, signal) ||
+      !run.sessionKey
+    ) {
+      return undefined;
+    }
+    return await openNodeClaudeSkillRuntime(context, signal).catch(() => undefined);
+  }
+  return await openNodeClaudeSkillRuntime(context, signal);
+}
+
+async function openNodeClaudeSkillRuntime(
+  context: PreparedCliRunContext,
+  signal: AbortSignal,
+): Promise<NodeClaudeSkillRuntime> {
+  const run = context.params;
   const gateway = getInProcessGatewayRequestContext();
   const target = context.executionTarget;
   const node =
@@ -285,6 +313,8 @@ export async function invokeNodeClaudeSkillRuntime(params: {
   invocation: Parameters<NodeRegistry["invoke"]>[0];
   runtime: NodeClaudeSkillRuntime;
   onProgress: (chunk: string) => void;
+  /** Same-turn input (steering) once the node is ready; resolves whether the node took it. */
+  onInputReady?: (send: (text: string) => Promise<boolean>) => void;
 }) {
   const { runtime, registry } = params;
   runtime.assertCurrent();
@@ -311,6 +341,37 @@ export async function invokeNodeClaudeSkillRuntime(params: {
   const handlers = createPluginToolsMcpHandlers(runtime.workshop ? [runtime.workshop] : []);
   const calls = new Set<string>();
   const callbacks = new Set<Promise<void>>();
+  const inputAcks = new Map<string, (accepted: boolean) => void>();
+  let inputSeq = 0;
+  const settleInputAcks = () => {
+    for (const resolve of inputAcks.values()) {
+      resolve(false);
+    }
+    inputAcks.clear();
+  };
+  const sendInput = async (text: string): Promise<boolean> => {
+    if (signal.aborted) {
+      return false;
+    }
+    assertCurrent();
+    inputSeq += 1;
+    const id = `input-${inputSeq}`;
+    const acknowledged = new Promise<boolean>((resolve) => {
+      inputAcks.set(id, resolve);
+    });
+    try {
+      await endpoint.send(
+        encodeNodeClaudeSkillMessage(
+          { type: "input", id, text },
+          NODE_CLAUDE_STEER_INPUT_BYTES + 1024,
+        ),
+      );
+    } catch (error) {
+      inputAcks.delete(id);
+      throw error;
+    }
+    return await acknowledged;
+  };
   const endpoint = createNodeDuplexEndpoint({
     requireReady: true,
     maxMessageBytes: NODE_CLAUDE_SKILLS_MESSAGE_BYTES,
@@ -327,6 +388,7 @@ export async function invokeNodeClaudeSkillRuntime(params: {
           await endpoint.send(
             encodeNodeClaudeSkillMessage(runtime.init, NODE_CLAUDE_SKILLS_MESSAGE_BYTES),
           );
+          params.onInputReady?.(sendInput);
         },
         { checkAfter: false },
       ).catch((error: unknown) => controller.abort(error));
@@ -341,6 +403,11 @@ export async function invokeNodeClaudeSkillRuntime(params: {
     const message: unknown = JSON.parse(Buffer.from(bytes).toString("utf8"));
     if (!Value.Check(NodeClaudeSkillUpstreamSchema, message)) {
       throw new Error("Invalid paired-node skill message.");
+    }
+    if (message.type === "input-ack") {
+      inputAcks.get(message.id)?.(message.accepted);
+      inputAcks.delete(message.id);
+      return;
     }
     if (message.type === "stdout") {
       await runWithSessionSourceScope(
@@ -407,6 +474,7 @@ export async function invokeNodeClaudeSkillRuntime(params: {
   } finally {
     // Revoke synchronously before awaiting any callback or artifact cleanup.
     controller.abort();
+    settleInputAcks();
     signal.removeEventListener("abort", abort);
     endpoint.close();
     await Promise.allSettled(callbacks);

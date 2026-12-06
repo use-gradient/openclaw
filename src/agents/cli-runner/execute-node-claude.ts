@@ -5,11 +5,14 @@ import { invokeNodeClaudeCliRun } from "../../gateway/node-agent-cli-runtime.js"
 import { prepareNodeClaudeSkillRuntime } from "../../gateway/node-claude-skill-runtime.js";
 import { createAbortError } from "../../infra/abort-signal.js";
 import type { ExecAsk, ExecSecurity, SystemRunApprovalPlan } from "../../infra/exec-approvals.js";
+import { NODE_CLAUDE_STEER_CAPABILITY } from "../../infra/node-claude-skill-protocol.js";
+import type { CliBackendMessageInjection } from "../../plugins/cli-backend.types.js";
 import type { RunExit } from "../../process/supervisor/types.js";
 import {
   registerExecApprovalRequestForHostOrThrow,
   resolveRegisteredExecApprovalDecision,
 } from "../bash-tools.exec-approval-request.js";
+import { createSteeredCliMessageInjection } from "./execute-plugin.steered-transcript.js";
 import { attachCliReplyBackend } from "./execution-target.js";
 import type { NodeClaudePlacement, PreparedCliRunContext } from "./types.js";
 
@@ -119,6 +122,45 @@ function parseNodeClaudeApprovalRequired(
   };
 }
 
+/**
+ * Same-turn input for a Claude turn on a paired node. The node writes it to the running Claude
+ * CLI and answers once Claude takes it; until then, or if it cannot, the message stays queued
+ * for the next turn. The node has no private context channel, so per-input context travels
+ * after the text, like the opening prompt's (see stripCliAppendedTurnContext).
+ */
+function createNodeClaudeMessageInjection(signal: AbortSignal) {
+  let send: ((text: string) => Promise<boolean>) | undefined;
+  let finished = false;
+  const injection: CliBackendMessageInjection = {
+    isAvailable: () => Boolean(send) && !finished && !signal.aborted,
+    async queueMessage(text, withCurrent, options) {
+      const context = options?.promptContext;
+      const composed = [text, context?.prependContext, context?.appendContext]
+        .filter((part): part is string => Boolean(part))
+        .join("\n\n");
+      let delivery: Promise<boolean> | undefined;
+      await withCurrent(() => {
+        if (!send || finished || signal.aborted) {
+          throw new Error("The paired-node Claude CLI turn cannot accept more input.");
+        }
+        delivery = send(composed);
+      });
+      if (!delivery || !(await delivery)) {
+        throw new Error("The paired-node Claude CLI turn ended before it took the input.");
+      }
+    },
+  };
+  return {
+    injection,
+    onInputReady: (next: (text: string) => Promise<boolean>) => {
+      send = next;
+    },
+    finish: () => {
+      finished = true;
+    },
+  };
+}
+
 export function createCliAbortError(): Error {
   return createAbortError("CLI run aborted");
 }
@@ -155,7 +197,14 @@ export async function executeNodeClaudeRun(params: {
   if (contextParams.abortSignal?.aborted) {
     abortNodeRun();
   }
-  const detachReplyBackend = attachCliReplyBackend(contextParams, abortNodeRun);
+  const nodeInput = createNodeClaudeMessageInjection(nodeRunAbortSignal);
+  const detachReplyBackend = attachCliReplyBackend(contextParams, abortNodeRun, {
+    messageInjectionV2: createSteeredCliMessageInjection({
+      getInjection: () => nodeInput.injection,
+      signal: nodeRunAbortSignal,
+      context: params.context,
+    }),
+  });
   const hardTimeoutResult = () => ({
     ok: false,
     error: {
@@ -169,6 +218,9 @@ export async function executeNodeClaudeRun(params: {
   try {
     nodeRunAbortSignal.throwIfAborted();
     skillRuntime = await prepareNodeClaudeSkillRuntime(params.context, nodeRunAbortSignal);
+    const streamInput =
+      skillRuntime?.node.caps.includes(NODE_CLAUDE_STEER_CAPABILITY) === true &&
+      contextParams.replyOperation !== undefined;
     const systemPrompt = skillRuntime?.skillsPrompt
       ? [params.nodeSystemPrompt, skillRuntime.skillsPrompt].filter(Boolean).join("\n\n")
       : params.nodeSystemPrompt;
@@ -207,6 +259,7 @@ export async function executeNodeClaudeRun(params: {
         onProgress: params.consumeStdout,
         signal: skillRuntime?.signal ?? nodeAbortController.signal,
         ...(skillRuntime ? { skillRuntime } : {}),
+        ...(streamInput ? { streamInput: true, onInputReady: nodeInput.onInputReady } : {}),
       });
     };
     nodeResult = await invokeNode();
@@ -266,6 +319,7 @@ export async function executeNodeClaudeRun(params: {
     }
     nodeResult = hardTimeoutResult();
   } finally {
+    nodeInput.finish();
     if (skillRuntime?.signal.aborted) {
       nodeAbortController.abort();
     }

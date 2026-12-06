@@ -15,7 +15,10 @@ import {
   setRuntimeConfigSnapshot,
 } from "../config/runtime-snapshot.js";
 import { upsertSessionEntryCore } from "../config/sessions/session-accessor.js";
-import { NODE_CLAUDE_SKILLS_CAPABILITY } from "../infra/node-claude-skill-protocol.js";
+import {
+  NODE_CLAUDE_SKILLS_CAPABILITY,
+  NODE_CLAUDE_STEER_CAPABILITY,
+} from "../infra/node-claude-skill-protocol.js";
 import { NODE_AGENT_CLI_CLAUDE_RUN_COMMAND } from "../infra/node-commands.js";
 import { createNodeDuplexEndpoint } from "../infra/node-duplex-framing.js";
 import { resolveNodeHostGatewayPlatformIdentity } from "../node-host/gateway-platform-identity.js";
@@ -24,6 +27,7 @@ import { runClaudeCliNodeCommand } from "../node-host/invoke-agent-cli-claude.js
 import type { NodeInvokeRequestPayload } from "../node-host/invoke-types.js";
 import { withPluginRuntimeGatewayContextResolver } from "../plugins/runtime/gateway-request-scope.js";
 import type { OpenClawPluginNodeHostCommandIo } from "../plugins/types.js";
+import type { ReplyBackendMessageInjectionV2 } from "../sessions/session-controller.contracts.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import {
   loadSkillLibrarySelection,
@@ -67,6 +71,7 @@ async function fixture(
     managed?: boolean;
     authoring?: boolean;
     capability?: boolean;
+    steer?: boolean;
     resolveCurrentPairingState?: NodeRegistryOptions["resolveCurrentPairingState"];
   } = {},
 ) {
@@ -281,7 +286,12 @@ async function fixture(
           ...resolveNodeHostGatewayPlatformIdentity(process.platform),
         },
         device: { id: "node-1" },
-        caps: options.capability === false ? [] : [NODE_CLAUDE_SKILLS_CAPABILITY],
+        caps:
+          options.capability === false
+            ? []
+            : options.steer
+              ? [NODE_CLAUDE_SKILLS_CAPABILITY, NODE_CLAUDE_STEER_CAPABILITY]
+              : [NODE_CLAUDE_SKILLS_CAPABILITY],
         commands: [NODE_AGENT_CLI_CLAUDE_RUN_COMMAND],
       },
     } as GatewayWsClient,
@@ -431,6 +441,45 @@ it("keeps the original request and raw progress for turns without managed skills
   expect(executed.result.exitCode, executed.result.stderr).toBe(0);
   expect(f.requests[0]).not.toHaveProperty("skillRuntime");
   expect(JSON.parse(f.output())).toEqual({ type: "result", result: "hello", args: ["-p"] });
+});
+
+// Synthetic Claude: confirms each stream-json input, answers once the steer arrives.
+const steerScript = `
+const rl=require('node:readline').createInterface({input:process.stdin}); const seen=[];
+rl.on('line',l=>{const m=JSON.parse(l); seen.push(m.message.content);
+ console.log(JSON.stringify({type:'command_lifecycle',command_uuid:m.uuid,state:'started'}));
+ if(seen.length===1) console.log(JSON.stringify({type:'system',subtype:'waiting'}));
+ else console.log(JSON.stringify({type:'result',result:seen.join('|'),args:process.argv.slice(2)}));});
+rl.on('close',()=>process.exit(0));`;
+
+it("steers a running node turn without skills when the node advertises steering", async () => {
+  await using f = await fixture(steerScript, { steer: true });
+  let handle: { messageInjectionV2?: ReplyBackendMessageInjectionV2 } | undefined;
+  f.context.params.replyOperation = {
+    attachBackend: (next: typeof handle) => {
+      handle = next;
+    },
+    detachBackend: () => {
+      handle = undefined;
+    },
+  } as unknown as typeof f.context.params.replyOperation;
+  const execution = f.execute();
+  await vi.waitFor(() => expect(f.output()).toContain('"waiting"'), { timeout: 5_000 });
+  const injection = handle?.messageInjectionV2;
+  expect(injection?.isAvailable()).toBe(true);
+  await injection!.queueMessage("steer", undefined, () => {});
+  const executed = await execution;
+  expect(executed.result.exitCode, executed.result.stderr).toBe(0);
+  expect(f.requests[0]).toMatchObject({ streamInput: true, skillRuntime: true });
+  const result = JSON.parse(f.output().trim().split("\n").at(-1)!) as {
+    result: string;
+    args: string[];
+  };
+  expect(result.result).toBe("hello|steer");
+  expect(result.args).toEqual(
+    expect.arrayContaining(["--input-format", "stream-json", "--replay-user-messages"]),
+  );
+  expect(handle).toBeUndefined();
 });
 
 it("requires the additive node capability before dispatching a selected bundle", async () => {

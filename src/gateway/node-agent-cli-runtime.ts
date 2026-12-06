@@ -32,6 +32,9 @@ export async function invokeNodeClaudeCliRun(params: {
   onProgress: (chunk: string) => void;
   signal?: AbortSignal;
   skillRuntime?: NodeClaudeSkillRuntime;
+  /** Keep Claude's stdin open for same-turn input; requires the skill runtime. */
+  streamInput?: boolean;
+  onInputReady?: (send: (text: string) => Promise<boolean>) => void;
 }): Promise<NodeInvokeResult> {
   const context = getInProcessGatewayRequestContext();
   if (!context) {
@@ -92,6 +95,7 @@ export async function invokeNodeClaudeCliRun(params: {
       idleTimeoutMs: params.idleTimeoutMs,
       timeoutMs: params.timeoutMs,
       ...(params.skillRuntime ? { skillRuntime: true } : {}),
+      ...(params.skillRuntime && params.streamInput ? { streamInput: true } : {}),
     },
     timeoutMs: params.timeoutMs,
     idleTimeoutMs: params.idleTimeoutMs,
@@ -109,6 +113,7 @@ export async function invokeNodeClaudeCliRun(params: {
         invocation,
         runtime: params.skillRuntime,
         onProgress: params.onProgress,
+        ...(params.streamInput && params.onInputReady ? { onInputReady: params.onInputReady } : {}),
       })
     : await context.nodeRegistry.invoke(invocation);
 }

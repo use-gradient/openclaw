@@ -123,6 +123,7 @@ const ALLOWED_PARAMS = new Set([
   "idleTimeoutMs",
   "timeoutMs",
   "skillRuntime",
+  "streamInput",
 ]);
 
 export type ClaudeCliNodeRunParams = Awaited<ReturnType<typeof decodeClaudeCliNodeRunParams>>;
@@ -221,6 +222,9 @@ export async function decodeClaudeCliNodeRunParams(raw?: string | null) {
   if (value.skillRuntime !== undefined && value.skillRuntime !== true) {
     throw new Error("INVALID_REQUEST: skillRuntime must be true when supplied");
   }
+  if (value.streamInput !== undefined && value.streamInput !== true) {
+    throw new Error("INVALID_REQUEST: streamInput must be true when supplied");
+  }
   if (value.nativeAuthOnly !== undefined && value.nativeAuthOnly !== true) {
     throw new Error("INVALID_REQUEST: nativeAuthOnly must be true when supplied");
   }
@@ -283,6 +287,7 @@ export async function decodeClaudeCliNodeRunParams(raw?: string | null) {
   return {
     argv,
     ...(value.skillRuntime === true ? { skillRuntime: true as const } : {}),
+    ...(value.streamInput === true ? { streamInput: true as const } : {}),
     ...(value.nativeAuthOnly === true ? { nativeAuthOnly: true as const } : {}),
     ...(stdin !== undefined ? { stdin } : {}),
     ...(systemPrompt !== undefined ? { systemPrompt } : {}),
