@@ -1,7 +1,10 @@
 /** The node-local command surface owns both advertised commands and their capabilities. */
 import type { NodePluginToolDescriptor } from "../../packages/gateway-protocol/src/schema/nodes.js";
 import { SYSTEM_RUN_EXECUTION_CONTEXT_CAPABILITY } from "../../packages/gateway-protocol/src/system-run-execution-context.js";
-import { NODE_CLAUDE_SKILLS_CAPABILITY } from "../infra/node-claude-skill-protocol.js";
+import {
+  NODE_CLAUDE_SKILLS_CAPABILITY,
+  NODE_CLAUDE_STEER_CAPABILITY,
+} from "../infra/node-claude-skill-protocol.js";
 import {
   NODE_AGENT_CLI_CLAUDE_RUN_COMMAND,
   NODE_DEVICE_APPS_COMMAND,
@@ -63,6 +66,7 @@ export function buildNodeHostManifest(params: {
       NODE_CLAUDE_SKILLS_CAPABILITY,
       params.claudeEnabled ? [NODE_AGENT_CLI_CLAUDE_RUN_COMMAND] : [],
     ],
+    [NODE_CLAUDE_STEER_CAPABILITY, params.claudeEnabled ? [NODE_AGENT_CLI_CLAUDE_RUN_COMMAND] : []],
     ["screen", params.desktopStreamingEnabled ? [NODE_DESKTOP_STREAM_COMMAND] : []],
   ];
   const commands = [

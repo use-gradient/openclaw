@@ -11,6 +11,7 @@ import { getProcessSupervisor } from "../process/supervisor/index.js";
 import type { RunExit, SpawnSecretInput } from "../process/supervisor/types.js";
 import { truncateUtf8Suffix } from "../utils/utf8-truncate.js";
 import { prepareNodeClaudeSkillSession } from "./claude-skill-session.js";
+import { createClaudeSteering, withClaudeSteeringArgs } from "./claude-steering.js";
 import type { NodeHostClient } from "./client.js";
 import type { ClaudeCliNodeRunParams } from "./invoke-agent-cli-claude-params.js";
 import type { NodeInvokeRequestPayload, RunResult } from "./invoke-types.js";
@@ -82,6 +83,19 @@ export async function runClaudeCliNodeCommand(params: {
     if (params.signal?.aborted) {
       return cancelledResult();
     }
+    // Steering needs the duplex skill channel (input arrives over it) and an open stdin.
+    const steering =
+      params.request.streamInput === true && skillSession
+        ? createClaudeSteering({
+            setInputHandler: skillSession.setInputHandler,
+            rewrite: skillSession.rewriteReferences,
+          })
+        : undefined;
+    if (steering) {
+      argv = withClaudeSteeringArgs(argv);
+    }
+    const openingInput =
+      skillSession?.rewriteReferences(params.request.stdin ?? "") ?? params.request.stdin ?? "";
     const supervisor = getProcessSupervisor();
     const runId = randomUUID();
     let cancelled = false;
@@ -141,6 +155,24 @@ export async function runClaudeCliNodeCommand(params: {
       }
     };
 
+    const forwardStdout = (raw: Buffer) => {
+      if (raw.length === 0) {
+        return;
+      }
+      const retained = retain(raw);
+      captureTerminalLines(retained, false);
+      if (retained.length < raw.length) {
+        captureTerminalLines(raw.subarray(retained.length), true);
+      }
+      if (retained.length === 0) {
+        if (!skillSession) {
+          progress.queueHeartbeat();
+        }
+        return;
+      }
+      void writeProgress(decoder.write(retained));
+    };
+
     let exit: RunExit | undefined;
     let runError: Error | undefined;
     params.signal?.addEventListener("abort", abortRun, { once: true });
@@ -154,26 +186,14 @@ export async function runClaudeCliNodeCommand(params: {
         // Apply the cache-stable Git policy locally without extending the node wire contract.
         env: { ...(params.env ?? process.env), CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" },
         exactEnv: true,
-        input:
-          skillSession?.rewriteReferences(params.request.stdin ?? "") ?? params.request.stdin ?? "",
+        // A steerable turn keeps stdin open and writes its stream-json messages itself.
+        ...(steering ? { stdinMode: "pipe-open" as const } : { input: openingInput }),
         secretInput: params.secretInput,
         timeoutMs: params.timeoutMs ?? params.request.timeoutMs,
         noOutputTimeoutMs: params.request.idleTimeoutMs,
         captureOutput: false,
-        onStdoutRaw: (raw) => {
-          const retained = retain(raw);
-          captureTerminalLines(retained, false);
-          if (retained.length < raw.length) {
-            captureTerminalLines(raw.subarray(retained.length), true);
-          }
-          if (retained.length === 0) {
-            if (!skillSession) {
-              progress.queueHeartbeat();
-            }
-            return;
-          }
-          void writeProgress(decoder.write(retained));
-        },
+        // Steering forwards whole lines, marking a result interim while input waits.
+        onStdoutRaw: (chunk) => forwardStdout(steering ? steering.filter(chunk) : chunk),
         onStderrRaw: (raw) => {
           retain(raw);
           stderr = truncateUtf8Suffix(`${stderr}${stderrDecoder.write(raw)}`, STDERR_TAIL_BYTES);
@@ -186,6 +206,7 @@ export async function runClaudeCliNodeCommand(params: {
         abortRun();
       }
       const run = await runPromise;
+      steering?.attach(run.stdin, openingInput);
       if ((promptDir || cleanupSkillArtifacts) && run.waitForExtinction) {
         const ownedPromptDir = promptDir;
         const ownedSkillCleanup = cleanupSkillArtifacts;
@@ -212,10 +233,14 @@ export async function runClaudeCliNodeCommand(params: {
     } catch (error) {
       runError = error instanceof Error ? error : new Error(String(error));
     } finally {
+      steering?.close();
       params.signal?.removeEventListener("abort", abortRun);
       progress.stopHeartbeats();
     }
 
+    if (steering) {
+      forwardStdout(steering.flush());
+    }
     void writeProgress(decoder.end());
     terminalLineBuffer += terminalDecoder.end();
     stderr = truncateUtf8Suffix(`${stderr}${stderrDecoder.end()}`, STDERR_TAIL_BYTES);
