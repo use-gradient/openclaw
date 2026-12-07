@@ -1,6 +1,5 @@
 /* @vitest-environment jsdom */
 import "../../../ui/src/test-helpers/dom.setup.ts";
-import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   createFirstRunContext,
@@ -13,16 +12,16 @@ import { createSolidApplicationContextProvider } from "../../../ui/src/test-help
 import { waitForSolid } from "../../../ui/src/test-helpers/solid-settle.ts";
 import { createConfigFileSnapshot } from "../../config/io.snapshot-shared.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
-import { loadPluginManifest } from "../../plugins/manifest.js";
 import { initializeNativeSessionCatalogPreferences } from "../../plugins/native-session-catalog-config.js";
 import { createPluginMetadataSnapshotFixture } from "../../plugins/plugin-metadata.test-support.js";
 import { invoke, makeContext } from "./system-agent-setup.test-support.js";
 
-const braveManifestResult = loadPluginManifest(path.resolve("extensions/brave"));
-if (!braveManifestResult.ok) {
-  throw new Error(braveManifestResult.error);
-}
-const braveManifest = braveManifestResult.manifest;
+// A web-search provider plugin manifest (formerly the bundled Brave plugin).
+const braveManifest = {
+  id: "brave",
+  setup: { providers: [{ id: "brave", envVars: ["BRAVE_API_KEY"] }] },
+  contracts: { webSearchProviders: ["brave"] },
+};
 
 const fixture = vi.hoisted(() => ({
   config: {} as OpenClawConfig,
