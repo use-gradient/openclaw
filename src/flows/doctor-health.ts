@@ -32,7 +32,6 @@ import { resolveUpdateRehearsalRoot } from "../infra/update-rehearsal-paths.js";
 import { withPluginLoadDiagnostics } from "../plugins/load-diagnostics.js";
 import type { PluginDiagnostic } from "../plugins/manifest-types.js";
 import { resolveCommandProcessSignal, withCommandProcessScope } from "../process/exec-spawn.js";
-import { withDeferredDebugProxyCapture } from "../proxy-capture/runtime-deferral.js";
 import type { RuntimeEnv } from "../runtime.js";
 import { getAsyncWorkSignal } from "../shared/async-work-scope.js";
 import { UpdateSchemaRefusalError } from "../state/openclaw-update-schema-refusal.js";
@@ -61,68 +60,62 @@ export async function runDoctorHealthFlow(
     writeAuthority?.commandAuthority,
   );
   let requestedExit: (() => void) | undefined;
-  const run = () =>
-    withDeferredDebugProxyCapture(async (resumeCapture) => {
-      let preparedPreflight = databasePreflight;
-      // Snapshot-time generations must survive Doctor's own pre-maintenance reads.
-      const preserveSourceArtifacts = writeAuthority?.databaseGenerations ? true : undefined;
-      const preCaptureRehearsalRoot =
-        !writeAuthority?.postCoreSchemaRepair && (options.repair === true || options.yes === true)
-          ? resolveUpdateRehearsalRoot(process.env)
-          : undefined;
-      if (
-        process.env.OPENCLAW_UPDATE_IN_PROGRESS === "1" &&
-        !writeAuthority?.postCoreSchemaRepair
-      ) {
-        const { guardUpdateDoctorSchemaUpgrade, rehearseDeferredUpdateDoctorSchema } =
-          await import("../commands/doctor-update-schema-guard.js");
-        const guarded = await startup.withDoctorProgress(
-          formatDoctorProgressPhase("Update schema admission"),
-          () =>
-            guardUpdateDoctorSchemaUpgrade({
-              schemas: preparedPreflight,
-              runtime,
-              json: options.json,
-              statePublicationOnly: preCaptureRehearsalRoot !== undefined,
-              preserveSourceArtifacts,
-            }),
+  const run = async () => {
+    let preparedPreflight = databasePreflight;
+    // Snapshot-time generations must survive Doctor's own pre-maintenance reads.
+    const preserveSourceArtifacts = writeAuthority?.databaseGenerations ? true : undefined;
+    const preCaptureRehearsalRoot =
+      !writeAuthority?.postCoreSchemaRepair && (options.repair === true || options.yes === true)
+        ? resolveUpdateRehearsalRoot(process.env)
+        : undefined;
+    if (process.env.OPENCLAW_UPDATE_IN_PROGRESS === "1" && !writeAuthority?.postCoreSchemaRepair) {
+      const { guardUpdateDoctorSchemaUpgrade, rehearseDeferredUpdateDoctorSchema } =
+        await import("../commands/doctor-update-schema-guard.js");
+      const guarded = await startup.withDoctorProgress(
+        formatDoctorProgressPhase("Update schema admission"),
+        () =>
+          guardUpdateDoctorSchemaUpgrade({
+            schemas: preparedPreflight,
+            runtime,
+            json: options.json,
+            statePublicationOnly: preCaptureRehearsalRoot !== undefined,
+            preserveSourceArtifacts,
+          }),
+        options.json !== true,
+      );
+      if (!preCaptureRehearsalRoot) {
+        preparedPreflight = guarded ?? preparedPreflight;
+      }
+      if (!preCaptureRehearsalRoot && preparedPreflight?.updateSchemaRehearsal) {
+        const rehearsal = preparedPreflight;
+        await startup.withDoctorProgress(
+          formatDoctorProgressPhase("Update schema rehearsal"),
+          () => rehearseDeferredUpdateDoctorSchema(rehearsal, runtime, options.fullIntegrityCheck),
           options.json !== true,
         );
-        if (!preCaptureRehearsalRoot) {
-          preparedPreflight = guarded ?? preparedPreflight;
-        }
-        if (!preCaptureRehearsalRoot && preparedPreflight?.updateSchemaRehearsal) {
-          const rehearsal = preparedPreflight;
-          await startup.withDoctorProgress(
-            formatDoctorProgressPhase("Update schema rehearsal"),
-            () =>
-              rehearseDeferredUpdateDoctorSchema(rehearsal, runtime, options.fullIntegrityCheck),
-            options.json !== true,
-          );
-          return;
-        }
+        return;
       }
-      const resultPath = process.env[UPDATE_POST_INSTALL_DOCTOR_RESULT_PATH_ENV]?.trim();
-      return withPluginLoadDiagnostics((diagnostics) => {
-        const runDoctor = (capture = getUpdateDoctorConfigCapture()) =>
-          runDoctorHealthFlowWithResult(
-            (selectedRuntime, code) => {
-              requestedExit = () => startup.exitDoctorHealthFlow(selectedRuntime, code);
-            },
-            runtime,
-            options,
-            preparedPreflight,
-            diagnostics,
-            capture ? { resultPath, capture } : undefined,
-            writeAuthority,
-            resumeCapture,
-            preCaptureRehearsalRoot,
-          );
-        return resultPath
-          ? captureUpdateDoctorConfigWrites(resolveConfigPath(), runDoctor, writeAuthority)
-          : runDoctor();
-      });
+    }
+    const resultPath = process.env[UPDATE_POST_INSTALL_DOCTOR_RESULT_PATH_ENV]?.trim();
+    return withPluginLoadDiagnostics((diagnostics) => {
+      const runDoctor = (capture = getUpdateDoctorConfigCapture()) =>
+        runDoctorHealthFlowWithResult(
+          (selectedRuntime, code) => {
+            requestedExit = () => startup.exitDoctorHealthFlow(selectedRuntime, code);
+          },
+          runtime,
+          options,
+          preparedPreflight,
+          diagnostics,
+          capture ? { resultPath, capture } : undefined,
+          writeAuthority,
+          preCaptureRehearsalRoot,
+        );
+      return resultPath
+        ? captureUpdateDoctorConfigWrites(resolveConfigPath(), runDoctor, writeAuthority)
+        : runDoctor();
     });
+  };
   const { withPluginGenerationSourceCustody } =
     await import("../plugins/plugin-generation-source-lookup.js");
   await withPluginGenerationSourceCustody(() =>
@@ -145,7 +138,6 @@ async function runDoctorHealthFlowWithResult(
   diagnostics: readonly PluginDiagnostic[],
   updateResult?: { resultPath?: string; capture: DoctorConfigCapture },
   writeAuthority?: UpdateDoctorWriteAuthority,
-  resumeCapture?: () => void,
   preCaptureRehearsalRoot?: string,
 ) {
   const signal = resolveCommandProcessSignal(getAsyncWorkSignal());
@@ -280,16 +272,6 @@ async function runDoctorHealthFlowWithResult(
             prepareDoctorDatabasePreflight({ scope: "state" }),
           );
         }
-        const { maybeOfferUpdateBeforeDoctor } = await import("../commands/doctor-update.js");
-        const offeredUpdate = await maybeOfferUpdateBeforeDoctor({
-          options,
-          root,
-          confirm: (p) => prompter.confirm(p),
-          outro: startup.showDoctorOutro,
-        });
-        if (offeredUpdate) {
-          return undefined;
-        }
       }
       // An update may supply discovery from before maintenance excluded config publishers.
       const refreshRecoveryInventory =
@@ -323,21 +305,6 @@ async function runDoctorHealthFlowWithResult(
           },
         }),
       );
-
-      const { prepareDoctorClientCredentials } =
-        await import("../commands/doctor-client-credentials.js");
-      if (
-        !(await prepareDoctorClientCredentials({
-          runtime: doctorRuntime,
-          options,
-          prompter,
-          maintenanceActive: maintenance !== undefined,
-          schemas,
-        }))
-      ) {
-        exitCode = 1;
-        return undefined;
-      }
 
       if (maintenance && (options.repair === true || options.yes === true)) {
         const repairedState = await measure("doctor.state-database-repair", () =>
@@ -484,12 +451,6 @@ async function runDoctorHealthFlowWithResult(
         if (!readiness.schemaPublicationDeferred) {
           sqliteReclamationAgents =
             admissionSchemas.agentDatabaseMigrationDiscovery?.discovery.targets ?? [];
-          resumeCapture?.();
-          if (isTruthyEnvValue(process.env.OPENCLAW_DEBUG_PROXY_ENABLED)) {
-            const { initializeDebugProxyCaptureAsync } =
-              await import("../proxy-capture/runtime.js");
-            await initializeDebugProxyCaptureAsync("cli");
-          }
         }
         const { repairGatewayMaintenanceStartupFailures } =
           await import("../infra/gateway-boot-lifecycle.js");

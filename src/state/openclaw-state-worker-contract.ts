@@ -12,7 +12,6 @@ import type { SqliteWorkerPreparedBackend } from "../infra/sqlite-worker-contrac
 import type { SqliteWorkerAdmissionFactory } from "../infra/sqlite-worker-operation-admission.js";
 import type { UpdateRunWorkerOperations } from "../infra/update-run-mutation.types.js";
 import type { PluginStateWriteOperations } from "../plugin-state/plugin-state-worker-contract.js";
-import type { CaptureWorkerOperations } from "../proxy-capture/store.worker-contract.js";
 import type { SkillUploadWorkerOperations } from "../skills/lifecycle/upload-store.worker-contract.js";
 import type { TemplateAddStateWorkerOperations } from "../templates/add-state-worker-contract.js";
 import type { GitHubPublicationSourceOperations } from "./github-publication-source-contract.js";
@@ -34,7 +33,6 @@ export type OpenClawStateWorkerOperations = Omit<
   WorktreeTemplateWorkerOperations &
   TemplateAddStateWorkerOperations &
   UpdateRunWorkerOperations &
-  CaptureWorkerOperations &
   PluginStateWriteOperations &
   CronStateWorkerOperations &
   OpenClawStateLeaseLifecycleOperations & {

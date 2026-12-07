@@ -1,11 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { toErrorObject, toStringifiedError } from "@openclaw/normalization-core/error-coercion";
 import type WebSocket from "ws";
 import { RetrySupervisor } from "../../packages/retry/src/index.js";
 import { sleepWithAbort } from "../infra/backoff.js";
 import { createNodeProxyAgent } from "../infra/net/node-proxy-agent.js";
-import { createDebugProxyWebSocketAgent, resolveDebugProxySettings } from "../proxy-capture/env.js";
-import { captureWsEventAsync } from "../proxy-capture/runtime.js";
 import { createLazyRuntimeNamedExport } from "../shared/lazy-runtime.js";
 import { copyOwnedBuffer } from "../shared/owned-buffer.js";
 import type {
@@ -94,7 +91,6 @@ class WebSocketRealtimeTranscriptionSession<Event> implements RealtimeTranscript
   private reconnecting = false;
   private ws: WebSocket | null = null;
   private connectionGeneration = 0;
-  private readonly flowId = randomUUID();
   private readonly options: RealtimeTranscriptionWebSocketSessionOptions<Event>;
   private transport: RealtimeTranscriptionWebSocketTransport | undefined;
   private cancelConnecting: (() => void) | undefined;
@@ -180,8 +176,6 @@ class WebSocketRealtimeTranscriptionSession<Event> implements RealtimeTranscript
         return;
       }
       this.ready = false;
-      const debugProxy = resolveDebugProxySettings();
-      const proxyAgent = createDebugProxyWebSocketAgent(debugProxy);
       let settled = false;
       let opened = false;
       let connectTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -280,7 +274,6 @@ class WebSocketRealtimeTranscriptionSession<Event> implements RealtimeTranscript
           handleBackpressure();
           return false;
         }
-        this.capture({ direction: "outbound", kind: "ws-frame", payload });
         socket.send(payload);
         return true;
       };
@@ -341,7 +334,7 @@ class WebSocketRealtimeTranscriptionSession<Event> implements RealtimeTranscript
             headers: connection.headers,
             maxPayload: REALTIME_TRANSCRIPTION_WS_MAX_PAYLOAD_BYTES,
             // Share CIDR bypass and managed proxy trust with other Node transports.
-            agent: proxyAgent ?? createNodeProxyAgent({ mode: "env", targetUrl: connection.url }),
+            agent: createNodeProxyAgent({ mode: "env", targetUrl: connection.url }),
           });
           socket.binaryType = "nodebuffer";
           this.ws = socket;
@@ -356,7 +349,6 @@ class WebSocketRealtimeTranscriptionSession<Event> implements RealtimeTranscript
             return;
           }
           opened = true;
-          this.capture({ direction: "local", kind: "ws-open" });
           try {
             this.options.onOpen?.(transport);
             if (this.options.readyOnOpen) {
@@ -372,7 +364,6 @@ class WebSocketRealtimeTranscriptionSession<Event> implements RealtimeTranscript
             return;
           }
           const payload = data as Buffer;
-          this.capture({ direction: "inbound", kind: "ws-frame", payload });
           try {
             if (!this.options.onMessage) {
               return;
@@ -389,7 +380,6 @@ class WebSocketRealtimeTranscriptionSession<Event> implements RealtimeTranscript
             return;
           }
           const normalized = toStringifiedError(error);
-          this.capture({ direction: "local", kind: "error", errorText: normalized.message });
           if (!opened || !settled) {
             failConnect(normalized);
             return;
@@ -397,17 +387,11 @@ class WebSocketRealtimeTranscriptionSession<Event> implements RealtimeTranscript
           this.emitError(normalized);
         });
 
-        socket.on("close", (code, reasonBuffer) => {
+        socket.on("close", (code) => {
           if (!ownsSocket()) {
             return;
           }
           clearConnectTimeout();
-          this.capture({
-            direction: "local",
-            kind: "ws-close",
-            closeCode: code,
-            meta: { reason: reasonBuffer.length > 0 ? reasonBuffer.toString("utf8") : undefined },
-          });
           const readyForMs = this.readySinceMs === undefined ? 0 : Date.now() - this.readySinceMs;
           this.ready = false;
           this.readySinceMs = undefined;
@@ -562,12 +546,8 @@ class WebSocketRealtimeTranscriptionSession<Event> implements RealtimeTranscript
     const normalized = toStringifiedError(error);
     try {
       this.options.callbacks.onError?.(normalized);
-    } catch (callbackError) {
-      this.capture({
-        direction: "local",
-        kind: "error",
-        errorText: toStringifiedError(callbackError).message,
-      });
+    } catch {
+      // Caller callbacks must not break the transport.
     }
   }
 
@@ -581,20 +561,6 @@ class WebSocketRealtimeTranscriptionSession<Event> implements RealtimeTranscript
     } catch (error) {
       this.emitError(error);
     }
-  }
-
-  private capture(event: Omit<Parameters<typeof captureWsEventAsync>[0], "url" | "flowId">): void {
-    // Finalization retains capture failures; callbacks only observe the returned Promise.
-    void captureWsEventAsync({
-      url: this.currentUrl,
-      flowId: this.flowId,
-      ...event,
-      meta: {
-        provider: this.options.providerId,
-        capability: "realtime-transcription",
-        ...event.meta,
-      },
-    }).catch(() => {});
   }
 }
 

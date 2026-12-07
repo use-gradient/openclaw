@@ -3,7 +3,7 @@ import fs from "node:fs";
 import type { Duplex } from "node:stream";
 import type { SecureContextOptions } from "node:tls";
 import { LruCache } from "../../infra/lru-cache.js";
-import { ensureSecretEgressProxyCa, generateLocalProxyLeaf } from "../../proxy-capture/ca.js";
+import { ensureSecretEgressProxyCa, generateLocalProxyLeaf } from "./ca.js";
 
 const MAX_CACHED_LEAVES = 128;
 const LEAF_RENEWAL_MARGIN_MS = 60 * 60_000;

@@ -13,10 +13,6 @@ export type PluginCapabilityCatalogContext = {
   resolveProviderRequestHeaders: typeof import("../agents/provider-request-config.js").resolveProviderRequestHeaders;
   resolveProviderAuthProfileApiKey: typeof import("./provider-auth-availability.js").resolveProviderAuthProfileApiKey;
   resolveApiKeyForProvider: typeof import("./runtime/runtime-model-auth.runtime.js").resolveProviderRuntimeApiKey;
-  /** @deprecated Use the host context's captureWsEventAsync; final compatibility day: 2026-12-31. Removal in the first January 2027 stable release. */
-  captureWsEvent: typeof import("../proxy-capture/runtime.js").captureWsEvent;
-  createDebugProxyWebSocketAgent: typeof import("../proxy-capture/env.js").createDebugProxyWebSocketAgent;
-  resolveDebugProxySettings: typeof import("../proxy-capture/env.js").resolveDebugProxySettings;
   fetchWithSsrFGuard: typeof import("../infra/net/fetch-guard.js").fetchWithSsrFGuard;
   createProviderHttpError: typeof import("../agents/provider-http-errors.js").createProviderHttpError;
   readProviderJsonResponse: typeof import("../agents/provider-http-errors.js").readProviderJsonResponse;
@@ -30,11 +26,10 @@ export type PluginCapabilityCatalogEntry =
   | PluginCapabilityCatalog
   | ((context: PluginCapabilityCatalogContext) => PluginCapabilityCatalog);
 
-/** Native hosts supply asynchronous capture while preserving the legacy plugin context. */
+/** Native hosts supply the asynchronous auth checks while preserving the legacy plugin context. */
 export type PluginCapabilityCatalogHostContext = PluginCapabilityCatalogContext & {
   isProviderApiKeyConfiguredAsync: typeof import("./provider-auth-availability.js").isProviderApiKeyConfiguredAsync;
   isProviderAuthProfileConfiguredAsync: typeof import("./provider-auth-availability.js").isProviderAuthProfileConfiguredAsync;
-  captureWsEventAsync: typeof import("../proxy-capture/runtime.js").captureWsEventAsync;
 };
 
 export type PluginCapabilityCatalogHostEntry =

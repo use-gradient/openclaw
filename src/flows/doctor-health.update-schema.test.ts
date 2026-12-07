@@ -13,8 +13,6 @@ import * as sqliteSnapshot from "../infra/sqlite-snapshot-source.js";
 import { buildUpdateRehearsalPathEnv } from "../infra/update-rehearsal-paths.js";
 import { createUpdateRun, recordUpdateRunStep } from "../infra/update-run-ledger.js";
 import { buildUpdateDoctorEnv } from "../infra/update-runner-doctor.js";
-import { finalizeActiveDebugProxyCaptures } from "../proxy-capture/runtime-cleanup.js";
-import { initializeDebugProxyCaptureAsync } from "../proxy-capture/runtime.js";
 import { withAgentDatabaseMaintenanceLease } from "../state/openclaw-agent-db-maintenance-lease.js";
 import { migrateOpenClawAgentDatabaseForMaintenance } from "../state/openclaw-agent-db-maintenance.js";
 import { registerOpenClawAgentDatabase } from "../state/openclaw-agent-db-registry.js";
@@ -25,15 +23,11 @@ import {
 } from "../state/openclaw-agent-db.js";
 import { OPENCLAW_AGENT_SCHEMA_V24_SQL } from "../state/openclaw-agent-schema-v24.test-support.js";
 import { getOpenClawDatabaseMaintenanceScope } from "../state/openclaw-state-db-async-lifecycle.js";
-import {
-  CLIENT_CREDENTIAL_CUTOVER_SCHEMA_VERSION,
-  OPENCLAW_STATE_SCHEMA_VERSION,
-} from "../state/openclaw-state-db-contract.js";
+import { OPENCLAW_STATE_SCHEMA_VERSION } from "../state/openclaw-state-db-contract.js";
 import { tableExists } from "../state/openclaw-state-db-schema-helpers.js";
 import {
   closeOpenClawStateDatabaseAsync,
   openOpenClawStateDatabase,
-  repairOpenClawStateDatabaseSchema,
 } from "../state/openclaw-state-db.js";
 import {
   addPreCutoverClientCredentialTablesForTest,
@@ -79,7 +73,6 @@ function readDatabase(databasePath: string) {
       "SELECT value_json FROM config_machine_state WHERE state_key = 'state.schema.contentVersion'",
     )[0]?.value_json,
     ledger: rows("update_runs", "SELECT * FROM update_runs ORDER BY run_id"),
-    captureSessions: rows("capture_sessions", "SELECT id, mode FROM capture_sessions ORDER BY id"),
   };
 }
 
@@ -247,57 +240,6 @@ it.each([
     });
   },
 );
-
-it.each([
-  { driver: "2026.9.2", deferred: true },
-  { driver: "2026.9.3-beta.1", deferred: false },
-])("defers debug capture until schema publication ($driver)", async ({ driver, deferred }) => {
-  await withDoctorState(async (state) => {
-    const captureSessionId = `doctor-readiness-${driver}`;
-    stubDoctorEnv({
-      OPENCLAW_DEBUG_PROXY_ENABLED: "1",
-      OPENCLAW_DEBUG_PROXY_SESSION_ID: captureSessionId,
-      OPENCLAW_DEBUG_PROXY_URL: undefined,
-      OPENCLAW_DEBUG_PROXY_REQUIRE: "1",
-    });
-    const shared = openOpenClawStateDatabase({ env: state.env }).path;
-    const run = createUpdateRun({ trigger: "cli", before: { version: driver } });
-    await closeOpenClawStateDatabaseAsync();
-    // The restored credential tables belong to the schema before their local-owner cutover.
-    const sourceVersion = CLIENT_CREDENTIAL_CUTOVER_SCHEMA_VERSION - 1;
-    {
-      using predecessor = new DatabaseSync(shared);
-      restorePreTemplateStateIdentifiersForTest(predecessor);
-      addPreCutoverClientCredentialTablesForTest(predecessor);
-    }
-    setSchemaVersion(shared, sourceVersion);
-    mocks.runContributions.mockImplementation(async () => {
-      const result = repairOpenClawStateDatabaseSchema({ env: state.env });
-      expect(result.warnings).toEqual([]);
-      await initializeDebugProxyCaptureAsync("before-readiness");
-    });
-    const runtime = createDoctorRuntime();
-    try {
-      await runDoctorHealthFlow(runtime, repairOptions);
-    } finally {
-      await finalizeActiveDebugProxyCaptures();
-      await closeOpenClawStateDatabaseAsync();
-    }
-    expect(readDatabase(shared)).toMatchObject({
-      version: deferred ? sourceVersion : OPENCLAW_STATE_SCHEMA_VERSION,
-      captureSessions: deferred ? [] : [{ id: captureSessionId, mode: "cli" }],
-    });
-    if (deferred) {
-      expect(readDatabase(shared).contentVersion).toBe(String(OPENCLAW_STATE_SCHEMA_VERSION));
-      expect(runtime.log).toHaveBeenCalledWith(
-        expect.stringContaining(
-          `Schema content applied; version publication deferred until update run ${run.runId} finishes`,
-        ),
-      );
-    }
-    expect(mocks.outro).toHaveBeenCalledWith("Doctor complete.");
-  });
-});
 
 it.each([
   "owned",

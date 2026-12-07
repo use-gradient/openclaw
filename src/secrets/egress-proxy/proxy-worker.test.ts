@@ -9,10 +9,10 @@ import { fileURLToPath } from "node:url";
 import type { Worker } from "node:worker_threads";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import { ensureSecretEgressProxyCa, generateLocalProxyLeaf } from "../../proxy-capture/ca.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { reserveTestPortListener, type TestPortClaim } from "../../test-utils/port-claims.js";
 import { sealSecretSentinel } from "../sentinel.js";
+import { ensureSecretEgressProxyCa, generateLocalProxyLeaf } from "./ca.js";
 import type { SecretEgressProcessGrant, SecretEgressProxyAuditEvent } from "./proxy-server.js";
 import {
   startSecretEgressProxyWorker,

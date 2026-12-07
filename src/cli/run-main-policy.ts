@@ -8,7 +8,6 @@ import {
 import { resolveStateDir } from "../config/paths.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { getCommandPositionalsWithRootOptions } from "../infra/cli-root-options.js";
-import { isTruthyEnvValue } from "../infra/env.js";
 import { PROXY_ENV_KEYS as CLI_PROXY_ENV_KEYS } from "../infra/net/proxy-env.js";
 import { tryProcessCwd } from "../infra/safe-cwd.js";
 import type {
@@ -31,8 +30,6 @@ import { getCoreCliCommandDescriptors } from "./program/core-command-descriptors
 import { getSubCliCommandMetadata } from "./program/subcli-command-metadata.js";
 import type { BareRootLaunchTarget } from "./run-main.gateway-types.js";
 
-export const TUI_REQUIRES_TTY =
-  "OpenClaw TUI needs an interactive TTY. Use `openclaw agent --local ...` for automation.";
 const ROOT_HELP_ALIASES = new Set(["help"]);
 const SETUP_ONBOARD_CONFIGURE_HELP_COMMANDS = new Set(["setup", "onboard", "configure"]);
 const BARE_PARENT_DEFAULT_HELP_COMMANDS = new Set([
@@ -168,7 +165,9 @@ export function shouldStartProxyForCli(argv: string[]): boolean {
 }
 
 /** Bare `openclaw` has no command path, so its launch target decides the TTY rule and proxy routing. */
-export function resolveBareRootLaunchPolicy(target: BareRootLaunchTarget): {
+export function resolveBareRootLaunchPolicy(
+  target: Exclude<BareRootLaunchTarget, { kind: "help" }>,
+): {
   ttyMessage: string;
   startProxy: boolean;
 } {
@@ -179,33 +178,18 @@ export function resolveBareRootLaunchPolicy(target: BareRootLaunchTarget): {
       startProxy: false,
     };
   }
-  if (target.kind === "onboarding") {
-    // Onboarding probes providers from this process, like `openclaw onboard`.
-    return {
-      ttyMessage: target.classic
-        ? "OpenClaw config is invalid. Run `openclaw doctor --fix` before onboarding."
-        : "Onboarding needs an interactive TTY. Use `openclaw onboard --non-interactive --accept-risk ...` for automation.",
-      startProxy: true,
-    };
-  }
-  // The local TUI runs the agent here, like `tui --local`; a Gateway-bound TUI keeps
-  // its direct control-plane connection.
-  return { ttyMessage: TUI_REQUIRES_TTY, startProxy: target.local };
-}
-
-export function isDebugProxyCaptureEnvEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (
-    isTruthyEnvValue(env.OPENCLAW_DEBUG_PROXY_ENABLED) ||
-    isTruthyEnvValue(env.OPENCLAW_DEBUG_PROXY_REQUIRE)
-  );
+  // Onboarding probes providers from this process, like `openclaw onboard`.
+  return {
+    ttyMessage: target.classic
+      ? "OpenClaw config is invalid. Run `openclaw doctor --fix` before onboarding."
+      : "Onboarding needs an interactive TTY. Use `openclaw onboard --non-interactive --accept-risk ...` for automation.",
+    startProxy: true,
+  };
 }
 
 export function shouldBootstrapCliProxyBeforeFastPath(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  if (isDebugProxyCaptureEnvEnabled(env)) {
-    return true;
-  }
   return CLI_PROXY_ENV_KEYS.some((key) => normalizeOptionalString(env[key]) !== undefined);
 }
 

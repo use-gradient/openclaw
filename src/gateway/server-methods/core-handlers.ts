@@ -57,7 +57,6 @@ const CORE_GATEWAY_HANDLER_MODULES = {
   "device-pair-setup": () =>
     import("./device-pair-setup.js").then((module) => module.devicePairSetupHandlers),
   diagnostics: () => import("./diagnostics.js").then((module) => module.diagnosticsHandlers),
-  "debug-proxy": () => import("./debug-proxy.js").then((module) => module.debugProxyHandlers),
   doctor: () => import("./doctor.js").then((module) => module.createDoctorHandlers()),
   environments: () => import("./environments.js").then((module) => module.environmentsHandlers),
   worktrees: () => import("./worktrees.js").then((module) => module.worktreesHandlers),
@@ -182,9 +181,7 @@ const CORE_GATEWAY_HANDLER_MODULES = {
     import("./mcp-app-extensions.js").then((module) => module.mcpAppExtensionHandlers),
   canvas: () => import("./canvas.js").then((module) => module.canvasHandlers),
   tts: () => import("./tts.js").then((module) => module.ttsHandlers),
-  update: () => import("./update-run.js").then((module) => module.routedUpdateHandlers),
-  "update-handoff-sentinel": () =>
-    import("./update-handoff-sentinel.js").then((module) => module.updateHandoffSentinelHandlers),
+  update: () => import("./update.js").then((module) => module.updateHandlers),
   usage: () => import("./usage.js").then((module) => module.usageHandlers),
   "voicewake-routing": () =>
     import("./voicewake-routing.js").then((module) => module.voicewakeRoutingHandlers),

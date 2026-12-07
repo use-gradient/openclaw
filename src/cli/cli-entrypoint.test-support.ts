@@ -30,10 +30,6 @@ export const cliRecoveryEntrypoints = {
     currentModuleUrl: import.meta.url,
     sourceWorkerName: "../../extensions/memory-core/doctor-health-api",
   }),
-  openaiDoctorHealth: worker({
-    currentModuleUrl: import.meta.url,
-    sourceWorkerName: "../../extensions/openai/doctor-health-api",
-  }),
   signalExitBarrier: worker({
     currentModuleUrl: import.meta.url,
     sourceWorkerName: "signal-exit-barrier",
@@ -52,11 +48,6 @@ export const cliMessageExitEntrypoints = {
   command: worker({ currentModuleUrl: import.meta.url, sourceWorkerName: "../commands/message" }),
   oneShotExit: worker({ currentModuleUrl: import.meta.url, sourceWorkerName: "one-shot-exit" }),
   cleanup: worker({ currentModuleUrl: import.meta.url, sourceWorkerName: "runtime-cleanup" }),
-} as const;
-
-export const oneShotExitProbeEntrypoints = {
-  argv: worker({ currentModuleUrl: import.meta.url, sourceWorkerName: "argv-invocation" }),
-  proxy: worker({ currentModuleUrl: import.meta.url, sourceWorkerName: "proxy-cli" }),
 } as const;
 
 export const logsConsoleEntrypoints = {

@@ -1,6 +1,5 @@
 import process from "node:process";
 import { expect, it, vi, type Mock } from "vitest";
-import { registerActiveDebugProxyCapture } from "../proxy-capture/runtime-cleanup.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import { getPendingCliDisposers } from "./runtime-cleanup.js";
 import {
@@ -32,97 +31,80 @@ export function registerRunMainProxyExitTests({
   it.each([
     { signal: "SIGINT" as const, exitCode: 130 },
     { signal: "SIGTERM" as const, exitCode: 143 },
-  ])(
-    "stops the managed proxy and drains capture before $signal exit",
-    async ({ signal, exitCode }) => {
-      const previousExitCode = process.exitCode;
-      const handle = makeProxyHandle();
-      startProxyMock.mockResolvedValueOnce(handle);
-      const { promise, resolve: resolveRoute } = createDeferredCore<boolean>();
-      tryRouteCliMock.mockReturnValueOnce(promise);
+  ])("stops the managed proxy before $signal exit", async ({ signal, exitCode }) => {
+    const previousExitCode = process.exitCode;
+    const handle = makeProxyHandle();
+    startProxyMock.mockResolvedValueOnce(handle);
+    const { promise, resolve: resolveRoute } = createDeferredCore<boolean>();
+    tryRouteCliMock.mockReturnValueOnce(promise);
 
-      const processOnceSpy = vi.spyOn(process, "once");
-      const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number | string) => {
-        void code;
-        return undefined as never;
-      }) as typeof process.exit);
-      let finishCompanionCleanup: (() => void) | undefined;
-      const unregisterCompanionCleanup = registerSignalExitBarrier(
-        () =>
-          new Promise<void>((resolve) => {
-            finishCompanionCleanup = resolve;
-          }),
-      );
-      const captureFinished = createDeferredCore();
-      const cleanupOrder: string[] = [];
-      const captureFinalizer = vi.fn(async () => {
-        await captureFinished.promise;
-        cleanupOrder.push("capture");
-        unregisterCapture();
+    const processOnceSpy = vi.spyOn(process, "once");
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number | string) => {
+      void code;
+      return undefined as never;
+    }) as typeof process.exit);
+    let finishCompanionCleanup: (() => void) | undefined;
+    const unregisterCompanionCleanup = registerSignalExitBarrier(
+      () =>
+        new Promise<void>((resolve) => {
+          finishCompanionCleanup = resolve;
+        }),
+    );
+    const cleanupOrder: string[] = [];
+    const retireWorkerSource = vi.fn(async () => {
+      cleanupOrder.push("worker-source");
+    });
+    const unregisterWorkerSource = registerSignalExitFinalizer(retireWorkerSource);
+    let runPromise: Promise<unknown> | undefined;
+
+    try {
+      runPromise = runCli(["node", "openclaw", "plugins", "marketplace", "list"]);
+      await vi.waitFor(() => {
+        expect(
+          processOnceSpy.mock.calls.some(
+            ([event, listener]) => event === signal && typeof listener === "function",
+          ),
+        ).toBe(true);
       });
-      const unregisterCapture = registerActiveDebugProxyCapture(captureFinalizer);
-      const retireWorkerSource = vi.fn(async () => {
-        cleanupOrder.push("worker-source");
-      });
-      const unregisterWorkerSource = registerSignalExitFinalizer(retireWorkerSource);
-      let runPromise: Promise<unknown> | undefined;
 
-      try {
-        runPromise = runCli(["node", "openclaw", "plugins", "marketplace", "list"]);
-        await vi.waitFor(() => {
-          expect(
-            processOnceSpy.mock.calls.some(
-              ([event, listener]) => event === signal && typeof listener === "function",
-            ),
-          ).toBe(true);
-        });
-
-        const signalHandler = processOnceSpy.mock.calls.find(([event]) => event === signal)?.[1];
-        if (typeof signalHandler !== "function") {
-          throw new Error(`${signal} handler was not registered`);
-        }
-        signalHandler();
-
-        await vi.waitFor(() => {
-          expect(stopProxyMock).toHaveBeenCalledWith(handle);
-        });
-        expect(exitSpy).not.toHaveBeenCalled();
-        if (!finishCompanionCleanup) {
-          throw new Error("companion signal cleanup did not start");
-        }
-        finishCompanionCleanup();
-        await vi.waitFor(() => expect(captureFinalizer).toHaveBeenCalledOnce());
-        expect(exitSpy).not.toHaveBeenCalled();
-        expect(retireWorkerSource).not.toHaveBeenCalled();
-        captureFinished.resolve();
-        expect(await waitForCliSignalExit()).toBe(exitCode);
-        expect(process.exitCode).toBe(exitCode);
-        expect(exitSpy).not.toHaveBeenCalled();
-        expect(cleanupOrder).toEqual(["capture", "worker-source"]);
-
-        resolveRoute(true);
-        await runPromise;
-        expect(stopProxyMock).toHaveBeenCalledTimes(1);
-        expect(captureFinalizer).toHaveBeenCalledOnce();
-      } finally {
-        captureFinished.resolve();
-        finishCompanionCleanup?.();
-        resolveRoute(true);
-        try {
-          await runPromise;
-        } finally {
-          unregisterCompanionCleanup();
-          unregisterCapture();
-          unregisterWorkerSource();
-          await waitForSignalExitBarriers();
-          await waitForCliSignalExit();
-          process.exitCode = previousExitCode;
-          exitSpy.mockRestore();
-          processOnceSpy.mockRestore();
-        }
+      const signalHandler = processOnceSpy.mock.calls.find(([event]) => event === signal)?.[1];
+      if (typeof signalHandler !== "function") {
+        throw new Error(`${signal} handler was not registered`);
       }
-    },
-  );
+      signalHandler();
+
+      await vi.waitFor(() => {
+        expect(stopProxyMock).toHaveBeenCalledWith(handle);
+      });
+      expect(exitSpy).not.toHaveBeenCalled();
+      if (!finishCompanionCleanup) {
+        throw new Error("companion signal cleanup did not start");
+      }
+      finishCompanionCleanup();
+      expect(await waitForCliSignalExit()).toBe(exitCode);
+      expect(process.exitCode).toBe(exitCode);
+      expect(exitSpy).not.toHaveBeenCalled();
+      expect(cleanupOrder).toEqual(["worker-source"]);
+
+      resolveRoute(true);
+      await runPromise;
+      expect(stopProxyMock).toHaveBeenCalledTimes(1);
+    } finally {
+      finishCompanionCleanup?.();
+      resolveRoute(true);
+      try {
+        await runPromise;
+      } finally {
+        unregisterCompanionCleanup();
+        unregisterWorkerSource();
+        await waitForSignalExitBarriers();
+        await waitForCliSignalExit();
+        process.exitCode = previousExitCode;
+        exitSpy.mockRestore();
+        processOnceSpy.mockRestore();
+      }
+    }
+  });
 
   it("keeps the original signal proxy stop pending through bounded command cleanup", async () => {
     const handle = makeProxyHandle();
