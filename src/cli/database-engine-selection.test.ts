@@ -38,7 +38,7 @@ const recoveryOwnerCommands = commands(
   "setup --wizard --reset --reset-scope config|agent --agent main --message hello",
   "gateway restart|daemon restart|node restart|gateway stop --force|daemon stop --force",
   "gateway uninstall|daemon uninstall|node stop|node uninstall|node status",
-  "cron status|automations list|devices list|nodes status|nodes camera snap|secrets reload",
+  "cron status|automations list|devices list|nodes status|nodes camera snap",
   "approvals pending|exec-approvals pending|memory status|memory search fixture|memory session-backfill",
   "templates build|update|update --dry-run|update --channel beta|update status --json",
   "update repair|update finalize|update wizard|update migration-plan --snapshot-state /selected/state",

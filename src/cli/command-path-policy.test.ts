@@ -93,11 +93,6 @@ describe("command-path-policy", () => {
   });
 
   it.each<[string, Partial<CliCommandPathPolicy>]>([
-    ["browser extension install", { ...bypass, configGuard: "validate" }],
-    [
-      "browser extension native-host",
-      { ...skip, ensureCliPath: false, hideBanner: true, ownsProtocolStdout: true },
-    ],
     ["configure", { configGuard: "skip", stateStoreGuard: "run" }],
     ["config file", { ...skip, ensureCliPath: false, ownsProtocolStdout: true }],
     ["plugins update", { hideBanner: true }],
@@ -164,8 +159,6 @@ describe("command-path-policy", () => {
     expectProxy(["agent", "run"], "bypass");
     expectProxy(["chat"], "default");
     expectProxy(["terminal"], "default");
-    expectProxy(["tui", "--local"], "default");
-    expectProxy(["tui"], "bypass");
     expectProxy(["channels", "status"], "bypass");
     expectProxy(["channels", "status", "--probe"], "default");
     expectProxy(["models", "status"], "bypass");

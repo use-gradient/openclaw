@@ -42,7 +42,6 @@ const OWNED_DATABASE_SELECTION = new Set([
   "nodes camera",
   "nodes screen",
   "nodes location",
-  "secrets reload",
   "approvals pending",
   "exec-approvals pending",
   // Bundled memory commands select under their configured offline/Gateway owner.

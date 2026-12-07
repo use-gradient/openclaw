@@ -50,14 +50,6 @@ export function parseCliProfileArgs(
     if (arg === "--profile" || arg.startsWith("--profile=")) {
       const next = args[index + 1];
       const { value, consumedNext } = takeCliRootOptionValue(arg, next);
-      const [primary, secondary] = resolveCliArgvInvocation(out).commandPath;
-      if (primary === "qa" && secondary === "matrix") {
-        out.push(arg);
-        if (consumedNext && next !== undefined) {
-          out.push(next);
-        }
-        return { kind: "handled", consumedNext };
-      }
       if (sawDev) {
         return { kind: "error", error: "Cannot combine --dev with --profile" };
       }

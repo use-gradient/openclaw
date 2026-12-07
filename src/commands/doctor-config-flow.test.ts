@@ -521,13 +521,12 @@ describe("doctor config flow", () => {
     expect(callGatewayMock).not.toHaveBeenCalled();
   });
 
-  it("keeps doctor repair silent when gateway secrets reload fails", async () => {
+  it("keeps doctor repair silent when the gateway auth refresh fails", async () => {
     callGatewayMock.mockRejectedValueOnce(new Error("gateway unavailable"));
     mockRepair({ authProfilesRepaired: true });
 
     await inspectConfig({ config: {}, repair: true });
     expect(callGatewayMock.mock.calls.map(([request]) => request.method)).toEqual([
-      "secrets.reload",
       "models.authStatus",
     ]);
   });

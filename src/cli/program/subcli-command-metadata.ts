@@ -39,9 +39,6 @@ const commands = [
   command("worktrees", "Create, inspect, restore, and clean up managed worktrees", {
     parentDefaultHelp: true,
   }),
-  command("attach", "Attach Claude Code to a gateway session with scoped MCP tools", {
-    hasSubcommands: false,
-  }),
   command("cron", "Manage automations (via Gateway)", { parentDefaultHelp: true }),
   command("automations", "Manage automations (alias for cron)", { parentDefaultHelp: true }),
   command("dns", "DNS helpers for wide-area discovery (Tailscale + CoreDNS)"),

@@ -217,26 +217,6 @@ describe("secrets CLI", () => {
     defaultRuntime.exit.mockClear();
   });
 
-  it("calls secrets.reload and prints human output", async () => {
-    callGatewayFromCli.mockResolvedValue({ ok: true, warningCount: 1 });
-    await runSecrets(["secrets", "reload"]);
-    const reloadCall = mockCall(callGatewayFromCli);
-    expect(reloadCall[0]).toBe("secrets.reload");
-    if (reloadCall[1] === undefined) {
-      throw new Error("Expected secrets.reload params");
-    }
-    expect(reloadCall[2]).toBeUndefined();
-    expectObjectFields(reloadCall[3], { expectFinal: false });
-    expect(runtimeLogs.at(-1)).toBe("Secrets reloaded with 1 warning(s).");
-    expect(runtimeErrors).toHaveLength(0);
-  });
-
-  it("prints JSON when requested", async () => {
-    callGatewayFromCli.mockResolvedValue({ ok: true, warningCount: 0 });
-    await runSecrets(["secrets", "reload", "--json"]);
-    expect(runtimeLogs.at(-1)).toContain('"ok": true');
-  });
-
   it.each([
     {
       name: "apply",
@@ -259,23 +239,6 @@ describe("secrets CLI", () => {
       error: { type: "cli_error", message: testCase.message },
     });
     expect(runtimeErrors).toHaveLength(0);
-  });
-
-  it("explains Gateway reload failures without duplicate doctor noise", async () => {
-    callGatewayFromCli.mockRejectedValue(
-      new Error(
-        "gateway closed (1006 abnormal closure). Gateway target: ws://127.0.0.1:18789 Source: local loopback Config: /tmp/openclaw.json Bind: loopback Possible causes: - Gateway not yet ready. Run `openclaw doctor` for diagnostics.",
-      ),
-    );
-
-    await expect(runSecrets(["secrets", "reload"])).rejects.toThrow("__exit__:1");
-
-    expect(runtimeErrors.at(-1)).toContain(
-      "Could not reload secrets because the Gateway did not respond: gateway closed (1006 abnormal closure).",
-    );
-    expect(runtimeErrors.at(-1)).toContain("openclaw gateway status --deep");
-    expect(runtimeErrors.at(-1)).not.toContain("Gateway target:");
-    expect(runtimeErrors.at(-1)).not.toContain("diagnostics..");
   });
 
   it("writes one audit report before exiting with the check code", async () => {

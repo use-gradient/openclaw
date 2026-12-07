@@ -49,12 +49,6 @@ export const cliCommandCatalog: readonly CliCommandCatalogEntry[] = [
     },
   },
   {
-    commandPath: ["qa"],
-    // Private QA commands create or inspect repo-owned fixtures. They must not
-    // read, validate, migrate, or inherit proxy policy from operator state.
-    policy: { configGuard: "skip", loadPlugins: "never", networkProxy: "bypass" },
-  },
-  {
     commandPath: ["database"],
     // Release-local database inspection must not observe default state or load runtime policy.
     policy: { ...PASSIVE_STARTUP_POLICY, hideBanner: true },
@@ -460,17 +454,6 @@ export const cliCommandCatalog: readonly CliCommandCatalogEntry[] = [
     exact: true,
     policy: { networkProxy: "default" },
   },
-  {
-    commandPath: ["worker"],
-    exact: true,
-    policy: {
-      configGuard: "skip",
-      hideBanner: true,
-      loadPlugins: "never",
-      ownsProtocolStdout: true,
-      networkProxy: "bypass",
-    },
-  },
   { commandPath: ["nodes"], policy: { networkProxy: "bypass" } },
   { commandPath: ["nodes", "status"], exact: true, policy: { configGuard: "skip" } },
   { commandPath: ["nodes", "list"], exact: true, policy: { configGuard: "skip" } },
@@ -496,7 +479,6 @@ export const cliCommandCatalog: readonly CliCommandCatalogEntry[] = [
     policy: { configGuard: "validate" },
   })),
   { commandPath: ["pairing"], policy: { networkProxy: "bypass" } },
-  { commandPath: ["proxy"], policy: { networkProxy: "bypass" } },
   { commandPath: ["qr"], policy: { networkProxy: "bypass" } },
   { commandPath: ["reset"], policy: { networkProxy: "bypass" } },
   {
@@ -508,7 +490,6 @@ export const cliCommandCatalog: readonly CliCommandCatalogEntry[] = [
     },
   },
   { commandPath: ["secrets"], policy: { configGuard: "skip", networkProxy: "bypass" } },
-  { commandPath: ["security"], policy: { networkProxy: "bypass" } },
   { commandPath: ["system"], policy: { networkProxy: "bypass" } },
   { commandPath: ["uninstall"], policy: { networkProxy: "bypass" } },
   {
