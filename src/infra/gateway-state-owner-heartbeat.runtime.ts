@@ -27,13 +27,17 @@ export type GatewayStateOwnerHeartbeatData = {
   events: MessagePort;
 };
 
+// Renewal now shares the Gateway thread; keep the epoch clock it ran on in its own isolate,
+// independent of later reassignments of Date.now on this thread.
+const epochNow = Date.now.bind(Date);
+
 function selectHeartbeatClock(data: GatewayStateOwnerHeartbeatData, seed: bigint) {
   if (data.clock === "epoch") {
     return "epoch";
   }
   const payload = parseGatewayLockPayload(Object.values(data.locks)[0] ?? "");
   const createdAt = Date.parse(payload?.createdAt ?? "");
-  const epoch = Date.now();
+  const epoch = epochNow();
   const monotonic = process.hrtime.bigint() / 1_000_000n;
   if (!Number.isFinite(createdAt) || createdAt > epoch || monotonic >= BigInt(createdAt)) {
     return undefined;
@@ -108,7 +112,7 @@ export function runGatewayStateOwnerHeartbeat(
     return;
   }
   const now =
-    clock === "epoch" ? () => BigInt(Date.now()) : () => process.hrtime.bigint() / 1_000_000n;
+    clock === "epoch" ? () => BigInt(epochNow()) : () => process.hrtime.bigint() / 1_000_000n;
   const remainingMs = () => {
     const age = Number(now() - Atomics.load(lastBeat, 0));
     return age < 0 ? 0 : data.failureMs - age;
@@ -170,7 +174,7 @@ export function runGatewayStateOwnerHeartbeat(
           descriptors.set(lockPath, fd);
         }
         const renewalStartedAt = now();
-        const stamp = new Date(clock === "epoch" ? Number(renewalStartedAt) : Date.now());
+        const stamp = new Date(clock === "epoch" ? Number(renewalStartedAt) : epochNow());
         if (!renewGatewayStateOwnerLock(fd, lockPath, raw, stamp)) {
           lost(lockPath);
           if (lockPath === rootPath) {
