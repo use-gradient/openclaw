@@ -365,6 +365,20 @@ function captureValidationTransfer(
     ) {
       return "invalid";
     }
+    // The store backend runs in this process and shares this cache: when it admitted the
+    // receipt it already replaced the captured entry with it, so there is nothing to adopt.
+    const published = validatedPaths.get(pathname);
+    if (
+      published !== captured &&
+      published?.integrityVerified &&
+      published.validation?.receiptId === received.receiptId &&
+      published.validation.agentId === database.agentId &&
+      published.validation.identity === identity &&
+      valid === 1 &&
+      (!schemaRequired || schemaValid === 1)
+    ) {
+      return "accepted";
+    }
     if (
       (schemaRequired && schemaValid !== 1) ||
       validatedPaths.get(pathname) !== captured ||
