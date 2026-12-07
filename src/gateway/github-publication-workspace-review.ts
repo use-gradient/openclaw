@@ -3,9 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import type { SandboxContext } from "../agents/sandbox/types.js";
 import { withWorktreeGitConfig } from "../agents/worktrees/checkout-git-config.js";
-import type { LocalWorkspaceOwner } from "./worker-environments/local-workspace-types.js";
-import { prepareWorkerWorkspaceGitPack } from "./worker-environments/workspace-git-base.js";
-import { MAX_RECONCILIATION_PACK_BYTES } from "./worker-environments/workspace-manifest.js";
+import type { LocalWorkspaceOwner } from "./workspace/local-workspace-types.js";
+import { prepareWorkerWorkspaceGitPack } from "./workspace/workspace-git-base.js";
+import { MAX_RECONCILIATION_PACK_BYTES } from "./workspace/workspace-manifest.js";
 
 export async function readManagedSandboxGitState(params: {
   sandbox: SandboxContext;

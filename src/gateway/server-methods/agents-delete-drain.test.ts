@@ -53,12 +53,6 @@ import {
   expectTerminalOpen,
   makeFakePty,
 } from "../terminal/session-manager.test-helpers.js";
-import {
-  createWorkerInferenceSessionControls,
-  registerWorkerInferenceSessionControl,
-} from "../worker-environments/inference-control-internal.js";
-import { createWorkerInferenceServiceStub } from "../worker-environments/inference-control.test-helpers.js";
-import { localPlacement } from "../worker-environments/placement-suite.test-support.js";
 import { drainAgentDeletionRuns } from "./agents-delete-drain.js";
 import {
   configureDeletionAgents,
@@ -329,80 +323,6 @@ it("preserves another agent's replacement run and admissions in a shared store d
       await Promise.allSettled([draining]);
     }
   }));
-
-it.each([false, true])(
-  "coalesces physical session aliases while draining every terminal (placement: %s)",
-  async (placed) =>
-    withOpenClawTestState({ label: "deletion-session-aliases" }, async (state) => {
-      const cfg = { agents: { entries: { doomed: {}, keeper: {} } } };
-      setRuntimeConfigSnapshot(cfg);
-      const sessionId = "cron-shared-session";
-      const baseKey = "agent:doomed:cron:job";
-      const runKey = `${baseKey}:run:run-id`;
-      const keys = placed ? [runKey, baseKey] : [baseKey, runKey];
-      vi.spyOn(sessionInventory, "readSessionEntrySummariesInWorker").mockResolvedValue(
-        keys.map((sessionKey) => ({ sessionKey, entry: { sessionId, updatedAt: 1 } })),
-      );
-      const controls = createWorkerInferenceSessionControls({
-        active: new Map(),
-        operations: new Map(),
-        unknownSettlements: new Map(),
-        recovered: Promise.resolve(),
-        settleAbort: async () => {},
-      });
-      const workerEnvironmentService = createWorkerInferenceServiceStub();
-      registerWorkerInferenceSessionControl(workerEnvironmentService, controls);
-      const placement = { ...localPlacement(sessionId), agentId: "doomed", sessionKey: baseKey };
-      const admission = await beginSessionEffect({
-        agentId: "doomed",
-        scope: state.path("agents/doomed/sessions/sessions.json"),
-        identities: [baseKey, sessionId],
-        assertAllowed: () => {},
-        onInterrupt: () => admission.release(),
-      });
-      const terminals = new TerminalSessionManager({ emit: () => {} });
-      const ptys = keys.map(() => {
-        const pty = makeFakePty();
-        const kill = pty.kill.bind(pty);
-        pty.kill = () => {
-          kill();
-          pty.emitExit(0);
-        };
-        return pty;
-      });
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-      try {
-        for (const [index, key] of keys.entries()) {
-          await openTerminal(terminals, ptys[index]!, {
-            agentId: "doomed",
-            owner: agentTerminalOwner(key, sessionId, "doomed"),
-          });
-        }
-        const context = createDirectChatContext({
-          workerEnvironmentService,
-          terminalSessions: terminals,
-          workerSessionPlacementService: placed
-            ? { getMany: () => new Map([[sessionId, placement]]) }
-            : undefined,
-        });
-        await expect(
-          drainAgentDeletionRuns("doomed", cfg, context, () => {}),
-        ).resolves.toBeUndefined();
-        expect(admission.isActive()).toBe(false);
-        expect(ptys.map((pty) => pty.killed)).toEqual([true, true]);
-        expect(terminals.size).toBe(0);
-        const released = controls.reserveSessionDrain(sessionId);
-        released.start();
-        await released.drained;
-        released.release();
-      } finally {
-        terminals.disposeAll();
-        vi.useRealTimers();
-        admission.release();
-        await controls.stop();
-      }
-    }),
-);
 
 async function openTerminal(
   terminals: TerminalSessionManager,

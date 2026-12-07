@@ -8,7 +8,7 @@ import { createEnteredGate } from "../agents/entered-gate.test-support.js";
 import { executeGitWorktreeOperation } from "../agents/worktrees/git-worktree-operations.runtime.js";
 import * as worktreeGit from "../agents/worktrees/git.js";
 import { runPublicationCommand } from "../gateway/github-publication-git-transport.js";
-import { runWorkspaceInventoryCommandToFile } from "../gateway/worker-environments/workspace-sync-inventory.js";
+import { runWorkspaceInventoryCommandToFile } from "../gateway/workspace/workspace-sync-inventory.js";
 import { ensureStagedInputDirectory, stagedInputDirectory } from "../media/staged-inputs.js";
 import {
   CommandProcessCleanupError,

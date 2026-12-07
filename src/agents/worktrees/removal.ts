@@ -130,7 +130,7 @@ export async function removeManagedWorktreeWithAllocation(
   createWorktreeRemovalClaimsGuard(context.env, [record.id], claimToken)();
   try {
     const { withSettledLocalWorkspace } =
-      await import("../../gateway/worker-environments/local-workspace-projection.js");
+      await import("../../gateway/workspace/local-workspace-projection.js");
     return await withSettledLocalWorkspace(
       {
         worktree: record,

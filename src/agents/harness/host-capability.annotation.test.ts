@@ -28,8 +28,6 @@ import * as sessionMessageRewrite from "../../config/sessions/session-message-re
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { createPassthroughEngineMethods } from "../../context-engine/context-engine.test-support.js";
 import type { ContextEngine } from "../../context-engine/types.js";
-import { createWorkerSessionPlacementStore } from "../../gateway/worker-environments/placement-store.js";
-import { seedAttachedPlacementEnvironment } from "../../gateway/worker-environments/placement-test-fixtures.js";
 import { readCodexSessionTranscriptEventsBeforeAdmission } from "../../plugin-sdk/codex-session-transcript-runtime.js";
 import { readSessionTranscriptVisibleMessageDelta } from "../../plugin-sdk/session-transcript-runtime.js";
 import { onInternalSessionTranscriptUpdate } from "../../sessions/transcript-events.js";
@@ -661,76 +659,6 @@ describe("host-owned current admission annotation", () => {
         expect(updates).not.toHaveBeenCalled();
       } finally {
         unsubscribe();
-      }
-    });
-  });
-
-  it("revalidates the captured host-owned worker claim inside the write transaction", async () => {
-    await withAdmission(async (f) => {
-      const placements = createWorkerSessionPlacementStore();
-      seedAttachedPlacementEnvironment(openOpenClawStateDatabase(), {
-        environmentId: "annotation-worker",
-        sessionId: f.target.sessionId,
-        ownerEpoch: 7,
-      });
-      let placement = await placements.startDispatch(f.target);
-      for (const [from, to, patch] of [
-        ["requested", "provisioning", { environmentId: "annotation-worker" }],
-        ["provisioning", "syncing", { workerBundleHash: "a".repeat(64) }],
-        [
-          "syncing",
-          "starting",
-          {
-            workspaceBaseManifestRef: `sha256:${"b".repeat(64)}`,
-            remoteWorkspaceDir: "/workspace/annotation",
-          },
-        ],
-        ["starting", "active", { activeOwnerEpoch: 7 }],
-      ] as const) {
-        placement = await placements.transition({
-          sessionId: f.target.sessionId,
-          from,
-          to,
-          expectedGeneration: placement.generation,
-          patch,
-        });
-      }
-      const claim = await placements.claimTurn({
-        ...f.target,
-        runId: f.attempt.runId,
-        claimId: "current-claim",
-        owner: { kind: "worker", environmentId: "annotation-worker", ownerEpoch: 7 },
-      });
-      const host = await withGatewayToolCallerIdentity(
-        {
-          agentId: f.target.agentId,
-          sessionKey: f.target.sessionKey,
-          operationalRunInstance: f.admittedRunContext.operationalRunInstance,
-          workerTurnClaim: claim,
-          receiptAuthority: () => {
-            if (!placements.validateTurnClaim(claim)) {
-              throw new Error("worker turn claim is no longer current");
-            }
-          },
-        },
-        () => f.createHost(),
-      );
-      const before = await loadTranscriptEvents(f.target);
-      const release = await holdTranscriptWriter(f.target);
-      const refused = expect(
-        expectDefined(
-          host.capabilities.annotateCurrentUserTurn,
-          "worker annotation",
-        )(nativeAnnotation()),
-      ).rejects.toThrow("claim");
-      await placements.releaseTurn(claim);
-      await release();
-      try {
-        await refused;
-        expect(() => host.capabilities.assertActive()).toThrow("claim");
-        expect(await loadTranscriptEvents(f.target)).toEqual(before);
-      } finally {
-        host.close();
       }
     });
   });

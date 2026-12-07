@@ -1,6 +1,5 @@
 import { assert, expect, it } from "vitest";
 import { PROVIDER_CONVERSATION_STATE_ERROR_USER_MESSAGE } from "../../agents/failover/user-copy.js";
-import { WorkerNodeLostError } from "../../worker/worker-node-loss.js";
 import {
   setupAgentRunnerExecutionTestState,
   getExecuteAgentTurnForTest,
@@ -24,18 +23,6 @@ async function internalFailure(error: Error) {
     commandBody: "hello",
   });
 }
-
-it("preserves typed node-loss guidance on internal control surfaces", async () => {
-  state.isInternalMessageChannelMock.mockReturnValue(true);
-  const failure = new WorkerNodeLostError();
-  state.runEmbeddedAgentMock.mockRejectedValueOnce(failure);
-  const result = await executeAgentTurn(createMinimalRunAgentTurnParams());
-  expect(result).toMatchObject({
-    kind: "final",
-    payload: { text: `${failure.message} This turn will not be continued automatically.` },
-  });
-  expect(state.runEmbeddedAgentMock).toHaveBeenCalledTimes(1);
-});
 
 it.each([NON_DIRECT_FAILURE_SURFACE_CASES[0]])(
   "surfaces a safe failure for an accepted request in $label chats",

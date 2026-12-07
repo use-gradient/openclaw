@@ -43,6 +43,7 @@ import { INTERNAL_MESSAGE_CHANNEL } from "../utils/message-channel-constants.js"
 import { channelAvatarRevision } from "./channel-avatar-reference.js";
 import { buildControlUiChannelAvatarUrl } from "./control-ui-contract.js";
 import { normalizeControlUiBasePath } from "./control-ui-shared.js";
+import { projectSessionAgentRuntime } from "./session-agent-runtime.js";
 import { sessionHasAutomation } from "./session-automation-index.js";
 import { sessionClassificationForRow } from "./session-classification.js";
 import { projectSessionRowProfiles } from "./session-identity-projection.js";
@@ -89,7 +90,6 @@ import {
 import { parseGroupKey } from "./session-utils-store.js";
 import type { GatewaySessionRow, SessionListModelCatalog } from "./session-utils.types.js";
 import { isUnscopedSessionHostWorkspace } from "./session-workspace-roots.js";
-import { projectWorkerPlacementAgentRuntime } from "./worker-environments/placement-session-runtime.js";
 
 export function readSessionRowInputs(params: {
   cfg: OpenClawConfig;
@@ -247,7 +247,7 @@ export function readSessionRowInputs(params: {
       hasMessages: params.hasMessages,
       lastAssistantMessage: params.preparedTitle?.lastAssistantMessage,
       thinkingProjection,
-      agentRuntime: (params.runtimeResolution?.placement ?? projectWorkerPlacementAgentRuntime)(
+      agentRuntime: (params.runtimeResolution?.placement ?? projectSessionAgentRuntime)(
         thinkingProjection.agentRuntime,
       ),
       contextWindowProfile,

@@ -44,7 +44,6 @@ type SessionChangeContext = Pick<
   | "sessionRowProjectionOwner"
   | "getSessionEventSubscriberConnIds"
   | "getSessionMessageSubscriberConnIds"
-  | "workerSessionPlacementService"
   | "mentionInbox"
 >;
 
@@ -296,12 +295,6 @@ function broadcastSessionsChanged(
               // source must not downgrade it using an older preparation phase.
               status: payload.reason === "send" ? "running" : undefined,
             }),
-            ...(context.workerSessionPlacementService
-              ? {
-                  placement: sessionRow.placement ?? null,
-                  placementMove: sessionRow.placementMove ?? null,
-                }
-              : {}),
           }
         : {}),
     },

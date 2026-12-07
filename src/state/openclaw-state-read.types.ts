@@ -1,7 +1,3 @@
-import type {
-  AcpSessionReadCommand,
-  AcpSessionReadInput,
-} from "../acp/runtime/session-meta-read.types.js";
 import type { McpOAuthReadOnlyOperations } from "../agents/mcp-oauth-store.kernel.js";
 import type { SubagentRunReadRecord } from "../agents/subagents/registry/subagent-registry-read.types.js";
 import type { SubagentRunRecord } from "../agents/subagents/registry/subagent-registry.types.js";
@@ -13,9 +9,7 @@ import type { CronRunReceiptCurrentReadCommand } from "../cron/store/run-receipt
 import type { PlacementGrantReadInput } from "../gateway/operator-approval-placement-grants.read.worker.js";
 import type { CronStandingGrantLookupInput } from "../gateway/operator-approval-standing-grants.types.js";
 import type { ListTerminalOperatorApprovalsInput } from "../gateway/operator-approval-store.types.js";
-import type { LocalWorkspaceManifestInput } from "../gateway/worker-environments/local-workspace-store.types.js";
-import type { WorkerPlacementConflictBinding } from "../gateway/worker-environments/placement-read-projection.types.js";
-import type { WorkspaceJournalReadCommand } from "../gateway/worker-environments/placement-workspace-journal.types.js";
+import type { LocalWorkspaceManifestInput } from "../gateway/workspace/local-workspace-store.types.js";
 import type { DevicePairingReadCommand } from "../infra/device-pairing-read.types.js";
 import type { GatewayOwnerLeaseIdentity } from "../infra/gateway-owner-lease.types.js";
 import type { ConversationRef } from "../infra/outbound/session-binding.types.js";
@@ -32,7 +26,6 @@ import type {
   TranscriptExportCommand,
   TranscriptExportResult,
 } from "../transcripts/store-export-contract.js";
-import type { TuiLastSessionReadCommand } from "../tui/tui-last-session.contract.js";
 import type {
   AgentDatabaseDeletionWorkerSnapshot,
   AgentDeletionJournalPurpose,
@@ -88,7 +81,6 @@ export type OpenClawStateReadLocation = {
   checkFreshAdmission: boolean;
   expectedIdentity?: string;
   snapshotRoot?: string;
-  postgresSnapshot?: string;
 };
 
 export type OpenClawStateReadAuthority = {
@@ -102,15 +94,11 @@ export type OpenClawStateReadCommand =
   | { type: "localWorkspace.manifest"; input: LocalWorkspaceManifestInput }
   | { type: "admit" }
   | { type: "backup.runs" }
-  | TuiLastSessionReadCommand
   | ChannelIngressReadCommand
-  | { type: "capture.readOnlyEvents"; sessionId: string; limit?: number }
-  | { type: "capture.readOnlyBlob"; blobId: string }
   | { type: "deliveryQueue.outbound"; id?: string; mode: "pending" | "unfinished" }
   | { type: "config.snapshot.read" }
   | { type: "templates.inventory" }
   | { type: "gatewayOwnerLease.read"; schemaMaintenance: boolean }
-  | AcpSessionReadCommand
   | SqliteWorkerCommand<McpOAuthReadOnlyOperations>
   | { type: "conversationBindings.inspect"; conversation: ConversationRef }
   | DevicePairingReadCommand
@@ -220,7 +208,6 @@ export type OpenClawStateReadCommand =
   | { type: "updateRuns.pluginCohortRecoveries" }
   | { type: "updateRuns.pluginSnapshotCollection" }
   | { type: "worktrees.cleanupState" }
-  | { type: "workerPlacements.changeSnapshot"; profileIds?: string[] }
   | { type: "nodeHost.config" }
   | { type: "cron.store" }
   | { type: "hooks.internal.installs" }
@@ -235,21 +222,11 @@ export type OpenClawStateReadCommand =
   | {
       type: "sessionRows.sharedFacts";
       entries: readonly {
-        acp?: AcpSessionReadInput;
         worktreeId?: string;
         repositoryWorkspace?: RepositoryWorkspaceOwner & { workspaceId: string };
       }[];
     }
-  | { type: "workspace.snapshot"; workspaceDir: string }
-  | WorkspaceJournalReadCommand
-  | { type: "workers.placementPreservation" }
-  | { type: "workers.placementEnvironmentOwner"; environmentId: string }
-  | { type: "workers.placementPendingResults"; sessionId?: string }
-  | {
-      type: "workers.placementProjection";
-      sessionIds: readonly string[];
-      conflictBindings: readonly WorkerPlacementConflictBinding[];
-    };
+  | { type: "workspace.snapshot"; workspaceDir: string };
 export type OpenClawStateReadRequest = {
   context: SqliteWorkerStateContext;
   databasePath: string;
@@ -257,9 +234,6 @@ export type OpenClawStateReadRequest = {
   checkFreshAdmission: boolean;
   expectedIdentity?: string;
   snapshotRoot?: string;
-  postgresSnapshot?: string;
-  /** Keep an admitted read worker's MVCC snapshot until the retained owner drains. */
-  exportPostgresSnapshot?: true;
   command: OpenClawStateReadCommand;
 };
 type ReadResult<Reply> = Reply extends { ok: true } ? Omit<Reply, "ok" | "sourceAdmitted"> : Reply;

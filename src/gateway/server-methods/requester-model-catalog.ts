@@ -15,8 +15,6 @@ import { configSnapshotsMatch } from "../../config/runtime-config-snapshot-match
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import type { PluginRequesterModelCatalog } from "../../plugins/model-catalog.types.js";
 import { prepareOperatorModelPolicyPresentation } from "../operator-model-presentation.js";
-import { readWorkerPlacementIdentity } from "../worker-environments/placement-projector.js";
-import { readSessionWorkerPlacementAsync } from "../worker-environments/session-placement-lifecycle.js";
 import type { ChatMetadataReadParams } from "./chat-metadata-contract.js";
 import { projectSessionModelCatalog } from "./chat-metadata-session-projection.js";
 import { prepareChatMetadataSessionRead } from "./chat-metadata-session-read.js";
@@ -65,23 +63,12 @@ export async function readRequesterModelCatalog(params: {
       }
     };
     assertSessionCurrent();
-    const placement = params.context
-      ? await readSessionWorkerPlacementAsync({
-          context: params.context,
-          sessionId: params.sessionId,
-        })
-      : undefined;
-    assertSessionCurrent();
-    const workerInference = placement
-      ? readWorkerPlacementIdentity(placement, params.context?.workerEnvironmentService)?.inference
-      : undefined;
     const scope: ChatMetadataReadParams = {
       agentId: params.agentId,
       sessionKey: session.canonicalKey,
       storePath: session.readSource?.path ?? session.storePath,
       sessionEntry: session.entry,
       requesterProfileId: authority.profileId,
-      ...(workerInference ? { workerInference } : {}),
       assertCurrent: assertSessionCurrent,
       withCurrent: (consume) => read.withCurrent(consume),
       beforeRequest: assertSessionCurrent,

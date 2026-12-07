@@ -31,7 +31,6 @@ import {
   tryResolveSessionCompatibilityOwnerAgentId,
 } from "../session-request-agent.js";
 import { resolveGatewaySessionStoreTargetInWorker } from "../session-utils-store-worker.js";
-import { getWorkerInferenceSessionControl } from "../worker-environments/inference-control-internal.js";
 import { respondError } from "./response.js";
 import { resolveVisibleActiveSessionRunState } from "./session-active-runs.js";
 import { emitSessionsChanged } from "./session-change-event.js";
@@ -203,12 +202,7 @@ export const sessionCompactHandlers: GatewayRequestHandlers = {
               return;
             }
           }
-          const blockedByActiveRun =
-            !terminalSettled ||
-            (getWorkerInferenceSessionControl(context.workerEnvironmentService)?.hasSession(
-              sessionId,
-            ) ??
-              false);
+          const blockedByActiveRun = !terminalSettled;
           if (blockedByActiveRun) {
             admissionError = errorShape(
               ErrorCodes.INVALID_REQUEST,

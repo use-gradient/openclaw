@@ -34,7 +34,7 @@ import { projectRequesterForProfile } from "./project-access.js";
 import type { GatewayRequestHandlerOptions } from "./server-methods/types.js";
 import { resolvePullRequestProjectSource } from "./session-project-source.js";
 import { isSessionOwnRequester } from "./session-sharing-policy.js";
-import { resolveLocalWorkspaceOwner } from "./worker-environments/local-workspace-projection.js";
+import { resolveLocalWorkspaceOwner } from "./workspace/local-workspace-projection.js";
 
 export async function performSessionGitHubPreparation(
   options: Omit<GatewayRequestHandlerOptions, "params"> & {
@@ -126,13 +126,6 @@ export async function performSessionGitHubPreparation(
   };
   if (adopting && caller.workspacePrAdoptionSessionId !== loaded.entry.sessionId) {
     throw new Error("The conversation changed before PR preparation handoff.");
-  }
-  const placements = context.workerSessionPlacementService;
-  if (
-    !placements?.withWorkspaceExclusion ||
-    (adopting && !placements.withLocalWorkspaceReservation)
-  ) {
-    throw new Error("Workspace coordination is unavailable; retry after Gateway startup.");
   }
   const inspectCurrent = async (assertWorkspace: () => void) => {
     const inspected = await inspectOwnGitHubPullRequest({
@@ -579,18 +572,7 @@ export async function performSessionGitHubPreparation(
       ...(integration.review ? { review: integration.review } : {}),
     };
   };
-  let result: Awaited<ReturnType<typeof prepare>>;
-  if (adopting) {
-    if (!placements.withLocalWorkspaceReservation) {
-      throw new Error("Workspace coordination is unavailable; retry after Gateway startup.");
-    }
-    result = await placements.withLocalWorkspaceReservation(
-      { ...session, sessionId: loaded.entry.sessionId },
-      prepare,
-    );
-  } else {
-    result = await placements.withWorkspaceExclusion(loaded.entry.sessionId, prepare);
-  }
+  const result = await prepare(assertSession);
   assertSession();
   options.respond(true, result);
 }

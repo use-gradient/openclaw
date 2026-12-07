@@ -5,7 +5,6 @@ import { readSessionEntryInWorker } from "../../config/sessions/session-entry-re
 import { bindUserTurnInputActor } from "../../config/sessions/session-input-actor.js";
 import { derivePersistedSessionLifecyclePatch } from "../../config/sessions/session-run-lifecycle-projection.js";
 import { buildSessionTranscriptTurnExpectedState } from "../../config/sessions/session-transcript-turn-state.js";
-import { resolveSessionWorkerPlacementContext } from "../../gateway/session-worker-placement-context.js";
 import {
   assertAgentRunLifecycleGenerationCurrent,
   getAgentEventLifecycleGeneration,
@@ -21,7 +20,6 @@ import {
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.types.js";
 import type { DeliveryContext } from "../../utils/delivery-context.shared.js";
 import type { RunReplyAgentParams } from "./agent-runner-core.js";
-import { readReplyAdmissionSession } from "./reply-input-placement.js";
 
 export type PendingReplyDelivery = {
   context?: DeliveryContext;
@@ -94,17 +92,13 @@ export function createReplyInputAdmission(params: {
         bindSource();
         return;
       }
-      const { entry, stagedWorkerInput } = await readReplyAdmissionSession({
-        sessionId: replyOperation.sessionId,
-        placementContext: recorder?.getPendingInputMessage?.()
-          ? resolveSessionWorkerPlacementContext()
-          : undefined,
-        readEntry: read,
-        assertCurrent,
-      });
-      // Remote placement and staged system events are consumed by the runtime writer.
+      const entry = await read();
+      assertCurrent();
+      if (!entry || entry.sessionId !== replyOperation.sessionId) {
+        throw new Error("session changed before durable user-turn admission");
+      }
+      // Staged system events are consumed by the runtime writer.
       if (
-        !stagedWorkerInput &&
         recorder &&
         !recorder.hasPersisted() &&
         !(

@@ -41,7 +41,6 @@ import { getSessionRowProjection } from "../session-row-projection-access.js";
 import { captureGatewayScopeMatcher } from "../session-runtime-scope.js";
 import { resolveSessionStoreKey } from "../session-store-key.js";
 import { withGatewaySessionEntry } from "../session-utils-store.js";
-import { getWorkerInferenceSessionControl } from "../worker-environments/inference-control-internal.js";
 import { captureChatAbortAuthority } from "./chat-abort-authorization.js";
 import { descendantAbortError } from "./chat-abort-descendants.js";
 import { handleChatAbortRequestWithLifecycle } from "./chat-abort-handler.js";
@@ -81,11 +80,6 @@ export const sessionAbortHandlers: GatewayRequestHandlers = {
     const requestedRunId = typeof p.runId === "string" ? p.runId : undefined;
     const requestedKey = normalizeOptionalString(p.key);
     const requestedParamAgentId = normalizeOptionalString(p.agentId);
-    const workerRunTarget = requestedRunId
-      ? getWorkerInferenceSessionControl(
-          context.workerEnvironmentService,
-        )?.resolveSessionTargetForRunId(requestedRunId)
-      : undefined;
     const embeddedCandidate = requestedRunId
       ? resolveActiveEmbeddedRunOwnerByRunId(requestedRunId)
       : undefined;
@@ -116,13 +110,12 @@ export const sessionAbortHandlers: GatewayRequestHandlers = {
       requestedParamAgentId ??
       inferredActiveRunAgentId ??
       requestedKeyAgentId ??
-      workerRunTarget?.agentId ??
       resolveSessionKeyAgentId(inferredActiveRunSessionKey, cfg) ??
       resolveSessionKeyAgentId(embeddedRunSessionKey, cfg);
     if (requestedRunId && !inferredRunAgentId) {
       const runOwner = resolveRequestedGlobalAgentId(
         cfg,
-        scopedRequestedKey ?? inferredActiveRunSessionKey ?? workerRunTarget?.sessionKey ?? "main",
+        scopedRequestedKey ?? inferredActiveRunSessionKey ?? "main",
       );
       if (!runOwner.ok) {
         respond(false, undefined, runOwner.error);
@@ -150,7 +143,6 @@ export const sessionAbortHandlers: GatewayRequestHandlers = {
             projection: getSessionRowProjection(context),
           })?.sessionKey
         : undefined) ??
-      workerRunTarget?.sessionKey ??
       embeddedRunSessionKey;
     if (!keyCandidate && requestedRunId) {
       respond(true, sessionAbortResult(null, false));
@@ -486,9 +478,8 @@ export const sessionAbortHandlers: GatewayRequestHandlers = {
             const firstAbortedRunId = runIds[0] ?? null;
             abortedRunIds = runIds;
             aborted = firstAbortedRunId !== null || result?.aborted === true;
-            const workerOnly = Boolean(workerRunTarget && !activeRun);
             const embeddedOnly = firstAbortedRunId !== null && !preAbortRuns.has(firstAbortedRunId);
-            if (firstAbortedRunId && !workerOnly && !embeddedOnly) {
+            if (firstAbortedRunId && !embeddedOnly) {
               const endedAt = Date.now();
               const runKind = preAbortRuns.get(firstAbortedRunId)?.adapter.kind;
               const dedupePrefix = runKind === "agent" ? "agent" : "chat";

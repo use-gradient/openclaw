@@ -26,8 +26,8 @@ import {
   startGatewayWithClient,
 } from "../test-helpers.e2e.js";
 import { createAuthorityGatewayTestEnv } from "../test-helpers.env.js";
-import * as recoveryOwner from "../worker-environments/local-workspace-recovery.js";
-import { readLocalWorkspaceProjection } from "../worker-environments/local-workspace-store.test-support.js";
+import * as recoveryOwner from "../workspace/local-workspace-recovery.js";
+import { readLocalWorkspaceProjection } from "../workspace/local-workspace-store.test-support.js";
 
 async function digest(file: string) {
   const hash = createHash("sha256");

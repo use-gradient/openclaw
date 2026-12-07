@@ -7,19 +7,13 @@ import {
   validateDesktopLaunchParams,
   validateDesktopObserveParams,
   validateDesktopReleaseParams,
-  validateEnvironmentsCreateParams,
   validateEnvironmentsDestroyParams,
   validateEnvironmentsListParams,
   validateEnvironmentsPrepareParams,
   validateEnvironmentsStatusParams,
-  validateWorkerDesktopObserveParams,
-  validateWorkerDesktopLaunchParams,
   type DesktopObserveParams,
   validateEnvironmentsAdoptSuggestedProfileParams,
-  type SuggestedWorkerProfileSummary,
 } from "../../../packages/gateway-protocol/src/index.js";
-import { readConfigFileSnapshotForWrite, resolveConfigSnapshotHash } from "../../config/io.js";
-import { resolveSuggestedWorkerProfile } from "../../plugins/worker-profile-suggestions.js";
 import { NODE_DESKTOP_STREAM_COMMAND } from "../../shared/node-desktop-stream.js";
 import type { NodeListNode } from "../../shared/node-list-types.js";
 import { DesktopCredentialsRequiredError } from "../desktop/host-source-errors.js";
@@ -28,11 +22,7 @@ import {
   resolveDesktopObserveRequester,
   type DesktopObserveRequester,
 } from "../desktop/observe-requester.js";
-import {
-  ADMIN_SCOPE,
-  WRITE_SCOPE,
-  authorizeOperatorScopesForRequiredScope,
-} from "../method-scopes.js";
+import { WRITE_SCOPE, authorizeOperatorScopesForRequiredScope } from "../method-scopes.js";
 import { readKnownNodeCatalog } from "../node-catalog-read.js";
 import {
   isNodeCommandAllowed,
@@ -40,105 +30,21 @@ import {
   resolveRequiredNodeCommandAuthority,
 } from "../node-command-policy.js";
 import { readNodeSessionWithheldCommands, type NodeSession } from "../node-registry.js";
-import { prepareGatewayOperatorRunAuthority } from "../operator-run-authority.js";
-import { captureQueuedOperatorRecoverySource } from "../operator-run-recovery-source.js";
-import { summarizeWorkerEnvironment } from "../worker-environments/environment-summary.js";
-import { resolveWorkerPlacementCapabilities } from "../worker-environments/placement-capabilities.js";
-import type { WorkerEnvironmentServiceRecord } from "../worker-environments/service-contract.js";
-import { formatForLog } from "../ws-log.js";
-import {
-  dispatchableWorkerProfileIds,
-  listWorkerProfilesWithMachines,
-  requireActiveCloudProfile,
-} from "./environments.profiles.js";
-import { environmentsSessionExecHandlers } from "./environments.session-exec.js";
-import { environmentsSessionHandlers } from "./environments.session.js";
 import { respondError, respondUnavailableOnThrow } from "./response.js";
 import { readGatewayRequestMutationAuthority } from "./session-mutation-guards.js";
-import type {
-  GatewayRequestContext,
-  GatewayRequestHandlerOptions,
-  GatewayRequestHandlers,
-  RespondFn,
-} from "./types.js";
-import { assertValidParams, defineValidatedGatewayHandler, type Validator } from "./validation.js";
+import type { GatewayRequestContext, GatewayRequestHandlers, RespondFn } from "./types.js";
+import { assertValidParams, defineValidatedGatewayHandler } from "./validation.js";
 
-async function listSuggestedWorkerProfile(
-  context: GatewayRequestContext,
-): Promise<SuggestedWorkerProfileSummary | undefined> {
-  const config = context.getRuntimeConfig();
-  if (Object.keys(config.cloudWorkers?.profiles ?? {}).length > 0) {
-    return undefined;
-  }
-  const suggestion = await resolveSuggestedWorkerProfile({ config });
-  if (!suggestion || context.getRuntimeConfig() !== config) {
-    return undefined;
-  }
-  return {
-    id: suggestion.id,
-    providerId: suggestion.profile.provider,
-    ...(suggestion.providerDisplayId ? { providerDisplayId: suggestion.providerDisplayId } : {}),
-  };
-}
-
+// This Gateway hosts no cloud workers, so there is never a worker profile to adopt.
 const adoptSuggestedWorkerProfile = defineValidatedGatewayHandler(
   "environments.adoptSuggestedProfile",
   validateEnvironmentsAdoptSuggestedProfileParams,
-  async (options) => {
-    const { context, respond } = options;
-    const authority = readGatewayRequestMutationAuthority(options);
-    await respondUnavailableOnThrow(respond, async () => {
-      const { snapshot } = await readConfigFileSnapshotForWrite();
-      authority.assertCurrent();
-      const existing = snapshot.sourceConfig.cloudWorkers?.profiles?.cloud;
-      if (existing) {
-        const profile = await requireActiveCloudProfile(context);
-        authority.assertCurrent();
-        respond(true, { profile }, undefined);
-        return;
-      }
-      const suggestion = await resolveSuggestedWorkerProfile({
-        config: snapshot.config,
-        refresh: true,
-      });
-      authority.assertCurrent();
-      if (!suggestion || suggestion.id !== "cloud") {
-        respond(
-          false,
-          undefined,
-          errorShape(ErrorCodes.UNAVAILABLE, "No cloud worker profile is available to configure"),
-        );
-        return;
-      }
-      const hash = resolveConfigSnapshotHash(snapshot);
-      const { configHandlers } = await import("./config.js");
-      authority.assertCurrent();
-      let saved = false;
-      // The config owner commits with its snapshot CAS; restart-required writes may stay inactive.
-      await configHandlers["config.patch"]!({
-        ...options,
-        req: { ...options.req, method: "config.patch" },
-        params: {
-          raw: JSON.stringify({ cloudWorkers: { profiles: { cloud: suggestion.profile } } }),
-          ...(hash ? { baseHash: context.configRevisionProjector.projectRawHash(hash) } : {}),
-          response: "summary",
-        },
-        sessionMutationCommitGuard: authority.assertCurrent,
-        respond: (ok, payload, error, meta) => {
-          if (ok) {
-            saved = true;
-          } else {
-            respond(false, payload, error, meta);
-          }
-        },
-      });
-      if (!saved) {
-        return;
-      }
-      const profile = await requireActiveCloudProfile(context);
-      authority.assertCurrent();
-      respond(true, { profile }, undefined);
-    });
+  ({ respond }) => {
+    respond(
+      false,
+      undefined,
+      errorShape(ErrorCodes.UNAVAILABLE, "No cloud worker profile is available to configure"),
+    );
   },
 );
 
@@ -206,64 +112,7 @@ async function respondDesktopObserve(params: {
     return;
   }
 
-  const { environmentId } = request.source;
-  await respondWorkerDesktop(params, "observe", (service) =>
-    service.observeDesktop({
-      environmentId,
-      control: params.request.control ?? false,
-      requester: params.requester,
-    }),
-  );
-}
-
-async function respondDesktopLaunch(
-  options: GatewayRequestHandlerOptions,
-  environmentId: string,
-  app: "browser" | "terminal",
-) {
-  await respondWorkerDesktop(options, "launch", (service) =>
-    service.launchDesktopApp(
-      { environmentId, app },
-      readGatewayRequestMutationAuthority(options).assertCurrent,
-    ),
-  );
-}
-
-async function respondWorkerDesktop(
-  params: { respond: RespondFn; context: GatewayRequestContext },
-  operation: "observe" | "launch",
-  run: (
-    service: NonNullable<GatewayRequestContext["workerEnvironmentService"]>,
-  ) => Promise<unknown>,
-) {
-  const service = params.context.workerEnvironmentService;
-  if (!service) {
-    respondError(params.respond, ErrorCodes.INVALID_REQUEST, "unknown environmentId");
-    return;
-  }
-  try {
-    params.respond(true, await run(service), undefined);
-  } catch (error) {
-    const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
-    const invalid =
-      code === "environment_not_found" ||
-      code === "invalid_state" ||
-      (operation === "launch" &&
-        (code === "desktop_app_not_found" || code === "unsupported_platform"));
-    const actionable = invalid || (operation === "launch" && code === "launcher_failure");
-    params.respond(
-      false,
-      undefined,
-      errorShape(
-        invalid ? ErrorCodes.INVALID_REQUEST : ErrorCodes.UNAVAILABLE,
-        actionable && error instanceof Error
-          ? error.message
-          : operation === "launch"
-            ? "worker desktop app launch unavailable; try again"
-            : "worker desktop observe unavailable",
-      ),
-    );
-  }
+  respondError(respond, ErrorCodes.INVALID_REQUEST, "unknown environmentId");
 }
 
 const GATEWAY_ENVIRONMENT: EnvironmentSummary = {
@@ -350,28 +199,13 @@ function summarizeNodeEnvironment(
 }
 export async function listGatewayEnvironments(
   context: GatewayRequestContext,
-  workers = readWorkerInventory(context, false).workers,
-  runtimeId?: string,
   includeDesktopSetup = false,
 ): Promise<EnvironmentSummary[]> {
-  const placement = runtimeId ? resolveWorkerPlacementCapabilities(runtimeId) : undefined;
   const { nodes, connectedNodes } = await readKnownNodeCatalog(
     context.nodeRegistry,
-    placement?.executionMode === "worker-turn" ? "worker-environments" : "environments",
-  );
-  // Orphaned or failed rows that retain a node binding still own its pairing role.
-  // Only destroyed proves enrollment retirement; teardown-failed rows clear nodeDeviceId.
-  const managedCloudNodeIds = new Set(
-    workers.flatMap((environment) =>
-      environment.providerId !== "device" &&
-      environment.nodeDeviceId &&
-      environment.state !== "destroyed"
-        ? [environment.nodeDeviceId]
-        : [],
-    ),
+    "environments",
   );
   const connectedNodesById = new Map(connectedNodes.map((node) => [node.nodeId, node]));
-  const requiredCommands = placement?.devicePlacement?.requiredNodeCommands ?? [];
   const config = context.getRuntimeConfig();
   let gateway: EnvironmentSummary =
     config.desktop?.host?.enabled === true
@@ -386,93 +220,19 @@ export async function listGatewayEnvironments(
   }
   return [
     gateway,
-    ...nodes
-      .filter((node) => !managedCloudNodeIds.has(node.nodeId))
-      .map((node) =>
-        summarizeNodeEnvironment(
-          node,
-          config,
-          requiredCommands,
-          connectedNodesById.get(node.nodeId),
-        ),
-      ),
+    ...nodes.map((node) =>
+      summarizeNodeEnvironment(node, config, [], connectedNodesById.get(node.nodeId)),
+    ),
   ];
 }
-function readWorkerInventory(context: GatewayRequestContext, includePreparedDetails: boolean) {
-  try {
-    return {
-      workers: context.workerEnvironmentService?.list() ?? [],
-      preparedPool: includePreparedDetails
-        ? context.workerEnvironmentService?.readPreparedPoolSummary()
-        : undefined,
-    };
-  } catch {
-    throw new Error("environment inventory unavailable");
-  }
-}
-function defineEnvironmentMutation<T extends Record<string, unknown>>(
-  method: "create" | "prepare" | "destroy",
-  validate: Validator<T>,
-  run: (
-    options: GatewayRequestHandlerOptions & { params: T },
-    service: NonNullable<GatewayRequestContext["workerEnvironmentService"]>,
-  ) => Promise<unknown>,
-) {
-  return defineValidatedGatewayHandler(`environments.${method}`, validate, async (options) => {
-    const { respond, context } = options;
-    const service = context.workerEnvironmentService;
-    if (!service) {
-      respondError(
-        respond,
-        ErrorCodes.INVALID_REQUEST,
-        method === "destroy"
-          ? "unknown environmentId"
-          : "cloud worker environments are not configured",
-      );
-      return;
-    }
-    try {
-      respond(true, await run(options, service), undefined);
-    } catch (error) {
-      const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
-      const invalid =
-        method === "destroy"
-          ? code === "environment_not_found" || code === "invalid_state"
-          : code === "profile_not_found" ||
-            code === "invalid_profile" ||
-            (method === "prepare" && code === "invalid_project");
-      const known = invalid || (method === "prepare" && code === "capacity");
-      const operation = { create: "creation", prepare: "preparation", destroy: "destruction" }[
-        method
-      ];
-      respond(
-        false,
-        undefined,
-        errorShape(
-          invalid ? ErrorCodes.INVALID_REQUEST : ErrorCodes.UNAVAILABLE,
-          known && error instanceof Error
-            ? error.message
-            : `worker environment ${operation} failed`,
-          method === "prepare" && known ? { details: { code } } : undefined,
-        ),
-      );
-    }
-  });
-}
-
 export const environmentsHandlers: GatewayRequestHandlers = {
-  ...environmentsSessionHandlers,
   "environments.adoptSuggestedProfile": adoptSuggestedWorkerProfile,
-  ...environmentsSessionExecHandlers,
   "environments.list": async (options) => {
     const { params, respond, client, context } = options;
     if (!assertValidParams(params, validateEnvironmentsListParams, "environments.list", respond)) {
       return;
     }
     const scopes = client?.connect.scopes ?? [];
-    const includePreparedDetails =
-      params.includePreparedDetails === true &&
-      authorizeOperatorScopesForRequiredScope(ADMIN_SCOPE, scopes).allowed;
     const authority = readGatewayRequestMutationAuthority(options);
     if (params.runtimeId) {
       const access = authorizeOperatorScopesForRequiredScope(WRITE_SCOPE, scopes);
@@ -482,64 +242,21 @@ export const environmentsHandlers: GatewayRequestHandlers = {
       }
     }
     await respondUnavailableOnThrow(respond, async () => {
-      let environments: EnvironmentSummary[] = [];
-      let workers: WorkerEnvironmentServiceRecord[] = [];
-      let preparedPool: EnvironmentsListResult["preparedPool"];
-      if (params.projection !== "profiles") {
-        const inventory = readWorkerInventory(context, includePreparedDetails);
-        workers = inventory.workers;
-        preparedPool = inventory.preparedPool;
-        environments = await listGatewayEnvironments(
-          context,
-          workers,
-          params.runtimeId,
-          params.includeDesktopSetup,
-        );
-      }
-      const profiles = await listWorkerProfilesWithMachines(context);
-      const suggestedProfile = await listSuggestedWorkerProfile(context);
+      const environments =
+        params.projection === "profiles"
+          ? []
+          : await listGatewayEnvironments(context, params.includeDesktopSetup);
       authority.assertCurrent();
-      const dispatchableProfileIds = dispatchableWorkerProfileIds(profiles, options);
-      const includeCurrentPreparedDetails =
-        includePreparedDetails &&
-        authorizeOperatorScopesForRequiredScope(ADMIN_SCOPE, client?.connect.scopes ?? []).allowed;
-      const summarizedAtMs = Date.now();
-      environments.push(
-        ...workers.map((record) =>
-          summarizeWorkerEnvironment(record, summarizedAtMs, {
-            includePreparedDetails: includeCurrentPreparedDetails,
-          }),
-        ),
-      );
-      respond(
-        true,
-        {
-          environments,
-          ...(profiles.length > 0 ? { dispatchableProfileIds } : {}),
-          ...(suggestedProfile ? { suggestedProfile } : {}),
-          ...(context.getRuntimeConfig().cloudWorkers?.requiredProfile
-            ? { requiredProfile: context.getRuntimeConfig().cloudWorkers?.requiredProfile }
-            : {}),
-          ...(profiles.length > 0
-            ? {
-                profiles: includeCurrentPreparedDetails
-                  ? profiles.map((profile) => ({
-                      ...profile,
-                      readyWorkers: context.workerEnvironmentService?.readReadyWorkerTarget(
-                        profile.id,
-                      ),
-                    }))
-                  : profiles,
-              }
-            : {}),
-          ...(includeCurrentPreparedDetails && preparedPool ? { preparedPool } : {}),
-        },
-        undefined,
-      );
+      const requiredProfile = context.getRuntimeConfig().cloudWorkers?.requiredProfile;
+      const result: EnvironmentsListResult = {
+        environments,
+        ...(requiredProfile ? { requiredProfile } : {}),
+      };
+      respond(true, result, undefined);
     });
   },
   "environments.status": async (options) => {
-    const { params, respond, client, context } = options;
+    const { params, respond, context } = options;
     if (
       !assertValidParams(params, validateEnvironmentsStatusParams, "environments.status", respond)
     ) {
@@ -551,115 +268,27 @@ export const environmentsHandlers: GatewayRequestHandlers = {
         (entry) => entry.id === params.environmentId,
       );
       authority.assertCurrent();
-      if (environment) {
-        respond(true, environment, undefined);
-        return;
-      }
-      let worker: WorkerEnvironmentServiceRecord | undefined;
-      try {
-        worker = context.workerEnvironmentService?.get(params.environmentId);
-      } catch {
-        respondError(respond, ErrorCodes.UNAVAILABLE, "environment status unavailable");
-        return;
-      }
       respond(
-        Boolean(worker),
-        worker
-          ? summarizeWorkerEnvironment(worker, Date.now(), {
-              includePreparedDetails:
-                params.includePreparedDetails === true &&
-                authorizeOperatorScopesForRequiredScope(ADMIN_SCOPE, client?.connect.scopes ?? [])
-                  .allowed,
-            })
-          : undefined,
-        worker ? undefined : errorShape(ErrorCodes.INVALID_REQUEST, "unknown environmentId"),
+        Boolean(environment),
+        environment,
+        environment ? undefined : errorShape(ErrorCodes.INVALID_REQUEST, "unknown environmentId"),
       );
     });
   },
-  "environments.create": defineEnvironmentMutation(
-    "create",
-    validateEnvironmentsCreateParams,
-    async (options, service) => {
-      const invocation = readGatewayRequestMutationAuthority(options);
-      const captured = await prepareGatewayOperatorRunAuthority({
-        client: options.client,
-        context: options.context,
-        hasCurrentClientAuthority: options.hasCurrentClientAuthority,
-        invocationAuthority: { assertCurrent: invocation.assertCurrent },
-      });
-      try {
-        return summarizeWorkerEnvironment(
-          await service.createWithRequest({
-            ...options.params,
-            provisionSource: captureQueuedOperatorRecoverySource(captured?.authority) ?? {
-              kind: "unavailable",
-            },
-            beforeProvision: () => invocation.assertCurrent(),
-          }),
-        );
-      } finally {
-        captured?.release();
-      }
-    },
-  ),
-  "environments.prepare": defineEnvironmentMutation(
-    "prepare",
+  "environments.prepare": defineValidatedGatewayHandler(
+    "environments.prepare",
     validateEnvironmentsPrepareParams,
-    (options, service) =>
-      service.prepare(options.params, readGatewayRequestMutationAuthority(options).assertCurrent),
-  ),
-  "environments.destroy": defineEnvironmentMutation(
-    "destroy",
-    validateEnvironmentsDestroyParams,
-    async (options, service) => {
-      const { params, context } = options;
-      const { assertCurrent } = readGatewayRequestMutationAuthority(options);
-      const placementService = context.workerPlacementDispatchService;
-      if (params.force && !placementService?.forceDestroyEnvironment) {
-        throw new Error("cloud worker placement control is unavailable");
-      }
-      const destroyed = params.force
-        ? await placementService!.forceDestroyEnvironment!(
-            params.environmentId,
-            (error) =>
-              context.logGateway.warn(
-                `worker environment forced teardown cleanup failed: ${formatForLog(error)}`,
-              ),
-            assertCurrent,
-          )
-        : await service.destroyUnattached(params.environmentId, assertCurrent);
-      // Destruction is authoritative. Project the dead worker into its owning
-      // placement before returning, or immediate session deletion stays fenced.
-      try {
-        await placementService?.reconcileActive?.(params.environmentId);
-      } catch (error) {
-        // The provider mutation has committed. Keep its success authoritative;
-        // the periodic recovery sweep will retry this projection.
-        context.logGateway.warn(
-          `worker placement reconciliation after destroy failed: ${formatForLog(error)}`,
-        );
-      }
-      return summarizeWorkerEnvironment(destroyed);
-    },
-  ),
-  "worker.desktop.observe": defineValidatedGatewayHandler(
-    "worker.desktop.observe",
-    validateWorkerDesktopObserveParams,
-    ({ params, respond, context, client, hasCurrentClientAuthority }) =>
-      respondDesktopObserve({
-        request: {
-          source: { kind: "environment", environmentId: params.environmentId },
-          ...(params.control === undefined ? {} : { control: params.control }),
-        },
+    ({ respond }) =>
+      respondError(
         respond,
-        context,
-        requester: resolveDesktopObserveRequester({ client, hasCurrentClientAuthority }),
-      }),
+        ErrorCodes.INVALID_REQUEST,
+        "cloud worker environments are not configured",
+      ),
   ),
-  "worker.desktop.launch": defineValidatedGatewayHandler(
-    "worker.desktop.launch",
-    validateWorkerDesktopLaunchParams,
-    (options) => respondDesktopLaunch(options, options.params.environmentId, options.params.app),
+  "environments.destroy": defineValidatedGatewayHandler(
+    "environments.destroy",
+    validateEnvironmentsDestroyParams,
+    ({ respond }) => respondError(respond, ErrorCodes.INVALID_REQUEST, "unknown environmentId"),
   ),
   "desktop.observe": defineValidatedGatewayHandler(
     "desktop.observe",
@@ -675,8 +304,7 @@ export const environmentsHandlers: GatewayRequestHandlers = {
   "desktop.launch": defineValidatedGatewayHandler(
     "desktop.launch",
     validateDesktopLaunchParams,
-    (options) =>
-      respondDesktopLaunch(options, options.params.source.environmentId, options.params.app),
+    ({ respond }) => respondError(respond, ErrorCodes.INVALID_REQUEST, "unknown environmentId"),
   ),
   "desktop.release": defineValidatedGatewayHandler(
     "desktop.release",

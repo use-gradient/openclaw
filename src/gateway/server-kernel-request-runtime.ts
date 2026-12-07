@@ -32,8 +32,6 @@ export async function prepareGatewayKernelRequestRuntime(params: {
     runtimeState,
     bindApprovalPublicationContext,
     startupTrace,
-    workerPlacementRuntime,
-    githubPublicationRuntime,
     pluginGatewayContext,
     getAttachedGatewayMethodRegistry,
     gatewayInstanceRuntimeRef,
@@ -77,8 +75,6 @@ export async function prepareGatewayKernelRequestRuntime(params: {
               gatewayRequestContext,
               listAgentIds(getRuntimeConfig()),
             ),
-          context: gatewayRequestContext,
-          placementFactsReader: runtime.workerEnvironmentStartup?.placementStore,
         });
       });
   // Startup and teardown retain this work even if transport setup fails first.
@@ -177,9 +173,7 @@ export async function prepareGatewayKernelRequestRuntime(params: {
           flushPendingSessionsChangedEvents: shutdownRuntime.flushPendingSessionsChangedEvents,
           minimalTestGateway,
           logWarning: (message) => log.warn(message),
-          ...(!workerPlacementRuntime && githubPublicationRuntime
-            ? { reconcileGitHubPublications: githubPublicationRuntime.reconcilePublications }
-            : {}),
+
           publishSidecars: runtimeState.gatewayLifetimeSidecars.publish,
         }),
       );

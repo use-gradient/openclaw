@@ -8,12 +8,6 @@ import {
 } from "../config/sessions/session-source-authority.js";
 import type { SessionEntry } from "../config/sessions/types.js";
 import { SessionWorkStartChangedError } from "../config/sessions/work-start-error.js";
-import {
-  prepareSessionWorkerPlacementMutationCheckAsync,
-  readSessionWorkerPlacementAsync,
-  resolveWorkerPlacementArchiveRestoreError,
-  type SessionWorkerPlacementContext,
-} from "../gateway/worker-environments/session-placement-lifecycle.js";
 import { runSessionMutation } from "./session-controller.lifecycle.js";
 
 /** Restore the selected archived generation after the caller authorizes human work. */
@@ -21,7 +15,6 @@ export async function restoreArchivedSession(params: {
   assertCurrent: SessionSourceAssertion;
   entry: SessionEntry;
   agentId?: string;
-  placementContext?: SessionWorkerPlacementContext;
   sessionKey: string;
   storePath: string;
 }): Promise<SessionEntry | undefined> {
@@ -31,47 +24,13 @@ export async function restoreArchivedSession(params: {
   }
   const scope = { agentId: params.agentId, sessionKey, storePath };
   const metadata = captureSessionEntryMetadataRead(scope, params.assertCurrent);
-  let placementContext = params.placementContext;
-  if (!placementContext) {
-    try {
-      placementContext = (
-        await import("../gateway/session-worker-placement-context.js")
-      ).resolveSessionWorkerPlacementContext();
-    } catch {
-      return entry;
-    }
-  }
   const snapshotSessionId = entry.sessionId;
   const snapshotArchivedAt = entry.archivedAt;
   const snapshotLifecycleRevision = entry.lifecycleRevision;
-  const canRestore = (
-    currentEntry: SessionEntry,
-    prepared?: { placement: Awaited<ReturnType<typeof readSessionWorkerPlacementAsync>> },
-  ) => {
-    if (
-      currentEntry.sessionId !== snapshotSessionId ||
-      currentEntry.archivedAt !== snapshotArchivedAt ||
-      currentEntry.lifecycleRevision !== snapshotLifecycleRevision
-    ) {
-      return false;
-    }
-    try {
-      const placement = prepared
-        ? prepared.placement
-        : currentEntry.sessionId
-          ? placementContext.workerSessionPlacementService
-              ?.getMany([currentEntry.sessionId])
-              .get(currentEntry.sessionId)
-          : undefined;
-      return !resolveWorkerPlacementArchiveRestoreError({
-        context: placementContext,
-        key: sessionKey,
-        placement,
-      });
-    } catch {
-      return false;
-    }
-  };
+  const canRestore = (currentEntry: SessionEntry) =>
+    currentEntry.sessionId === snapshotSessionId &&
+    currentEntry.archivedAt === snapshotArchivedAt &&
+    currentEntry.lifecycleRevision === snapshotLifecycleRevision;
   return await runSessionMutation({
     scope: storePath,
     identities: [sessionKey, snapshotSessionId],
@@ -79,15 +38,7 @@ export async function restoreArchivedSession(params: {
       const currentEntry = metadata
         ? metadata.readCurrent()
         : await readSessionEntryReadOnlyInWorker(scope);
-      if (
-        !currentEntry ||
-        !canRestore(currentEntry, {
-          placement: await readSessionWorkerPlacementAsync({
-            context: placementContext,
-            sessionId: currentEntry.sessionId,
-          }),
-        })
-      ) {
+      if (!currentEntry || !canRestore(currentEntry)) {
         return currentEntry;
       }
       let assertCommitAllowed: SessionSourceAssertion | undefined = metadata
@@ -109,13 +60,7 @@ export async function restoreArchivedSession(params: {
         const workspace = await resolveSessionWorktree({
           binding: currentEntry.worktree,
           sessionKey,
-          assertCurrent: composeSessionSourceAssertion([
-            assertCommitAllowed,
-            await prepareSessionWorkerPlacementMutationCheckAsync({
-              context: placementContext,
-              sessionId: currentEntry.sessionId,
-            }),
-          ]),
+          assertCurrent: assertCommitAllowed,
         });
         assertCommitAllowed = composeSessionSourceAssertion([
           assertCommitAllowed,

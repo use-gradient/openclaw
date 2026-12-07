@@ -20,7 +20,7 @@ import {
 } from "../../infra/diagnostic-events.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { createDirectChatContext } from "../server-chat.agent-events.test-helpers.js";
-import { WorkspaceResultLimitError } from "../worker-environments/workspace-inventory-limits.js";
+import { WorkspaceResultLimitError } from "../workspace/workspace-inventory-limits.js";
 import * as agentDispatch from "./chat-send-agent-dispatch.js";
 import { handleChatSend } from "./chat-send-handler.js";
 import * as workspace from "./session-create-project.js";

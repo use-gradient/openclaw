@@ -2,10 +2,6 @@ import type { AgentRunDelegatedAuthority } from "../../infra/agent-run-registry.
 // Settles run-bound approvals when a run stops or its tool permissions change.
 import type { ExecApprovalManager, ExecApprovalRecord } from "../exec-approval-manager.js";
 import type { OperatorApprovalRecord } from "../operator-approval-store.js";
-import {
-  sameWorkerSessionTurnClaim,
-  type WorkerSessionTurnClaim,
-} from "../worker-environments/placement-record.js";
 
 type ApprovalCancellationManager<TPayload> = Pick<
   ExecApprovalManager<TPayload>,
@@ -64,25 +60,6 @@ export function cancelAgentRuntimeBoundApprovals<TPayload>(params: {
         bound.operationalRunInstance.instanceId ===
           params.authority.operationalRunInstance.instanceId &&
         bound.operationalRunInstance.runId === params.authority.operationalRunInstance.runId
-      );
-    },
-  });
-}
-
-/** Settles approvals whose authoritative worker turn claim has been fenced. */
-export function cancelWorkerTurnClaimBoundApprovals<TPayload>(params: {
-  claim: WorkerSessionTurnClaim;
-  manager: ApprovalCancellationManager<TPayload>;
-  publish: (record: OperatorApprovalRecord, liveRecord: ExecApprovalRecord<TPayload>) => void;
-}): Promise<number> {
-  return cancelMatchingApprovals({
-    ...params,
-    matches: (pending) => {
-      const authority = pending.agentRuntimeDelegatedAuthority;
-      return (
-        authority?.kind === "worker" &&
-        params.claim.owner.kind === "worker" &&
-        sameWorkerSessionTurnClaim(authority.turnClaim, params.claim)
       );
     },
   });

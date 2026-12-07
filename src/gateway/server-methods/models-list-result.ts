@@ -57,8 +57,8 @@ import { withPluginRuntimeRegistryScope } from "../../plugins/runtime/gateway-re
 import { withCurrentReadAuthority } from "../../shared/current-read-authority.js";
 import { readDeclaredProviderNames } from "../provider-presentation.js";
 import { loadDeferredCatalog } from "../server-model-catalog-auth.js";
+import { projectSessionAgentRuntime } from "../session-agent-runtime.js";
 import { resolveGatewayModelThinkingProfile } from "../session-utils-model.js";
-import { projectWorkerPlacementAgentRuntime } from "../worker-environments/placement-session-runtime.js";
 import { prepareChatAccountSelection } from "./chat-account-selection.js";
 import type { ChatMetadataSessionEntry } from "./chat-metadata-contract.js";
 import { resolveSessionCatalogProfiles } from "./chat-metadata-session-projection.js";
@@ -449,9 +449,9 @@ export async function prepareModelsListResult({
               }) ?? { id: "openclaw", source: "implicit" as const });
           const agentRuntime = preparedPluginRegistry
             ? withPluginRuntimeRegistryScope(preparedPluginRegistry, () =>
-                projectWorkerPlacementAgentRuntime(selectedRuntime),
+                projectSessionAgentRuntime(selectedRuntime),
               )
-            : projectWorkerPlacementAgentRuntime(selectedRuntime);
+            : projectSessionAgentRuntime(selectedRuntime);
           const thinkingProfile =
             typeof publicEntry.reasoning !== "boolean"
               ? undefined

@@ -1,4 +1,4 @@
-import { assertLocalWorkspacePersistentExecutionCurrentInDatabase } from "../../gateway/worker-environments/local-workspace-store.kernel.js";
+import { assertLocalWorkspacePersistentExecutionCurrentInDatabase } from "../../gateway/workspace/local-workspace-store.kernel.js";
 import type { EngineConnection } from "../../infra/sql-connection.js";
 import { ownsStreamSource } from "../stream-schedule.js";
 import { loadedCronStoreFromRows, loadCronRows } from "./row-codec.js";

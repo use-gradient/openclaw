@@ -47,7 +47,6 @@ import { publishAppliedApprovalResolution } from "./server-methods/approval-publ
 import {
   cancelAgentRuntimeBoundApprovals,
   cancelUnboundRunApprovals,
-  cancelWorkerTurnClaimBoundApprovals,
 } from "./server-methods/approval-run-cancellation.js";
 import type {
   GatewayRequestContext,
@@ -58,7 +57,6 @@ import {
   createGatewaySecretsReloader,
   type GatewaySecretsReloaderParams,
 } from "./server-secrets-reload.js";
-import type { WorkerSessionTurnClaim } from "./worker-environments/placement-record.js";
 
 type ApprovalPayload =
   | ExecApprovalRequestPayload
@@ -85,9 +83,6 @@ export function createGatewayAuxHandlers(
     getNativeApprovalRouteCoordinator: () => ApprovalNativeRouteCoordinator | undefined;
     /** Config-driven default expiry stamp for freshly minted standing grants. */
     resolveGrantDefaultExpiresAtMs?: (nowMs: number) => number | null;
-    registerWorkerTurnClaimClosedHandler?: (
-      handler: (claim: WorkerSessionTurnClaim) => void,
-    ) => () => void;
   },
 ) {
   // Approval kinds share one durable first-answer-wins registry and
@@ -298,21 +293,6 @@ export function createGatewayAuxHandlers(
       params.onAgentRunAuthorityClosed?.(authority, approvalReason);
     },
   );
-  const unregisterWorkerTurnClaimClosedObserver = params.registerWorkerTurnClaimClosedHandler?.(
-    (claim) => {
-      for (const manager of approvalManagers) {
-        const kind = manager.approvalKind;
-        void cancelWorkerTurnClaimBoundApprovals<ApprovalPayload>({
-          claim,
-          manager,
-          publish: (record, liveRecord) => publishAuthorityClosure({ kind, record, liveRecord }),
-        }).catch((error: unknown) => {
-          params.log.error?.(`${kind} approvals: worker-claim settlement failed: ${String(error)}`);
-        });
-      }
-      questionManager.cancelClosedAuthorities({ runId: claim.runId });
-    },
-  );
   const cancelRunBoundApprovals = (
     target: string | AgentRunDelegatedAuthority,
     context: GatewayRequestContext,
@@ -411,7 +391,6 @@ export function createGatewayAuxHandlers(
       stopPromise = (async () => {
         // Preserve the existing authority-observer stop boundary. Retirement is
         // local only; pending durable approvals belong to next-start epoch recovery.
-        unregisterWorkerTurnClaimClosedObserver?.();
         unregisterApprovalAuthorityClosedObserver();
         beginCloseApprovalObservers();
         for (const manager of approvalManagers) {

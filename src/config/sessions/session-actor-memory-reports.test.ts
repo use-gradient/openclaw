@@ -1,9 +1,4 @@
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
-import { createWorkerTranscriptCommitter } from "../../gateway/worker-environments/transcript-commit.js";
-import {
-  createRequest,
-  createTranscriptCommitIdentity,
-} from "../../gateway/worker-environments/transcript-commit.test-support.js";
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../../state/openclaw-agent-db.paths.js";
 import {
   appendSessionTranscriptReport,
@@ -292,78 +287,5 @@ describe("memory transcript reports and edits", () => {
       { type: "message", message: { content: "competing" } },
       { type: "message", message: { content: "later" } },
     ]);
-  });
-
-  it("refuses a worker batch when placement authority closes during acquisition", async () => {
-    const { hydrate } = await fixture();
-    const before = await hydrate();
-    const committer = createWorkerTranscriptCommitter({ getConfig: () => ({}) });
-    let current = true;
-    const commit = committer.commit({
-      identity: createTranscriptCommitIdentity(scope.sessionId, 7),
-      sessionTarget: scope,
-      request: createRequest(),
-      assertCurrent() {
-        if (!current) {
-          throw new Error("Placement owner ended");
-        }
-        return undefined;
-      },
-    });
-    current = false;
-    await expect(commit).rejects.toThrow("Placement owner ended");
-    expect((await hydrate()).eventJson).toEqual(before.eventJson);
-  });
-
-  it("commits and replays ordered worker batches without creating a durable ledger", async () => {
-    const { hydrate } = await fixture();
-    const committer = createWorkerTranscriptCommitter({ getConfig: () => ({}) });
-    const params = {
-      identity: createTranscriptCommitIdentity(scope.sessionId, 7),
-      sessionTarget: scope,
-      request: createRequest({
-        messages: [
-          { role: "user", content: [{ type: "text", text: "one" }], timestamp: 1 },
-          { role: "user", content: [{ type: "text", text: "two" }], timestamp: 2 },
-        ],
-      }),
-      assertCurrent: () => undefined,
-    };
-    const first = await committer.commit(params);
-    expect(first).toMatchObject({
-      ok: true,
-      result: {
-        entryIds: [expect.any(String), expect.any(String)],
-        newLeafId: expect.any(String),
-      },
-    });
-    const before = await hydrate();
-    expect(await committer.commit(params)).toEqual(first);
-    expect(
-      await committer.commit({
-        ...params,
-        request: {
-          ...params.request,
-          messages: [{ role: "user", content: [{ type: "text", text: "changed" }], timestamp: 1 }],
-        },
-      }),
-    ).toEqual({ ok: false, reason: "invalid-batch" });
-    expect(await committer.commit({ ...params, request: { ...params.request, seq: 3 } })).toEqual({
-      ok: false,
-      reason: "invalid-batch",
-    });
-    expect((await hydrate()).eventJson).toEqual(before.eventJson);
-    const stale = await committer.commit({
-      ...params,
-      request: { ...params.request, seq: 2, baseLeafId: "other-branch" },
-    });
-    expect(stale).toEqual({ ok: false, reason: "stale-base-leaf" });
-    expect(
-      await committer.commit({
-        ...params,
-        request: { ...params.request, seq: 2, baseLeafId: "other-branch" },
-      }),
-    ).toEqual(stale);
-    expect((await hydrate()).eventJson).toEqual(before.eventJson);
   });
 });

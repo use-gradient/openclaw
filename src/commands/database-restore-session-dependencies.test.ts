@@ -6,11 +6,11 @@ import { requireGit } from "../agents/worktrees/git.js";
 import { formatCliJsonFailure } from "../cli/failure-output.js";
 import { readResolvedSessionEntryInWorker } from "../config/sessions/session-accessor.entry-read-runtime.js";
 import { replaceSessionEntry } from "../config/sessions/session-accessor.js";
-import { captureWorkspaceSnapshot } from "../gateway/worker-environments/workspace-manifest-worker.js";
+import { captureWorkspaceSnapshot } from "../gateway/workspace/workspace-manifest-worker.js";
 import {
   workerWorkspaceResultStaging,
   withStagedWorkerWorkspaceResult,
-} from "../gateway/worker-environments/workspace-result-staging.js";
+} from "../gateway/workspace/workspace-result-staging.js";
 import { getNodeSqliteKysely, executeSqliteQuerySync } from "../infra/kysely-sync.js";
 import { prepareSkillLibraryBundle, skillLibraryRevisionDir } from "../skills/library/bundle.js";
 import { loadSkillLibrarySelection } from "../skills/library/selection.js";

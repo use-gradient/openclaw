@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { insertRegistryWorktree } from "../../agents/worktrees/registry.js";
-import { withLocalWorkspaceStore } from "../worker-environments/local-workspace-store.js";
-import { localWorkspaceProjectionFixture } from "../worker-environments/local-workspace-store.test-support.js";
+import { withLocalWorkspaceStore } from "../workspace/local-workspace-store.js";
+import { localWorkspaceProjectionFixture } from "../workspace/local-workspace-store.test-support.js";
 
 export async function seedManagedReview(
   worktree: { id: string; repoRoot: string; branch: string },

@@ -70,7 +70,6 @@ export async function reloadGatewayPlugins(
     pluginWorkspaceDir,
     runtimeState,
     ambientEnvTriggers,
-    workerEnvironmentStartup,
     coreGatewayMethodNames,
     pluginHostServices,
     baseMethods,
@@ -225,7 +224,7 @@ export async function reloadGatewayPlugins(
             env: params.env,
             activationSourceConfig: params.sourceConfig,
             metadataSnapshot: nextMetadata,
-            workerProviderIds: workerEnvironmentStartup?.listDurableProviderIds() ?? [],
+
             ambientEnvTriggers,
           }),
         );

@@ -17,8 +17,6 @@ import type {
   TrustedAgentToolCaller,
 } from "../../gateway/server-methods/types.js";
 import type { GatewayUiCommandTarget } from "../../gateway/ui-command-target.types.js";
-import type { WorkerSessionTurnClaim } from "../../gateway/worker-environments/placement-record.js";
-import type { WorkerTurnExecutionIdentityCapability } from "../../gateway/worker-environments/placement-turn-claim-events.js";
 import {
   validateAgentRunDelegatedAuthority,
   type AgentRunDelegatedAuthority,
@@ -95,8 +93,6 @@ type GatewayToolCallerIdentity = {
   receiptAdmissions?: readonly GatewayToolCallerReceiptAdmission[];
   /** Captured conversation policy for tools delegated through another tool's transport. */
   assertToolAllowed?: (toolName: string) => void;
-  /** Exact Gateway-owned worker claim; never sourced from model or RPC arguments. */
-  workerTurnClaim?: WorkerSessionTurnClaim;
   /** Prepared caller sandbox for the explicit current-workspace base refresh; never RPC data. */
   workspaceBaseRefreshSandbox?: import("../sandbox/types.js").SandboxContext;
   /** Host handoff selects the exact settled conversation; never accepted from RPC input. */
@@ -111,8 +107,6 @@ type GatewayToolCallerIdentity = {
   };
   /** Current tool's filesystem owner for inspected PR evidence; never serialized in RPC data. */
   workspaceEvidenceSandbox?: import("../sandbox/types.js").SandboxContext;
-  /** Closure-bound Gateway capability; revalidates both owners at child admission. */
-  workerTurnExecutionIdentityCapability?: WorkerTurnExecutionIdentityCapability;
   /** Instance-bound routing only; delegated authority is revalidated separately. */
   gatewayContextResolver?: GatewayContextResolver;
   /** Host-signed capability for the scheduled run's existing self-management surface. */
@@ -556,10 +550,6 @@ export async function withGatewayToolCallerIdentity<T>(
       receiptAdmissions: receiptAdmissions.length ? receiptAdmissions : undefined,
       assertToolAllowed,
       approvalSignals: approvalSignals.length ? approvalSignals : undefined,
-      workerTurnClaim: inheritedValue("workerTurnClaim"),
-      workerTurnExecutionIdentityCapability: inheritedValue(
-        "workerTurnExecutionIdentityCapability",
-      ),
       gatewayContextResolver:
         inheritedOwner?.gatewayContextResolver ??
         captureGatewayContextResolver(identity.gatewayContextResolver),

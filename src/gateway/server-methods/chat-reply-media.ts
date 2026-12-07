@@ -1,6 +1,5 @@
 import { isPassThroughRemoteMediaSource } from "@openclaw/media-core/media-source-url";
 import { isAudioFileName } from "@openclaw/media-core/mime";
-import { isCloudWorkerPlacementState } from "../../../packages/gateway-protocol/src/schema/session-placement-state.js";
 import { resolveAgentWorkspaceDir } from "../../agents/agent-scope.js";
 import { resolveSessionPermissionCoreToolPolicy } from "../../agents/session-permission-exec-mode.js";
 import { resolveEffectiveToolFsWorkspaceOnly } from "../../agents/tool-fs-policy.js";
@@ -34,10 +33,7 @@ import {
 import { findCanonicalStoreMatch } from "../session-utils-store-selection.js";
 import { loadGatewaySessionEntryReadOnlyInWorker } from "../session-utils-store-worker.js";
 import { loadIncognitoGatewaySessionEntryReadOnly } from "../session-utils.js";
-import { resolveSessionWorkerPlacementContext } from "../session-worker-placement-context.js";
 import { resolveSessionWorkspaceRoots } from "../session-workspace-roots.js";
-import type { WorkerSessionPlacementRecord } from "../worker-environments/placement-record.js";
-import { readSessionWorkerPlacementAsync } from "../worker-environments/session-placement-lifecycle.js";
 import { formatForLog } from "../ws-log.js";
 import {
   buildAssistantReplyContentFromInputs,
@@ -85,12 +81,9 @@ function resolveRequesterPolicyContext(requester?: WebchatReplyMediaRequesterCon
   };
 }
 
-function webchatReplyMediaAuthority(
-  scope: WebchatReplyMediaScope,
-  placement: WorkerSessionPlacementRecord | undefined,
-) {
+function webchatReplyMediaAuthority(scope: WebchatReplyMediaScope) {
   const entry = scope.sessionEntry;
-  const workspace = resolveWebchatReplyWorkspace(scope, placement);
+  const workspace = resolveWebchatReplyWorkspace(scope);
   return {
     workspace,
     key: JSON.stringify([
@@ -107,20 +100,12 @@ function webchatReplyMediaAuthority(
 }
 
 /** Retain one policy snapshot for both prepared reads and their live custody checks. */
-export function captureWebchatReplyMediaAuthority(
-  scope: WebchatReplyMediaScope,
-  placement: WorkerSessionPlacementRecord | undefined,
-) {
-  const expected = webchatReplyMediaAuthority(scope, placement);
+export function captureWebchatReplyMediaAuthority(scope: WebchatReplyMediaScope) {
+  const expected = webchatReplyMediaAuthority(scope);
   return {
     workspace: expected.workspace,
-    matches: (
-      sessionEntry: SessionEntry | undefined,
-      currentPlacement: WorkerSessionPlacementRecord | undefined,
-      cfg = scope.cfg,
-    ) =>
-      webchatReplyMediaAuthority({ ...scope, sessionEntry, cfg }, currentPlacement).key ===
-      expected.key,
+    matches: (sessionEntry: SessionEntry | undefined, cfg = scope.cfg) =>
+      webchatReplyMediaAuthority({ ...scope, sessionEntry, cfg }).key === expected.key,
   };
 }
 
@@ -131,12 +116,6 @@ export async function captureWebchatReplyMediaScope(
     sessionLoadOptions?: Parameters<typeof loadIncognitoGatewaySessionEntryReadOnly>[1];
   },
 ) {
-  const readPlacement = (entry: SessionEntry | undefined) =>
-    entry?.sessionId && !entry.execNode && !entry.repositoryWorkspaceId
-      ? resolveSessionWorkerPlacementContext()
-          .workerSessionPlacementService?.getMany([entry.sessionId])
-          .get(entry.sessionId)
-      : undefined;
   let retained: ReturnType<typeof retainPreparedSessionEntryPredicate> | undefined;
   let active = true;
   const release = () => {
@@ -152,31 +131,24 @@ export async function captureWebchatReplyMediaScope(
       onSelected: (target) => {
         const entry = findCanonicalStoreMatch(target.store, target.storeKeys)?.entry;
         retained?.release();
-        const selectedAuthority = captureWebchatReplyMediaAuthority(
-          { ...params, sessionEntry: entry },
-          undefined,
-        );
+        const selectedAuthority = captureWebchatReplyMediaAuthority({
+          ...params,
+          sessionEntry: entry,
+        });
         const source = target.capturedReadSource;
         if (typeof source?.databaseIdentity === "string") {
           retained = retainPreparedSessionEntryPredicate({
             databaseIdentity: `file:${source.databaseIdentity}`,
             sessionKey: target.canonicalKey,
             entry,
-            matches: (_before, after) => selectedAuthority.matches(after, undefined),
+            matches: (_before, after) => selectedAuthority.matches(after),
           });
         }
       },
     });
     const sessionEntry = loaded.entry;
     const scope = { ...params, sessionEntry, readSource: loaded.capturedReadSource };
-    const placement =
-      sessionEntry?.sessionId && !sessionEntry.execNode && !sessionEntry.repositoryWorkspaceId
-        ? await readSessionWorkerPlacementAsync({
-            context: resolveSessionWorkerPlacementContext(),
-            sessionId: sessionEntry.sessionId,
-          })
-        : undefined;
-    const selectedAuthority = captureWebchatReplyMediaAuthority(scope, placement);
+    const selectedAuthority = captureWebchatReplyMediaAuthority(scope);
     return {
       ...scope,
       workspace: selectedAuthority.workspace,
@@ -191,11 +163,7 @@ export async function captureWebchatReplyMediaScope(
               params.cfg,
             ).entry
           : sessionEntry;
-        if (
-          !active ||
-          (retained && !retained.isCurrent()) ||
-          !selectedAuthority.matches(current, readPlacement(current))
-        ) {
+        if (!active || (retained && !retained.isCurrent()) || !selectedAuthority.matches(current)) {
           throw new Error("Session media access changed before attachment delivery.");
         }
       },
@@ -318,20 +286,15 @@ export async function prepareWebchatReplyMediaForDisplay(
   );
 }
 
-function resolveWebchatReplyWorkspace(
-  params: WebchatReplyMediaScope,
-  placement: WorkerSessionPlacementRecord | undefined,
-) {
+function resolveWebchatReplyWorkspace(params: WebchatReplyMediaScope) {
   const entry = params.sessionEntry;
   // A node that sees the Gateway workspace at the same path (for example a shared network
   // filesystem) writes reply files the Gateway reads like a local turn's.
   const nodeSharesWorkspace = process.env.OPENCLAW_NODE_SHARED_WORKSPACE === "1";
-  // Placement can be remote before any workspace metadata has been published.
   const remote = Boolean(
     (entry?.execNode && !nodeSharesWorkspace) ||
     entry?.deviceFolder ||
-    entry?.repositoryWorkspaceId ||
-    isCloudWorkerPlacementState(placement?.state),
+    entry?.repositoryWorkspaceId,
   );
   return {
     remote,

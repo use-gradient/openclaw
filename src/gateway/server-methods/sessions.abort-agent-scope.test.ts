@@ -14,7 +14,6 @@ import {
 import { createTestGatewayScheduler } from "../../test-utils/gateway-scheduler-clock.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { bindSessionRowProjection } from "../session-row-projection-access.js";
-import { createWorkerInferenceCancellationService } from "../worker-environments/inference-control.test-helpers.js";
 import { workerService } from "./environments.test-support.js";
 import { fixedStoreOwnershipConfig } from "./sessions-fixed-store.test-support.js";
 import type { GatewayClient, GatewayRequestContext, RespondFn } from "./types.js";
@@ -316,40 +315,6 @@ describe("sessions.abort agent scope", () => {
         await resetSubagentRegistryForTests({ persist: false });
       }
     });
-  });
-
-  it("resolves runId-only worker aborts to the owning session", async () => {
-    mockChatSuccess({ ok: true, aborted: true, runIds: ["run-worker"] });
-    const context = createContext({
-      extra: {
-        workerEnvironmentService: Object.assign(
-          createWorkerInferenceCancellationService("session-worker", ["run-worker"], () => [], {
-            agentId: "work",
-            sessionId: "session-worker",
-            sessionKey: "agent:work:dashboard:worker",
-            storePath: "/original-worker-store/sessions.json",
-          }),
-          workerService(),
-          {
-            startTunnel: async () => {
-              throw new Error("unexpected tunnel in cancellation fixture");
-            },
-            stopTunnel: async () => {},
-          },
-        ),
-        dedupe: new Map(),
-        getSessionEventSubscriberConnIds: () => new Set(),
-      },
-    });
-
-    await abort({ runId: "run-worker" }, context);
-
-    expectChatAbortParams({
-      sessionKey: "agent:work:dashboard:worker",
-      runId: "run-worker",
-      agentId: "work",
-    });
-    expect(context.dedupe?.size).toBe(0);
   });
 
   it("emits selected global abort changes with agent scope", async () => {

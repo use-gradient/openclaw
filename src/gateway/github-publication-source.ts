@@ -4,7 +4,6 @@ import {
   captureSessionActorStorageOwner,
   type CapturedSessionActorStorageOwner,
 } from "../config/sessions/session-actor-storage-binding.js";
-import { getPostgresPhysicalFactsForPath } from "../infra/database-engine/physical-facts.js";
 import {
   createSqliteSourceFenceAdmission,
   type SqliteSourceFenceOwner,
@@ -295,12 +294,6 @@ export async function prepareGitHubPublicationSource(params: {
       { signal, assertCurrent },
     );
     sourceRead.destination.physical = context.admission.identity;
-    for (const identity of [sourceRead.source, sourceRead.destination]) {
-      const facts = getPostgresPhysicalFactsForPath(identity.physical.canonicalPath);
-      if (facts) {
-        identity.postgres = { namespace: facts.namespace, storeId: facts.storeId };
-      }
-    }
     // Policy callbacks may write SQLite. Such a write revokes this captured basis.
     params.assertCurrent();
     assertCurrent();

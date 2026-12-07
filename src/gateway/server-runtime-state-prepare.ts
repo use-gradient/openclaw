@@ -32,12 +32,12 @@ import { STARTUP_UNAVAILABLE_GATEWAY_METHODS } from "./methods/core-method-polic
 import { isLoopbackHost } from "./net.js";
 import { createNodeReapprovalCoordinator } from "./node-reapproval-coordinator.js";
 import { createOpenClawIdService } from "./openclaw-id/service.js";
-import { GatewayOperatorAccessUnavailableError } from "./operator-access-policy.js";
 import { createGatewayConnectionState } from "./server-connection-state.js";
 import { createGatewayControlUiRootLifecycle } from "./server-control-ui-root.js";
 import type { GatewayInstanceRuntime } from "./server-instance-runtime.types.js";
 import type { GatewayServerLiveState } from "./server-live-state.js";
 import type { GatewayRequestContext } from "./server-methods/types.js";
+import { isWorkerOnlyGatewayMethod } from "./server-methods/worker-only-methods.js";
 import type { GatewayPluginReloadStatus } from "./server-plugin-reload-status.types.js";
 import { SharedGatewaySessionGenerationState } from "./server-shared-auth-generation.js";
 import { isChannelStartupSuppressedByEnvironment } from "./server-sidecar-startup-mode.js";
@@ -87,7 +87,6 @@ export async function prepareGatewayKernelState(params: {
   } = params;
   const {
     pluginBootstrap,
-    workerEnvironmentStartup,
     startupTrace,
     cfgAtStart,
     resolvedStartupAuthOverride,
@@ -136,161 +135,6 @@ export async function prepareGatewayKernelState(params: {
     }),
   );
   await startupTrace.measure("device-pairing", () => readDevicePairingNodeSnapshot());
-  const workerEnvironmentRuntime = workerEnvironmentStartup
-    ? await startupTrace.measure("worker-environments.runtime-imports", async () => {
-        const workerModule = await import("./server-worker-environment-startup.js");
-        return await workerModule.createGatewayWorkerEnvironmentRuntime({
-          scheduler,
-          getPluginRegistry: () => pluginRuntime.registry,
-          getPortalRuntime: () => pluginGatewayContext.current,
-          resolveGatewayContext: resolvePluginGatewayContext,
-          desktopSessionRegistry,
-          nodeDesktopStreamBroker,
-          startup: workerEnvironmentStartup,
-          log,
-        });
-      })
-    : {};
-  const {
-    workerEnvironmentService,
-    workerLiveEvents,
-    nodeWorkerGatewayNamespace,
-    nodeWorkerBundleRetention,
-    runtimeInstall,
-    bindDeviceNodeControl,
-    bindWorkerNodeDesktopControl,
-    bindNodeWorkspaceBindingResolver,
-    handleNodeWorkerBundleTransferRequest,
-    handleWorkerBootstrapArtifactTransferRequest,
-    handleNodeWorkspaceTransferRequest,
-  } = workerEnvironmentRuntime;
-  // Assigned once approval managers exist; placement dispatch must not run before then.
-  const workerDispatchAuthority = {
-    revoke: (_params: { sessionId: string; sessionKeys: readonly string[] }): void => {
-      throw new Error("Worker dispatch authority revocation is not ready");
-    },
-  };
-  const workerPlacementModule = workerEnvironmentStartup
-    ? await startupTrace.measure(
-        "worker-environments.placement-module",
-        () => import("./server-worker-placement-startup.js"),
-      )
-    : undefined;
-  const getCommittedRuntimeConfig = () => {
-    const context = resolvePluginGatewayContext();
-    if (!context) {
-      throw new GatewayOperatorAccessUnavailableError();
-    }
-    return (context.getCommittedRuntimeConfig ?? context.getRuntimeConfig)();
-  };
-  const githubPublicationRuntime =
-    workerEnvironmentStartup && workerPlacementModule
-      ? workerPlacementModule.createGatewayGitHubPublicationRuntime({
-          placements: workerEnvironmentStartup.placementStore,
-          prepareRepositoryIntegration: async (
-            identity,
-            input,
-          ): ReturnType<
-            import("./repository-publication-integration.js").PrepareRepositoryPublicationIntegration
-          > => {
-            if (!workerPlacement) {
-              throw new Error("Repository publication worker is unavailable");
-            }
-            return await workerPlacement.prepareRepositoryPublication(identity, input);
-          },
-          ...(workerEnvironmentService ? { environments: workerEnvironmentService } : {}),
-          getCommittedRuntimeConfig,
-          warn: (message) => log.warn(message),
-        })
-      : undefined;
-  const workerPlacement =
-    workerEnvironmentService &&
-    workerEnvironmentStartup &&
-    nodeWorkerGatewayNamespace &&
-    workerPlacementModule
-      ? await startupTrace.measure("worker-environments.placement-runtime", async () =>
-          workerPlacementModule.createGatewayWorkerPlacementRuntime({
-            scheduler,
-            placements: workerEnvironmentStartup.placementStore,
-            hasDesktopSession: desktopSessionRegistry.hasSession,
-            initialPlacements: await workerEnvironmentStartup.placementStore.listAsync(),
-            getCommittedRuntimeConfig,
-            environments: workerEnvironmentService,
-            gatewayNamespace: nodeWorkerGatewayNamespace,
-            nodeWorkerBundleRetention,
-            getSessionChangeContext: () => pluginGatewayContext.current,
-            persistAbandonedPartial: async (request) => {
-              // Placement runtime starts before chat state exists; callers run only after startup.
-              const partial = connectionState.chatRunState.resolveBuffer(request.runId, {
-                final: true,
-              });
-              const text = partial.displayText ?? partial.text;
-              if (!text.trim() && !request.missingToolResultText) {
-                return;
-              }
-              const transcript =
-                await import("./server-methods/chat-transcript-persistence.runtime.js");
-              await transcript.persistAbortedPartials({
-                context: { logGateway: log },
-                missingToolResultText: request.missingToolResultText,
-                snapshots: [
-                  transcript.captureAbortedPartial({
-                    ...request,
-                    text,
-                    abortOrigin: "placement-abandon",
-                    session: await transcript.prepareChatAbortSessionSnapshot({
-                      cfg: getCommittedRuntimeConfig(),
-                      key: request.sessionKey,
-                      agentId: request.agentId,
-                    }),
-                  }),
-                ],
-              });
-            },
-            cancelSessionWork: async (request) => {
-              const context = pluginGatewayContext.current;
-              if (!context) {
-                throw new Error("Worker session cancellation is not ready");
-              }
-              const { cancelGatewayWorkerSessionWork } =
-                await import("./server-worker-placement-cancel.js");
-              await cancelGatewayWorkerSessionWork(context, request);
-            },
-            revokeSessionAuthority: (request) => workerDispatchAuthority.revoke(request),
-            info: (message) => log.info(message),
-            warn: (message) => log.warn(message),
-            ...(githubPublicationRuntime ? { githubPublicationRuntime } : {}),
-          }),
-        )
-      : undefined;
-  const workerPlacementRuntime = workerPlacement
-    ? { ...workerPlacement, runtimeInstall }
-    : undefined;
-  if (workerPlacementRuntime && workerEnvironmentService) {
-    const { createDevicePlacementDemandReader, createDevicePlacementDemandReaderAsync } =
-      await import("./worker-environments/device-placement-demand.js");
-    const demandSources = {
-      resolveGatewayContext: resolvePluginGatewayContext,
-      placements: workerPlacementRuntime.placements,
-      environments: workerEnvironmentService,
-    };
-    Object.assign(workerPlacementRuntime.dispatchService, {
-      getAdmittedDeviceSessionCounts: createDevicePlacementDemandReader(demandSources),
-      getAdmittedDeviceSessionCountsAsync: createDevicePlacementDemandReaderAsync(demandSources),
-    });
-    bindNodeWorkspaceBindingResolver?.(workerPlacementRuntime.resolveNodeWorkspaceBinding);
-    workerEnvironmentRuntime.bindWorkerSessionDispatch?.(
-      workerPlacementRuntime.dispatchService.dispatch,
-      workerPlacementRuntime.dispatchService.waitForInitialPlacement,
-    );
-  }
-  const bindDeviceNodeRuntime = bindDeviceNodeControl
-    ? (transport: Parameters<NonNullable<typeof bindDeviceNodeControl>>[0]) => {
-        bindDeviceNodeControl(transport);
-        workerPlacementRuntime?.bindNodeWorkerSupervisorTransport(transport);
-      }
-    : undefined;
-  const workerPlacementControlAvailable = workerPlacementRuntime?.dispatchService;
   const channelLogs = Object.fromEntries(
     listGatewayStartupChannelPlugins().map((plugin) => [plugin.id, logChannels.child(plugin.id)]),
   ) as Record<ChannelId, ReturnType<typeof createSubsystemLogger>>;
@@ -309,14 +153,7 @@ export async function prepareGatewayKernelState(params: {
   };
   const listActiveGatewayMethods = (nextBaseGatewayMethods: string[]) =>
     uniqueStrings([...nextBaseGatewayMethods, ...listStartupChannelGatewayMethods()]).filter(
-      (method) =>
-        (workerPlacementControlAvailable || method !== "sessions.dispatch") &&
-        (workerPlacementControlAvailable ||
-          (method !== "sessions.reclaim" && method !== "sessions.move")) &&
-        (workerEnvironmentService ||
-          (method !== "desktop.launch" &&
-            method !== "worker.desktop.observe" &&
-            method !== "worker.desktop.launch")),
+      (method) => !isWorkerOnlyGatewayMethod(method),
     );
   const runtimeConfig = await startupTrace.measure("runtime.config", async () => {
     const { resolveGatewayRuntimeConfig } = await import("./server-runtime-config.js");
@@ -592,10 +429,6 @@ export async function prepareGatewayKernelState(params: {
     isStartupPending: isGatewayStartupPending,
     handleWatchNodeRequest: async (req: IncomingMessage, res: ServerResponse) =>
       (await watchNodeRequestHandler.current?.(req, res)) ?? false,
-    handleNodeWorkerBundleTransferRequest,
-    handleWorkerBootstrapArtifactTransferRequest,
-    handleNodeWorkspaceTransferRequest,
-    workerIngressEnabled: Boolean(workerEnvironmentService),
     desktopSessionRegistry,
     nodeDesktopStreamBroker,
     clients: connectionState.clients,
@@ -606,15 +439,6 @@ export async function prepareGatewayKernelState(params: {
     scheduler,
     bootId,
     pluginRuntime,
-    workerEnvironmentService,
-    workerLiveEvents,
-    bindDeviceNodeControl: bindDeviceNodeRuntime,
-    bindWorkerNodeDesktopControl,
-    workerDispatchAuthority,
-    workerPlacementRuntime,
-    githubPublicationRuntime,
-    githubPublicationService: githubPublicationRuntime?.coordinator,
-    workerPlacementControlAvailable,
     desktopSessionRegistry,
     nodeDesktopStreamBroker,
     hostDesktopService,

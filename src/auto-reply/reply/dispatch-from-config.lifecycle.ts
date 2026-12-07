@@ -246,7 +246,6 @@ export function createDispatchReplyOperationCoordinator(
         ctx: params.ctx,
         entry: params.operationSessionStoreEntry.entry,
         hasPluginOwnedBinding,
-        placementContext: params.sessionWorkerPlacementContext,
         sessionKey: params.dispatchOperationSessionKey,
         storePath: params.operationSessionStoreEntry.storePath,
       });

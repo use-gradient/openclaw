@@ -17,7 +17,6 @@ import { withOperatorToolGatewayAuthority } from "../gateway/server-plugin-in-pr
 import { createGatewayRequestContext } from "../gateway/server-request-context.js";
 import { makeContextParams } from "../gateway/server-request-context.test-support.js";
 import { sharingPolicyClient } from "../gateway/session-sharing.test-utils.js";
-import { activePlacement } from "../gateway/worker-environments/placement-suite.test-support.js";
 import { registerInternalHook, unregisterInternalHook } from "../hooks/internal-hooks.js";
 import { createEmptyPluginRegistry } from "../plugins/registry-empty.js";
 import {
@@ -274,48 +273,6 @@ it.each([false, true])(
     expect(cfg).toEqual(configBefore);
   },
 );
-
-it.each([
-  ["retired before commit", "The selected runtime is no longer available."],
-  ["sandbox", "requires a sandbox"],
-  ["worker", "cannot select a runtime without cloud placement support"],
-])("rejects an incompatible runtime (%s) without patch effects", async (availability, message) => {
-  const target = await fixture({
-    entry: availability === "sandbox" ? { sandbox: "required" } : {},
-  });
-  const before = target.read();
-  if (availability === "retired before commit") {
-    runtime.prepare.mockResolvedValue({
-      kind: "ready",
-      runtimeId: nativeHarness.id,
-      harness: nativeHarness,
-      validate: vi
-        .fn<() => string | undefined>()
-        .mockReturnValueOnce(undefined)
-        .mockReturnValue(message),
-    });
-  } else if (availability === "worker") {
-    const placement = activePlacement(before.sessionId, {
-      sessionKey: target.scope.sessionKey,
-      agentId: target.scope.agentId,
-      generation: 1,
-      environmentId: "status-worker",
-      activeOwnerEpoch: 1,
-      workspaceBaseManifestRef: `sha256:${"b".repeat(64)}`,
-    });
-    target.context.workerSessionPlacementService = {
-      getMany: () => new Map([[before.sessionId, placement]]),
-      prepareSessionPlacement: async () => ({
-        prepareRead: () => undefined,
-        current: () => placement,
-        release: () => {},
-      }),
-    };
-  }
-  await expect(target.execute({ model: "fixture/native" })).rejects.toThrow(message);
-  expect(target.read()).toEqual(before);
-  expect(onPatch).not.toHaveBeenCalled();
-});
 
 it.each(["sessionId", "lifecycleRevision", "Gateway"] as const)(
   "rejects a status target whose %s retires without overwriting it",

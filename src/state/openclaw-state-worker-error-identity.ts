@@ -23,7 +23,6 @@ import {
   SessionTranscriptWriterClaimReboundError,
 } from "../config/sessions/session-transcript-writer-claim-error.js";
 import { ModelAccountConnectAuthorityError } from "../gateway/model-account-connect-errors.js";
-import { WorkerSessionAlreadyAttachedError } from "../gateway/worker-environments/session-attachment.js";
 import {
   GatewayStateOwnerContentionError,
   StateDatabaseAccessError,
@@ -123,13 +122,6 @@ export function identifyError(error: Error) {
   }
   if (error instanceof SecretStoreValidationError) {
     return { type: "secret-store-validation" as const, secretCode: error.code };
-  }
-  if (error instanceof WorkerSessionAlreadyAttachedError) {
-    return {
-      type: "worker-session-already-attached" as const,
-      sessionId: error.sessionId,
-      environmentId: error.environmentId,
-    };
   }
   if (error instanceof PluginBlobStoreError) {
     return {
@@ -258,8 +250,6 @@ export function createError(node: ErrorIdentity & { message: string }): Error {
       return new SkillLibraryError(node.libraryCode, node.message, node.currentRevision);
     case "secret-store-validation":
       return new SecretStoreValidationError(node.secretCode, node.message);
-    case "worker-session-already-attached":
-      return new WorkerSessionAlreadyAttachedError(node.sessionId, node.environmentId);
     case "workspace-alias-repointed":
       return new WorkspaceAliasRepointedError(node);
     case "session-goal-operation":

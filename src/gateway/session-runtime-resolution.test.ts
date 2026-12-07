@@ -2,21 +2,6 @@ import { expect, it, vi } from "vitest";
 import * as context from "../agents/context.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { createSessionRuntimeResolution } from "./session-runtime-resolution.js";
-import * as placement from "./worker-environments/placement-session-runtime.js";
-
-it("shares equivalent automatic runtime values while preserving source and refresh boundaries", () => {
-  using project = vi.spyOn(placement, "projectWorkerPlacementAgentRuntime");
-  const read = createSessionRuntimeResolution({});
-  const implicit = read.placement({ id: "openclaw", source: "implicit" });
-  expect(read.placement({ id: "openclaw", source: "implicit" })).toEqual(implicit);
-  expect(project).toHaveBeenCalledOnce();
-  expect(read.placement({ id: "openclaw", source: "model" }).source).toBe("model");
-  expect(project).toHaveBeenCalledTimes(2);
-  expect(
-    createSessionRuntimeResolution({}).placement({ id: "openclaw", source: "implicit" }),
-  ).toEqual(implicit);
-  expect(project).toHaveBeenCalledTimes(3);
-});
 
 it("shares prepared context facts only for the same model and capacities within a refresh", () => {
   using resolve = vi.spyOn(context, "resolveModelContextTokenProjection");

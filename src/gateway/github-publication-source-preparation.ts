@@ -7,9 +7,9 @@ import {
   readGitHubPublicationBaseSha,
   requireGitHubPublicationCommit,
 } from "./github-publication-git-transport.js";
-import { withLocalWorkspaceProjection } from "./worker-environments/local-workspace-projection.js";
-import type { LocalWorkspaceOwner } from "./worker-environments/local-workspace-types.js";
-import { captureWorkspaceManifestDocument } from "./worker-environments/workspace-manifest-worker.js";
+import { withLocalWorkspaceProjection } from "./workspace/local-workspace-projection.js";
+import type { LocalWorkspaceOwner } from "./workspace/local-workspace-types.js";
+import { captureWorkspaceManifestDocument } from "./workspace/workspace-manifest-worker.js";
 
 export type VerifiedWorkspaceSource = {
   repository: string;

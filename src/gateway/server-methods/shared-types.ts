@@ -76,20 +76,6 @@ import type { SessionMutationTarget } from "../session-mutation-authorization-er
 import type { SessionObserverService } from "../session-observer-contract.js";
 import type { TerminalLaunchResolution } from "../terminal/launch.js";
 import type { TerminalSessionManager } from "../terminal/session-manager.js";
-import type {
-  WorkerPlacementDiskSpaceReader,
-  WorkerPlacementRunnerAvailabilityReader,
-  WorkerPlacementRuntimeInstallReader,
-  WorkerSessionPlacementReader,
-} from "../worker-environments/placement-projector.js";
-import type {
-  WorkerSessionPlacementRetirementService,
-  WorkerSessionPlacementStore,
-} from "../worker-environments/placement-store.js";
-import type {
-  WorkerEnvironmentServiceContract,
-  WorkerPlacementDispatchContract,
-} from "../worker-environments/service-contract.js";
 import type { ChatMetadataReadParams, ChatMetadataResult } from "./chat-metadata-contract.js";
 import type {
   ChatStartupProjectionReadParams,
@@ -397,34 +383,17 @@ type GatewayResidentBridgeContext = {
     probe?: boolean;
     includeSensitive?: boolean;
   }) => Promise<HealthSummary>;
-  /** Durable cloud-worker lifecycle; absent from lightweight in-process contexts. */
-  workerEnvironmentService?: WorkerEnvironmentServiceContract;
+
   /** Gateway-host desktop acquisition and observation; present only after enabled startup. */
   hostDesktopService?: import("../desktop/host-source.js").HostDesktopService;
   /** Experimental OpenClaw ID remote access owner; inert while its Labs switch is off. */
   openclawIdService?: import("../openclaw-id/service.js").OpenClawIdService;
   /** Local computer provider shared with the node host, owned by this Gateway lifetime. */
   gatewayComputerService?: import("../desktop/computer-service.js").GatewayComputerService;
-  /** Durable per-session worker placement; absent only from lightweight in-process contexts. */
-  workerSessionPlacementService?: WorkerSessionPlacementReader &
-    Partial<WorkerSessionPlacementRetirementService> &
-    Partial<
-      Pick<WorkerSessionPlacementStore, "withWorkspaceExclusion" | "withLocalWorkspaceReservation">
-    >;
-  /** Process-local health samples fenced to the exact active placement owner. */
-  workerPlacementDiskSpaceReader?: WorkerPlacementDiskSpaceReader;
-  /** Process-current paired-device runner proof for active placement projection. */
-  workerPlacementRunnerAvailabilityReader?: WorkerPlacementRunnerAvailabilityReader;
-  /** Process-local installation progress for the placement's session-host node. */
-  workerPlacementRuntimeInstallReader?: WorkerPlacementRuntimeInstallReader;
+
   /** Use-time approval authority validation over the live run/worker owners. */
   validateAgentRuntimeApprovalAuthority?: AgentRuntimeApprovalAuthorityValidator;
-  /** One-way local-to-worker dispatch; absent when cloud workers are disabled. */
-  workerPlacementDispatchService?: WorkerPlacementDispatchContract;
-  workerRepositoryWorkspaceMutationService?: ReturnType<
-    typeof import("../worker-environments/repository-workspace-mutation.js").createRepositoryWorkspaceMutationService
-  >;
-  githubPublicationService?: import("../github-publication.js").GitHubPublicationCoordinator;
+
   githubOAuthService?: ReturnType<
     typeof import("../github-oauth-lifecycle.js").createGitHubOAuthLifecycle
   >;

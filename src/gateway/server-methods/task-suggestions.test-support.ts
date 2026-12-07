@@ -61,8 +61,6 @@ export const operatorClient = (): GatewayClient => ({
 export const configuredCloudContext = (
   profiles: Record<string, { provider: string }> = { primary: { provider: "test" } },
 ): Partial<GatewayRequestContext> => ({
-  workerEnvironmentService: {} as never,
-  workerPlacementDispatchService: {} as never,
   getRuntimeConfig: () => ({ cloudWorkers: { profiles } }),
 });
 

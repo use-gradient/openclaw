@@ -29,7 +29,6 @@ import {
 import { createSystemAgentTranscriptStore } from "../../system-agent/transcript-store.js";
 import type { AgentRuntimeDelegatedAuthority } from "../agent-runtime-identity-token.js";
 import { ApprovalObserverClosedError } from "../exec-approval-lifecycle.js";
-import { sameWorkerSessionTurnClaim } from "../worker-environments/placement-record.js";
 import {
   bindApprovalRequesterMetadata,
   broadcastApprovalResolvedEvent,
@@ -54,9 +53,7 @@ function sameApprovalAuthority(
   ) {
     return false;
   }
-  return left.kind === "worker" && right.kind === "worker"
-    ? sameWorkerSessionTurnClaim(left.turnClaim, right.turnClaim)
-    : true;
+  return true;
 }
 
 async function retireSystemAgentProposal(
@@ -143,9 +140,10 @@ export async function prepareDelegatedSystemAgentApproval(params: {
   if (!approvalAuthority) {
     throw new Error("delegated OpenClaw approval requires an active run authority");
   }
-  const runtimeApprovalAuthority: AgentRuntimeDelegatedAuthority = callerIdentity?.workerTurnClaim
-    ? { kind: "worker", ...approvalAuthority, turnClaim: callerIdentity.workerTurnClaim }
-    : { kind: "local", ...approvalAuthority };
+  const runtimeApprovalAuthority: AgentRuntimeDelegatedAuthority = {
+    kind: "local",
+    ...approvalAuthority,
+  };
   const isAuthorityActive = () => {
     try {
       callerIdentity?.receiptAuthority?.();

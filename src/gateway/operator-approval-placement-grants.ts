@@ -9,7 +9,6 @@ import type {
   PlacementGrantRows,
 } from "./operator-approval-placement-grants.read.worker.js";
 import { readPlacementStandingGrant } from "./operator-approval-store.js";
-import { fromRow } from "./worker-environments/placement-row-codec.js";
 
 const PLACEMENT_GRANT_TTL_MS = 30 * 24 * 60 * 60_000;
 export type PlacementStandingGrantMintSpec = NonNullable<
@@ -92,7 +91,6 @@ function resolveBinding(
     return null;
   }
   const row = rows[0]!;
-  fromRow(row);
   const attached = safeParseJson(row.attached_session_ids_json ?? "null");
   if (
     row.agent_id !== input.agentId ||

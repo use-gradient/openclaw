@@ -24,7 +24,7 @@ import {
 } from "../test-utils/gateway-scheduler-clock.js";
 import { createTrackedTempDirs } from "../test-utils/tracked-temp-dirs.js";
 import { prepareScratchMaintenanceTargets } from "./scratch-maintenance-custody.js";
-import { sweepLocalWorkspaceManifests } from "./worker-environments/local-workspace-gc.js";
+import { sweepLocalWorkspaceManifests } from "./workspace/local-workspace-gc.js";
 import {
   notifyGatewayWorktreeArchive,
   requestGatewayWorktreeMaintenance,
@@ -32,7 +32,7 @@ import {
 } from "./worktree-maintenance.js";
 
 // mock-isolation: Scheduler fixtures have no shared-state broker; CAS sweep behavior has worker tests.
-vi.mock("./worker-environments/local-workspace-gc.js", () => ({
+vi.mock("./workspace/local-workspace-gc.js", () => ({
   sweepLocalWorkspaceManifests: vi.fn(async () => {}),
 }));
 

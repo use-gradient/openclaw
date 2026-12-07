@@ -1,7 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_NODE_BOOTSTRAP_TIMEOUT_MS } from "../gateway/worker-environments/bootstrap-timeouts.js";
 import { resetLogger, setLoggerOverride } from "../logging.js";
 import { flushLogger } from "../logging/logger.js";
 import {
@@ -169,43 +168,6 @@ describe("device bootstrap tokens", () => {
         ],
       },
     });
-  });
-  it("keeps cloud-worker setup credentials valid for the enrollment backstop", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-03-14T12:00:00Z"));
-    const issuedAtMs = Date.now();
-    const issued = await issueCloudWorkerSetupToken(baseDir);
-    expect(issued.expiresAtMs).toBe(issuedAtMs + MAX_NODE_BOOTSTRAP_TIMEOUT_MS);
-
-    vi.setSystemTime(issuedAtMs + 10 * 60 * 1000 + 1);
-    await expectVerification(baseDir, issued.token, true);
-    await expect(
-      ensureDevicePairSetupBootstrapToken({
-        baseDir,
-        setupId: issued.setupId,
-        profile: CLOUD_WORKER_PAIRING_SETUP_BOOTSTRAP_PROFILE,
-      }),
-    ).resolves.toEqual({ status: "pending", ...issued });
-    const context = boundIdentity(baseDir, issued.token);
-    await expect(getBoundDeviceBootstrapContext(context)).resolves.toMatchObject({
-      setupId: issued.setupId,
-      profile: CLOUD_WORKER_PAIRING_SETUP_BOOTSTRAP_PROFILE,
-    });
-    await expect(
-      consumeBootstrapToken(baseDir, issued.token, {
-        completedAtMs: Date.now(),
-        admitsCloudWorkerSetup: () => true,
-      }),
-    ).resolves.toMatchObject({ completion: { setupId: issued.setupId } });
-
-    vi.setSystemTime(issued.expiresAtMs);
-    await expectVerification(baseDir, issued.token, true);
-    vi.setSystemTime(issued.expiresAtMs + 1);
-    await expect(getBoundDeviceBootstrapContext(context)).resolves.toBeNull();
-    await expect(
-      consumeBootstrapToken(baseDir, issued.token, { completedAtMs: Date.now() }),
-    ).resolves.toBeNull();
-    await expectVerification(baseDir, issued.token, false);
   });
 
   it("keeps non-cloud setup credentials limited to ten minutes", async () => {

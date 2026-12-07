@@ -65,7 +65,7 @@ serveWorkerTasks<GitWorkerReply<GitWorkerResult>, GitWorkerCommand>(
             case "workspace.inventory.existing":
             case "workspace.inventory.paths":
             case "workspace.inventory.staged-directories":
-              return import("../gateway/worker-environments/workspace-inventory-computation.runtime.js").then(
+              return import("../gateway/workspace/workspace-inventory-computation.runtime.js").then(
                 ({ executeWorkspaceInventoryComputation }) =>
                   executeWorkspaceInventoryComputation(command),
               );
@@ -88,7 +88,7 @@ serveWorkerTasks<GitWorkerReply<GitWorkerResult>, GitWorkerCommand>(
             case "workspace.manifest.file":
             case "workspace.manifest.nodes":
             case "workspace.reconcile.preflight":
-              return import("../gateway/worker-environments/workspace-manifest-computation.runtime.js").then(
+              return import("../gateway/workspace/workspace-manifest-computation.runtime.js").then(
                 ({ executeWorkspaceManifestComputation }) =>
                   executeWorkspaceManifestComputation(command),
               );
@@ -118,7 +118,7 @@ serveWorkerTasks<GitWorkerReply<GitWorkerResult>, GitWorkerCommand>(
               return control.runNativeSection(() =>
                 withWorkerFsSafeNativeMode(mutation.nativeMode, async () => {
                   const { executeWorkspaceManifestComputation } =
-                    await import("../gateway/worker-environments/workspace-manifest-computation.runtime.js");
+                    await import("../gateway/workspace/workspace-manifest-computation.runtime.js");
                   assertCurrent();
                   return await executeWorkspaceManifestComputation(
                     command,
@@ -137,11 +137,11 @@ serveWorkerTasks<GitWorkerReply<GitWorkerResult>, GitWorkerCommand>(
               // Streamed fs-safe creation owns native descriptors until cleanup settles.
               return control.runNativeSection(async () => {
                 const { executeWorkspaceManifestComputation } =
-                  await import("../gateway/worker-environments/workspace-manifest-computation.runtime.js");
+                  await import("../gateway/workspace/workspace-manifest-computation.runtime.js");
                 return await executeWorkspaceManifestComputation(command, control.throwIfCancelled);
               });
             case "workspace.artifacts":
-              return import("../gateway/worker-environments/workspace-result-inventory.runtime.js").then(
+              return import("../gateway/workspace/workspace-result-inventory.runtime.js").then(
                 ({ collectStagedWorkerArtifacts }) => collectStagedWorkerArtifacts(command.input),
               );
             case "worktree.eviction-purge":

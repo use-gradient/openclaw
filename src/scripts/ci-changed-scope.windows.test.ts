@@ -22,7 +22,7 @@ describe("detectChangedScope Windows routing", () => {
     "extensions/browser/src/browser/chrome.executable-probe.ts",
     "src/gateway/worker-environments/workspace-quiescence.ts",
     "src/shared/worker-bundle-archive.ts",
-    "src/gateway/worker-environments/workspace-result-git.ts",
+    "src/gateway/workspace/workspace-result-git.ts",
     "src/shared/pid-alive.ts",
     "scripts/lib/ci-windows-test-plan.mts",
     "scripts/check-deadcode-unused-files.mts",

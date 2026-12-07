@@ -49,10 +49,6 @@ import {
 } from "./node-registry.test-helpers.js";
 import { MAX_BUFFERED_BYTES, WEBSOCKET_CLOSE_GRACE_MS } from "./server-constants.js";
 import type { GatewayWsClient } from "./server/ws-types.js";
-import {
-  createDeviceWorkerRuntime,
-  deviceUnavailableText,
-} from "./worker-environments/device-provider.js";
 
 let testNodeHostCommands: RegisteredNodePluginToolCommand[] = [];
 const activeTestRegistries = new Set<NodeRegistry>();
@@ -406,35 +402,6 @@ describe("gateway/node-registry", () => {
       error: { code: "NOT_CONNECTED" },
     });
     expect(ping).not.toHaveBeenCalled();
-  });
-
-  it("reports connected nodes without session hosting as ineligible, not disconnected", async () => {
-    const resolveCurrentPairingState = vi.fn(async () => ({
-      identity: "identity-a",
-      generation: "generation-a",
-    }));
-    const { registry, transport } = privateFixture({ resolveCurrentPairingState });
-    registerNodeSession(registry, makeClient("conn-unrelated", "node-unrelated"), pairingA);
-    const runtime = createDeviceWorkerRuntime({
-      getPairedDevice: async () => ({
-        deviceId: "node-1",
-        publicKey: "fixture",
-        role: "node",
-        roles: ["node"],
-        tokens: { node: { token: "fixture-token", role: "node", scopes: [], createdAtMs: 1 } },
-        createdAtMs: 1,
-        approvedAtMs: 1,
-      }),
-    });
-    runtime.bindNodeTransport(transport);
-    const availability = await runtime.resolveAvailability("node-1");
-    expect(registry.get("node-1")).toBeDefined();
-    expect(availability).toMatchObject({
-      available: false,
-      unavailableReason: "hosting-unavailable",
-    });
-    expect(deviceUnavailableText("node-1", availability)).toContain("enable session hosting");
-    expect(resolveCurrentPairingState).toHaveBeenCalledExactlyOnceWith("node-1");
   });
 
   it("rejects a private worker command through the generic invoke surface", async () => {

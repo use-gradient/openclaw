@@ -13,14 +13,13 @@ import {
 import { resolveReplyFailoverFacts } from "../../agents/failover/request-error-facts.js";
 import { isAgentHarnessPreflightError } from "../../agents/harness/errors.js";
 import { LiveSessionModelSwitchError } from "../../agents/live-model-switch-error.js";
-import { resolveReplyCompletion, resolveReplyExpectation } from "../../agents/reply-completion.js";
+import { resolveReplyExpectation } from "../../agents/reply-completion.js";
 import { isChannelRunAuthorizationError } from "../../channels/message-access/run-authorization-error.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import { GatewayOperatorRecoveryAuthorizationError } from "../../infra/restart-recovery-errors.js";
 import { GatewayDrainingError } from "../../process/command-queue.js";
 import { defaultRuntime } from "../../runtime.js";
 import { hasReplyOperationExecutionStarted } from "../../sessions/session-controller.state.js";
-import { WorkerNodeLostError } from "../../worker/worker-node-loss.js";
 import { setReplyPayloadMetadata } from "../reply-payload.js";
 import { SILENT_REPLY_TOKEN } from "../tokens.js";
 import type { ReplyPayload } from "../types.js";
@@ -43,7 +42,6 @@ import {
   resolveReplyOperationTerminationFields,
   resolveRestartLifecycleError,
 } from "./reply-operation-abort.js";
-import { resolveReplyOperationRunState } from "./reply-operation-run-state.js";
 
 const MAX_LIVE_SWITCH_RETRIES = 2;
 
@@ -167,32 +165,6 @@ export async function handleAgentExecutionError(params: {
   const replyOperationAbortAction = resolveReplyOperationAbortAction(err);
   if (replyOperationAbortAction) {
     return replyOperationAbortAction;
-  }
-  if (err instanceof WorkerNodeLostError) {
-    const runState = resolveReplyOperationRunState(turn.opts);
-    if (
-      err.canContinue &&
-      turn.replyOperation &&
-      runState?.continueStalledTurn?.(
-        `${err.message} Continue the interrupted request from the transcript.`,
-        turn.replyOperation,
-      )
-    ) {
-      runState.replyCompletion = resolveReplyCompletion(
-        resolveReplyExpectation({
-          ...turn.followupRun.run,
-          scheduledAutomation: turn.followupRun.run.scheduledAutomation !== undefined,
-        }),
-        "pending",
-      );
-      takePendingLifecycleTerminal().emit("end", undefined, {
-        yielded: true,
-        terminalReply: { disposition: "empty" },
-      });
-      return { kind: "final", payload: { text: "" } };
-    }
-    delete runState?.replyCompletion;
-    return settleFailure({ text: `${err.message} This turn will not be continued automatically.` });
   }
   if (err instanceof GatewayOperatorRecoveryAuthorizationError) {
     return settleFailure({ text: err.message });

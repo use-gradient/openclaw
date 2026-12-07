@@ -2,7 +2,7 @@ import type { SessionGitHubPublicationResult } from "../../packages/gateway-prot
 import type { PreparedGitHubPublicationIdentity } from "../agents/github-tool-identity.types.js";
 import type { GitHubPublicationChange } from "../gateway/github-publication-events.js";
 import type { GitHubPublicationEffectTransition } from "../gateway/github-publication-execution-effects.js";
-import type { WorkerSessionTurnClaim } from "../gateway/worker-environments/placement-record.js";
+import type { WorkerSessionTurnClaim } from "../gateway/session-turn-claim.types.js";
 import type { GitHubPublicationRow } from "./github-publication-read.types.js";
 import type { GitHubPublicationAuthorityReceipt } from "./github-publication-receipts.js";
 import type { GitHubPublicationRequesterSnapshot } from "./github-publication-requester.js";

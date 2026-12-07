@@ -4,7 +4,7 @@ import { formatErrorMessage } from "../../infra/errors.js";
 import { SqliteJsonlReadBudgetExceededError } from "../../infra/sqlite-jsonl-budget-error.js";
 import { ModelSelectionLockedError } from "../../sessions/model-overrides.js";
 import { sessionLog } from "../session-log.js";
-import { LocalWorkspaceConflictError } from "../worker-environments/local-workspace-conflict-error.js";
+import { LocalWorkspaceConflictError } from "../workspace/local-workspace-conflict-error.js";
 
 /**
  * One owner for history-mutation failure answers.

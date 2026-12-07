@@ -8,7 +8,7 @@ import {
 } from "../../config/runtime-snapshot.js";
 import { replaceSessionEntry } from "../../config/sessions/session-accessor.sqlite-entry.js";
 import { deleteCronJobRowInDatabase } from "../../cron/store/row-codec.js";
-import { withSettledLocalWorkspaceProjectionPath } from "../../gateway/worker-environments/local-workspace-settlement.js";
+import { withSettledLocalWorkspaceProjectionPath } from "../../gateway/workspace/local-workspace-settlement.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { closeOpenClawAgentDatabasesAsync } from "../../state/openclaw-agent-db.js";
 import {
@@ -69,7 +69,7 @@ vi.mock("./docker-persistent-exec.js", () => ({
   stopDockerPersistentExec: vi.fn(),
 }));
 // mock-isolation: generic custody cases isolate workspace I/O; managed cases load the real owner.
-vi.mock("../../gateway/worker-environments/local-workspace-settlement.js", () => ({
+vi.mock("../../gateway/workspace/local-workspace-settlement.js", () => ({
   withSettledLocalWorkspaceProjectionPath: vi.fn(),
 }));
 
@@ -345,8 +345,8 @@ it.each(["stop", "exit", "retirement", "checkpoint retry", "resume retry"] as co
     sandbox.fsBridge = createSandboxFsBridge({ sandbox: { ...sandbox, backend: f.input.backend } });
     bindLocalSandboxWorkspace(sandbox, projection);
     const settlement = await vi.importActual<
-      typeof import("../../gateway/worker-environments/local-workspace-settlement.js")
-    >("../../gateway/worker-environments/local-workspace-settlement.js");
+      typeof import("../../gateway/workspace/local-workspace-settlement.js")
+    >("../../gateway/workspace/local-workspace-settlement.js");
     vi.mocked(withSettledLocalWorkspaceProjectionPath).mockImplementation(
       settlement.withSettledLocalWorkspaceProjectionPath,
     );

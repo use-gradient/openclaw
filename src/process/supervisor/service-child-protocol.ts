@@ -1,8 +1,16 @@
 import type { ChildProcess } from "node:child_process";
-import type { NodeWorkerCleanupBinding } from "../../node-host/node-worker-launch-receipt.js";
 import type { ProcessExecutionIntent } from "../linux-exec-cgroup.js";
 import type { BrokerError } from "../spawn-broker/protocol.js";
 import type { ReleasedProcess } from "./types.js";
+
+/** Durable launch identity an owned portable worker's cleanup is bound to. */
+export type NodeWorkerCleanupBinding = {
+  databasePath: string;
+  externallySupervised: boolean;
+  launchId: string;
+  planHash: string;
+  supervisor: { pid: number; startTime: number };
+};
 
 export type ServiceChildStart = {
   executionIntent?: ProcessExecutionIntent;

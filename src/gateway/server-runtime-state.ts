@@ -60,8 +60,6 @@ import {
 import type { StartupChecker } from "./server/readiness.js";
 import { GATEWAY_PER_MESSAGE_DEFLATE } from "./server/ws-compression.js";
 import type { GatewayWsClient } from "./server/ws-types.js";
-import type { ArtifactTransferHttpCallback } from "./worker-environments/artifact-transfer-http.js";
-import type { NodeWorkspaceTransferHttpCallback } from "./worker-environments/node-workspace-transfer-http.js";
 
 const loadGatewayPluginsHttpModule = async () => await import("./server/plugins-http.js");
 
@@ -121,10 +119,7 @@ export async function createGatewayHttpTransport(params: {
   waitForRequestRuntime?: () => Promise<void>;
   isTerminalEnabled: () => boolean;
   handleWatchNodeRequest?: (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
-  handleNodeWorkerBundleTransferRequest?: ArtifactTransferHttpCallback;
-  handleWorkerBootstrapArtifactTransferRequest?: ArtifactTransferHttpCallback;
-  handleNodeWorkspaceTransferRequest?: NodeWorkspaceTransferHttpCallback;
-  workerIngressEnabled?: boolean;
+
   desktopSessionRegistry?: DesktopSessionRegistry;
   nodeDesktopStreamBroker?: NodeDesktopStreamBroker;
   clients: Set<GatewayWsClient>;
@@ -367,10 +362,7 @@ export async function createGatewayHttpTransport(params: {
       getResolvedAuth: params.getResolvedAuth,
       rateLimiter: params.rateLimiter,
       joinRateLimiter: params.joinRateLimiter,
-      handleNodeWorkerBundleTransferRequest: params.handleNodeWorkerBundleTransferRequest,
-      handleWorkerBootstrapArtifactTransferRequest:
-        params.handleWorkerBootstrapArtifactTransferRequest,
-      handleNodeWorkspaceTransferRequest: params.handleNodeWorkspaceTransferRequest,
+
       getReadiness: params.getReadiness,
       getStartup: params.getStartup,
       getRuntimeConfig: loadRuntimeConfig,
@@ -398,8 +390,7 @@ export async function createGatewayHttpTransport(params: {
       resolvedAuth: params.resolvedAuth,
       getResolvedAuth: params.getResolvedAuth,
       rateLimiter: params.rateLimiter,
-      publicRateLimiter: params.joinRateLimiter,
-      workerIngressEnabled: params.workerIngressEnabled,
+
       log: params.log,
       desktopSessionRegistry: params.desktopSessionRegistry,
       nodeDesktopStreamBroker: params.nodeDesktopStreamBroker,

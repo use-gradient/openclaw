@@ -7,7 +7,7 @@ import { classifyRfbSecurity, connectRfbServer } from "../gateway/desktop/rfb-pr
 import { registerSecretValueForRedaction } from "../logging/secret-redaction-registry.js";
 import { NODE_DESKTOP_ATTACH_PATH } from "../shared/node-desktop-stream.js";
 import { isWorkerDesktopArdPassword } from "../shared/worker-desktop-descriptor.js";
-import { parseNodeWorkerDesktopStreamInput } from "../worker/node-desktop-protocol.js";
+import { parseNodeWorkerDesktopStreamInput } from "./desktop-stream-protocol.js";
 import { runNodeStreamTransport } from "./node-stream-transport.js";
 
 const DEFAULT_DESKTOP_PORT = 5900;

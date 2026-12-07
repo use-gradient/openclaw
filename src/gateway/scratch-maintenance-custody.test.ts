@@ -78,17 +78,6 @@ vi.mock("../projects/project-registry.js", () => ({
   listProjectRegistry: async () => [{ repoRoot: fixtures.projectRoot }],
 }));
 // mock-isolation: The fixture has no remote workers; real local run ownership drives protection.
-vi.mock("./session-worker-placement-context.js", () => ({
-  resolveSessionWorkerPlacementContext: () => ({
-    workerSessionPlacementService: {
-      prepareMaintenancePlacements: async () => ({
-        placements: [],
-        assertCurrent: () => {},
-        release: fixtures.release,
-      }),
-    },
-  }),
-}));
 
 beforeEach(() => {
   fixtures.librarySelections = undefined;
@@ -365,7 +354,6 @@ it.each(["running", "queued", "mailbox"] as const)(
       await release();
       prepared.release();
     }
-    expect(fixtures.release).toHaveBeenCalledOnce();
   },
 );
 

@@ -7,7 +7,6 @@ import {
 } from "../../agents/reply-completion.js";
 import { readAgentRunTerminalOutcome } from "../../channels/turn/agent-run-terminal-outcome.js";
 import type { OpenClawConfig } from "../../config/config.js";
-import type { WorkerSessionPlacementRecord } from "../../gateway/worker-environments/placement-record.js";
 import type { SessionBindingRecord } from "../../infra/outbound/session-binding-service.js";
 import type { PluginSubagentRequesterContext } from "../../plugins/runtime/subagent-requester-context.js";
 import { setReplyPayloadMetadata } from "../reply-payload.js";
@@ -18,14 +17,12 @@ import { registerQueuedFollowupNoticeCases } from "./dispatch-from-config.queue-
 import { sendPolicySessionEntry } from "./dispatch-from-config.session-fixtures.test-support.js";
 import {
   createDispatcher,
-  diagnosticMocks,
   emptyConfig,
   globalMocks,
   hookMocks,
   mockPluginBinding,
   mockPluginBindingClaim,
   mocks,
-  placementContextMocks,
   sessionBindingMocks,
   sessionStoreMocks,
   ttsMocks,
@@ -431,63 +428,6 @@ describe("sendPolicy deny — suppress delivery, not processing (#53328)", () =>
 
     // The agent MUST process the message (replyResolver called)
     expect(replyResolver).toHaveBeenCalledTimes(1);
-  });
-
-  it("passes suppressUserDelivery to tail reply_dispatch when sendPolicy is deny", async () => {
-    setNoAbort();
-    diagnosticMocks.logMessageDispatchStarted.mockClear();
-    diagnosticMocks.logMessageDispatchCompleted.mockClear();
-    sessionStoreMocks.currentEntry = sendPolicySessionEntry("deny");
-    hookMocks.runner.runReplyDispatch.mockImplementation(async (event: unknown) => {
-      const candidate = event as { isTailDispatch?: boolean };
-      if (candidate.isTailDispatch) {
-        return {
-          handled: true,
-          queuedFinal: false,
-          counts: { tool: 0, block: 0, final: 0 },
-        };
-      }
-      return undefined;
-    });
-    const dispatcher = createDispatcher();
-    const ctx = buildTestCtx({
-      SessionKey: "test:session",
-      AcpDispatchTailAfterReset: true,
-    });
-
-    await dispatchReplyFromConfig({
-      ctx,
-      cfg: { diagnostics: { enabled: true } } as OpenClawConfig,
-      dispatcher,
-      replyResolver: async () => ({ text: "agent reply" }),
-    });
-
-    const tailDispatchCall = hookMocks.runner.runReplyDispatch.mock.calls.find(
-      ([event]) => (event as { isTailDispatch?: boolean }).isTailDispatch === true,
-    );
-    const tailDispatchEvent = tailDispatchCall?.[0] as
-      | {
-          isTailDispatch?: unknown;
-          sendPolicy?: unknown;
-          suppressReplyLifecycle?: unknown;
-          suppressUserDelivery?: unknown;
-        }
-      | undefined;
-    expect(tailDispatchEvent?.isTailDispatch).toBe(true);
-    expect(tailDispatchEvent?.sendPolicy).toBe("deny");
-    expect(tailDispatchEvent?.suppressUserDelivery).toBe(true);
-    expect(tailDispatchEvent?.suppressReplyLifecycle).toBe(true);
-    if (tailDispatchCall?.[1] === undefined) {
-      throw new Error("Expected tail dispatch metadata");
-    }
-    expect(diagnosticMocks.logMessageDispatchStarted).toHaveBeenCalledTimes(1);
-    expect(diagnosticMocks.logMessageDispatchCompleted).toHaveBeenCalledWith(
-      expect.objectContaining({
-        outcome: "completed",
-        sessionKey: "test:session",
-        source: "replyResolver",
-      }),
-    );
   });
 
   it("suppresses final reply delivery when sendPolicy is deny", async () => {
@@ -1577,91 +1517,6 @@ describe("sendPolicy deny — suppress delivery, not processing (#53328)", () =>
     expect(replyResolver).not.toHaveBeenCalled();
     expect(dispatcher.sendFinalReply).not.toHaveBeenCalled();
   });
-
-  it.each([
-    { name: "no placement", blocked: false, suppliedOwner: false },
-    { name: "active placement", blocked: true, suppliedOwner: false },
-    {
-      name: "owning Gateway proves failed environment is gone",
-      blocked: false,
-      suppliedOwner: true,
-    },
-  ])(
-    "restores admitted archived channel work before reply-operation admission: $name",
-    async ({ blocked, suppliedOwner }) => {
-      setNoAbort();
-      const sessionId = "archived-channel-session";
-      const sessionKey = "agent:main:discord:channel:restored-test";
-      const archivedAt = Date.now() - 1_000;
-      sessionStoreMocks.currentEntry = {
-        sessionId,
-        updatedAt: Date.now(),
-        archivedAt,
-        archivedBy: { type: "human", id: "profile-operator" },
-        archiveReason: "manual",
-      };
-      if (blocked || suppliedOwner) {
-        placementContextMocks.getMany.mockReturnValue(
-          new Map([[sessionId, { state: "active" } as WorkerSessionPlacementRecord]]),
-        );
-      }
-      const ownerGetMany = vi.fn(
-        () =>
-          new Map([
-            [
-              sessionId,
-              {
-                state: "failed",
-                environmentId: "environment-a",
-              } as WorkerSessionPlacementRecord,
-            ],
-          ]),
-      );
-      const sessionWorkerPlacementContext = suppliedOwner
-        ? {
-            workerEnvironmentService: { get: vi.fn(() => undefined) },
-            workerSessionPlacementService: { getMany: ownerGetMany },
-          }
-        : undefined;
-      const dispatcher = createDispatcher();
-      const replyResolver = vi.fn(async () => ({ text: "restored reply" }) satisfies ReplyPayload);
-      const ctx = createArchivedDiscordContext("discord:channel:restored-test", sessionKey);
-
-      const dispatch = dispatchReplyFromConfig({
-        ctx,
-        cfg: emptyConfig,
-        dispatcher,
-        replyResolver,
-        ...(sessionWorkerPlacementContext ? { sessionWorkerPlacementContext } : {}),
-      });
-
-      if (blocked) {
-        await expect(dispatch).rejects.toThrow(/is archived/i);
-        expect(sessionStoreMocks.currentEntry?.archivedAt).toBe(archivedAt);
-        expect(sessionStoreMocks.currentEntry?.archivedBy).toEqual({
-          type: "human",
-          id: "profile-operator",
-        });
-        expect(sessionStoreMocks.currentEntry?.archiveReason).toBe("manual");
-        expect(replyResolver).not.toHaveBeenCalled();
-        expect(dispatcher.sendFinalReply).not.toHaveBeenCalled();
-        return;
-      }
-
-      const result = await dispatch;
-      expect(result.queuedFinal).toBe(true);
-      expect(sessionStoreMocks.currentEntry?.sessionId).toBe(sessionId);
-      expect(sessionStoreMocks.currentEntry?.archivedAt).toBeUndefined();
-      expect(sessionStoreMocks.currentEntry?.archivedBy).toBeUndefined();
-      expect(sessionStoreMocks.currentEntry?.archiveReason).toBeUndefined();
-      if (suppliedOwner) {
-        expect(ownerGetMany).toHaveBeenCalledWith([sessionId]);
-        expect(placementContextMocks.resolveSessionWorkerPlacementContext).not.toHaveBeenCalled();
-      }
-      expect(replyResolver).toHaveBeenCalledTimes(1);
-      expect(dispatcher.sendFinalReply).toHaveBeenCalledWith({ text: "restored reply" });
-    },
-  );
 
   it("does not add a lifecycle parent lookup for an ordinary healthy threaded turn", async () => {
     setNoAbort();

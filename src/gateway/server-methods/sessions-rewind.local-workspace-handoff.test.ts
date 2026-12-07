@@ -18,8 +18,8 @@ import * as stateWorker from "../../state/openclaw-state-worker-store.js";
 import {
   resolveLocalWorkspaceOwner,
   reuseLocalWorkspaceProjection,
-} from "../worker-environments/local-workspace-projection.js";
-import { readLocalWorkspaceProjection } from "../worker-environments/local-workspace-store.test-support.js";
+} from "../workspace/local-workspace-projection.js";
+import { readLocalWorkspaceProjection } from "../workspace/local-workspace-store.test-support.js";
 import { expectCutReply } from "./sessions-rewind.handler.test-support.js";
 import { withMessageCutLocalWorkspace } from "./sessions-rewind.local-workspace.test-support.js";
 import {

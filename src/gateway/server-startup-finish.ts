@@ -35,7 +35,6 @@ import { assertGatewayRuntimeSecurityConfig } from "./server-runtime-config.js";
 import { logGatewayReady } from "./server-startup-readiness.js";
 import { startGatewayTlsRenewal } from "./server-tls-renewal.js";
 import type { GatewayHttpTransport } from "./server-transport-bridge.js";
-import { startWorkerHumanPresence } from "./server/client-human-presence.js";
 import { collectGatewayWorkerPoolMetrics } from "./server/process-vitals.js";
 import { disconnectDisallowedGatewayPolicyClients } from "./server/ws-origin-policy.js";
 import { DEFAULT_TERMINAL_DETACH_SECONDS } from "./terminal/session-limits.js";
@@ -81,8 +80,6 @@ export async function finishGatewayStartup(params: {
     broadcastToConnIds,
     clients,
     sharedGatewaySessionGenerationState,
-    workerEnvironmentService,
-    workerPlacementRuntime,
     terminalLaunchPolicy,
     terminalSessions,
     startChannel,
@@ -120,7 +117,6 @@ export async function finishGatewayStartup(params: {
     stopRegisteredPostReadySidecars,
     registerPostReadySidecars,
     registerGatewayLifetimeSidecars,
-    registerConnectionDependentSidecars,
     unregisterConnectionDependentSidecar,
     chatMetadataLifecycle,
     gatewayRequestContext,
@@ -165,8 +161,7 @@ export async function finishGatewayStartup(params: {
       isConnectPending: () => !startupState.dispatchReady,
       startupMethodsReady: kernel.startupMethodsReady,
       isStartupPending: runtime.isGatewayStartupPending,
-      isPendingWorkerNodeSetup: workerEnvironmentService?.hasPendingNodeEnrollmentSetup,
-      admitsNodeSetupCompletion: workerEnvironmentService?.admitsNodeSetupCompletion,
+
       gatewayMethods: runtimeState.gatewayMethods,
       events: GATEWAY_EVENTS,
       logGateway: log,
@@ -174,7 +169,7 @@ export async function finishGatewayStartup(params: {
       logWsControl,
       extraHandlers: runtime.attachedGatewayExtraHandlers,
       getMethodRegistry: () => runtime.getAttachedGatewayMethodRegistry(),
-      ...(workerEnvironmentService ? { workerConnectionService: workerEnvironmentService } : {}),
+
       broadcast,
       refreshHealthSnapshot: gatewayRequestContext.refreshHealthSnapshot,
       buildRequestContext: () => gatewayRequestContext,
@@ -343,26 +338,8 @@ export async function finishGatewayStartup(params: {
             if (lifecycle.closePreludeStarted) {
               return null;
             }
-            // Presence maintenance consumes registered repository capabilities. Reset
-            // crash-left presence after plugin attachment but before worker recovery.
-            if (workerEnvironmentService) {
-              await startWorkerHumanPresence({
-                clients,
-                service: workerEnvironmentService,
-                log,
-                registerSidecar: registerGatewayLifetimeSidecars,
-              });
-            }
-            databasePreparationReady.resolve(); // Plugins are attached; worker recovery awaits admission.
-            return workerPlacementRuntime
-              ? await workerPlacementRuntime.startRuntime({
-                  startupTrace,
-                  isClosePreludeStarted: () => lifecycle.closePreludeStarted,
-                  // Close must see the drain handle before reconciliation can yield.
-                  registerSidecar: registerConnectionDependentSidecars,
-                  unregisterSidecar: unregisterConnectionDependentSidecar,
-                })
-              : null;
+            databasePreparationReady.resolve(); // Plugins are attached.
+            return null;
           },
           onSidecarsReady: () => {
             postAttachSidecarsReady = true;
@@ -389,7 +366,6 @@ export async function finishGatewayStartup(params: {
   if (postAttachSidecarsReady && sidecarStartup !== "defer") {
     kernel.markSidecarsReady();
   }
-  kernel.setPostAttachHandles(postAttachHandles);
   if (minimalTestGateway) {
     databasePreparationReady.resolve();
   }
@@ -586,7 +562,7 @@ export async function finishGatewayStartup(params: {
       const reconciled = await Promise.allSettled([
         runtime.hostDesktopService.reconcileRuntimePolicy(),
         runtime.gatewayComputerService.reconcileRuntimePolicy(),
-        workerEnvironmentService?.reconcileDesktopPolicy(),
+
         runtime.nodeDesktopService.reconcileRuntimePolicy(),
         runtimeState.discovery?.update({ mdnsMode: nextConfig.discovery?.mdns?.mode }),
         (async () => {
@@ -615,7 +591,6 @@ export async function finishGatewayStartup(params: {
       browserAuthRateLimiter.updateConfig({ ...rateLimit, exemptLoopback: false });
       nodeReapprovalCoordinator.updateConfig(rateLimit);
       terminalLaunchPolicy.commitConfig();
-      workerEnvironmentService?.schedulePreparedRefill();
     },
     acceptTerminalConfig: terminalLaunchPolicy.acceptConfig,
     channelManager,

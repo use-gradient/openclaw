@@ -458,7 +458,7 @@ async function retireManagedWorktreeSnapshot(params: {
   };
   if (params.expected) {
     const { withLocalWorkspaceStore } =
-      await import("../../gateway/worker-environments/local-workspace-store.js");
+      await import("../../gateway/workspace/local-workspace-store.js");
     await withLocalWorkspaceStore(
       { ...params, worktreeId: record.id, requireAbsent: true },
       async (store) => {
@@ -530,7 +530,7 @@ async function retireManagedWorktreeSnapshot(params: {
   }
   try {
     const { expireLocalWorkspaceProjection } =
-      await import("../../gateway/worker-environments/local-workspace-projection.js");
+      await import("../../gateway/workspace/local-workspace-projection.js");
     await expireLocalWorkspaceProjection({
       worktree: record,
       env,

@@ -1,14 +1,5 @@
 import type { Result } from "@openclaw/normalization-core/result";
 import type {
-  WorkerTranscriptCommitInput,
-  WorkerTranscriptCommitOutcome,
-} from "../../gateway/worker-environments/transcript-commit-store.worker-contract.js";
-import type {
-  ApplyTranscriptCommitResult,
-  CommittedAgentMessage,
-  TranscriptCommitInput,
-} from "../../gateway/worker-environments/transcript-commit.types.js";
-import type {
   SessionTranscriptContextVersion,
   SessionTranscriptWriteScope,
   TranscriptAppendRefusal,
@@ -29,12 +20,6 @@ import type {
   SessionTranscriptCorrectionCommitted,
   SessionTranscriptCorrectionInput,
 } from "./session-transcript-mutation.types.js";
-
-export type SessionActorMemoryWorkerTranscriptLedger = {
-  environmentId: string;
-  nextSeq: number;
-  receipts: Map<number, { requestHash: string; outcome: WorkerTranscriptCommitOutcome }>;
-};
 
 type Target = { scope: SessionTranscriptWriteScope & { sessionId: string } };
 export type SessionActorMemoryReportsReads = {
@@ -96,18 +81,6 @@ export type SessionActorMemoryReportsWrites = {
   "session.correction.commit": {
     input: Target & Omit<SessionTranscriptCorrectionInput, "scope" | "fence">;
     output: SessionTranscriptCorrectionCommitted;
-  };
-  "session.workerTranscript.commit": {
-    input: Target & {
-      receipt: WorkerTranscriptCommitInput;
-      batch: Omit<TranscriptCommitInput, "scope">;
-      preparedMessages: readonly CommittedAgentMessage[];
-    };
-    output: {
-      result: ApplyTranscriptCommitResult;
-      outcome: WorkerTranscriptCommitOutcome;
-      replayed: boolean;
-    };
   };
 };
 type Operations = SessionActorMemoryReportsReads & SessionActorMemoryReportsWrites;

@@ -44,24 +44,6 @@ import {
 import * as snapshots from "./snapshot-host.js";
 
 // mock-isolation: This local checkout has no remote worker placements.
-vi.mock("../../gateway/session-worker-placement-context.js", () => ({
-  resolveSessionWorkerPlacementContext: () => ({
-    workerSessionPlacementService: {
-      getMany: () => new Map(),
-      listAsync: async () => [],
-      prepareMaintenancePlacements: async () => ({
-        placements: [],
-        assertCurrent: () => {},
-        release: () => {},
-      }),
-      prepareSessionPlacement: async () => ({
-        prepareRead: () => undefined,
-        current: () => undefined,
-        release: () => {},
-      }),
-    },
-  }),
-}));
 
 const tempDirs = useAutoCleanupTempDirTracker((cleanup) => {
   afterEach(async () => {

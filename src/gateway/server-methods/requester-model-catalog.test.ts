@@ -45,7 +45,6 @@ import { ensureProfileForEmail } from "../../state/user-profiles.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { gatewayConnect, gatewayProfile } from "../server/client-fixtures.test-support.js";
 import { WITHOUT_OPENAI_ENV_AUTH } from "../test-helpers.env.js";
-import { activePlacement } from "../worker-environments/placement-suite.test-support.js";
 import {
   createChatMetadataOwner,
   createOpenAIChatMetadataConfig,
@@ -321,47 +320,6 @@ it.each(["native", "worker"] as const)(
     }, auth === "worker");
   },
 );
-
-it("matches session model admission for the exact active worker placement", async () => {
-  await fixture(async ({ context, requesters }) => {
-    const requester = requesters[0]!;
-    const { sessionId, sessionKey } = requester.readerParams;
-    await clearSessionAuth(sessionKey);
-    const placement = activePlacement(sessionId, {
-      sessionKey,
-      environmentId: "device-environment",
-      activeOwnerEpoch: 7,
-      generation: 1,
-    });
-    const environment = {
-      environmentId: placement.environmentId,
-      ownerEpoch: 7,
-      state: "attached",
-      providerId: "device",
-      profileId: "paired-device",
-      nodeDeviceId: "paired-node",
-      attachedSessionIds: [sessionId],
-      inference: "worker",
-    };
-    Object.assign(context, {
-      workerSessionPlacementService: {
-        getManyAsync: async () => new Map([[sessionId, placement]]),
-      },
-      workerEnvironmentService: { get: () => environment, readMachineShape: () => undefined },
-    });
-    const models = withPluginRuntimeGatewayRequestScope(
-      { context, isWebchatConnect: () => false },
-      () => createPluginRequesterModels(requester.readerParams)!,
-    );
-    const gateway = await requester.gateway();
-    expect(gateway.models.find((model) => model.id === ids[0])).not.toHaveProperty("available");
-    expect((await models.list()).models.map((model) => model.id)).toEqual([ids[0]]);
-    // A detached/replaced environment cannot lend its worker-owned authentication.
-    environment.ownerEpoch++;
-    expect(projectRequesterModelCatalog(await requester.gateway()).models).toEqual([]);
-    expect((await models.list()).models).toEqual([]);
-  }, true);
-});
 
 it("recovers a retained reader after auth-owner replacement instead of pinning its retired owner", async () => {
   await fixture(async ({ config, requesters, owner }) => {

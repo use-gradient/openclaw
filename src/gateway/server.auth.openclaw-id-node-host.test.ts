@@ -32,11 +32,9 @@ import { resolveRuntimeProcessEntrypointUrl } from "../infra/runtime-process-url
 import { resolveRuntimeWorkerArgv } from "../infra/runtime-worker-url.js";
 import { createNodeHostGatewayCandidateConnection } from "../node-host/gateway-candidate-connection.js";
 import { runNodeStreamTransport } from "../node-host/node-stream-transport.js";
-import { withNodeWorkerTransferHttpRequest } from "../node-host/node-worker-transfer-http.js";
 import type { NodeHostOpenClawIdTarget } from "../node-host/openclaw-id-target.js";
 import { loadNodeTunnelKey, startNodeTunnelTransport } from "../node-host/openclaw-id-transport.js";
 import { reserveTestPortListener } from "../test-utils/port-claims.js";
-import { createWorkerConnection } from "../worker/worker-connection.js";
 import { startOpenClawIdIngressListener } from "./openclaw-id/ingress-listener.js";
 import { loadIrohBinding } from "./openclaw-id/tunnel-child/addon.js";
 import type { TunnelReadyMessage } from "./openclaw-id/tunnel-ipc.js";
@@ -354,25 +352,6 @@ describe.skipIf(!hasBinding)("native OpenClaw ID node transport", () => {
     }
   });
 
-  test("worker admission uses the same private bridge", async () => {
-    const unix = parseUnixGatewayUrl(transport.url)!;
-    const worker = createWorkerConnection({
-      endpoint: { kind: "unix", socketPath: unix.socketPath, path: WORKER_PUBLIC_INGRESS_PATH },
-      connectParams: {
-        minProtocol: PROTOCOL_VERSION,
-        maxProtocol: PROTOCOL_VERSION,
-        client: { id: "openclaw-worker", version: "2026.11.1", platform: "linux", mode: "worker" },
-        role: "worker",
-        admission,
-      },
-    });
-    try {
-      expect((await worker.start()).environmentId).toBe("tunnel-worker");
-    } finally {
-      await worker.stop();
-    }
-  });
-
   test.each(["desktop", "portal"])(
     "%s attachment streams use the authenticated tunnel",
     async (kind) => {
@@ -447,55 +426,5 @@ describe.skipIf(!hasBinding)("native OpenClaw ID node transport", () => {
       controller.abort();
       await running;
     }
-  });
-
-  test("both streaming transfer routes use the same private bridge", async () => {
-    const body = Buffer.alloc(2 * 1024 * 1024 + 17, 42);
-    for (const routePath of [
-      "/__openclaw__/worker-bundle/v1/proof",
-      "/__openclaw__/worker-transfer/v1/proof",
-    ]) {
-      const received = await withNodeWorkerTransferHttpRequest(
-        {
-          gatewayUrl: transport.url,
-          routePath,
-          method: "POST",
-          token: "fixture-transfer-token",
-          headers: { "content-length": String(body.length) },
-          writeBody: async (write) => {
-            await write(body);
-          },
-        },
-        async (res) => {
-          const chunks: Buffer[] = [];
-          for await (const chunk of res) {
-            chunks.push(Buffer.from(chunk));
-          }
-          return Buffer.concat(chunks);
-        },
-      );
-      expect(received).toEqual(body);
-    }
-    expect(transferPaths).toEqual([
-      "/__openclaw__/worker-bundle/v1/proof",
-      "/__openclaw__/worker-transfer/v1/proof",
-    ]);
-  });
-
-  test("HTTP health and private key permissions", async () => {
-    const status = await withNodeWorkerTransferHttpRequest(
-      { gatewayUrl: transport.url, routePath: "/healthz", method: "GET", token: "unused" },
-      async (res) => {
-        for await (const _ of res) {
-          /* consume the streaming body */
-        }
-        return res.statusCode;
-      },
-    );
-    expect(status).toBe(200);
-    expect(discoveryErrors).toEqual([]);
-    expect((await fs.stat(path.join(dir, "node-openclaw-id", "endpoint.key"))).mode & 0o777).toBe(
-      0o600,
-    );
   });
 });

@@ -5,12 +5,12 @@ import { promisify } from "node:util";
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerWorktreesCli } from "../../cli/worktrees-cli.js";
-import { withLocalWorkspaceStore } from "../../gateway/worker-environments/local-workspace-store.js";
+import { withLocalWorkspaceStore } from "../../gateway/workspace/local-workspace-store.js";
 import {
   observeLocalWorkspaceStoreSql,
   localWorkspaceProjectionFixture,
   readLocalWorkspaceProjection,
-} from "../../gateway/worker-environments/local-workspace-store.test-support.js";
+} from "../../gateway/workspace/local-workspace-store.test-support.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "../../infra/kysely-sync.js";
 import { defaultRuntime } from "../../runtime.js";
 import * as stateRead from "../../state/openclaw-state-db-readonly.js";

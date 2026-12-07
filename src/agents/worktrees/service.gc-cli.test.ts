@@ -9,9 +9,9 @@ import { resetConfigRuntimeState, setRuntimeConfigSnapshot } from "../../config/
 import {
   checkpointLocalWorkspace,
   withLocalWorkspaceProjection,
-} from "../../gateway/worker-environments/local-workspace-projection.js";
-import { readLocalWorkspaceProjection } from "../../gateway/worker-environments/local-workspace-store.test-support.js";
-import { workerWorkspaceResultStaging } from "../../gateway/worker-environments/workspace-result-staging.js";
+} from "../../gateway/workspace/local-workspace-projection.js";
+import { readLocalWorkspaceProjection } from "../../gateway/workspace/local-workspace-store.test-support.js";
+import { workerWorkspaceResultStaging } from "../../gateway/workspace/workspace-result-staging.js";
 import { defaultRuntime, ExitError } from "../../runtime.js";
 import {
   closeOpenClawStateDatabaseAsync,

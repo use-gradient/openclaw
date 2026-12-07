@@ -9,7 +9,6 @@ import type { SessionEntry } from "../../config/sessions/types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { getMediaDir, saveMediaBuffer } from "../../media/store.js";
 import type { OpenClawTestState } from "../../test-utils/openclaw-test-state.js";
-import { createWorkerSessionPlacementStore } from "../worker-environments/placement-store.js";
 import { buildAssistantReplyContent } from "./chat-assistant-content.js";
 import {
   AUDIO_BYTES,
@@ -246,84 +245,6 @@ describe("WebChat reply media workspace ownership", () => {
     expect(payloads[0]?.text).toContain("host.png: Delivery failed.");
     await expectImage(payloads[1]?.mediaUrls?.[0]);
   });
-
-  it.each(["exec-node", "repository", "device-folder", "rootless-cloud"] as const)(
-    "keeps %s media on its own host in full mode",
-    async (owner) => {
-      const { cfg, workspaceDir } = createMediaTestContext({ allowRead: true });
-      cfg.tools = { ...cfg.tools, fs: { workspaceOnly: false } };
-      const remoteWorkspace = testState.statePath("worktrees", "remote");
-      const storePath = testState.statePath("sessions", "session.sqlite");
-      const rawDirectories = [workspaceDir, remoteWorkspace, path.dirname(storePath)];
-      const { images: rawImages, audio: rawAudio } = await mediaFiles(
-        rawDirectories,
-        rawDirectories.map((_, index) => `local-${index}`),
-      );
-      const sessionEntry: SessionEntry = {
-        sessionId: "remote-policy-session",
-        updatedAt: 1,
-        permissionMode: "full",
-        ...(owner === "rootless-cloud" ? {} : { sessionRoot: remoteWorkspace }),
-        ...(owner === "exec-node" ? { execNode: "remote-node" } : {}),
-        ...(owner === "repository" ? { repositoryWorkspaceId: "remote-project" } : {}),
-        ...(owner === "device-folder"
-          ? { deviceFolder: { deviceId: "paired-device", path: remoteWorkspace } }
-          : {}),
-      };
-      if (owner === "rootless-cloud") {
-        await createWorkerSessionPlacementStore().startDispatch({
-          sessionId: sessionEntry.sessionId,
-          sessionKey: TEST_SESSION_KEY,
-          agentId: "main",
-        });
-      }
-      const managedImages = await Promise.all(
-        ["inbound", "outbound", "tool-remote"].map(
-          async (bucket) => (await saveMediaBuffer(PNG_BYTES, "image/png", bucket)).path,
-        ),
-      );
-      const remoteUrl = "https://example.test/remote.png";
-      const dataUrl = `data:image/png;base64,${PNG_BYTES.toString("base64")}`;
-      const sources = [...rawImages, ...managedImages, remoteUrl, dataUrl];
-      const scope = await seedScope(cfg, sessionEntry);
-      const payloads = await normalize(scope, sources);
-      for (const payload of payloads.slice(0, rawImages.length)) {
-        expect(payload.mediaUrls).toBeUndefined();
-        expect(payload.text).toContain("Delivery failed.");
-      }
-      for (const payload of payloads.slice(
-        rawImages.length,
-        rawImages.length + managedImages.length,
-      )) {
-        await expectImage(payload.mediaUrls?.[0]);
-      }
-      expect(payloads.at(-2)?.mediaUrls).toEqual([remoteUrl]);
-      expect(payloads.at(-1)?.mediaUrls).toEqual([dataUrl]);
-      const managedAudio = await Promise.all(
-        ["inbound", "outbound", "tool-remote", "outgoing/originals", "playback-transcode"].map(
-          async (bucket) => (await saveMediaBuffer(AUDIO_BYTES, "audio/mpeg", bucket)).path,
-        ),
-      );
-      const assistantContent = await content(
-        scope,
-        [...rawAudio, ...managedAudio].map((source) => ({
-          mediaUrls: [source],
-          trustedLocalMedia: true,
-        })),
-        storePath,
-      );
-      expect(assistantContent?.map((block) => block.type)).toEqual([
-        "attachment_error",
-        "attachment_error",
-        "attachment_error",
-        "audio",
-        "audio",
-        "audio",
-        "audio",
-        "audio",
-      ]);
-    },
-  );
 
   it("reads exec-node media from the workspace when the node shares it", async () => {
     vi.stubEnv("OPENCLAW_NODE_SHARED_WORKSPACE", "1");

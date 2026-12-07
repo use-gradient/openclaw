@@ -5,7 +5,7 @@ import {
 } from "../config/sessions/session-actor-storage-binding.js";
 import { isIncognitoSessionKey } from "../routing/session-key.js";
 import { getAsyncWorkSignal } from "../shared/async-work-scope.js";
-import type { createSessionRowPlacementProjection } from "./session-row-placement-projection.js";
+import type { createSessionRowPreparation } from "./session-row-preparation.js";
 import {
   SessionRowFactsPending,
   SessionRowCatalogPending,
@@ -210,7 +210,7 @@ export function createSessionRowAncestorReads(owner: {
   retainArchiveRows: () => { update: (ids: readonly string[]) => void; release: () => void };
   describe: SessionRowReadView["describe"];
   inOwnerContext: ReturnType<typeof AsyncLocalStorage.snapshot>;
-  placementFacts: ReturnType<typeof createSessionRowPlacementProjection>;
+  rowPreparation: ReturnType<typeof createSessionRowPreparation>;
   membership: {
     prepare: () => Promise<void>;
     needsPreparation: (
@@ -230,7 +230,6 @@ export function createSessionRowAncestorReads(owner: {
         referenced: owner.referenced,
         prepare: (row) =>
           records.hasEntry(row) &&
-          owner.placementFacts.isPrepared(row.entry.sessionId) &&
           !owner.membership.needsPreparation(() => [
             { ...row, storePath: row.storeTarget.storePath },
           ])
@@ -277,7 +276,7 @@ export function createSessionRowAncestorReads(owner: {
         while (owner.isActive()) {
           let consumed = false;
           try {
-            const prepared = await owner.placementFacts.withPreparedRows<
+            const prepared = await owner.rowPreparation.withPreparedRows<
               T | typeof membershipPending
             >(
               owner.projection(),

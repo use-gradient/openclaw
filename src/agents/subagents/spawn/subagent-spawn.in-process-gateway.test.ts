@@ -18,11 +18,6 @@ import { readInProcessAgentRuntimeIdentity } from "../../../gateway/in-process-a
 import type { GatewayLifecycleRuntime } from "../../../gateway/server-instance-runtime.types.js";
 import type { GatewayRequestOptions } from "../../../gateway/server-methods/types.js";
 import type { dispatchGatewayMethodInProcess } from "../../../gateway/server-plugins.js";
-import type { WorkerSessionTurnClaim } from "../../../gateway/worker-environments/placement-record.js";
-import type {
-  WorkerTurnExecutionIdentity,
-  WorkerTurnExecutionIdentityCapability,
-} from "../../../gateway/worker-environments/placement-turn-claim-events.js";
 import {
   claimAgentRunDelegatedAuthority,
   releaseAgentRunDelegatedAuthority,
@@ -373,116 +368,6 @@ describe("spawnSubagentDirect in-process Gateway collector launch", () => {
       );
     }
   });
-
-  it.each(["parent", "worker"] as const)(
-    "carries exact %s authority through child Gateway admission",
-    async (kind) => {
-      const { parentToken, operationalRunInstance, authority } = parentAuthority();
-      const sessionKey = "agent:main:main";
-      const turnClaim = {
-        sessionId: "parent-session-id",
-        runId: "parent-run",
-        claimId: "parent-claim",
-        placementGeneration: 4,
-        owner: { kind: "worker", environmentId: "worker-env", ownerEpoch: 7 },
-      } satisfies WorkerSessionTurnClaim;
-      const identity: WorkerTurnExecutionIdentity = {
-        agentId: "main",
-        sessionKey,
-        delegatedAuthority: authority,
-        executionIdentityToken: parentToken,
-        operationalRunInstance,
-        receiptAuthority: () => {
-          if (!validateAgentRunDelegatedAuthority(authority)) {
-            throw new Error("worker execution authority is no longer active");
-          }
-        },
-        requesterOrigin: {
-          sessionKey: "agent:main:telegram:direct:worker-alice",
-          messageProvider: "telegram",
-          accountId: "default",
-          senderId: "worker-alice",
-        },
-        sessionTarget: captureSessionTranscriptTargetBinding({
-          agentId: "main",
-          sessionId: turnClaim.sessionId,
-          sessionKey,
-          storePath: path.join(stateDir, "agents", "main", "sessions", "sessions.json"),
-        }),
-        turnClaim,
-      };
-      const capability: WorkerTurnExecutionIdentityCapability = {
-        sessionTarget: identity.sessionTarget,
-        receiptAuthority: identity.receiptAuthority,
-        async run<T>(callback: (current: WorkerTurnExecutionIdentity) => Promise<T> | T) {
-          return await callback(identity);
-        },
-      };
-      let childIdentity: AgentRuntimeIdentity | undefined;
-      let childRequester: WorkerTurnExecutionIdentity["requesterOrigin"];
-      subagentSpawnTesting.setDepsForTest({
-        dispatchGatewayMethodInProcess: async <T>(
-          _method: string,
-          params: Record<string, unknown>,
-          options?: NonNullable<Parameters<typeof dispatchGatewayMethodInProcess>[2]>,
-        ) => {
-          childIdentity = readInProcessAgentRuntimeIdentity(options);
-          childRequester = options?.agentToolCaller?.requesterOrigin;
-          if (kind === "worker") {
-            expect(params).not.toHaveProperty("requesterOrigin");
-          }
-          return { runId: params.idempotencyKey, status: "accepted" } as T;
-        },
-      });
-      const invoke = () =>
-        withGatewayToolCallerIdentity(
-          {
-            agentId: "main",
-            sessionKey,
-            operationalRunInstance,
-            executionIdentityToken: parentToken,
-            receiptAuthority: identity.receiptAuthority,
-            ...(kind === "worker"
-              ? {
-                  receiptAuthority: identity.receiptAuthority,
-                  requesterOrigin: identity.requesterOrigin,
-                  workerTurnClaim: turnClaim,
-                  workerTurnExecutionIdentityCapability: capability,
-                }
-              : {}),
-          },
-          () =>
-            spawn(
-              { task: "inspect lineage" },
-              withParentExecutionIdentity({ agentSessionKey: sessionKey }, parentToken),
-            ),
-        );
-      try {
-        const result = await inGateway(() =>
-          kind === "worker" ? capability.run(invoke) : invoke(),
-        );
-        expect(result.status).toBe("accepted");
-        if (kind === "worker") {
-          expect(childRequester).toEqual(identity.requesterOrigin);
-          expect(childIdentity?.delegatedAuthority).toMatchObject({ kind: "worker", turnClaim });
-        } else {
-          expect(childIdentity?.executionIdentity).toBe(parentToken);
-          expect(
-            readAgentRuntimeExecutionLineage(childIdentity?.sessionSpawnContext),
-          ).toMatchObject({
-            relation: "sessions_spawn",
-            requesterRef: sessionKey,
-            controllerRef: sessionKey,
-            depth: 1,
-            applicableGrantRefs: ["tool:sessions_spawn"],
-            externalNativeActions: "observable",
-          });
-        }
-      } finally {
-        releaseAgentRunDelegatedAuthority(authority);
-      }
-    },
-  );
 
   it("aborts a collector cancelled while Gateway acceptance is in flight", async () => {
     const gatewayContext = makeGatewayContext();

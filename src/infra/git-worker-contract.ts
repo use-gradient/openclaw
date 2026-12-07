@@ -8,12 +8,12 @@ import type {
 import type {
   WorkspaceInventoryComputationOperations,
   WorkspaceInventoryHostEffects,
-} from "../gateway/worker-environments/workspace-inventory-computation.js";
+} from "../gateway/workspace/workspace-inventory-computation.js";
 import type {
   WorkspaceManifestComputationOperations,
   WorkspaceManifestHostEffects,
-} from "../gateway/worker-environments/workspace-manifest-computation.js";
-import type { WorkspaceArtifactReadOperations } from "../gateway/worker-environments/workspace-result-inventory.js";
+} from "../gateway/workspace/workspace-manifest-computation.js";
+import type { WorkspaceArtifactReadOperations } from "../gateway/workspace/workspace-result-inventory.js";
 import type { BufferedCommandOptions, BufferedCommandResult } from "../process/exec.js";
 import type { DiffReadTiming } from "./diff-read-timing.js";
 import type { GitCommandBytesResult, GitCommandOptions } from "./git-exec.js";

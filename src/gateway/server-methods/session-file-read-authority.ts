@@ -11,7 +11,6 @@ import { isSessionOwnRequester } from "../session-sharing-policy.js";
 import type { GatewaySessionEntryRead } from "../session-utils-store.js";
 import { authorizeSessionWorkspaceRead } from "../session-workspace-read-policy.js";
 import { resolveSessionWorkspaceRoots } from "../session-workspace-roots.js";
-import type { WorkerSessionPlacementStore } from "../worker-environments/placement-store.js";
 import { readGatewayRequestMutationAuthority } from "./session-mutation-guards.js";
 import type { GatewayRequestHandlerOptions } from "./types.js";
 import { resolveFileRoot } from "./workspace-files.js";
@@ -108,24 +107,12 @@ export function createSessionFileReadAuthority(
 ) {
   const { context } = options;
   const { agentId } = source;
-  let placement:
-    | Awaited<ReturnType<WorkerSessionPlacementStore["prepareRuntimeRefresh"]>>
-    | undefined;
   let usedHostRead = false;
   const assertHostEntry = (entry: InternalSessionEntry) => {
-    placement?.assertCurrent();
     const current = resolveSessionWorkspaceRoots(context.getRuntimeConfig(), agentId, entry, {
       sessionKey: source.canonicalKey,
       fileToolsOnGatewayHost: Boolean(
-        placement &&
-        !placement.move &&
-        !placement.pendingResult &&
-        (!placement.placement ||
-          placement.placement.state === "local" ||
-          placement.placement.state === "reclaimed") &&
-        !entry.execNode &&
-        source.root &&
-        !getAgentWorkspaceAccess(source.root),
+        !entry.execNode && source.root && !getAgentWorkspaceAccess(source.root),
       ),
     });
     if (
@@ -151,11 +138,6 @@ export function createSessionFileReadAuthority(
   let hostAdmission: Promise<boolean> | undefined;
   const prepareHostRead = async (): Promise<boolean> => {
     try {
-      if (!placement && source.entry?.sessionId) {
-        placement = await context.workerSessionPlacementService?.prepareRuntimeRefresh?.(
-          source.entry.sessionId,
-        );
-      }
       return await withHostAuthority(() => {
         usedHostRead = true;
         return true;
@@ -201,6 +183,6 @@ export function createSessionFileReadAuthority(
       }
     },
     hasHostRead: () => usedHostRead,
-    release: () => placement?.release(),
+    release: () => {},
   };
 }

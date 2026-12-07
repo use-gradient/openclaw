@@ -34,7 +34,7 @@ import {
   checkSharedWorktreeReceipt,
   matchesGitHubPublicationIdentityRow,
 } from "./github-publication-receipt.js";
-import type { WorkerSessionTurnClaim } from "./worker-environments/placement-record.js";
+import type { WorkerSessionTurnClaim } from "./session-turn-claim.types.js";
 
 type GitHubPublicationDatabase = Pick<
   StateDatabase,

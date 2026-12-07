@@ -302,7 +302,7 @@ export function createWorktreeGcRemoval(context: {
       throw initialError;
     }
     const { RejectedLocalWorkspaceResultError } =
-      await import("../../gateway/worker-environments/local-workspace-checkpoint.js");
+      await import("../../gateway/workspace/local-workspace-checkpoint.js");
     const rejected = collectNestedErrorCandidates(initialError).find(
       (error) => error instanceof RejectedLocalWorkspaceResultError,
     );

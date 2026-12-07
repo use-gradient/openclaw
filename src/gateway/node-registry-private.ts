@@ -20,7 +20,6 @@ import {
   type NodeRunnerInventoryDeclaration,
 } from "../infra/node-runner-inventory.js";
 import { ABSOLUTE_DEADLINE_EXPIRED, awaitWithinDeadline } from "../utils/absolute-deadline.js";
-import { sameWorkerProtocolFeatures } from "../worker/worker-build-identity.js";
 import { prepareNodeInvokeRequest, serializeNodeEvent } from "./node-invoke-request.js";
 import type { NodeInvokeParams, NodeInvokeResult } from "./node-invoke.types.js";
 import type { NodePairingLeaseResolution } from "./node-registry-pairing.js";
@@ -645,7 +644,7 @@ export function updateNodeRunnerInventory(params: {
   const changed =
     !previous ||
     previous.pairingGeneration !== next.pairingGeneration ||
-    !sameWorkerProtocolFeatures(previous.protocolFeatures, next.protocolFeatures) ||
+    !isDeepStrictEqual(previous.protocolFeatures.toSorted(), next.protocolFeatures.toSorted()) ||
     !isDeepStrictEqual(previous.workerHost, next.workerHost) ||
     statusCleared;
   if (changed) {

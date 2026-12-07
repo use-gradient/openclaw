@@ -25,8 +25,6 @@ import {
 import { handleGatewayRequest } from "../../server-methods.js";
 import type { GatewayRequestContext, GatewayRequestHandlers } from "../../server-methods/types.js";
 import { sharingPolicyClient } from "../../session-sharing.test-utils.js";
-import { createWorkerSessionPlacementStore } from "../../worker-environments/placement-store.js";
-import { activePlacement } from "../../worker-environments/placement-suite.test-support.js";
 import { closeTalkClientGatewayControlSession } from "../client-gateway-control.js";
 import { cleanupTalkConnection } from "../session-registry.js";
 import { createTalkClient } from "./client-create.js";
@@ -627,37 +625,3 @@ it.each(realtimeStarts)(
     assertRestored();
   },
 );
-
-it.each(
-  realtimeStarts.flatMap((start) =>
-    (["worker placement", "automation"] as const).map((reason) => ({
-      start,
-      reason,
-    })),
-  ),
-)("$start.method refuses archived $reason before provider creation", async ({ start, reason }) => {
-  const sessionId = "refused-talk-session";
-  await writeSession(sessionId, { archivedAt: 2 });
-  if (reason === "worker placement") {
-    const placements = createWorkerSessionPlacementStore({
-      database: openOpenClawStateDatabase(),
-    });
-    context.workerSessionPlacementService = placements;
-    vi.spyOn(placements, "getManyAsync").mockResolvedValue(
-      new Map([[sessionId, activePlacement(sessionId, { ...voiceScope })]]),
-    );
-  } else if (reason === "automation") {
-    client.internal = { syntheticClient: true };
-  }
-  const respond = await startRealtime(start, "main");
-  expect(respond).toHaveBeenCalledWith(
-    false,
-    undefined,
-    expect.objectContaining({
-      message: expect.stringMatching(/restore/i),
-    }),
-  );
-  expect(createBrowserSession).not.toHaveBeenCalled();
-  expect(mocks.createRelay).not.toHaveBeenCalled();
-  expect(loadSessionEntry(voiceScope)).toMatchObject({ sessionId, archivedAt: 2 });
-});

@@ -4,7 +4,7 @@ import {
   decodeGitHubPublicationRequester,
   matchesGitHubPublicationRequester,
 } from "../state/github-publication-requester.js";
-import type { WorkerSessionTurnClaim } from "./worker-environments/placement-record.js";
+import type { WorkerSessionTurnClaim } from "./session-turn-claim.types.js";
 
 export function repositoryGitHubPublicationDigest(row: RepositoryGitHubPublicationRow): string {
   return createHash("sha256")

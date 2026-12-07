@@ -1,13 +1,13 @@
 import path from "node:path";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
-import { localWorkspaceProjectionPath } from "../../gateway/worker-environments/local-workspace-checkout.js";
+import { localWorkspaceProjectionPath } from "../../gateway/workspace/local-workspace-checkout.js";
 import {
   checkpointLocalWorkspace,
   resolveLocalWorkspaceOwner,
   reuseLocalWorkspaceProjection,
   withLocalWorkspacePreparation,
   withLocalWorkspaceProjection,
-} from "../../gateway/worker-environments/local-workspace-projection.js";
+} from "../../gateway/workspace/local-workspace-projection.js";
 import { observeDiagnosticsTimelinePhases } from "../../infra/diagnostics-timeline.js";
 import {
   waitForWorktreeCapacity,

@@ -1,8 +1,9 @@
-import { MAX_NODE_BOOTSTRAP_TIMEOUT_MS } from "../gateway/worker-environments/bootstrap-timeouts.js";
 import type { DeviceBootstrapProfile } from "../shared/device-bootstrap-profile.js";
 import type { DeviceBootstrapTokenRecord, PairedDevice } from "./device-pairing.types.js";
 
 export const DEVICE_BOOTSTRAP_TOKEN_TTL_MS = 10 * 60 * 1000;
+// Cloud-worker setup tokens keep their original bound: bootstrap, bundle transfer and enrollment.
+const MAX_NODE_BOOTSTRAP_TIMEOUT_MS = 30 * 60_000 + 60 * 60_000 + 5 * 60_000 + 10 * 60_000;
 
 export function resolveDeviceBootstrapTokenExpiresAtMs(
   record: Pick<DeviceBootstrapTokenRecord, "issuedAtMs" | "setupId" | "profile">,

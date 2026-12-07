@@ -26,7 +26,6 @@ import * as projectionWork from "../session-projection-work.js";
 import { bindSessionRowProjection } from "../session-row-projection-access.js";
 import { createSessionRowProjection } from "../session-row-projection.js";
 import { watchRowFacts } from "../session-row-projection.read-fixture.test-support.js";
-import { createWorkerSessionPlacementStore } from "../worker-environments/placement-store.js";
 import {
   identifiedClient,
   listSessions,
@@ -188,94 +187,6 @@ it("reuses committed row facts when a changed model catalog updates session list
       expect(new Set(reads)).toEqual(new Set(scopes.map((scope) => scope.sessionKey)));
     } finally {
       projection.dispose();
-      release();
-    }
-  }));
-
-it("retains session facts on identity-scope changes and refreshes changes that affect the rows", () =>
-  withOpenClawTestState({ scenario: "minimal" }, async () => {
-    let cfg = config({ model: "unit-test/original" });
-    const scope = { agentId: "main", sessionKey: "agent:main:live" };
-    for (const name of ["live", "archived"]) {
-      seed(name, { sessionId: name, ...(name === "archived" ? { archivedAt: 1 } : {}) });
-    }
-    const context = requestContext(cfg);
-    context.getRuntimeConfig = () => getRuntimeConfigSnapshot()!;
-    const release = projectionWork.retainSessionListForegroundWork();
-    const projection = await createSessionRowProjection({
-      cfg,
-      getConfig: () => context.getRuntimeConfig(),
-      modelCatalog: [],
-      placementFactsReader: createWorkerSessionPlacementStore(),
-    });
-    bindSessionRowProjection(context, () => projection);
-    const client = identifiedClient("viewer");
-    const list = () => listSessions({ context, client, request: { archived: "all" } });
-    try {
-      const original = await list();
-      expect(original.totalCount).toBe(2);
-      const reads: string[] = [];
-      observeRowFacts(reads);
-      const publish = async (next: OpenClawConfig, refresh: boolean) => {
-        reads.length = 0;
-        const materialized = projection.materializedCount;
-        setRuntimeConfigSnapshot(next);
-        cfg = next;
-        const result = await list();
-        expect(projection.state.cfg).toBe(next);
-        expect(result.sessions.map((row) => row.key)).toEqual(
-          original.sessions.map((row) => row.key),
-        );
-        const comparison = refresh ? "toBeGreaterThan" : "toBe";
-        expect(reads.length)[comparison](0);
-        expect(projection.materializedCount)[comparison](materialized);
-        return result;
-      };
-      for (const scopes of [["operator.read"], ["operator.admin"]] satisfies OperatorScope[][]) {
-        await publish(withScopes(cfg, scopes), false);
-      }
-      const { gateway: _gateway, ...withoutGateway } = cfg;
-      await publish(withoutGateway, false);
-
-      // A policy publication must retain work already queued by a committed session write.
-      reads.length = 0;
-      seed("live", {
-        sessionId: "live",
-        label: "Changed during reload",
-      });
-      cfg = withScopes(cfg, ["operator.read"]);
-      setRuntimeConfigSnapshot(cfg);
-      expect((await list()).sessions.find((row) => row.key === scope.sessionKey)?.label).toBe(
-        "Changed during reload",
-      );
-      expect(reads).toEqual([]);
-
-      const changedModel = await publish(
-        withScopes(
-          { ...cfg, agents: { ...cfg.agents, defaults: { model: "unit-test/changed" } } },
-          ["operator.admin"],
-        ),
-        true,
-      );
-      expect(changedModel.sessions.map((row) => row.model)).toEqual(["changed", "changed"]);
-
-      reads.length = 0;
-      const forced = withScopes(cfg, ["operator.admin"]);
-      setConfigResolutionFacts(forced, createConfigResolutionFacts([]));
-      context.getRuntimeConfig = () => forced;
-      sessionChanges.emit({ all: true, scope: "config", factsInvalidated: true });
-      await list();
-      expect(projection.state.cfg).toBe(forced);
-      expect(reads.length).toBeGreaterThan(0);
-
-      context.getRuntimeConfig = () => getRuntimeConfigSnapshot()!;
-      cfg = forced;
-      cfg.agents = { ...cfg.agents, defaults: { model: "unit-test/in-place" } };
-      setRuntimeConfigSnapshot(cfg);
-      expect((await list()).sessions.map((row) => row.model)).toEqual(["in-place", "in-place"]);
-    } finally {
-      projection.dispose();
-      await projection.ensureMaterialized();
       release();
     }
   }));

@@ -29,18 +29,18 @@ import {
   prepareManagedWorkspaceReviewBase,
   readManagedSandboxGitState,
 } from "./github-publication-workspace-review.js";
-import { withLocalWorkspaceProjection } from "./worker-environments/local-workspace-projection.js";
-import type { LocalWorkspaceOwner } from "./worker-environments/local-workspace-types.js";
+import { withLocalWorkspaceProjection } from "./workspace/local-workspace-projection.js";
+import type { LocalWorkspaceOwner } from "./workspace/local-workspace-types.js";
 import {
   captureWorkspaceManifestDocument,
   prepareWorkspaceBaseRefresh,
   workspaceSnapshotsEqual,
-} from "./worker-environments/workspace-manifest-worker.js";
-import { localWorkspaceBaseRefreshRef } from "./worker-environments/workspace-result-inventory.js";
+} from "./workspace/workspace-manifest-worker.js";
+import { localWorkspaceBaseRefreshRef } from "./workspace/workspace-result-inventory.js";
 import {
   deleteStagedWorkerWorkspaceResult,
   workerWorkspaceResultStaging,
-} from "./worker-environments/workspace-result-staging.js";
+} from "./workspace/workspace-result-staging.js";
 
 /** The host owns merge ancestry; the projection owns only admitted source bytes. */
 type ManagedWorkspaceIntegrationParams = {

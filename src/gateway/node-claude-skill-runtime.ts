@@ -39,11 +39,6 @@ import { prepareSkillResourceDelivery } from "../skills/runtime/resources.js";
 import { registerOpenClawAgentDatabaseAsyncResource } from "../state/openclaw-agent-db-resources.js";
 import { buildMcpToolSchema } from "./mcp-http.schema.js";
 import type { NodeRegistry, NodeSession } from "./node-registry.js";
-import {
-  isCurrentPlacementTurnClaim,
-  type WorkerSessionTurnClaim,
-} from "./worker-environments/placement-record.js";
-import { readSessionWorkerPlacementAsync } from "./worker-environments/session-placement-lifecycle.js";
 
 export type NodeClaudeSkillRuntime = {
   node: NodeSession;
@@ -162,31 +157,6 @@ async function openNodeClaudeSkillRuntime(
     await releaseSource();
     throw error;
   });
-  const placements = gateway.workerSessionPlacementService;
-  const readPlacement = () => placements?.getMany([run.sessionId]).get(run.sessionId);
-  const placement = await readSessionWorkerPlacementAsync({
-    context: gateway,
-    sessionId: run.sessionId,
-  }).catch(async (error: unknown) => {
-    await releaseSource();
-    throw error;
-  });
-  const persistedClaim = placement?.turnClaim;
-  const claim: WorkerSessionTurnClaim | undefined =
-    persistedClaim?.owner === "local"
-      ? {
-          sessionId: run.sessionId,
-          claimId: persistedClaim.claimId,
-          runId: persistedClaim.runId,
-          placementGeneration: persistedClaim.generation,
-          owner: {
-            kind: "local",
-            ...(placement?.environmentId && placement.activeOwnerEpoch !== null
-              ? { environmentId: placement.environmentId, ownerEpoch: placement.activeOwnerEpoch }
-              : {}),
-          },
-        }
-      : undefined;
   const controller = new AbortController();
   const owner = getAdmittedRunDelegatedAuthority(run.admittedRunContext);
   const stop = registerAgentRunDelegatedAuthorityClosedHandler((closed) => {
@@ -194,18 +164,9 @@ async function openNodeClaudeSkillRuntime(
       controller.abort(new Error("Paired-node skill run authority closed."));
     }
   });
-  const stopClaim =
-    claim && placement
-      ? placements?.registerTurnClaimClosedHandler?.((ended) => {
-          if (ended.sessionId === run.sessionId && isCurrentPlacementTurnClaim(placement, ended)) {
-            controller.abort(new Error("Paired-node skill placement claim closed."));
-          }
-        })
-      : undefined;
   const combinedSignal = AbortSignal.any([signal, controller.signal]);
   const close = () => {
     stop();
-    stopClaim?.();
     controller.abort();
     return releaseSource();
   };
@@ -215,7 +176,6 @@ async function openNodeClaudeSkillRuntime(
       assertSources();
       combinedSignal.throwIfAborted();
       const current = memory ? memory.readCurrent() : session;
-      const currentPlacement = readPlacement();
       if (
         !sourceActive ||
         (!memory && !retained?.isCurrent()) ||
@@ -234,16 +194,7 @@ async function openNodeClaudeSkillRuntime(
         current.execHost !== "node" ||
         current.execNode?.trim() !== node.nodeId ||
         (current.execCwd?.trim() || undefined) !==
-          (target.kind === "node" ? target.placement.cwd : undefined) ||
-        currentPlacement?.generation !== placement?.generation ||
-        currentPlacement?.environmentId !== placement?.environmentId ||
-        currentPlacement?.activeOwnerEpoch !== placement?.activeOwnerEpoch ||
-        (placement &&
-          (!claim ||
-            !stopClaim ||
-            claim.runId !== run.runId ||
-            !currentPlacement ||
-            !isCurrentPlacementTurnClaim(currentPlacement, claim)))
+          (target.kind === "node" ? target.placement.cwd : undefined)
       ) {
         throw new Error("Paired-node skill assignment or run changed. Retry from a fresh turn.");
       }

@@ -7,8 +7,8 @@ import {
   withinTest,
 } from "../../../test/helpers/promise.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
-import type { projectionOperations } from "../../gateway/worker-environments/local-workspace-state.js";
-import type { LocalWorkspaceOwner } from "../../gateway/worker-environments/local-workspace-types.js";
+import type { projectionOperations } from "../../gateway/workspace/local-workspace-state.js";
+import type { LocalWorkspaceOwner } from "../../gateway/workspace/local-workspace-types.js";
 import { withOpenClawStateLeaseAsync } from "../../state/openclaw-state-lease.js";
 import * as allocation from "../worktrees/allocation.js";
 import { WORKTREE_MUTATION_LEASE_SCOPE } from "../worktrees/capacity-contract.js";
@@ -55,7 +55,7 @@ const fixture = vi.hoisted(() => {
 });
 
 // mock-isolation: Exercise preparation selection without opening the projection state database.
-vi.mock("../../gateway/worker-environments/local-workspace-projection.js", () => ({
+vi.mock("../../gateway/workspace/local-workspace-projection.js", () => ({
   resolveLocalWorkspaceOwner: () => fixture.owner,
   withLocalWorkspacePreparation: (
     _owner: LocalWorkspaceOwner,
@@ -69,7 +69,7 @@ vi.mock("../../gateway/worker-environments/local-workspace-projection.js", () =>
   ) => run({ reuse: fixture.reuse, prepare: fixture.prepare }),
 }));
 // mock-isolation: This timing fixture supplies a synthetic projection without state storage.
-vi.mock("../../gateway/worker-environments/local-workspace-checkout.js", () => ({
+vi.mock("../../gateway/workspace/local-workspace-checkout.js", () => ({
   localWorkspaceProjectionPath: () => "/projection/fixture",
 }));
 afterEach(() => vi.clearAllMocks());

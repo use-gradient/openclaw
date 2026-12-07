@@ -18,16 +18,8 @@ import {
 import type { InternalSessionEntry as SessionEntry } from "../config/sessions/types.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { isIncognitoSessionKey } from "../routing/session-key.js";
-import {
-  captureSessionTarget,
-  runSessionMutation,
-} from "../sessions/session-controller.lifecycle.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import { ADMIN_SCOPE } from "./operator-scopes.js";
-import {
-  loadWorkerPlacementSessionRuntimeModule,
-  resolveWorkerPlacementSessionTarget,
-} from "./server-worker-placement-session-target.js";
 import type {
   CreateGatewaySessionParams,
   PreparedGatewaySessionLifecycle,
@@ -38,7 +30,6 @@ import {
 } from "./session-sharing-preparation.js";
 import type { SessionFactsRequest } from "./session-sharing-target.types.js";
 import type { GatewaySessionStoreTarget } from "./session-utils-store.types.js";
-import { prepareSessionWorktree } from "./session-worktree-preparation.js";
 
 type PreparedLifecycleTarget = {
   matchesCurrent(currentConfig: OpenClawConfig): boolean;
@@ -497,93 +488,4 @@ export async function commitPreparedSessionWorkspace(params: {
     await prepared.rollback?.();
     throw error;
   }
-}
-
-/** Adopt only a session-owned workspace; never replace an accepted external source. */
-export async function ensureSessionWorkspaceForPlacement(params: {
-  cfg: OpenClawConfig;
-  target: { agentId: string; canonicalKey: string; storePath: string; storeKeys: string[] };
-  entry: SessionEntry;
-  assertCurrent: SessionSourceAssertion;
-  signal?: AbortSignal;
-  onCommitted?: () => void;
-  canPrepare: () => boolean;
-}): Promise<SessionEntry> {
-  const { target, entry } = params;
-  return await runSessionMutation({
-    diagnosticLabel: "placement-dispatch",
-    target: captureSessionTarget({
-      storeScope: target.storePath,
-      sessionKey: target.canonicalKey,
-      aliases: target.storeKeys,
-      agentId: target.agentId,
-      incarnation: entry.sessionId,
-    }),
-    policy: "allow-live",
-    signal: params.signal,
-    assertCurrent: params.assertCurrent,
-    run: async () => {
-      params.assertCurrent();
-      if (!params.canPrepare()) {
-        return entry;
-      }
-      if (entry.worktree || entry.repositoryWorkspaceId) {
-        const resolved = await resolveWorkerPlacementSessionTarget({
-          sessionRuntime: await loadWorkerPlacementSessionRuntimeModule(),
-          config: params.cfg,
-          sessionId: entry.sessionId,
-          sessionKey: target.canonicalKey,
-          agentId: target.agentId,
-          readTarget: () => {
-            params.assertCurrent();
-            return { ...target, store: { [target.canonicalKey]: entry } };
-          },
-          errorMessage: "The session workspace owner is unavailable; repair it before retrying.",
-        });
-        resolved[Symbol.dispose]();
-        params.assertCurrent();
-        return entry;
-      }
-      if (entry.pendingWorktree || entry.pendingProjectGitUrl) {
-        throw new Error("The session workspace must finish preparation before worker setup.");
-      }
-      if (entry.spawnedCwd || entry.projectId || entry.sessionRoot) {
-        throw new Error(
-          "Worker execution needs a session-owned workspace; create a managed-workspace session rather than dropping the current workspace.",
-        );
-      }
-      const prepared = await prepareSessionWorktree({
-        cfg: params.cfg,
-        target: { ...target, key: target.canonicalKey, entry },
-        workspace: { kind: "empty" },
-        runSetupScript: false,
-        signal: params.signal,
-        commitGuard: params.assertCurrent,
-      });
-      if (!prepared.ok) {
-        throw new Error(prepared.error.message);
-      }
-      return await commitPreparedSessionWorkspace({
-        prepared: prepared.value,
-        signal: params.signal,
-        onCommitted: params.onCommitted,
-        target: { ...target, sessionKey: target.canonicalKey },
-        assertCurrent: params.assertCurrent,
-        assertEntry: (saved) => {
-          if (
-            saved.sessionId !== entry.sessionId ||
-            saved.worktree ||
-            saved.repositoryWorkspaceId ||
-            saved.sessionRoot ||
-            saved.spawnedCwd ||
-            saved.pendingWorktree ||
-            saved.pendingProjectGitUrl
-          ) {
-            throw new Error("Session workspace changed during worker setup.");
-          }
-        },
-        missingSessionMessage: "Session disappeared during worker setup.",
-      });
-    },
-  });
 }

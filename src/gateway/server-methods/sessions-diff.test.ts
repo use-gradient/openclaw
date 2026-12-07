@@ -23,7 +23,7 @@ import {
   closeOpenClawStateDatabaseAsync,
   openOpenClawStateDatabase,
 } from "../../state/openclaw-state-db.js";
-import { withLocalWorkspaceStore } from "../worker-environments/local-workspace-store.js";
+import { withLocalWorkspaceStore } from "../workspace/local-workspace-store.js";
 import { loadSessionDiff, sessionsDiffHandlers } from "./sessions-diff.js";
 import {
   git,

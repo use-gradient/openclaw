@@ -1,10 +1,8 @@
 import type { ExecutionIdentityInspectionOutcome } from "../audit/execution-identity-inspection.types.js";
 import { isChannelIngressReadCommand } from "../channels/message/ingress-queue-read-contract.js";
-import { isWorkspaceJournalReadCommand } from "../gateway/worker-environments/placement-workspace-journal.types.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
 import { isUpdateRunAdmissionReadCommand } from "../infra/update-run-admission.types.js";
 import { isPluginStateReadCommand } from "../plugin-state/plugin-state-worker-contract.js";
-import { isTuiLastSessionReadCommand } from "../tui/tui-last-session.contract.js";
 import {
   isConfigMachineStateReadCommand,
   readConfigMachineStateCommandInDatabase,
@@ -14,11 +12,6 @@ import type { OpenClawStateReadRequest } from "./openclaw-state-read.types.js";
 export async function prepareOpenClawStateRead(
   input: OpenClawStateReadRequest,
   command: OpenClawStateReadRequest["command"],
-  metadataRead:
-    | ReturnType<
-        typeof import("../acp/runtime/session-meta-read.worker.js").prepareAcpSessionMetadataRead
-      >
-    | undefined,
 ) {
   if (command.type === "templates.inventory") {
     const { readTemplateStateCommandInDatabase } =
@@ -42,15 +35,6 @@ export async function prepareOpenClawStateRead(
         entries: readOutboundDeliveriesInDatabase({ db }, command),
       };
     };
-  }
-  if (
-    command.type === "acpSessions.resume" ||
-    command.type === "acpSessions.list" ||
-    command.type === "acpSessions.metadata"
-  ) {
-    const { readAcpSessionCommand } = await import("../acp/runtime/session-meta-read.worker.js");
-    return (db: EngineConnection) =>
-      metadataRead ? metadataRead.read(db) : readAcpSessionCommand(db, command);
   }
   if (isChannelIngressReadCommand(command)) {
     const { readChannelIngressInDatabase } =
@@ -133,21 +117,6 @@ export async function prepareOpenClawStateRead(
         env: input.context.environment,
         path: input.databasePath,
       }),
-    });
-  }
-  if (command.type === "capture.readOnlyEvents") {
-    const { readDebugProxyCaptureSessionEvents } =
-      await import("../proxy-capture/store-readonly.js");
-    return (db: EngineConnection) => ({
-      type: command.type,
-      events: readDebugProxyCaptureSessionEvents(db, command.sessionId, command.limit),
-    });
-  }
-  if (command.type === "capture.readOnlyBlob") {
-    const { readDebugProxyCaptureBlob } = await import("../proxy-capture/store-readonly.js");
-    return (db: EngineConnection) => ({
-      type: command.type,
-      blob: readDebugProxyCaptureBlob(db, command.blobId),
     });
   }
   if (command.type === "config.snapshot.read") {
@@ -492,59 +461,6 @@ export async function prepareOpenClawStateRead(
     const { readSessionRowsSharedFacts } =
       await import("./openclaw-state-read-session-rows.worker.js");
     return (db: EngineConnection) => readSessionRowsSharedFacts(db, command);
-  }
-  if (command.type === "workerPlacements.changeSnapshot") {
-    const { readWorkerPlacementChangeSnapshotInDatabase } =
-      await import("../gateway/worker-environments/placement-row-codec.js");
-    return (db: EngineConnection) => ({
-      type: command.type,
-      placements: readWorkerPlacementChangeSnapshotInDatabase(db, command.profileIds),
-    });
-  }
-  if (isWorkspaceJournalReadCommand(command)) {
-    const { readWorkspaceJournalInDatabase } =
-      await import("../gateway/worker-environments/placement-workspace-journal.js");
-    return (db: EngineConnection) => readWorkspaceJournalInDatabase(db, command);
-  }
-  if (command.type === "workers.placementPreservation") {
-    const { readWorkerPlacementsForReconcileInDatabase } =
-      await import("../gateway/worker-environments/placement-row-codec.js");
-    return (db: EngineConnection) => ({
-      type: command.type,
-      placements: readWorkerPlacementsForReconcileInDatabase(db),
-    });
-  }
-  if (command.type === "workers.placementEnvironmentOwner") {
-    const { readWorkerPlacementEnvironmentOwnerInDatabase } =
-      await import("../gateway/worker-environments/placement-read-projection.js");
-    return (db: EngineConnection) => ({
-      type: command.type,
-      placement: readWorkerPlacementEnvironmentOwnerInDatabase(db, command.environmentId),
-    });
-  }
-  if (command.type === "workers.placementPendingResults") {
-    const { listPendingWorkerWorkspaceResultsInDatabase } =
-      await import("../gateway/worker-environments/placement-workspace-result.js");
-    return (db: EngineConnection) => ({
-      type: command.type,
-      pendingResults: listPendingWorkerWorkspaceResultsInDatabase(db, command.sessionId),
-    });
-  }
-  if (command.type === "workers.placementProjection") {
-    const { readWorkerSessionPlacementProjectionInDatabase } =
-      await import("../gateway/worker-environments/placement-read-projection.js");
-    return (db: EngineConnection) => ({
-      type: command.type,
-      result: readWorkerSessionPlacementProjectionInDatabase(
-        db,
-        command.sessionIds,
-        command.conflictBindings,
-      ),
-    });
-  }
-  if (isTuiLastSessionReadCommand(command)) {
-    const { readTuiLastSessionCommand } = await import("../tui/tui-last-session.kernel.js");
-    return (db: EngineConnection) => readTuiLastSessionCommand(db, command);
   }
   if (command.type === "agentDeletionJournal.status") {
     const { readAgentDeletionJournalStatusInDatabase } =

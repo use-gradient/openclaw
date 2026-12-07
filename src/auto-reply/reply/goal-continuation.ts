@@ -6,7 +6,6 @@ import { matchesSessionGeneration } from "../../config/sessions/session-delivery
 import { readSessionEntryReadOnlyInWorker } from "../../config/sessions/session-entry-read-runtime.js";
 import type { SessionEntryCohortReader } from "../../config/sessions/session-entry-read-runtime.types.js";
 import type { SessionEntry } from "../../config/sessions/types.js";
-import { getInProcessGatewayRequestContext } from "../../plugins/runtime/gateway-request-scope.js";
 import { chatRef } from "../../sessions/chat-ref.js";
 import { shouldWake } from "../../sessions/owed.js";
 import {
@@ -50,37 +49,7 @@ async function resolveCodexGoalPlacement(params: {
   if (!harness) {
     return undefined;
   }
-  const service = getInProcessGatewayRequestContext()?.workerSessionPlacementService;
-  const prepared = await service?.prepareSessionPlacement?.(params.sessionId);
-  if (!prepared) {
-    return params.requiresWorker ? undefined : "local";
-  }
-  try {
-    const pending = prepared.prepareRead();
-    if (pending) {
-      await pending;
-    }
-    const placement = prepared.current();
-    if (!placement) {
-      return params.requiresWorker ? undefined : "local";
-    }
-    if (
-      placement.agentId !== params.agentId ||
-      placement.sessionKey !== params.sessionKey ||
-      placement.sessionId !== params.sessionId
-    ) {
-      return undefined;
-    }
-    if (placement.state === "local") {
-      return params.requiresWorker ? undefined : "local";
-    }
-    return placement.executionMode === "remote-exec" &&
-      harness.cloudPlacement?.mode === "remote-exec"
-      ? "worker"
-      : undefined;
-  } finally {
-    prepared.release();
-  }
+  return params.requiresWorker ? undefined : "local";
 }
 
 function isGoalActive(continuation: GoalContinuation, entry: SessionEntry | undefined): boolean {

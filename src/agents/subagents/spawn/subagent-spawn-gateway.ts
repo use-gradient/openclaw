@@ -5,7 +5,6 @@ import {
   asOptionalRecord,
 } from "@openclaw/normalization-core/record-coerce";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
-import { composeSessionSourceAssertion } from "../../../config/sessions/session-source-authority.js";
 import type { AgentRuntimeIdentity } from "../../../gateway/agent-runtime-identity-token.js";
 import { withInProcessAgentRuntimeIdentity } from "../../../gateway/in-process-agent-runtime-identity.js";
 import {
@@ -14,7 +13,6 @@ import {
 } from "../../../gateway/in-process-session-run.js";
 import type { GatewayContextResolver } from "../../../gateway/server-methods/types.js";
 import { isGatewayRpcUnavailableError } from "../../../gateway/transport-error.js";
-import type { WorkerTurnExecutionIdentity } from "../../../gateway/worker-environments/placement-turn-claim-events.js";
 import { getActiveAgentRunDelegatedAuthority } from "../../../infra/agent-run-registry.js";
 import { getPluginRuntimeGatewayRequestScope } from "../../../plugins/runtime/gateway-request-scope.js";
 import { monotonicNow } from "../../../shared/monotonic-time.js";
@@ -135,47 +133,28 @@ async function dispatchSubagentGateway(
     // Reusing that external identity makes collector preflight treat the launch as spoofed.
     const isChildRunLaunch = request.method === "agent";
     const forceSyntheticClient = isChildRunLaunch || scopes != null;
-    const dispatch = async (workerIdentity?: WorkerTurnExecutionIdentity) => {
-      // Cleanup can lose its worker claim while awaiting a session lifecycle drain.
-      const assertDispatchCurrent = workerIdentity
-        ? composeSessionSourceAssertion([
-            request.assertDispatchCurrent,
-            workerIdentity.receiptAuthority,
-          ])
-        : request.assertDispatchCurrent;
+    const dispatch = async () => {
+      const assertDispatchCurrent = request.assertDispatchCurrent;
       assertDispatchCurrent?.();
-      const operationalRunInstance = gatewayCaller?.workerTurnClaim
-        ? workerIdentity?.operationalRunInstance
-        : gatewayCaller?.operationalRunInstance;
+      const operationalRunInstance = gatewayCaller?.operationalRunInstance;
       const activeAuthority = operationalRunInstance
-        ? (workerIdentity?.delegatedAuthority ??
-          getActiveAgentRunDelegatedAuthority(operationalRunInstance))
+        ? getActiveAgentRunDelegatedAuthority(operationalRunInstance)
         : undefined;
       const agentRuntimeIdentity: AgentRuntimeIdentity | undefined =
         sessionSpawnContext && gatewayCaller && operationalRunInstance && activeAuthority
           ? {
               kind: "agentRuntime",
-              agentId: workerIdentity?.agentId ?? gatewayCaller.agentId,
-              sessionKey: workerIdentity?.sessionKey ?? gatewayCaller.sessionKey,
+              agentId: gatewayCaller.agentId,
+              sessionKey: gatewayCaller.sessionKey,
               operationalRunInstance,
-              delegatedAuthority: workerIdentity
-                ? { kind: "worker", ...activeAuthority, turnClaim: workerIdentity.turnClaim }
-                : { kind: "local", ...activeAuthority },
+              delegatedAuthority: { kind: "local", ...activeAuthority },
               ...(parentExecutionIdentityToken
                 ? { executionIdentity: parentExecutionIdentityToken }
                 : {}),
               sessionSpawnContext,
             }
           : undefined;
-      const requester = workerIdentity
-        ? workerIdentity.requesterOrigin
-          ? {
-              agentId: workerIdentity.agentId,
-              sessionKey: workerIdentity.sessionKey,
-              requesterOrigin: workerIdentity.requesterOrigin,
-            }
-          : undefined
-        : options?.requester;
+      const requester = options?.requester;
       return await dispatchGatewayMethodInProcess(
         request.method,
         requestParams,
@@ -197,22 +176,7 @@ async function dispatchSubagentGateway(
         ),
       );
     };
-    const workerCapability = gatewayCaller?.workerTurnExecutionIdentityCapability;
-    const response = workerCapability
-      ? await workerCapability.run(async (identity) => {
-          if (
-            gatewayCaller.agentId !== identity.agentId ||
-            gatewayCaller.sessionKey !== identity.sessionKey ||
-            gatewayCaller.operationalRunInstance !== identity.operationalRunInstance ||
-            gatewayCaller.executionIdentityToken !== identity.executionIdentityToken ||
-            gatewayCaller.workerTurnClaim !== identity.turnClaim ||
-            (isChildRunLaunch && parentExecutionIdentityToken !== identity.executionIdentityToken)
-          ) {
-            throw new Error("worker child admission identity changed");
-          }
-          return await dispatch(identity);
-        })
-      : await dispatch();
+    const response = await dispatch();
     return { response, registrationRequired: true };
   }
   if (request.method === "agent" && options?.requester) {

@@ -50,7 +50,6 @@ import { logWarn } from "../logger.js";
 import { NODE_DESKTOP_STREAM_COMMAND } from "../shared/node-desktop-stream.js";
 import { captureOpenClawStateWorkerContext } from "../state/openclaw-state-worker-context.js";
 import { createNodeInvokeResponder, type NodeHostClient } from "./client.js";
-import { invokeNodeWorkerComputerCommand, type NodeWorkerComputer } from "./computer-command.js";
 import { invokeNodeDesktopStream } from "./desktop-stream-command.js";
 import {
   handleClaudeCliNodeInvoke,
@@ -69,11 +68,6 @@ import { handleSystemRunInvoke, resolveEffectiveSystemRunExecPolicy } from "./in
 import type { NodeInvokeRequestPayload, SystemRunParams } from "./invoke-types.js";
 import { NodeHostMcpError, type NodeHostMcpManager } from "./mcp.js";
 import { buildNodeEventParams } from "./node-event-params.js";
-import type { NodeWorkerBundleInstallerControl } from "./node-worker-bundle-installer.js";
-import type { NodeWorkerMcpSession } from "./node-worker-mcp.js";
-import { invokeNodeWorkerSupervisorCommand } from "./node-worker-supervisor-commands.js";
-import type { NodeWorkerSupervisorControl } from "./node-worker-supervisor-contract.js";
-import type { NodeWorkerWorkspaceRuntime } from "./node-worker-workspace.js";
 import { invokeRegisteredNodeHostCommand as invokePlugin } from "./plugin-node-host.js";
 import { preferMacAppExecHost } from "./runtime-manifest.js";
 import type { SkillBinsProvider } from "./runtime-skill-bins.js";
@@ -86,11 +80,6 @@ const DEFAULT_NODE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sb
 type NodeHostPrivateInvokeRuntime = NodeHostInvokeRuntime & {
   canReportAbortedFailure?: (error: unknown) => boolean;
   flushPluginCommandIo?: () => Promise<void>;
-  workerBundleInstaller?: NodeWorkerBundleInstallerControl;
-  workerSupervisor?: NodeWorkerSupervisorControl;
-  localMcp?: NodeWorkerMcpSession;
-  workerWorkspace?: NodeWorkerWorkspaceRuntime;
-  workerComputer?: NodeWorkerComputer;
 };
 
 type McpToolsCallParams = ReturnType<typeof decodeMcpToolsCallParams>;
@@ -280,28 +269,12 @@ export async function handleInvoke(
   try {
     const command = frame.command ?? "";
     const response = createNodeInvokeResponder(invocationClient, frame);
-    if (
-      (command === NODE_WORKER_DESKTOP_COMPUTER_COMMAND && !runtime.workerComputer) ||
-      (runtime.workerComputer && (command === "screen.snapshot" || command === "computer.act"))
-    ) {
+    if (command === NODE_WORKER_DESKTOP_COMPUTER_COMMAND) {
       await response.error("UNAVAILABLE", "computer command is unavailable on this node transport");
       return;
     }
-    const workerSupervisorResult = await invokeNodeWorkerSupervisorCommand({
-      command,
-      paramsJSON: frame.paramsJSON,
-      bundleInstaller: runtime.workerBundleInstaller,
-      supervisor: runtime.workerSupervisor,
-      localMcp: runtime.localMcp,
-      workspace: runtime.workerWorkspace,
-      gatewayUrl: runtime.gatewayUrl,
-      gatewayTlsFingerprint: runtime.gatewayTlsFingerprint,
-      gatewayCloudflareAccess: runtime.gatewayCloudflareAccess,
-      signal: runtime.signal,
-    });
-    const result = workerSupervisorResult.handled
-      ? workerSupervisorResult
-      : command === NODE_DEVICE_APPS_COMMAND
+    const result =
+      command === NODE_DEVICE_APPS_COMMAND
         ? await invokeDeviceApps({
             paramsJSON: frame.paramsJSON,
             sharingEnabled: runtime.installedAppsSharingEnabled === true,
@@ -514,15 +487,7 @@ export async function handleInvoke(
       const { pluginCommandIo: io, pluginCommandContext: context } = runtime;
       const pluginResult = await withNodeHostPluginInvocation(
         { context, sessionKey: frame.sessionKey, signal: runtime.signal },
-        async (invokeContext) =>
-          command === NODE_WORKER_DESKTOP_COMPUTER_COMMAND
-            ? await invokeNodeWorkerComputerCommand({
-                paramsJSON: frame.paramsJSON,
-                computer: runtime.workerComputer!,
-                invoke: (innerCommand, paramsJSON) =>
-                  invokePlugin(innerCommand, paramsJSON, undefined, invokeContext),
-              })
-            : await invokePlugin(command, frame.paramsJSON, io, invokeContext),
+        async (invokeContext) => await invokePlugin(command, frame.paramsJSON, io, invokeContext),
       );
       if (pluginResult !== null) {
         await runtime.flushPluginCommandIo?.();

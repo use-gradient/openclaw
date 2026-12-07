@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   events: [] as string[],
   executeRequest: vi.fn(),
   prewarmLocalWorkspaceTemplates: vi.fn<
-    typeof import("./worker-environments/local-workspace-prewarm.js").prewarmLocalWorkspaceTemplates
+    typeof import("./workspace/local-workspace-prewarm.js").prewarmLocalWorkspaceTemplates
   >(async () => {}),
   prewarmGatewaySessionHistory: vi.fn(async () => {}),
   prewarmContextWindowCacheAfterReady: vi.fn(async () => {}),
@@ -35,7 +35,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // mock-isolation: Exercise scheduling and cancellation without allocating repository containers.
-vi.mock("./worker-environments/local-workspace-prewarm.js", () => ({
+vi.mock("./workspace/local-workspace-prewarm.js", () => ({
   prewarmLocalWorkspaceTemplates: mocks.prewarmLocalWorkspaceTemplates,
 }));
 

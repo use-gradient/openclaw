@@ -38,7 +38,6 @@ import {
   resetNodeWakeStateForTest,
   seedNodeWakeState,
 } from "../node-wake-state.test-support.js";
-import { bindDeviceWorkerReconciliation } from "../worker-environments/device-provider.js";
 import { nodeHandlers } from "./nodes.js";
 import { createWorkerSupervisorNodeClient } from "./nodes.runner-inventory.test-support.js";
 import type { GatewayRequestHandlerOptions } from "./types.js";
@@ -499,59 +498,6 @@ describe("nodeHandlers node.pair.remove", () => {
     expect(drainNodePendingWork(nodeId).items.map((item) => item.id)).toEqual(["baseline-status"]);
     await expect(loadApnsRegistration(nodeId)).resolves.toBeNull();
   });
-
-  it.each(["success", "failure"])(
-    "completes node-role teardown after worker cleanup %s",
-    async (cleanup) => {
-      const { stateDir, nodeId } = await createNodeState("worker-node-remove");
-      await seedNodeWakeState(nodeId);
-      const wakeLifecycle = captureNodeWakeLifecycle(nodeId);
-      const { opts } = createOptions({ nodeId });
-      const order: string[] = [];
-      const workerEnvironmentService = {};
-      bindDeviceWorkerReconciliation(workerEnvironmentService, async () => {
-        order.push("environment");
-        if (cleanup === "failure") {
-          throw new Error("worker credential write failed");
-        }
-        return ["environment-1"];
-      });
-      const reconcileActive = vi.fn(async () => {
-        order.push("placement");
-      });
-      Object.assign(opts.context, {
-        workerEnvironmentService,
-        workerPlacementDispatchService: { reconcileActive },
-      });
-      vi.mocked(opts.respond).mockImplementation(() => {
-        order.push("respond");
-      });
-
-      await invokeNode("node.pair.remove", opts);
-
-      expect(wakeLifecycle.aborted).toBe(true);
-      expect(opts.context.disconnectClientsForDevice).toHaveBeenCalledWith(nodeId, {
-        role: "node",
-      });
-      await expect(getPairedDevice(nodeId, stateDir)).resolves.toBeNull();
-      if (cleanup === "failure") {
-        expect(reconcileActive).not.toHaveBeenCalled();
-        expect(order).toEqual(["environment", "respond"]);
-        expect(opts.respond).toHaveBeenCalledWith(
-          false,
-          undefined,
-          expect.objectContaining({
-            code: "UNAVAILABLE",
-            message: expect.stringContaining("worker credential write failed"),
-          }),
-        );
-      } else {
-        expect(reconcileActive).toHaveBeenCalledWith("environment-1");
-        expect(order).toEqual(["environment", "placement", "respond"]);
-        expectSuccess(opts, { nodeId });
-      }
-    },
-  );
 
   it("preserves an APNs registration created after node-role removal commits", async () => {
     const { stateDir, nodeId } = await createNodeState("ios-node-registration-race");

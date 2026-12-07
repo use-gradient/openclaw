@@ -42,7 +42,7 @@ export function createSessionRowRefresh(
       refresh: () => Promise<unknown>;
       prepareCurrent: (signal?: AbortSignal) => Promise<void>;
     };
-    placementFacts: { prepare: () => Promise<void>; needsPreparation: boolean };
+
     membership: { prepare: () => Promise<void>; needsPreparation: boolean };
     metadataReady: () => boolean;
   },
@@ -94,7 +94,6 @@ export function createSessionRowRefresh(
               state.topologyDirty ||
               !state.registryPrepared ||
               owner.catalog.needsInitialRead ||
-              owner.placementFacts.needsPreparation ||
               owner.membership.needsPreparation ||
               !owner.runAsOwner(() => materializer.refreshPending([...batch.keys()]))
             ) {
@@ -467,7 +466,7 @@ export function createSessionRowRefresh(
     if (owner.catalog.needsInitialRead) {
       await owner.catalog.refresh();
     }
-    await owner.placementFacts.prepare();
+
     for (
       let pending = owner.prepareRegistryFacts();
       pending;
@@ -475,12 +474,7 @@ export function createSessionRowRefresh(
     ) {
       await pending;
     }
-    if (
-      exactPreparations > 0 ||
-      owner.state().topologyDirty ||
-      owner.membership.needsPreparation ||
-      owner.placementFacts.needsPreparation
-    ) {
+    if (exactPreparations > 0 || owner.state().topologyDirty || owner.membership.needsPreparation) {
       return;
     }
     const selected = new Set<string>();
@@ -524,7 +518,6 @@ export function createSessionRowRefresh(
           owner.catalog.needsInitialRead ||
           owner.dirty.size > 0 ||
           owner.membership.needsPreparation ||
-          owner.placementFacts.needsPreparation ||
           !owner.metadataReady())
       );
     },

@@ -87,7 +87,7 @@ export async function evictManagedWorktree(params: {
         await deferWorktreeCleanup(env, { observed: record, reason: null }, assertCurrent);
       }
       const { withSettledLocalWorkspace } =
-        await import("../../gateway/worker-environments/local-workspace-projection.js");
+        await import("../../gateway/workspace/local-workspace-projection.js");
       const value = await withSettledLocalWorkspace<WorktreeEvictionReason | "dirty-purged">(
         { worktree: record, env, assertCurrent, workerAuthority, retireRuntime: true },
         async (accepted) => {

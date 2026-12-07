@@ -31,20 +31,6 @@ vi.mock(
   },
 );
 
-vi.mock("../gateway/worker-environments/placement-lifecycle.worker.js", async (importOriginal) => {
-  loaded.push("placement-lifecycle");
-  return importOriginal();
-});
-vi.mock("../gateway/worker-environments/placement-turn-claim-events.js", async (importOriginal) => {
-  loaded.push("placement-turn-runtime");
-  return importOriginal();
-});
-
-vi.mock("../acp/runtime/session-meta-source.worker.js", async (importOriginal) => {
-  loaded.push("acp-session-source");
-  return importOriginal();
-});
-
 import { stateWorkerRegistry } from "./openclaw-state-worker-registry.js";
 
 it("loads only the requested domain and routes exact operation names after preparation", async () => {
@@ -126,25 +112,6 @@ it("prepares session maintenance without loading ACP recording", async () => {
   await stateWorkerRegistry.prepare("sessionState.record");
   expect(stateWorkerRegistry.has({ type: "sessionState.record", input: undefined })).toBe(true);
   expect(loaded.filter((name) => name === "acp-session-source")).toHaveLength(1);
-});
-
-it("prepares placement recovery and reads without loading dispatch or turn execution", async () => {
-  for (const type of [
-    "workerPlacements.clearLocalTurnClaims",
-    "workerPlacements.readIdentities",
-    "workerPlacements.read",
-    "workerPlacements.readWithMove",
-    "workerPlacements.readMove",
-    "workerPlacements.readReconcile",
-  ]) {
-    await stateWorkerRegistry.prepare(type);
-    expect(stateWorkerRegistry.has({ type, input: undefined })).toBe(true);
-  }
-  expect(loaded).not.toContain("placement-lifecycle");
-  expect(loaded).not.toContain("placement-turn-runtime");
-  await stateWorkerRegistry.prepare("workerPlacements.startDispatch");
-  expect(stateWorkerRegistry.has({ type: "workerPlacements.startDispatch" })).toBe(true);
-  expect(loaded.filter((name) => name === "placement-lifecycle")).toHaveLength(1);
 });
 
 it("prepares session delivery recovery without loading subagent completion", async () => {

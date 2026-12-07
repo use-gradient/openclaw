@@ -54,7 +54,6 @@ import {
   expectNoSessionQueueCleanup,
 } from "./test/server-sessions.test-helpers.js";
 import { loseSessionSignalAcknowledgement } from "./test/session-signal-failure.test-support.js";
-import { createWorkerInferenceDrainService } from "./worker-environments/inference-control.test-helpers.js";
 // Load after the fixture mocks, during collection rather than the first RPC deadline.
 import "./server-methods/sessions-compact.js";
 
@@ -794,42 +793,6 @@ test("sessions.compact preserves overflowed queued follow-up work", async () => 
     clearFollowupQueue(sessionKey);
     ws.close();
   }
-});
-
-test("sessions.compact refuses real compaction while a worker inference owns the session", async () => {
-  const { storePath, sessionId } = await createCompactionSession("sess-compact-worker-inference");
-  const hasSession = vi.fn((candidateSessionId: string) => candidateSessionId === sessionId);
-  const workerEnvironmentService = createWorkerInferenceDrainService(
-    () => {
-      throw new Error("Compaction must reject active inference before draining");
-    },
-    undefined,
-    hasSession,
-  );
-  const runtimeConfig = {
-    agents: { entries: { main: {} } },
-    session: { store: storePath },
-  };
-
-  const compacted = await directSessionReq(
-    "sessions.compact",
-    { key: "main" },
-    {
-      context: {
-        getRuntimeConfig: () => runtimeConfig,
-        workerEnvironmentService,
-      },
-    },
-  );
-
-  expect(compacted.ok, JSON.stringify(compacted)).toBe(false);
-  expect(compacted.error).toMatchObject({
-    code: "INVALID_REQUEST",
-    message: expect.stringContaining("has an active run"),
-  });
-  expect(hasSession).toHaveBeenCalledWith(sessionId);
-  expect(embeddedRunMock.compactEmbeddedAgentSession).not.toHaveBeenCalled();
-  expectNoSessionQueueCleanup();
 });
 
 test("sessions.patch waits for terminal compaction before archiving the session", async () => {

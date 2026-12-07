@@ -53,11 +53,6 @@ vi.mock("node:worker_threads", async (importOriginal) => ({
   }),
 }));
 // mock-isolation: Keep durable placement state outside the memory-only adapter fixture.
-vi.mock("./session-worker-placement-context.js", () => ({
-  resolveSessionWorkerPlacementContext: () => ({
-    workerSessionPlacementService: { getMany: () => new Map() },
-  }),
-}));
 
 const cfg = { agents: { entries: { main: {}, work: {} } } };
 const env = { OPENCLAW_STATE_DIR: "/synthetic/incognito-adapters" };

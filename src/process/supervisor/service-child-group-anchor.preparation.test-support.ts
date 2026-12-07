@@ -11,8 +11,7 @@ import {
   resolveRuntimeWorkerArgv,
   resolveRuntimeWorkerUrl,
 } from "../../infra/runtime-worker-url.js";
-import { requireNodeWorkerProcessIdentity } from "../../node-host/node-worker-process-identity.js";
-import { isPidDefinitelyDead } from "../../shared/pid-alive.js";
+import { getFileLockProcessStartTime, isPidDefinitelyDead } from "../../shared/pid-alive.js";
 import type {
   ServiceChildAnchorMessage,
   ServiceChildControlMessage,
@@ -207,7 +206,7 @@ export function createHeldAnchorPreparation(
       externallySupervised: false,
       launchId: "preparation-worker",
       planHash: "a".repeat(64),
-      supervisor: requireNodeWorkerProcessIdentity(process.pid),
+      supervisor: { pid: process.pid, startTime: getFileLockProcessStartTime(process.pid) ?? 0 },
     },
   };
   const beforeClose = <T>(operation: Promise<T>) =>

@@ -1,4 +1,3 @@
-import type { WorkerSessionTurnClaim } from "../gateway/worker-environments/placement-record.js";
 import type { WorkerResourceReceipt } from "../plugins/capability-provider.types.js";
 
 /** The retained resource, not a Gateway checkpoint, owns this repository. */
@@ -34,9 +33,6 @@ export type RepositoryWorkspaceCreate = RepositoryWorkspaceOwner & {
   branch?: string;
 };
 export type RepositoryWorkspaceMutation = { workspaceId: string; expectedRevision: number };
-export type RepositoryWorkspaceDiskBinding = RepositoryWorkspaceMutation & {
-  diskAuthority: RepositoryWorkspaceDiskAuthority;
-};
 export type RepositoryWorkspaceBase = RepositoryWorkspaceMutation & {
   baseCommit: string;
   baseManifestHash?: string;
@@ -44,11 +40,6 @@ export type RepositoryWorkspaceBase = RepositoryWorkspaceMutation & {
 export type RepositoryWorkspaceCheckpoint = RepositoryWorkspaceMutation & {
   checkpointRef: string;
   manifestHash: string;
-};
-
-/** The pending result retains the original receipt until exact source cleanup settles. */
-export type RepositoryWorkspaceDiskRetirement = RepositoryWorkspaceCheckpoint & {
-  claim: WorkerSessionTurnClaim;
 };
 
 export type RepositoryWorkspaceMutationResult = {

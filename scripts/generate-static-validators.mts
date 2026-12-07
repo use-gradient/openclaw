@@ -9,6 +9,7 @@ import {
 } from "../extensions/typesafe/src/schema-definition.js";
 import { ThemeJsonSchema } from "../src/agents/modes/interactive/theme/theme-schema.js";
 import { ModelRegistryConfigSchema } from "../src/agents/sessions/model-registry-schema-definition.js";
+import { NodeWorkerComputerInputSchema } from "../src/gateway/desktop/node-computer-schemas.js";
 import { PresenceLocationResultSchema } from "../src/gateway/server-methods/presence-location-schema.js";
 import {
   ComputerActParamsSchema,
@@ -17,7 +18,6 @@ import {
   ScreenSnapshotParamsSchema,
   ScreenSnapshotResultSchema,
 } from "../src/plugins/computer-use-schemas.js";
-import { NodeWorkerComputerInputSchema } from "../src/worker/node-computer-schemas.js";
 import { writeGeneratedOutput } from "./lib/generated-output-utils.mts";
 import {
   compileStandaloneValidators,
@@ -96,7 +96,7 @@ const targets: Array<{
     ],
   },
   {
-    outputBase: "src/worker/node-computer-validator.generated",
+    outputBase: "src/gateway/desktop/node-computer-validator.generated",
     entries: [
       {
         name: "isNodeWorkerComputerInput",

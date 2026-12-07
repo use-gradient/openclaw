@@ -8,17 +8,11 @@ import type {
 import type { PairedDevice, PairedDeviceNodeSurface } from "../../infra/device-pairing.types.js";
 import type { collectNodeCatalogRuntimeState } from "../node-registry-private.js";
 import { NodeRegistry } from "../node-registry.js";
-import type {
-  WorkerEnvironmentServiceContract,
-  WorkerEnvironmentServiceRecord,
-} from "../worker-environments/service-contract.js";
-import type { WorkerEnvironmentRecord } from "../worker-environments/store.js";
 import type { GatewayClient } from "./client-types.js";
 import { environmentsHandlers } from "./environments.js";
 
-export type TestWorkerRecord = WorkerEnvironmentServiceRecord & {
-  sshEndpoint: WorkerEnvironmentRecord["sshEndpoint"];
-};
+// Legacy worker-environment fixtures; this Gateway hosts no worker environments.
+export type TestWorkerRecord = Record<string, unknown> & { environmentId: string };
 
 export function createDevicePairingNodeSnapshot(
   paired: readonly PairedDevice[],
@@ -52,10 +46,7 @@ export function pairedNodeDevice(
   };
 }
 
-export type TestWorkerService = Omit<
-  WorkerEnvironmentServiceContract,
-  "startTunnel" | "stopTunnel"
->;
+export type TestWorkerService = Record<string, unknown>;
 
 export function nodeCatalogState(): ReturnType<typeof collectNodeCatalogRuntimeState> {
   return {

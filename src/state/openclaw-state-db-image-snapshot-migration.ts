@@ -1,6 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
-import { readWorkerPreparation } from "../gateway/worker-environments/preparation-identity.schema.js";
 import { jsonPathValue, jsonValid } from "../infra/database-engine/json-values.js";
 import {
   executeSqliteQuerySync,
@@ -58,7 +57,6 @@ export function migrateHistoricalImageReserveSnapshots(db: DatabaseSync): string
     // Main models non-repository preparation as empty; the image identity remains archived.
     profile.runtimePreparation = { ...project.preparation, source: "empty" };
     delete profile.project;
-    readWorkerPreparation(profile);
     // Retain original serialized evidence, including the retired image-project key.
     // The current profile owners never consume this archive as preparation authority.
     profile.historicalProfileSnapshotJson = row.profile_snapshot_json;

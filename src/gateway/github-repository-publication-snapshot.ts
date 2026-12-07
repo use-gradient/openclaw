@@ -8,7 +8,7 @@ import {
   MAX_RECONCILIATION_ENTRIES,
   MAX_RECONCILIATION_FILE_BYTES,
   MAX_RECONCILIATION_TOTAL_BYTES,
-} from "./worker-environments/workspace-manifest.js";
+} from "./workspace/workspace-manifest.js";
 
 export type GitHubRepositoryPublicationSnapshot = {
   version: 1;

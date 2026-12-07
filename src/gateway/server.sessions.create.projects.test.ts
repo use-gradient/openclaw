@@ -56,8 +56,8 @@ import {
   directSessionReq,
   setupGatewaySessionsHandlerTestHarness,
 } from "./test/server-sessions.test-helpers.js";
-import * as repositoryCheckpoints from "./worker-environments/session-repository-checkpoints.js";
-import { workerWorkspaceResultStaging } from "./worker-environments/workspace-result-staging.js";
+import * as repositoryCheckpoints from "./workspace/session-repository-checkpoints.js";
+import { workerWorkspaceResultStaging } from "./workspace/workspace-result-staging.js";
 
 const projectCloneMocks = vi.hoisted(() => ({
   assertSelected: vi.fn(),

@@ -31,8 +31,6 @@ import { getSessionRowProjection } from "../session-row-projection-access.js";
 import { holdSubagentExecution } from "../session-row-projection.read-fixture.test-support.js";
 import { sharingPolicyClient } from "../session-sharing.test-utils.js";
 import { sessionTitleRequests } from "../session-title-state.js";
-import { reportPlacementTransition } from "../worker-environments/placement-record.js";
-import { createWorkerSessionPlacementStore } from "../worker-environments/placement-store.js";
 import { sessionReader } from "./sessions-keyed-read.test-support.js";
 import {
   identifiedClient,
@@ -287,63 +285,6 @@ it("captures current registry facts after list owner publications", () =>
     } finally {
       subagentRuns.delete(current.runId);
     }
-  }));
-
-it("projects current target, lineage, children and placement after committed changes", () =>
-  withFixture(async ({ context, afterChange }) => {
-    const childKey = "agent:main:direct-child";
-    const removedKey = "agent:main:removed-child";
-    for (const key of [childKey, removedKey]) {
-      await seedSession(key, { parentSessionKey: targetKey });
-    }
-    await seedSession("agent:main:current-parent", {
-      sessionId: "current-parent",
-      providerOverride: "openai",
-      modelOverride: "gpt-5.5",
-      modelOverrideSource: "user",
-      modelOverrideRouteResolution: "resolved",
-    });
-    const placements = createWorkerSessionPlacementStore();
-    context.workerSessionPlacementService = placements;
-    const response = await afterChange(async () => {
-      await putSession(targetKey, {
-        sessionId: "replacement",
-        label: "Current conversation",
-        parentSessionKey: "agent:main:current-parent",
-      });
-      await putSession(childKey, {
-        parentSessionKey: "agent:main:other",
-        spawnedBy: "agent:main:other",
-      });
-      await deleteSession(removedKey);
-      reportPlacementTransition(
-        undefined,
-        await placements.startDispatch({
-          sessionId: "replacement",
-          agentId: "main",
-          sessionKey: targetKey,
-        }),
-      );
-    });
-    expectSession(response, {
-      sessionId: "replacement",
-      label: "Current conversation",
-      modelProvider: "openai",
-      model: "gpt-5.5",
-      modelOverrideSource: "inherited",
-      placement: { state: "requested" },
-      swarm: {
-        groups: [
-          {
-            groupId: "retained-group",
-            done: 1,
-            children: [{ sessionKey: "agent:main:subagent:deleted-collector", status: "done" }],
-          },
-        ],
-      },
-    });
-    expect(response).not.toHaveProperty("session.childSessions");
-    expect(JSON.stringify(response)).not.toContain("synthetic retained");
   }));
 
 it.each(["role", "creator alias"] as const)(

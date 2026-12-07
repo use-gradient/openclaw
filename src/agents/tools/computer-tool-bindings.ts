@@ -1,8 +1,4 @@
 import crypto from "node:crypto";
-import {
-  getActiveAgentRunDelegatedAuthority,
-  validateAgentRunDelegatedAuthority,
-} from "../../infra/agent-run-registry.js";
 import type { ComputerUseCapabilityDescriptor } from "../../plugins/computer-use-contract.js";
 import {
   type EligibleNodeMessages,
@@ -18,7 +14,6 @@ import {
   shouldUseInProcessGatewayTool,
   type GatewayCallOptions,
 } from "./gateway.js";
-import { getInProcessGatewayToolContext } from "./in-process-gateway.js";
 import { invokeAgentNodeCommand, listNodes, type NodeListNode } from "./nodes-utils.js";
 
 export type ComputerBinding = {
@@ -57,82 +52,8 @@ export async function resolveComputerBinding(params: {
   signal?: AbortSignal;
 }): Promise<ComputerBinding> {
   if (params.environmentId !== undefined) {
-    const caller = getGatewayToolCallerIdentity();
-    const resolveContext = () => getInProcessGatewayToolContext(caller?.gatewayContextResolver);
-    const context = resolveContext();
-    const service = context?.workerEnvironmentService;
-    const run = caller?.operationalRunInstance;
-    const runAuthority = run ? getActiveAgentRunDelegatedAuthority(run) : undefined;
-    if (!caller || !run || !runAuthority || !service?.prepareAttachedComputer) {
-      throw new Error("Attached computer control requires an admitted agent run on its Gateway");
-    }
-    params.signal?.throwIfAborted();
-    const attachment = service.findSessionAttachment(caller);
-    if (!attachment || attachment.environmentId !== params.environmentId) {
-      throw new Error("Computer environment is not attached to this conversation");
-    }
-    const assertCurrent = () => {
-      if (!validateAgentRunDelegatedAuthority(runAuthority) || resolveContext() !== context) {
-        throw new Error("Attached computer Gateway owner changed");
-      }
-      service.assertSessionAttachment(attachment);
-    };
-    await service.touchSessionAttachment(attachment);
-    params.signal?.throwIfAborted();
-    assertCurrent();
-    const prepared = await service.prepareAttachedComputer({
-      ...attachment,
-      runId: run.runId,
-      assertCurrent,
-    });
-    try {
-      params.signal?.throwIfAborted();
-      assertCurrent();
-      if (!prepared) {
-        throw new Error(
-          "Attached environment has no available computer provider; use a desktop-enabled profile",
-        );
-      }
-      const transport = prepared.bind(run);
-      const node = await transport.resolveNode(undefined, params.signal);
-      params.signal?.throwIfAborted();
-      assertCurrent();
-      return {
-        host: { host: "node", nodeId: node.nodeId, environmentId: attachment.environmentId },
-        gatewayOpts: {},
-        capabilities: node.computerUse,
-        invoke: async (request) => {
-          if (
-            request.command === COMPUTER_ACT_COMMAND &&
-            request.commandParams.action === "__close_execution"
-          ) {
-            await prepared.close("execution-complete");
-            return { ok: true };
-          }
-          const invokingCaller = getGatewayToolCallerIdentity();
-          if (
-            invokingCaller?.operationalRunInstance !== run ||
-            invokingCaller.agentId !== attachment.agentId ||
-            invokingCaller.sessionKey !== attachment.sessionKey
-          ) {
-            throw new Error("Attached computer invocation lost its admitted caller");
-          }
-          request.signal?.throwIfAborted();
-          await service.touchSessionAttachment(attachment);
-          request.signal?.throwIfAborted();
-          assertCurrent();
-          const result = await transport.invoke({ ...request, nodeId: node.nodeId });
-          request.signal?.throwIfAborted();
-          await service.touchSessionAttachment(attachment);
-          request.signal?.throwIfAborted();
-          assertCurrent();
-          return result;
-        },
-      };
-    } catch (error) {
-      await prepared?.close("prepare-failed");
-      throw error;
-    }
+    // Attached cloud-worker computers need a worker environment service; this Gateway has none.
+    throw new Error("Attached computer control requires an admitted agent run on its Gateway");
   }
   const sessionTransport = params.sessionTransport;
   if (sessionTransport) {

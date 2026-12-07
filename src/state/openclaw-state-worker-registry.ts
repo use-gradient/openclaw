@@ -17,7 +17,6 @@ const loaders = {
     import("../agents/workspace-state-store.worker.js").then((m) => m.workspaceStateOperations),
   userPreferences: () =>
     import("./user-preferences.worker.js").then((m) => m.userPreferenceOperations),
-  tui: () => import("../tui/tui-last-session.kernel.js").then((m) => m.tuiLastSessionOperations),
   sessionState: () =>
     import("../sessions/session-state-events.worker.js").then((m) => m.sessionStateOperations),
   "sessionState.record": () =>
@@ -59,7 +58,7 @@ const loaders = {
   gatewayBoot: () =>
     import("../infra/gateway-boot-lifecycle.worker.js").then((m) => m.gatewayBootOperations),
   localWorkspace: () =>
-    import("../gateway/worker-environments/local-workspace-store.worker.js").then(
+    import("../gateway/workspace/local-workspace-store.worker.js").then(
       (m) => m.localWorkspaceOperations,
     ),
   generatedHtmlProvenance: () =>
@@ -74,10 +73,6 @@ const loaders = {
     import("../infra/sqlite-audit-record.worker.js").then((m) => m.diagnosticOperations),
   restartSentinel: () =>
     import("../infra/restart-sentinel.worker.js").then((m) => m.restartSentinelOperations),
-  preparedPoolPresence: () =>
-    import("../gateway/worker-environments/prepared-pool-presence.worker.js").then(
-      (m) => m.preparedPoolPresenceOperations,
-    ),
   projects: () =>
     import("../projects/project-registry.worker.js").then((m) => m.projectRegistryOperations),
   operatorApprovals: () =>
@@ -116,9 +111,6 @@ const loaders = {
       (m) => m.pluginModelCatalogCredentialReadOperations,
     ),
   plugins: () => import("../plugins/state.worker.js").then((m) => m.pluginRuntimeOperations),
-  acpReplay: () => import("../acp/event-ledger.worker.js").then((m) => m.acpReplayOperations),
-  acp: () =>
-    import("../acp/runtime/session-meta-write.worker.js").then((m) => m.acpSessionOperations),
   skillLibrary: () =>
     import("../skills/library/store.worker.js").then((m) => m.skillLibraryOperations),
   skillUploads: () =>
@@ -168,7 +160,7 @@ const loaders = {
       (m) => m.onboardingRecommendationOperations,
     ),
   nodeWorker: () =>
-    import("../node-host/node-worker-journal.worker.js").then((m) => m.nodeWorkerJournalOperations),
+    import("../node-host/node-config.worker.js").then((m) => m.nodeConfigOperations),
   channelIngress: () =>
     import("../channels/message/ingress-queue.worker.js").then((m) => m.channelIngressOperations),
   channelPairing: () =>
@@ -194,58 +186,6 @@ const loaders = {
   conversationBindings: () =>
     import("../infra/outbound/current-conversation-bindings.worker.js").then(
       (m) => m.conversationBindingOperations,
-    ),
-  workerInference: () =>
-    import("../gateway/worker-environments/inference-store.worker.js").then(
-      (m) => m.workerInferenceOperations,
-    ),
-  workerPlacements: () =>
-    import("../gateway/worker-environments/placement-lifecycle.worker.js").then(
-      (m) => m.placementLifecycleOperations,
-    ),
-  "workerPlacements.clearLocalTurnClaims": () =>
-    import("../gateway/worker-environments/placement-recovery.worker.js").then(
-      (m) => m.placementRecoveryOperations,
-    ),
-  "workerPlacements.read": () =>
-    import("../gateway/worker-environments/placement-read.worker.js").then(
-      (m) => m.placementReadOperations,
-    ),
-  "workerPlacements.readIdentities": () =>
-    import("../gateway/worker-environments/placement-read.worker.js").then(
-      (m) => m.placementReadOperations,
-    ),
-  "workerPlacements.readMove": () =>
-    import("../gateway/worker-environments/placement-read.worker.js").then(
-      (m) => m.placementReadOperations,
-    ),
-  "workerPlacements.readReconcile": () =>
-    import("../gateway/worker-environments/placement-read.worker.js").then(
-      (m) => m.placementReadOperations,
-    ),
-  "workerPlacements.readWithMove": () =>
-    import("../gateway/worker-environments/placement-projection.worker.js").then(
-      (m) => m.placementProjectionOperations,
-    ),
-  placementTools: () =>
-    import("../gateway/worker-environments/placement-session-tool-operations.worker.js").then(
-      (m) => m.placementSessionToolOperations,
-    ),
-  placementTurns: () =>
-    import("../gateway/worker-environments/placement-turn-claims.worker.js").then(
-      (m) => m.placementTurnClaimOperations,
-    ),
-  placementJournals: () =>
-    import("../gateway/worker-environments/placement-workspace-journal.worker.js").then(
-      (m) => m.workspaceJournalOperations,
-    ),
-  placementTranscript: () =>
-    import("../gateway/worker-environments/transcript-commit-store.worker.js").then(
-      (m) => m.workerTranscriptCommitOperations,
-    ),
-  workerEnvironments: () =>
-    import("../gateway/worker-environments/store.worker.js").then(
-      (m) => m.workerEnvironmentOperations,
     ),
   repositoryWorkspaces: () =>
     import("./session-repository-workspaces.worker.js").then(

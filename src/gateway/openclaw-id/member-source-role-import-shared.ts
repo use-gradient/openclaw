@@ -9,7 +9,6 @@ import { observeSqliteWorkerAdmissionFinish } from "../../infra/sqlite-worker-op
 import { createSqliteWorkerWriteAdmission } from "../../infra/sqlite-worker-store.js";
 import { captureOpenClawStateWorkerContext } from "../../state/openclaw-state-worker-context.js";
 import { operatorStandingGrantPublication } from "../operator-approval-store.publication.js";
-import { migrateWorkerEnvironmentMemberSources } from "../worker-environments/store.js";
 import type { LegacyOpenClawIdMemberRoleImport } from "./member-source-role-import.js";
 
 /** Source owners settle before the caller commits the imported profile role. */
@@ -62,6 +61,5 @@ export async function migrateSharedOpenClawIdMemberSources(
       }
     },
   });
-  await migrateWorkerEnvironmentMemberSources(context, captured, check);
   check();
 }

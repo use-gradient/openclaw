@@ -6,7 +6,6 @@ import { looksLikeSecretSentinel, resolveSecretSentinel } from "../secrets/senti
 import * as secretStore from "../secrets/store/secret-store.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import { closeOpenClawStateDatabaseAsync } from "../state/openclaw-state-db.js";
-import { createWorkerPlacementTools } from "../worker/worker-placement-tools.js";
 import {
   type CapturedEnvironment,
   environmentSandbox,
@@ -261,33 +260,6 @@ it("reuses a lazy exec instance's store snapshot and refreshes it for a new run"
   }
   await execute(lazyTool(), "code-mode-next-run", "echo three");
   expect(mocks.gatewayParams.at(-1)?.env.AWS_REGION).toBe("eu-west-1");
-});
-
-it("runs worker placement exec without reading or projecting its scratch secret store", async () => {
-  await writeEntries({ AWS_REGION: "synthetic-worker-store-value" });
-  const workspaceDir = tempDirs.make("worker-exec-store-env-");
-  const read = vi.spyOn(secretStore, "readSecretStoreExecEnvironment");
-  const tools = createWorkerPlacementTools({
-    policy: prepareCoreToolPolicy({}),
-    cwd: workspaceDir,
-    containmentRoot: workspaceDir,
-    execAuthority: { host: "gateway", security: "full", ask: "off" },
-    agentId: "main",
-    sessionKey: "worker:store-env",
-    sessionId: "store-env",
-    runId: "worker-store-env",
-  });
-  const exec = tools.find((tool) => tool.name === "exec");
-  if (!exec) {
-    throw new Error("Worker placement exec tool is unavailable");
-  }
-
-  const result = await execute(exec, "worker-store-env");
-
-  expect(result.details).toMatchObject({ status: "completed", exitCode: 0 });
-  expect(mocks.spawnInputs).toHaveLength(1);
-  expect(mocks.spawnInputs[0]?.env).not.toHaveProperty("AWS_REGION");
-  expect(read).not.toHaveBeenCalled();
 });
 
 it("refuses a cancelled exec after its store read without cancelling the run's shared snapshot", async () => {

@@ -4,7 +4,6 @@ import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import "./test-helpers/fast-bash-tools.js";
 import "./test-helpers/fast-coding-tools.js";
 import "./test-helpers/fast-openclaw-tools.js";
-import { createWorkerPlacementTools } from "../worker/worker-placement-tools.js";
 import { createOpenClawCodingToolsInternalAsync } from "./agent-tools.async.js";
 import { createOpenClawCodingToolsInternal as buildTools } from "./agent-tools.js";
 import { runWithAgentRingZeroTools } from "./agent-tools.ring-zero-context.js";
@@ -55,33 +54,6 @@ it.each([buildTools, createOpenClawCodingToolsInternalAsync])(
     expect(vi.mocked(createOpenClawTools).mock.calls.length).toBe(0);
     expect(plugin.mock.calls.length).toBe(0);
     expect(pluginAsync.mock.calls.length).toBe(0);
-  },
-);
-
-it.each([false, true])(
-  "preserves local definition bytes and policy for placement (deny process=%s)",
-  (denyProcess) => {
-    const construct = vi.spyOn(coreCodingTools, "createCoreCodingTools");
-    const options = baseOptions(false, ["write", ...(denyProcess ? ["process"] : [])]);
-    const local = buildTools(options);
-    const policy = prepareCoreToolPolicy(options);
-    const prepared = createWorkerPlacementTools({
-      policy,
-      cwd: options.workspaceDir,
-      containmentRoot: options.workspaceDir,
-      execAuthority: { host: "gateway", security: "full", ask: "off" },
-      agentId: "main",
-      sessionKey: "worker:prepared",
-      sessionId: "prepared",
-      runId: "run-prepared",
-    });
-    expect(prepared.map((tool) => tool.name)).toContain("write");
-    const placed = buildTools(options, undefined, undefined, { tools: prepared, policy });
-    expect(construct).toHaveBeenCalledTimes(2);
-    expect(placed.map((tool) => tool.name)).not.toContain("write");
-    expect(JSON.stringify(placed.map(projectAgentToolDefinition))).toBe(
-      JSON.stringify(local.map(projectAgentToolDefinition)),
-    );
   },
 );
 

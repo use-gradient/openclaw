@@ -48,12 +48,7 @@ import { getSessionRowProjection } from "../session-row-projection-access.js";
 import { SessionMutationAuthorizationChangedError } from "../session-sharing.js";
 import { withGatewaySessionEntryReadOnly } from "../session-utils-read-lifetime.js";
 import type { GatewaySessionEntryRead } from "../session-utils-store.js";
-import { getWorkerInferenceSessionControl } from "../worker-environments/inference-control-internal.js";
-import {
-  readSessionWorkerPlacementAsync,
-  resolveSessionWorkerPlacementMutationError,
-} from "../worker-environments/session-placement-lifecycle.js";
-import { forkSessionRepositoryWorkspace } from "../worker-environments/session-repository-checkpoints.js";
+import { forkSessionRepositoryWorkspace } from "../workspace/session-repository-checkpoints.js";
 import { createSessionMessageCutRunProjector } from "./session-active-runs.js";
 import { emitSessionsChanged } from "./session-change-event.js";
 import { prepareSessionForkFilesystemRoot } from "./session-create-root.js";
@@ -269,10 +264,6 @@ async function mutatePreparedSessionAtMessage({
           lifecycleIdentities,
           controllerTarget.agentId,
         ) ||
-        (getWorkerInferenceSessionControl(context.workerEnvironmentService)?.hasSession(
-          initialSessionId,
-        ) ??
-          false) ||
         projectActiveRun({
           storePath: current.storePath,
           resolveGatewayContext: context.resolveGatewayContext,
@@ -325,17 +316,6 @@ async function mutatePreparedSessionAtMessage({
           ? `${action === "switch" ? "Branch switch" : "Rewind"} is unavailable for archived sessions.`
           : EXTERNAL_CONVERSATION_ERROR;
         reject(message);
-        return;
-      }
-      await readSessionWorkerPlacementAsync({ context, sessionId: current.entry.sessionId });
-      const placementError = resolveSessionWorkerPlacementMutationError({
-        action,
-        context,
-        key: sessionKey,
-        sessionId: current.entry.sessionId,
-      });
-      if (placementError) {
-        reject(placementError.message);
         return;
       }
       const targetKey =

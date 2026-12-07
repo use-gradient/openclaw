@@ -33,7 +33,6 @@ import {
 } from "../../process/gateway-work-admission.js";
 import { createReplyOperation } from "../../sessions/session-controller.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
-import { WorkerNodeLostError } from "../../worker/worker-node-loss.js";
 import { getReplyPayloadMetadata } from "../reply-payload.js";
 import { setupExecutionSuite } from "./agent-runner-execution-suite.test-support.js";
 import {
@@ -353,55 +352,6 @@ it("quietly cancels when restart admission refuses an active turn", async () => 
     });
   } finally {
     resetGatewayWorkAdmission();
-    replyOperation.complete();
-  }
-});
-
-it.each([
-  { label: "reconnected first interruption", continuing: true },
-  { label: "second interruption", continuing: false },
-])("settles $label through the node-loss continuation owner", async ({ continuing }) => {
-  const replyOperation = runningOperation("node-loss-terminal", "session");
-  const loss = new WorkerNodeLostError();
-  loss.canContinue = true;
-  state.runEmbeddedAgentMock.mockRejectedValueOnce(loss);
-  const continueStalledTurn = vi.fn(() => continuing);
-  const runState: ReplyOperationRunState = {
-    continueStalledTurn,
-    // The queued continuation retains the original invocation's options.
-    ...(!continuing
-      ? { replyCompletion: { expectation: "required" as const, outcome: "pending" as const } }
-      : {}),
-  };
-  const onAgentRunTerminalOutcome = vi.fn();
-  const params = createMinimalRunAgentTurnParams({ replyOperation });
-  params.opts = { [REPLY_OPERATION_RUN_STATE]: runState, onAgentRunTerminalOutcome };
-  try {
-    const result = await runRawTurn(params);
-    expect(result.outcome).toMatchObject({
-      kind: "rejected",
-      payload: {
-        text: continuing ? "" : `${loss.message} This turn will not be continued automatically.`,
-      },
-    });
-    expect(state.runEmbeddedAgentMock).toHaveBeenCalledOnce();
-    if (continuing) {
-      expect(runState.replyCompletion?.outcome).toBe("pending");
-      expect(replyOperation.result).toBeNull();
-      expect(onAgentRunTerminalOutcome).not.toHaveBeenCalled();
-    } else {
-      expect(replyOperation.result).toMatchObject({ kind: "failed", code: "run_failed" });
-      expect(onAgentRunTerminalOutcome).toHaveBeenCalledExactlyOnceWith("failed");
-    }
-    expect(continueStalledTurn).toHaveBeenCalledExactlyOnceWith(expect.any(String), replyOperation);
-    const terminals = terminalEvents(result.runId);
-    expect(terminals).toHaveLength(1);
-    expect(terminals[0]?.data).toMatchObject(
-      continuing
-        ? { phase: "end", yielded: true, terminalReply: { disposition: "empty" } }
-        : { phase: "error" },
-    );
-  } finally {
     replyOperation.complete();
   }
 });

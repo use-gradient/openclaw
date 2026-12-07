@@ -32,8 +32,8 @@ import { createChatAbortOps } from "../chat-abort-ops.js";
 import { abortChatRunById } from "../chat-abort.js";
 import * as attachments from "../chat-attachments.js";
 import { createDirectChatContext } from "../server-chat.agent-events.test-helpers.js";
-import * as workspaceStore from "../worker-environments/local-workspace-store.js";
-import { readLocalWorkspaceProjection } from "../worker-environments/local-workspace-store.test-support.js";
+import * as workspaceStore from "../workspace/local-workspace-store.js";
+import { readLocalWorkspaceProjection } from "../workspace/local-workspace-store.test-support.js";
 import { prepareChatSendAttachments } from "./chat-send-attachments.js";
 import {
   attachmentConfig,

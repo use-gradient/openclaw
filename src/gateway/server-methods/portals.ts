@@ -12,7 +12,6 @@ import {
   redactPortalSummary,
   type GatewayPortalService,
 } from "../portals/portal-service.js";
-import { resolveSessionEnvironmentCaller } from "./environments.session.js";
 import { broadcastPortalChange, sessionPortalHandlers } from "./portals.session.js";
 import type { GatewayRequestHandlerOptions, GatewayRequestHandlers, RespondFn } from "./types.js";
 import { defineValidatedGatewayMethod } from "./validation.js";
@@ -29,58 +28,14 @@ function requirePortalService(
 }
 
 async function portalOperations(
-  options: GatewayRequestHandlerOptions,
+  _options: GatewayRequestHandlerOptions,
   service: GatewayPortalService,
   environmentId?: string,
 ) {
   if (!environmentId) {
     return { operations: createPortalOperations(service), release() {} };
   }
-  const { context } = options;
-  const environments = context.workerEnvironmentService;
-  if (!environments) {
-    throw new Error("Conversation environments are unavailable");
-  }
-  const caller = await resolveSessionEnvironmentCaller(options);
-  try {
-    const binding = environments.findSessionAttachment(caller.identity);
-    if (!binding || binding.environmentId !== environmentId) {
-      throw new Error("Portal environment is not attached to this conversation");
-    }
-    const assertCurrent = () => {
-      caller.assertCurrent();
-      environments.assertSessionAttachment(binding);
-    };
-    assertCurrent();
-    return {
-      release: caller.release,
-      operations: createPortalOperations(service, {
-        ...binding,
-        assertCurrent,
-        ownershipError: "Portal does not belong to the attached environment",
-        async prepareTarget(remotePort) {
-          await environments.touchSessionAttachment(binding);
-          assertCurrent();
-          const connection = await environments.openNodePortal({
-            environmentId: binding.environmentId,
-            ownerEpoch: binding.ownerEpoch,
-            remotePort,
-          });
-          return {
-            ...connection,
-            connect: () =>
-              connection.connect(
-                () => environments.assertSessionAttachment(binding),
-                () => environments.touchSessionAttachment(binding),
-              ),
-          };
-        },
-      }),
-    };
-  } catch (error) {
-    caller.release();
-    throw error;
-  }
+  throw new Error("Conversation environments are unavailable");
 }
 
 async function mutatePortal(

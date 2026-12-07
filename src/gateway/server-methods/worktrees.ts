@@ -370,7 +370,7 @@ export const worktreesHandlers: GatewayRequestHandlers = {
         return;
       }
       const { recoverLocalWorkspaceFile } =
-        await import("../worker-environments/local-workspace-recovery.js");
+        await import("../workspace/local-workspace-recovery.js");
       const result = await recoverLocalWorkspaceFile({
         ...params,
         cfg: opts.context.getRuntimeConfig(),

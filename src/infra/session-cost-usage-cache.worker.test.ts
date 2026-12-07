@@ -14,8 +14,6 @@ import {
   clearRuntimeConfigSnapshot,
   setRuntimeConfigSnapshot,
 } from "../config/runtime-snapshot.js";
-import { createWorkerPlacementSessionEvidenceResolver } from "../gateway/server-worker-placement-session-evidence.js";
-import { createWorkerSessionPlacementStore } from "../gateway/worker-environments/placement-store.js";
 import { AsyncWorkScope } from "../shared/async-work-scope.js";
 import {
   closeOpenClawAgentDatabasesAsync,
@@ -494,107 +492,6 @@ it("waits for another session's refresh before filling its own detail cache", as
     await closeStateDatabaseForTest();
   }
 });
-
-it("serves fresh and partial usage while refresh waits for its host writer", async () => {
-  await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
-    setRuntimeConfigSnapshot(config);
-    const agentId = "usage-read-during-refresh";
-    const sessionsDir = state.sessionsDir(agentId);
-    const growingFile = path.join(sessionsDir, "growing.jsonl");
-    const steadyFile = path.join(sessionsDir, "steady.jsonl");
-    await fs.mkdir(sessionsDir, { recursive: true });
-    await fs.writeFile(growingFile, usageLine("before-refresh"));
-    await fs.writeFile(steadyFile, usageLine("unchanged"));
-    expect(await refresh(agentId)).toBe("refreshed");
-    await fs.appendFile(growingFile, usageLine("awaiting-write"));
-    const placement = await createWorkerSessionPlacementStore({
-      database: openOpenClawStateDatabase(),
-    }).startDispatch({
-      agentId,
-      sessionId: "missing-placement-session",
-      sessionKey: `agent:${agentId}:missing-placement-session`,
-    });
-
-    const writeEntered = createDeferred();
-    const releaseWrite = createDeferred();
-    let heldWrite = false;
-    let refreshFinished = false;
-    using _ = observeHostRequests(async (value, next) => {
-      if (
-        !heldWrite &&
-        isRecord(value) &&
-        value.kind === "write" &&
-        Array.isArray(value.input) &&
-        value.input.some((row) => isRecord(row) && row.key === growingFile)
-      ) {
-        heldWrite = true;
-        writeEntered.resolve();
-        await releaseWrite.promise;
-      }
-      return next();
-    });
-    const published = vi.fn();
-    sessionCostUsageNotifications.onUpdated = published;
-    const refreshing = refresh(agentId).then((result) => {
-      refreshFinished = true;
-      return result;
-    });
-    const reads: Promise<unknown>[] = [];
-    const summaryParams = {
-      config,
-      agentId,
-      startMs: Date.parse("2026-09-18T00:00:00Z"),
-      endMs: Date.parse("2026-09-18T23:59:59Z"),
-      requestRefresh: false,
-    };
-    try {
-      await waitForHost(writeEntered.promise, refreshing, "Refresh did not reach its host write");
-      const fresh = readSession(agentId, steadyFile);
-      const partial = loadCostUsageSummaryFromCache(summaryParams);
-      const stale = readSession(agentId, growingFile);
-      const evidence = createWorkerPlacementSessionEvidenceResolver([placement]).then((resolve) =>
-        resolve(placement),
-      );
-      reads.push(fresh, partial, evidence, stale);
-      const [freshResult, partialResult, placementEvidence, staleResult] = await withTestTimeout(
-        Promise.all([fresh, partial, evidence, stale]),
-        10_000,
-        "Usage reads waited for the blocked refresh writer",
-      );
-      expect(refreshFinished).toBe(false);
-      expect(published).not.toHaveBeenCalled();
-      expect(placementEvidence).toBe("absent");
-      expect(freshResult).toMatchObject({
-        cacheStatus: { status: "fresh", cachedFiles: 1 },
-        summaries: [{ totalTokens: 10 }],
-      });
-      expect(partialResult).toMatchObject({
-        totals: { totalTokens: 20 },
-        cacheStatus: { status: "refreshing", cachedFiles: 2, staleFiles: 1 },
-      });
-      expect(staleResult).toMatchObject({
-        summaries: [
-          {
-            totalTokens: 10,
-            refreshing: true,
-            computedAt: expect.any(Number),
-            staleSince: expect.any(Number),
-          },
-        ],
-        cacheStatus: { status: "refreshing", cachedFiles: 1, staleFiles: 1 },
-      });
-    } finally {
-      releaseWrite.resolve();
-      await Promise.allSettled([refreshing, ...reads]);
-    }
-    expect(await refreshing).toBe("refreshed");
-    expect(published).toHaveBeenCalledExactlyOnceWith({
-      agentId,
-      usageUpdatedAt: expect.any(Number),
-    });
-    expect((await loadCostUsageSummaryFromCache(summaryParams)).totals.totalTokens).toBe(30);
-  });
-}, 30_000);
 
 it("prunes a cached transcript after its queued selection disappears", async () => {
   await withOpenClawTestState({ scenario: "minimal" }, async (state) => {

@@ -33,8 +33,8 @@ import {
   resolveLocalWorkspaceOwner,
   reuseLocalWorkspaceProjection,
   withLocalWorkspaceProjection,
-} from "../worker-environments/local-workspace-projection.js";
-import { readLocalWorkspaceProjection } from "../worker-environments/local-workspace-store.test-support.js";
+} from "../workspace/local-workspace-projection.js";
+import { readLocalWorkspaceProjection } from "../workspace/local-workspace-store.test-support.js";
 import {
   expectCutFailure,
   expectCutReply,

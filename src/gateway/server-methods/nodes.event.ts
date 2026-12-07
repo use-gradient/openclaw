@@ -7,7 +7,6 @@ import {
 } from "../../infra/device-pairing-node-state.js";
 import { NODE_MCP_TOOLS_CALL_COMMAND } from "../../infra/node-commands.js";
 import { ApnsRegistrationPairingChangedError } from "../../infra/push-apns-store.errors.js";
-import { NodeWorkerProcessesChangedSchema } from "../../worker/worker-process-observation.js";
 import { pairingBindingForSession } from "../node-registry-pairing.js";
 import type { NodeEventContext, NodeEventHandleResult } from "../server-node-events-types.js";
 import { resolveDispatchableNodeSession, respondPairingChanged } from "./nodes.shared.js";
@@ -86,45 +85,8 @@ export const nodeEventHandlers: GatewayRequestHandlers = {
         return;
       }
       if (p.event === "worker.processes.changed") {
-        const change = NodeWorkerProcessesChangedSchema.safeParse(safeParseJson(payloadJSON ?? ""));
-        let handled = false;
-        if (change.success && (await isEventConnectionCurrent())) {
-          const input = change.data;
-          const observation = await context.workerSessionPlacementService?.prepareRuntimeRefresh?.(
-            input.sessionId,
-          );
-          try {
-            if (observation && (await isEventConnectionCurrent())) {
-              observation.assertCurrent();
-              const placement = observation.placement;
-              const environment = context.workerEnvironmentService?.get(input.environmentId);
-              if (
-                !observation.move &&
-                !observation.pendingResult &&
-                placement?.state === "active" &&
-                placement.executionMode === "worker-turn" &&
-                placement.environmentId === input.environmentId &&
-                placement.activeOwnerEpoch === input.ownerEpoch &&
-                placement.generation === input.placementGeneration &&
-                environment?.nodeDeviceId === nodeId &&
-                environment.ownerEpoch === input.ownerEpoch &&
-                environment.destroyRequestedAtMs === null &&
-                ["ready", "idle", "attached"].includes(environment.state)
-              ) {
-                const { sessionKey, agentId } = placement;
-                context.broadcast(
-                  "sessions.processes.changed",
-                  { sessionKey, agentId },
-                  { sessionKeys: [sessionKey], agentId, dropIfSlow: true },
-                );
-                handled = true;
-              }
-            }
-          } finally {
-            observation?.release();
-          }
-        }
-        respond(true, { ok: true, event: p.event, handled }, undefined);
+        // No worker placement runs on this Gateway, so worker process changes are never routed.
+        respond(true, { ok: true, event: p.event, handled: false }, undefined);
         return;
       }
       const { handleNodeEvent } = await import("../server-node-events.js");

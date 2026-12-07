@@ -10,8 +10,6 @@ import type { OutboundPayloadPlan } from "../../infra/outbound/reply-payload-par
 import { hasSqliteWorkerOutcomeUnknown } from "../../infra/sqlite-worker-contract.js";
 import { assertExistingDatabaseIdentity } from "../../infra/sqlite-worker-identity.js";
 import { registerOpenClawAgentDatabaseAsyncResource } from "../../state/openclaw-agent-db-resources.js";
-import { captureOpenClawStateWorkerContext } from "../../state/openclaw-state-worker-context.js";
-import { executeOpenClawStateWorker } from "../../state/openclaw-state-worker-store.js";
 import {
   attachManagedOutgoingMediaToMessage,
   removeManagedOutgoingMediaBlocks,
@@ -28,10 +26,6 @@ import {
 } from "../server-methods/chat-transcript-persistence.js";
 import { readCommittedSourceReplyContent } from "../server-methods/chat-transcript-source-reply-owner.js";
 import { withGatewaySessionEntry } from "../session-utils-store.js";
-import {
-  capturePlacementReplicaRead,
-  prepareSessionPlacementRead,
-} from "../worker-environments/placement-turn-authority.js";
 
 /** Materialize one visible agent final before its Gateway run releases custody. */
 export async function finalizeAgentRunMedia(
@@ -65,32 +59,13 @@ export async function finalizeAgentRunMedia(
   let active = true;
   let predicate: ReturnType<typeof retainPreparedSessionEntryPredicate> | undefined;
   let releaseSource: (() => void) | undefined;
-  let releasePlacement: (() => void) | undefined;
   let work: Promise<void> | undefined;
   const release = () => {
     active = false;
     predicate?.release();
     releaseSource?.();
-    releasePlacement?.();
   };
   try {
-    const state = captureOpenClawStateWorkerContext();
-    const placement = await prepareSessionPlacementRead(
-      state.admission.databasePath,
-      reply.sessionId,
-      async () => {
-        const publish = capturePlacementReplicaRead(state.admission.identity);
-        const records = await executeOpenClawStateWorker(state, {
-          type: "workerPlacements.read",
-          input: { sessionIds: [reply.sessionId] },
-        });
-        publish(records, [reply.sessionId]);
-        return records[0];
-      },
-    );
-    releasePlacement = placement.release;
-    assertCurrent();
-    const initialPlacement = placement.current();
     const prepared = await withGatewaySessionEntry(
       session.sessionKey,
       { agentId: session.agentId },
@@ -113,12 +88,12 @@ export async function finalizeAgentRunMedia(
           requesterContext: params.requesterContext,
           accountId: params.accountId,
         };
-        const authority = captureWebchatReplyMediaAuthority(scope, initialPlacement);
+        const authority = captureWebchatReplyMediaAuthority(scope);
         predicate = retainPreparedSessionEntryPredicate({
           databaseIdentity,
           sessionKey: selected.legacyKey ?? selected.canonicalKey,
           entry: selected.entry,
-          matches: (_before, after) => authority.matches(after, initialPlacement),
+          matches: (_before, after) => authority.matches(after),
         });
         releaseSource = registerOpenClawAgentDatabaseAsyncResource({
           agentId: source.agentId,
@@ -143,7 +118,7 @@ export async function finalizeAgentRunMedia(
             if (
               !active ||
               !predicate?.isCurrent() ||
-              !authority.matches(scope.sessionEntry, placement.current(), getRuntimeConfig())
+              !authority.matches(scope.sessionEntry, getRuntimeConfig())
             ) {
               throw new SessionTranscriptWriterClaimReboundError();
             }
