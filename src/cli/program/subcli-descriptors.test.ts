@@ -39,25 +39,12 @@ describe("sub-cli descriptors", () => {
     ).resolves.toMatchObject({ stderr: "" });
   });
 
-  it("keeps parsing metadata and registrations aligned when private QA is disabled (#83927)", async () => {
-    delete process.env.OPENCLAW_ENABLE_PRIVATE_QA_CLI;
-
+  it("keeps parsing metadata and registrations aligned (#83927)", async () => {
     const { getSubCliEntriesCore } = await importSubCliDescriptors();
     const { SUB_CLI_COMMAND_METADATA } = await import("./subcli-command-metadata.js");
     const metadataNames = descriptorNames(SUB_CLI_COMMAND_METADATA);
 
     expect(metadataNames).toEqual(descriptorNames(getSubCliEntriesCore()));
     expect(metadataNames).not.toContain("qa");
-  });
-
-  it("includes qa in parsing metadata and registrations when private QA is enabled", async () => {
-    process.env.OPENCLAW_ENABLE_PRIVATE_QA_CLI = "1";
-
-    const { getSubCliEntriesCore } = await importSubCliDescriptors();
-    const { SUB_CLI_COMMAND_METADATA } = await import("./subcli-command-metadata.js");
-    const metadataNames = descriptorNames(SUB_CLI_COMMAND_METADATA);
-
-    expect(metadataNames).toEqual(descriptorNames(getSubCliEntriesCore()));
-    expect(metadataNames).toContain("qa");
   });
 });

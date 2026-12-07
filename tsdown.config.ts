@@ -20,7 +20,6 @@ import { createPluginInventoryModuleRefsPlugin } from "./scripts/lib/plugin-inve
 import {
   buildPluginSdkEntrySources,
   pluginSdkEntrypoints,
-  privateQaPluginSdkEntrypoints,
   productionPluginSdkEntrypoints,
   publicPluginSdkEntrypoints,
 } from "./scripts/lib/plugin-sdk-entries.mts";
@@ -438,7 +437,7 @@ const bundledPluginBuildInventory = createBundledPluginBuildInventory();
 const bundledPluginBuildEntries = collectBundledPluginBuildEntries(bundledPluginBuildInventory);
 const shouldBuildPrivateQaEntries = process.env.OPENCLAW_BUILD_PRIVATE_QA === "1";
 const selectedPluginSdkEntrypoints = shouldBuildPrivateQaEntries
-  ? [...pluginSdkEntrypoints, ...privateQaPluginSdkEntrypoints]
+  ? pluginSdkEntrypoints
   : productionPluginSdkEntrypoints;
 
 function buildBundledHookEntries(): Record<string, string> {
@@ -481,22 +480,11 @@ function withExternalPackageSubpaths(options: { neverBundle: string[] }) {
 
 const rootDependencyOptions = withExternalPackageSubpaths({
   neverBundle: [
-    "@anthropic-ai/vertex-sdk",
-    "@discordjs/voice",
-    "@larksuiteoapi/node-sdk",
-    "@matrix-org/matrix-sdk-crypto-nodejs",
     "@openclaw/ai",
     // Native loaders resolve optional platform packages from their package scopes.
     "@openclaw/fs-safe",
     "@openclaw/proc-safe",
-    "@slack/bolt",
-    "@slack/web-api",
     "@vitest/expect",
-    // LanceDB's serializer and plugin schemas must share Arrow's CJS type identity.
-    "apache-arrow",
-    "jimp",
-    "matrix-js-sdk",
-    "prism-media",
     // Extensions and external tool validation must share Format and Settings registries.
     "typebox",
     "typescript",
@@ -628,12 +616,6 @@ function buildCoreDistEntries(pluginIds: readonly string[]): Record<string, stri
     "legacy-config-binding-repair.runtime":
       "src/commands/doctor/shared/legacy-config-binding-repair.runtime.ts",
     "infra/warning-filter": "src/infra/warning-filter.ts",
-    "telegram-ingress-worker.runtime": bundledPluginFile(
-      "telegram",
-      "src/telegram-ingress-worker.runtime.ts",
-    ),
-    "telegram/audit": bundledPluginFile("telegram", "src/audit.ts"),
-    "telegram/token": bundledPluginFile("telegram", "src/token.ts"),
     "plugins/build-smoke-entry": "src/plugins/build-smoke-entry.ts",
     "plugins/runtime/index": "src/plugins/runtime/index.ts",
     "mcp/plugin-tools-serve": "src/mcp/plugin-tools-serve.ts",

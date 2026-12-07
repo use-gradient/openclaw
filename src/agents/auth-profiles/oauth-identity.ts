@@ -3,45 +3,14 @@ import {
   normalizeOptionalLowercaseString,
   normalizeOptionalString,
 } from "@openclaw/normalization-core/string-coerce";
-import {
-  loadBundledPluginPublicSurfaceModuleSyncCore,
-  MissingPublicSurfaceError,
-} from "../../plugin-sdk/facade-loader.js";
 import type { AuthProfileCredential, OAuthCredential } from "./types.js";
-
-type GithubCopilotOAuthSurface = {
-  normalizeGithubCopilotOAuthScope: (raw: string | undefined) => string | undefined;
-};
 
 export function isSafeToCopyOAuthRoutingScope(
   existing: Pick<OAuthCredential, "provider" | "enterpriseUrl">,
   incoming: Pick<OAuthCredential, "provider" | "enterpriseUrl">,
 ): boolean {
-  if (existing.provider !== incoming.provider) {
-    return false;
-  }
-  if (existing.provider !== "github-copilot") {
-    return true;
-  }
-  // Credential identity uses shipped policy even when plugin runtime is disabled.
-  // Never select a replacement policy from an environment-controlled plugin root.
-  let surface: GithubCopilotOAuthSurface;
-  try {
-    surface = loadBundledPluginPublicSurfaceModuleSyncCore<GithubCopilotOAuthSurface>({
-      dirName: "github-copilot",
-      artifactBasename: "api.js",
-      env: {},
-    });
-  } catch (error) {
-    if (error instanceof MissingPublicSurfaceError) {
-      return false;
-    }
-    throw error;
-  }
-  const { normalizeGithubCopilotOAuthScope } = surface;
-  const existingScope = normalizeGithubCopilotOAuthScope(existing.enterpriseUrl);
-  const incomingScope = normalizeGithubCopilotOAuthScope(incoming.enterpriseUrl);
-  return existingScope !== undefined && existingScope === incomingScope;
+  // GitHub Copilot scopes need its provider plugin's policy, which this build does not ship.
+  return existing.provider === incoming.provider && existing.provider !== "github-copilot";
 }
 
 export type OAuthIdentity = Pick<OAuthCredential, "accountId" | "email" | "issuer" | "clientId"> &

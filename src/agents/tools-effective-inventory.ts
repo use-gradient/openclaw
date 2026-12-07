@@ -13,10 +13,6 @@ import {
   findConfiguredProviderModel,
   resolveMergedModelProviderConfig,
 } from "../config/model-provider-config.js";
-import {
-  hasBundledPluginPublicSurface,
-  loadBundledPluginPublicSurfaceModuleSync,
-} from "../plugin-sdk/facade-runtime.js";
 import { resolveEffectivePluginActivationState } from "../plugins/config-state.js";
 import { withPluginMetadataSnapshotScope } from "../plugins/current-plugin-metadata-snapshot.js";
 import { getGatewayPluginMetadataSnapshot } from "../plugins/current-plugin-metadata-state.js";
@@ -428,20 +424,9 @@ export async function resolveEffectiveToolInventory(
     if (githubToolNames.length === 0) {
       return tools;
     }
-    const surface = { dirName: "codex", artifactBasename: "tool-profile-api.js" };
-    githubPreviewUnavailable = !hasBundledPluginPublicSurface(surface);
-    const allowed = new Set(
-      githubPreviewUnavailable
-        ? []
-        : loadBundledPluginPublicSurfaceModuleSync<{
-            filterDynamicToolNames: (names: readonly string[], config: OpenClawConfig) => string[];
-          }>(surface).filterDynamicToolNames(githubToolNames, params.cfg),
-    );
-    const excluded = new Set(
-      githubToolNames
-        .filter((name) => !allowed.has(name))
-        .flatMap((name) => toolsByName.get(name) ?? []),
-    );
+    // The Codex tool profile is not shipped, so its brokered GitHub tools stay hidden.
+    githubPreviewUnavailable = true;
+    const excluded = new Set(githubToolNames.flatMap((name) => toolsByName.get(name) ?? []));
     return tools.filter((tool) => !excluded.has(tool));
   });
   const projectedInventory = buildRuntimeCompatibleToolInventory({

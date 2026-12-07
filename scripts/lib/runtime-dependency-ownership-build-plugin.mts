@@ -5,18 +5,13 @@ import {
   RUNTIME_DEPENDENCY_OWNERSHIP_ASSET_NAME,
   type RuntimeDependencyOwnership,
 } from "../../src/infra/runtime-dependency-ownership.ts";
-import {
-  pluginSdkEntrypoints,
-  privateQaPluginSdkEntrypoints,
-  productionPluginSdkEntrypoints,
-} from "./plugin-sdk-entries.mts";
+import { pluginSdkEntrypoints, productionPluginSdkEntrypoints } from "./plugin-sdk-entries.mts";
 
 const productionSdkEntries = new Set(productionPluginSdkEntrypoints);
 const localOnlySdkSources = new Set(
-  [
-    ...pluginSdkEntrypoints.filter((entry) => !productionSdkEntries.has(entry)),
-    ...privateQaPluginSdkEntrypoints,
-  ].map((entry) => `src/plugin-sdk/${entry}.ts`),
+  pluginSdkEntrypoints
+    .filter((entry) => !productionSdkEntries.has(entry))
+    .map((entry) => `src/plugin-sdk/${entry}.ts`),
 );
 
 export function createRuntimeDependencyOwnershipBuildPlugin(rootDir = process.cwd()): TsdownPlugin {

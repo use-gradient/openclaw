@@ -29,10 +29,7 @@ const mocks = vi.hoisted(() => ({
     plugins: [],
     diagnostics: [],
   })),
-  registerCuaDriverDoctorChecks: vi.fn(),
-  registerOpenAIDoctorChecks: vi.fn(),
   registerMemoryCoreDoctorChecks: vi.fn(),
-  registerPolicyDoctorChecks: vi.fn(),
   registerWorkerProviderDoctorChecks: vi.fn(),
   loadBundledPluginPublicArtifactModuleFromCandidatesSync: vi.fn(
     ({ dirName }: { dirName: string }) =>
@@ -46,13 +43,9 @@ const mocks = vi.hoisted(() => ({
           pluginStateIsolatedDoctorCheckIds: [STATE_DEFERRED_CHECK_ID],
           registerMemoryCoreDoctorChecks: mocks.registerMemoryCoreDoctorChecks,
         }
-      : dirName === "cua-computer"
-        ? { registerCuaDriverDoctorChecks: mocks.registerCuaDriverDoctorChecks }
-        : dirName === "codex"
-          ? mocks.registerCodexManagedAppServerDoctorChecks()
-          : dirName === "openai"
-            ? { registerOpenAIDoctorChecks: mocks.registerOpenAIDoctorChecks }
-            : { registerPolicyDoctorChecks: mocks.registerPolicyDoctorChecks },
+      : dirName === "codex"
+        ? mocks.registerCodexManagedAppServerDoctorChecks()
+        : {},
   ),
   resolveProviderPolicySurface: vi.fn((): ProviderPolicySurface | null => ({
     inspectEmbeddingProviderSetup: mocks.inspectEmbeddingProviderSetup,
@@ -175,14 +168,6 @@ it("scopes plugin state only while the selected provider setup is inspected", as
   expect(mocks.inspectEmbeddingProviderSetup).toHaveBeenCalledWith(
     expect.objectContaining({ env: pluginMetadataEnv }),
   );
-});
-
-it("loads CUA Driver artifact health when the plugin is enabled", () => {
-  register({ plugins: { entries: { "cua-computer": { enabled: true } } } });
-
-  expect(mocks.registerCuaDriverDoctorChecks).toHaveBeenCalledExactlyOnceWith({
-    registerHealthCheck: expect.any(Function),
-  });
 });
 
 it("loads configured worker-provider health through its bundled manifest owner", () => {
@@ -354,7 +339,6 @@ it.each([
       expect(findings).toEqual([]);
     }
     expect(mocks.registerMemoryCoreDoctorChecks).toHaveBeenCalledOnce();
-    expect(mocks.registerPolicyDoctorChecks).toHaveBeenCalledOnce();
     expect(getHealthCheck("codex/managed-app-server")).toBeUndefined();
     expect(mocks.registerCodexManagedAppServerDoctorChecks).not.toHaveBeenCalled();
   },
@@ -364,18 +348,4 @@ it("preserves disabled Codex policy without loading plugin code", () => {
   register({ ...codexConfig, plugins: { entries: { codex: { enabled: false } } } });
   expect(mocks.loadPluginManifestRegistryForPluginRegistry).not.toHaveBeenCalled();
   expect(mocks.registerCodexManagedAppServerDoctorChecks).not.toHaveBeenCalled();
-});
-
-it("honors plugin control-plane disablement for policy checks", () => {
-  for (const plugins of [
-    { enabled: false, entries: { policy: { enabled: true } } },
-    { deny: ["policy"], entries: { policy: { enabled: true } } },
-    { allow: ["telegram"], entries: { policy: { enabled: true } } },
-  ]) {
-    vi.clearAllMocks();
-
-    register({ plugins });
-
-    expect(mocks.registerPolicyDoctorChecks).not.toHaveBeenCalled();
-  }
 });

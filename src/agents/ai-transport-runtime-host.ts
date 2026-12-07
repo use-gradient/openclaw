@@ -16,7 +16,6 @@ import {
   resolveProviderTransportTurnStateWithPlugin,
   wrapProviderSimpleCompletionStreamFn,
 } from "../plugins/provider-runtime.js";
-import { createAnthropicVertexStreamFnForModel } from "./anthropic-vertex-stream.js";
 import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "./copilot-dynamic-headers.js";
 import { ensureCustomApiRegistered } from "./custom-api-registry.js";
 import { resolveModelExtraParamSources } from "./model-extra-params.js";
@@ -103,7 +102,9 @@ export function configureAiTransportRuntimeHost(): void {
           agentParams,
         ]);
       },
-      createAnthropicVertexStream: createAnthropicVertexStreamFnForModel,
+      createAnthropicVertexStream: () => {
+        throw new Error("Anthropic Vertex transport is not available in this build");
+      },
     },
     buildCopilotDynamicHeaders: (messages) =>
       buildCopilotDynamicHeaders({ messages, hasImages: hasCopilotVisionInput(messages) }),

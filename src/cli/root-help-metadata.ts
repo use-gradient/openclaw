@@ -7,7 +7,6 @@ import { readCliStartupMetadata } from "./startup-metadata.js";
 
 type PrecomputedHelpTextKey =
   | "rootHelpText"
-  | "browserHelpText"
   | "secretsHelpText"
   | "nodesHelpText"
   | PrecomputedSubcommandHelpName;

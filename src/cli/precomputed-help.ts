@@ -2,7 +2,6 @@ import { getCommandPathWithRootOptions, isSimpleCommandHelpInvocation } from "./
 import { PRECOMPUTED_SUBCOMMAND_HELP_NAMES } from "./precomputed-help-commands.js";
 
 const PRECOMPUTED_COMMAND_HELP_NAMES = new Set([
-  "browser",
   "secrets",
   "nodes",
   ...PRECOMPUTED_SUBCOMMAND_HELP_NAMES,

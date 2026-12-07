@@ -48,10 +48,6 @@ vi.mock("./doctor-auth-legacy-oauth.js", () => ({
 }));
 
 // mock-isolation: Fast-path fixtures isolate host browser probes and keep unrelated browser runtime outside this test graph.
-vi.mock("./doctor-browser.js", () => ({
-  collectBrowserReadinessFindings: vi.fn().mockResolvedValue([]),
-}));
-
 vi.mock("./doctor-claude-cli.js", () => ({
   noteClaudeCliHealth: vi.fn(),
 }));

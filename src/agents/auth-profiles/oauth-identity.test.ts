@@ -1,6 +1,5 @@
 import { MAX_DATE_TIMESTAMP_MS } from "@openclaw/normalization-core/number-coercion";
-import { describe, expect, it, vi } from "vitest";
-import * as facadeLoader from "../../plugin-sdk/facade-loader.js";
+import { describe, expect, it } from "vitest";
 import {
   createApiKeyCredential,
   createOAuthRefreshCredential,
@@ -26,27 +25,13 @@ const accountA = { accountId: "a", email };
 const taggedEmail = { email: "User+Tag@Example.com" };
 
 describe("isSafeToCopyOAuthIdentity (unified copy gate, used for mirror and adopt)", () => {
-  it("preserves Copilot credentials when the shipped policy artifact is missing", () => {
-    using _ = vi
-      .spyOn(facadeLoader, "loadBundledPluginPublicSurfaceModuleSyncCore")
-      .mockImplementation(() => {
-        throw new facadeLoader.MissingPublicSurfaceError("Missing Copilot policy artifact");
-      });
-
+  it("never copies Copilot routing scopes without the Copilot provider policy", () => {
     expect(isSafeToCopyOAuthRoutingScope(copilot("acme.ghe.com"), copilot("acme.ghe.com"))).toBe(
       false,
     );
     expect(isSafeToCopyOAuthRoutingScope({ provider: "openai" }, { provider: "openai" })).toBe(
       true,
     );
-  });
-
-  it.each([
-    ["same enterprise host", "HTTPS://ACME.GHE.COM/", "acme.ghe.com", true],
-    ["public and enterprise", undefined, "acme.ghe.com", false],
-    ["unsupported host", "attacker.example", "attacker.example", false],
-  ])("keeps GitHub Copilot routing scope isolated: %s", (_name, existing, incoming, expected) => {
-    expect(isSafeToCopyOAuthRoutingScope(copilot(existing), copilot(incoming))).toBe(expected);
   });
 });
 

@@ -27,11 +27,6 @@ import { resolveEmbeddedAgentStream as resolveEmbeddedAgentStreamImpl } from "./
 const streamMocks = vi.hoisted(() => ({
   delegate: undefined as StreamFn | undefined,
   streamSimple: vi.fn(),
-  anthropicVertex: vi.fn(),
-}));
-
-vi.mock("../anthropic-vertex-stream.js", () => ({
-  createAnthropicVertexStreamFnForModel: streamMocks.anthropicVertex,
 }));
 
 vi.mock("../../llm/stream.js", async (importOriginal) => {
@@ -83,7 +78,6 @@ const mockStream = () => vi.fn<StreamFn>(() => createAssistantMessageEventStream
 
 afterEach(() => {
   streamMocks.streamSimple.mockReset();
-  streamMocks.anthropicVertex.mockReset();
   if (streamMocks.delegate) {
     streamMocks.streamSimple.mockImplementation(streamMocks.delegate);
   }
@@ -321,38 +315,16 @@ describe("resolveEmbeddedAgentStream", () => {
     });
   });
 
-  it("preserves anthropic-vertex stream identity without cache or run cancellation", () => {
-    const currentStreamFn = mockStream();
-    streamMocks.anthropicVertex.mockReturnValueOnce(currentStreamFn);
-    const { streamFn } = resolveEmbeddedAgentStream({
-      currentStreamFn,
-      model: {
-        api: "anthropic-messages",
-        provider: "anthropic-vertex",
-        id: "custom-model",
-      } as never,
-    });
-    expect(streamFn).toBe(currentStreamFn);
-  });
-
-  it.each([
-    { api: "anthropic-messages", provider: "anthropic-vertex", id: "custom-model" },
-    { api: "openai-chatgpt-responses", provider: "openai", id: "gpt-5.5" },
-  ])("cancels $provider streams when the run owner aborts", async (model) => {
+  it("cancels openai streams when the run owner aborts", async () => {
+    const model = { api: "openai-chatgpt-responses", provider: "openai", id: "gpt-5.5" };
     const inner = mockStream();
-    const vertex = model.provider === "anthropic-vertex";
-    if (vertex) {
-      streamMocks.anthropicVertex.mockReturnValueOnce(inner);
-    } else {
-      streamMocks.streamSimple.mockImplementation(inner);
-    }
+    streamMocks.streamSimple.mockImplementation(inner);
     const runController = new AbortController();
     const callerController = new AbortController();
     const { streamFn } = resolveEmbeddedAgentStream({
-      currentStreamFn: vertex ? inner : undefined,
       signal: runController.signal,
       model: model as never,
-      ...(!vertex && { resolvedApiKey: "oauth-bearer-token" }),
+      resolvedApiKey: "oauth-bearer-token",
     });
     await streamFn(
       model as never,
@@ -360,10 +332,8 @@ describe("resolveEmbeddedAgentStream", () => {
       { signal: callerController.signal },
     );
     const options = inner.mock.calls[0]?.[2];
-    if (!vertex) {
-      expect(inner.mock.calls[0]?.[1].systemPrompt).toBe("intro\ntail");
-      expect(options?.apiKey).toBe("oauth-bearer-token");
-    }
+    expect(inner.mock.calls[0]?.[1].systemPrompt).toBe("intro\ntail");
+    expect(options?.apiKey).toBe("oauth-bearer-token");
     expect(options?.signal).toMatchObject({ aborted: false });
     const abortReason = new Error("run canceled");
     runController.abort(abortReason);

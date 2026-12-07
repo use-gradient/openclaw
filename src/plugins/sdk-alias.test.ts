@@ -445,13 +445,13 @@ describe("plugin sdk alias helpers", () => {
     const fixture = createCoreSdkFixture();
     writeFile(
       path.join(fixture.root, "scripts/lib/plugin-sdk-private-local-only-subpaths.json"),
-      JSON.stringify(["qa-runner-runtime", "qa-runtime"], null, 2),
+      JSON.stringify(["qa-runner-runtime", "test-env"], null, 2),
     );
     writePluginSdkSubpathArtifacts(fixture.root, ["core"]);
     const sourceQaRunnerPath = path.join(fixture.root, "src/plugin-sdk/qa-runner-runtime.ts");
-    const sourcePrivateQaRuntimePath = path.join(fixture.root, "src/plugin-sdk/qa-runtime.ts");
+    const sourcePrivateQaRuntimePath = path.join(fixture.root, "src/plugin-sdk/test-env.ts");
     writeFile(sourceQaRunnerPath, "export const qaRunnerRuntime = true;\n");
-    writeFile(sourcePrivateQaRuntimePath, "export const qaRuntime = true;\n");
+    writeFile(sourcePrivateQaRuntimePath, "export const testEnv = true;\n");
     const sourcePluginEntry = writeDemoEntry(fs.realpathSync(fixture.root));
 
     const subpaths = withEnv({ OPENCLAW_ENABLE_PRIVATE_QA_CLI: undefined }, () =>
@@ -464,7 +464,7 @@ describe("plugin sdk alias helpers", () => {
 
     expect(subpaths).toEqual(["core", "qa-runner-runtime"]);
     expectAliasTarget(aliases, "openclaw/plugin-sdk/qa-runner-runtime", sourceQaRunnerPath);
-    expect(aliases["openclaw/plugin-sdk/qa-runtime"]).toBeUndefined();
+    expect(aliases["openclaw/plugin-sdk/test-env"]).toBeUndefined();
 
     const { pluginEntry: externalEntry } = writeInstalledPluginEntry({
       installRoot: makeTempDir(),

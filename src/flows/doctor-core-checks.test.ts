@@ -257,39 +257,12 @@ describe("CORE_HEALTH_CHECKS", () => {
     }
   });
 
-  it("distinguishes migratable model refs from unknown providers and unconfirmed models", async () => {
+  it("flags model refs whose provider no installed plugin declares", async () => {
     const check = getCheck(createCoreHealthChecks(), "core/doctor/model-references");
-    const migrations = [
-      ["openai-codex/gpt-5.6-sol", "openai/gpt-5.6-sol", "warning"],
-      ["codex-cli/gpt-5.6-sol", "openai/gpt-5.6-sol", "warning"],
-      ["google-gemini-cli/gemini-2.5-pro", "google/gemini-2.5-pro", "info"],
-    ] as const;
-    const unconfirmed = [
-      "groq/llama3-70b-8192",
-      "groq/llama-3.3-70b-versatile",
-      "openai/not-in-the-local-catalog",
-      "google/not-in-the-local-catalog",
-    ];
-    // OpenRouter's decision-only seed rows do not establish a conversational catalog.
-    const accepted = [
-      "groq/openai/gpt-oss-120b",
-      "google/gemini-2.5-flash",
-      "google/gemini-3.8-flash",
-      "openrouter/auto",
-      "openrouter/deepseek/deepseek-v4-pro",
-    ];
     const findings = await check.detect({
       ...context({
         agents: {
           defaults: {
-            model: {
-              primary: migrations[0][0],
-              fallbacks: [
-                ...migrations.slice(1).map(([source]) => source),
-                ...unconfirmed,
-                ...accepted,
-              ],
-            },
             imageModel: { primary: "no-such-provider/no-such-model" },
           },
         },
@@ -297,33 +270,12 @@ describe("CORE_HEALTH_CHECKS", () => {
       mode: "doctor",
     });
 
-    for (const [source, target, severity] of migrations) {
-      expectFinding(findings, {
-        severity,
-        target: source,
-        message: `Configured model "${source}" is a legacy reference. Doctor can migrate it to "${target}".`,
-        fixHint: `Run \`openclaw doctor --fix\` to migrate this model reference to "${target}".`,
-      });
-    }
-    for (const target of unconfirmed) {
-      expectFinding(findings, {
-        severity: "info",
-        target,
-        fixHint:
-          "Verify the model id with the provider, or rerun with --severity-min info after refreshing the local catalog.",
-      });
-    }
     expectFinding(findings, {
       severity: "warning",
       target: "no-such-provider/no-such-model",
       fixHint:
         "Install a plugin that declares this provider, configure it under models.providers, or remove the model reference.",
     });
-    for (const target of accepted.map((ref) =>
-      ref === "openrouter/auto" ? "openrouter/openrouter/auto" : ref,
-    )) {
-      expect(findings).not.toContainEqual(expect.objectContaining({ target }));
-    }
   });
 });
 

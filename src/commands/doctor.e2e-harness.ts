@@ -420,10 +420,6 @@ vi.mock("./doctor-database-engine.js", async (importOriginal) => ({
 }));
 
 // mock-isolation: Doctor fixtures isolate host browser probes; the real browser owner has its production-path permission proof.
-vi.mock("./doctor-browser.js", () => ({
-  collectBrowserReadinessFindings: vi.fn().mockResolvedValue([]),
-}));
-
 vi.mock("./doctor-memory-recall.js", () => ({
   maybeRepairMemoryRecallHealth,
   noteMemoryRecallHealth,

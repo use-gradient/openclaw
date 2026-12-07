@@ -139,54 +139,6 @@ describe("doctor command", () => {
     expect(fs.existsSync(missingDir)).toBe(false);
   });
 
-  it("routes browser readiness through health contributions", async () => {
-    const { collectBrowserReadinessFindings } = await import("./doctor-browser.js");
-    const browserReadiness = vi.mocked(collectBrowserReadinessFindings);
-    browserReadiness.mockClear();
-    mockDoctorConfigSnapshot({
-      config: {
-        browser: {
-          defaultProfile: "user",
-        },
-      },
-    });
-
-    await runDoctorNonInteractive();
-
-    expect(browserReadiness).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ browser: { defaultProfile: "user" } }),
-    );
-  });
-
-  it("warns about active OpenCode provider overrides", async () => {
-    mockDoctorConfigSnapshot({
-      config: {
-        models: {
-          providers: {
-            opencode: {
-              api: "openai-completions",
-              baseUrl: "https://opencode.ai/zen/v1",
-            },
-            "opencode-go": {
-              api: "openai-completions",
-              baseUrl: "https://opencode.ai/zen/go/v1",
-            },
-          },
-        },
-      },
-    });
-
-    await runDoctorNonInteractive();
-
-    const warned = terminalNoteMock.mock.calls.some(
-      ([message, title]) =>
-        title === "OpenCode" &&
-        String(message).includes("models.providers.opencode") &&
-        String(message).includes("models.providers.opencode-go"),
-    );
-    expect(warned).toBe(true);
-  });
-
   it("does not warn for a custom OpenAI proxy override", async () => {
     mockCodexProviderSnapshot({
       provider: {

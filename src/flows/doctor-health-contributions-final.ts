@@ -13,7 +13,6 @@ import {
   runWriteConfigHealth,
 } from "./doctor-health-contribution-runners.config.js";
 import {
-  runBrowserHealth,
   runBundleLspEnvHealth,
   runDevicePairingHealth,
   runGatewayDaemonHealth,
@@ -214,10 +213,6 @@ export function resolveFinalDoctorHealthContributions(params: {
     createDoctorHealthContribution("doctor:github-projects", "GitHub projects", {
       updateWork: { kind: "standalone" },
       run: runGitHubProjectHealth,
-    }),
-    createDoctorHealthContribution("doctor:browser", "Browser", {
-      healthCheckIds: ["core/doctor/browser"],
-      run: runBrowserHealth,
     }),
     createDoctorHealthContribution("doctor:oauth-tls", "OAuth TLS", {
       updateWork: { kind: "inspection", scope: "run" },

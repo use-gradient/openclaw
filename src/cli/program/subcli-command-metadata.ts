@@ -1,6 +1,5 @@
 // Command names and parsing/help facts stay independent of registration implementations.
 import type { NamedCommandDescriptor } from "./command-group-descriptors.js";
-import { isPrivateQaCliEnabled } from "./private-qa-policy.js";
 
 type CommandMetadata = Omit<NamedCommandDescriptor, "machineOutput">;
 function command<const N extends string>(
@@ -55,7 +54,6 @@ const commands = [
   command("automations", "Manage automations (alias for cron)", { parentDefaultHelp: true }),
   command("dns", "DNS helpers for wide-area discovery (Tailscale + CoreDNS)"),
   command("docs", "Search the live OpenClaw docs", { hasSubcommands: false }),
-  command("qa", "Run QA scenarios and launch the private QA debugger UI"),
   command("proxy", "Run the OpenClaw debug proxy and inspect captured traffic"),
   command("hooks", "Manage internal agent hooks"),
   command("webhooks", "Webhook helpers and integrations"),
@@ -77,6 +75,6 @@ const commands = [
 ] as const;
 export type SubCliCommandName = (typeof commands)[number]["name"];
 export function getSubCliCommandMetadata() {
-  return isPrivateQaCliEnabled() ? commands : commands.filter((entry) => entry.name !== "qa");
+  return commands;
 }
 export const SUB_CLI_COMMAND_METADATA = getSubCliCommandMetadata();
