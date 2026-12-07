@@ -1,12 +1,8 @@
 import { anthropicOAuthProvider } from "./anthropic.js";
-import { openaiCodexOAuthProvider } from "./openai-chatgpt.js";
 import type { OAuthCredentials, OAuthProviderId, OAuthProviderInterface } from "./types.js";
 export type { OAuthCredentials, OAuthProviderId, OAuthProviderInterface } from "./types.js";
 
-const BUILT_IN_OAUTH_PROVIDERS: OAuthProviderInterface[] = [
-  anthropicOAuthProvider,
-  openaiCodexOAuthProvider,
-];
+const BUILT_IN_OAUTH_PROVIDERS: OAuthProviderInterface[] = [anthropicOAuthProvider];
 
 type OAuthApiKeyResult = { newCredentials: OAuthCredentials; apiKey: string } | null;
 

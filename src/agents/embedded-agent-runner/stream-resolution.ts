@@ -6,7 +6,6 @@ import { hasNonEmptyString as hasResolvedRuntimeApiKey } from "@openclaw/normali
 import { getStreamLlmRuntime } from "../../llm/model-runtime-binding.js";
 import { admitProviderRateLimitStream } from "../../llm/provider-rate-limit-stream.js";
 import { configureAiTransportRuntimeHost } from "../ai-transport-runtime-host.js";
-import { createAnthropicVertexStreamFnForModel } from "../anthropic-vertex-stream.js";
 import type { StreamFn } from "../runtime/index.js";
 import type { EmbeddedRunAttemptParams } from "./run/types.js";
 
@@ -127,7 +126,7 @@ export function selectEmbeddedAgentStream(params: EmbeddedAgentStreamParams): {
     strategy,
     wrapApiKey: wrapRunApiKey,
   });
-  // Vertex and session-owned streams resolve their own auth.
+  // Session-owned streams resolve their own auth.
   const keepStreamAuth = (streamFn: StreamFn) => streamFn;
   if (params.providerStreamFn) {
     // Provider stream creation owns the plugin's cache-boundary capability.
@@ -135,21 +134,6 @@ export function selectEmbeddedAgentStream(params: EmbeddedAgentStreamParams): {
   }
 
   const currentStreamFn = params.currentStreamFn ?? llmRuntime.streamSimple;
-  if (params.model.provider === "anthropic-vertex") {
-    const vertexStreamFn = createAnthropicVertexStreamFnForModel(params.model);
-    return {
-      streamFn:
-        params.signal || params.assertCurrent
-          ? wrapEmbeddedAgentStreamFn(vertexStreamFn, {
-              runSignal: params.signal,
-              assertCurrent: params.assertCurrent,
-            })
-          : vertexStreamFn,
-      strategy: "anthropic-vertex",
-      wrapApiKey: keepStreamAuth,
-    };
-  }
-
   // Lifecycle-owned session streams retain their native transport through the
   // runtime binding even when auth/retry wrappers change function identity.
   if (

@@ -20,7 +20,6 @@ import { createPluginInventoryModuleRefsPlugin } from "./scripts/lib/plugin-inve
 import {
   buildPluginSdkEntrySources,
   pluginSdkEntrypoints,
-  privateQaPluginSdkEntrypoints,
   productionPluginSdkEntrypoints,
   publicPluginSdkEntrypoints,
 } from "./scripts/lib/plugin-sdk-entries.mts";
@@ -438,7 +437,7 @@ const bundledPluginBuildInventory = createBundledPluginBuildInventory();
 const bundledPluginBuildEntries = collectBundledPluginBuildEntries(bundledPluginBuildInventory);
 const shouldBuildPrivateQaEntries = process.env.OPENCLAW_BUILD_PRIVATE_QA === "1";
 const selectedPluginSdkEntrypoints = shouldBuildPrivateQaEntries
-  ? [...pluginSdkEntrypoints, ...privateQaPluginSdkEntrypoints]
+  ? pluginSdkEntrypoints
   : productionPluginSdkEntrypoints;
 
 function buildBundledHookEntries(): Record<string, string> {
