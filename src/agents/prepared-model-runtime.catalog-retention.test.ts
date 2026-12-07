@@ -41,14 +41,7 @@ const { mocks } = fixture;
 async function publishSettledCatalogBatch(
   config: Parameters<typeof refreshPreparedModelRuntimeSnapshots>[0],
 ) {
-  const pending: Promise<unknown>[] = [];
-  let settlements: PromiseSettledResult<unknown>[] = [];
-  const original = discoveryRetry.waitForDiscovery;
-  const observe = vi.spyOn(discoveryRetry, "waitForDiscovery").mockImplementation((...args) => {
-    const result = original(...args);
-    pending.push(args[0], result);
-    return result;
-  });
+  const observe = vi.spyOn(discoveryRetry, "waitForDiscovery");
   try {
     const batchSizes: number[] = [];
     await refreshPreparedModelRuntimeSnapshots(config, {
@@ -57,17 +50,9 @@ async function publishSettledCatalogBatch(
       onBuildStats: ({ agentCount }) => batchSizes.push(agentCount),
     });
     expect(batchSizes).toEqual([2]);
-    expect(observe).toHaveBeenCalledTimes(2);
-    expect(pending).toHaveLength(4);
-    // Join only startup's existing discovery and foreground observers. Their deadline
-    // callbacks legitimately retain owners until settlement, independent of batch custody.
-    settlements = await Promise.allSettled(pending);
-    expect(settlements.map(({ status }) => status)).toEqual(Array(4).fill("fulfilled"));
-    expect(observe).toHaveBeenCalledTimes(2);
-    expect(pending).toHaveLength(4);
+    // Startup defers inventory acquisition to the first client read.
+    expect(observe).not.toHaveBeenCalled();
   } finally {
-    pending.length = 0;
-    settlements.length = 0;
     observe.mockRestore();
   }
 }

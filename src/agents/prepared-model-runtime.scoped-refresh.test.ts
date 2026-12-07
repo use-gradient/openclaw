@@ -591,26 +591,6 @@ describe("prepared model runtime scoped refresh", () => {
     expect(catalogWorker).toHaveBeenCalledTimes(initialDiscoveryRequests + 2);
   });
 
-  it("acquires full inventory at a cold start and keeps a retained reload scoped", async () => {
-    mocks.configuredAgentIds = ["pro"];
-    mocks.authStorage.getAll.mockReturnValue({
-      demo: { type: "api_key", key: "startup-synthetic-credential" },
-    });
-    const config = proConfig;
-    const unrelated = entry("unrelated", "found", "Found");
-    serveCatalog(makeCatalog([entry("demo", "learned", "Learned"), unrelated]));
-    await refreshPreparedModelRuntimeSnapshots(config, gatewayOptions);
-    const startup = published(config);
-    await vi.waitFor(() => containsEntries(startup.readFullModelCatalog!()?.entries, unrelated));
-    expect(catalogWorker).toHaveBeenCalledExactlyOnceWith(undefined);
-    mocks.authStorage.getAll.mockReturnValue({
-      demo: { type: "api_key", key: "replacement-synthetic-credential" },
-    });
-    await refreshPreparedModelRuntimeSnapshots(config, gatewayOptions);
-    await vi.waitFor(() => expect(catalogWorker).toHaveBeenLastCalledWith(["demo"]));
-    containsEntries(published(config).readFullModelCatalog!()?.entries, unrelated);
-  });
-
   it.each([undefined, ["demo"]])(
     "defers headless inventory until its first request and keeps reloads scoped (%j)",
     async (providerIds) => {

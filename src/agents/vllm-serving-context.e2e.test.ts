@@ -171,7 +171,7 @@ it("keeps observed serving limits through authored overrides and catalog refresh
       retirementSignal: retirement.signal,
     });
     const workerCatalog = async (refresh: boolean) => {
-      const publication = await worker.loadCatalog(["vllm"], undefined, refresh);
+      const publication = await worker.loadCatalog(["vllm"], refresh);
       return {
         ...catalog,
         modelCatalog: publication.modelCatalog,

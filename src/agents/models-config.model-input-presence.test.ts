@@ -3,6 +3,7 @@ import {
   clearRuntimeConfigSnapshot,
   setRuntimeConfigSnapshot,
 } from "../config/runtime-snapshot.js";
+import { projectConfigOntoRuntimeSourceSnapshot } from "../config/runtime-source-projection.js";
 import type { ModelDefinitionConfig } from "../config/types.models.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";
@@ -12,7 +13,6 @@ import { modelDefinition } from "./model-auth.fixtures.test-support.js";
 import { planOpenClawModelsJsonSourceWithInput } from "./models-config.core.js";
 import { planModelsJsonForTest } from "./models-config.plan.test-support.js";
 import type { ProviderConfig } from "./models-config.providers.secrets.js";
-import { createPreparedModelCatalogWorkerInput } from "./prepared-model-catalog-worker.js";
 
 afterEach(clearRuntimeConfigSnapshot);
 
@@ -213,30 +213,11 @@ it.each<[string, Partial<Cost> | undefined, Cost, boolean?, Partial<Cost>?]>([
       return;
     }
     setRuntimeConfigSnapshot(cfg, sourceConfigForSecrets);
-    const cloned = structuredClone(
-      createPreparedModelCatalogWorkerInput({
-        agentFacts: {
-          input: { config: cfg, agentDir: "/tmp/openclaw-model-cost-presence" },
-          env: {},
-          authStore: options.authStore,
-          credentials: {},
-          providerIds: [providerId],
-          configuredModelRefs: [],
-          configuredRuntimeModels: [],
-          runtimeCapabilityModels: [],
-          configuredGeneratedCatalogPluginIds: [],
-          templateAuthStorage: {} as never,
-        },
-        pluginMetadataSnapshot,
-      }),
-    );
-    // Workers retain the captured pair after losing the parent's process-local snapshot.
-    clearRuntimeConfigSnapshot();
     const plan = await planWrite({
       ...options,
-      cfg: cloned.sourceConfigForSecrets,
-      discoveryAuthConfig: cloned.input.config,
-      agentDir: cloned.input.agentDir,
+      cfg: projectConfigOntoRuntimeSourceSnapshot(cfg),
+      discoveryAuthConfig: cfg,
+      agentDir: "/tmp/openclaw-model-cost-presence",
       env: {},
       existingParsed: {},
     });

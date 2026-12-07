@@ -1,23 +1,17 @@
 import { channel } from "node:diagnostics_channel";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { threadId, type Worker } from "node:worker_threads";
+import { threadId } from "node:worker_threads";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import type { FixtureReceiptChannel } from "../../../test/helpers/fixture-receipts.js";
 import { withinTest } from "../../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import { runtimeProcessEntrypoints } from "../../infra/runtime-process-entrypoints.js";
-import { resolveRuntimeWorkerUrl } from "../../infra/runtime-worker-url.js";
-import * as workerCpu from "../../infra/worker-cpu.js";
-import { WorkerTaskPool } from "../../infra/worker-task-pool.js";
 import type { PluginMetadataSnapshot } from "../../plugins/plugin-metadata-snapshot.types.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import {
   closeOpenClawAgentDatabasesAsync,
   closeOpenClawAgentDatabasesForTest,
 } from "../../state/openclaw-agent-db.js";
-import { captureTemplateInstallSchemaVersionFacts } from "../../templates/provenance-runtime-read.js";
 import { closeStateDatabaseForTest } from "../../test-utils/database-cleanup.js";
 import { clearRuntimeAuthProfileStoreSnapshots } from "../auth-profiles/runtime-snapshots.js";
 import { closeAuthProfileReadPool } from "../auth-profiles/sqlite-read-pool.js";
@@ -27,13 +21,7 @@ import {
   PLUGIN_MODEL_CATALOG_GENERATED_BY,
   replacePersistedPluginModelCatalogs,
 } from "../plugin-model-catalog.js";
-import { prepareModelCatalogWorkerContext } from "../prepared-model-catalog-fingerprints.js";
 import * as catalogWorker from "../prepared-model-catalog-worker.js";
-import type {
-  PreparedModelCatalogWorkerInput,
-  PreparedModelCatalogWorkerTask,
-  PreparedModelWorkerResult,
-} from "../prepared-model-catalog-worker.types.js";
 import { isPreparedModelCatalogFull } from "../prepared-model-runtime.full-catalog.js";
 import { resetPreparedModelRuntimeSnapshotsForTest } from "../prepared-model-runtime.test-support.js";
 import type { PreparedModelRuntimeSnapshot } from "../prepared-model-runtime.types.js";
@@ -69,51 +57,19 @@ export function usePreparedCatalogWorkerFixtures(
   fixtureOptions: { observeCatalogWork?: boolean } = {},
 ) {
   const retirements = new Set<() => void | Promise<void>>();
-  const workers = new Set<Worker>();
-  const catalogWorkerUrls = new Set<string>();
-  const workerObservers = new Set<(worker: Worker) => void>();
   const catalogSettlements = new Map<string, (operation: PromiseLike<unknown>) => void>();
-  let restoreCatalogWorkerFactory: (() => void) | undefined;
-  let restoreWorkerFactory: (() => void) | undefined;
-  async function waitForWorkers(options?: { requireCreated?: boolean }): Promise<void> {
-    if (options?.requireCreated) {
-      expect(workers.size, "the catalog worker creation owner was observed").toBeGreaterThan(0);
-    }
-    // Retirement removes exit listeners; Node's threadId still records actual termination.
-    await expect
-      .poll(() => [...workers].map((worker) => worker.threadId).filter((id) => id !== -1), {
-        timeout: waitTimeoutMs,
-      })
-      .toEqual([]);
-  }
+  let restoreCatalogFactory: (() => void) | undefined;
   beforeEach(() => {
-    const createWorker = workerCpu.createCpuTrackedWorker;
-    const catalogWorkerUrl = resolveRuntimeWorkerUrl(
-      runtimeProcessEntrypoints.preparedModelCatalog,
-    ).href;
-    catalogWorkerUrls.add(catalogWorkerUrl);
-    const tracking = vi.spyOn(workerCpu, "createCpuTrackedWorker").mockImplementation((...args) => {
-      const worker = createWorker(...args);
-      // Compiler services also use Worker threads; this fixture owns only catalog computation.
-      if (catalogWorkerUrls.has(String(args[0]))) {
-        workers.add(worker);
-        for (const observe of workerObservers) {
-          observe(worker);
-        }
-      }
-      return worker;
-    });
-    restoreWorkerFactory = () => tracking.mockRestore();
     if (fixtureOptions.observeCatalogWork) {
-      const createCatalogWorker = catalogWorker.createPreparedModelCatalogWorker;
+      const createCatalog = catalogWorker.createPreparedModelCatalogWorker;
       const catalogTracking = vi
         .spyOn(catalogWorker, "createPreparedModelCatalogWorker")
         .mockImplementation((params) => {
-          const worker = createCatalogWorker(params);
+          const catalog = createCatalog(params);
           return {
-            ...worker,
+            ...catalog,
             loadCatalog: (...args) => {
-              const operation = worker.loadCatalog(...args);
+              const operation = catalog.loadCatalog(...args);
               // Bounded foreground reads may return retained rows before acquisition even starts.
               catalogSettlements.get(params.agentFacts.input.agentDir)?.(operation);
               catalogSettlements.delete(params.agentFacts.input.agentDir);
@@ -121,30 +77,22 @@ export function usePreparedCatalogWorkerFixtures(
             },
           };
         });
-      restoreCatalogWorkerFactory = () => catalogTracking.mockRestore();
+      restoreCatalogFactory = () => catalogTracking.mockRestore();
     }
   });
   const tempDirs = useAutoCleanupTempDirTracker((cleanup) => {
     afterEach(async () => {
-      // Direct snapshots bypass registered owners. Fence them even when worker warmup times out,
-      // before late continuations can use a removed fixture or enter the next test's catalog queue.
-      for (const retire of retirements) {
-        await retire();
-      }
-      retirements.clear();
-      await resetPreparedModelRuntimeSnapshotsForTest();
+      // Direct snapshots bypass registered owners. Fence them before late continuations can use
+      // a removed fixture or enter the next test's catalog queue.
       try {
-        await waitForWorkers();
+        for (const retire of retirements) {
+          await retire();
+        }
+        retirements.clear();
+        await resetPreparedModelRuntimeSnapshotsForTest();
       } finally {
-        // Keep a failed retirement assertion, but never leave its threads in the next test.
-        await Promise.all([...workers].map((worker) => worker.terminate()));
-        restoreWorkerFactory?.();
-        restoreWorkerFactory = undefined;
-        workers.clear();
-        catalogWorkerUrls.clear();
-        workerObservers.clear();
-        restoreCatalogWorkerFactory?.();
-        restoreCatalogWorkerFactory = undefined;
+        restoreCatalogFactory?.();
+        restoreCatalogFactory = undefined;
         catalogSettlements.clear();
         clearRuntimeAuthProfileStoreSnapshots();
         closeAuthProfileReadPool();
@@ -157,51 +105,6 @@ export function usePreparedCatalogWorkerFixtures(
     });
   });
   return {
-    createCatalogPool: (env: NodeJS.ProcessEnv, preload?: URL) => {
-      let workerUrl = resolveRuntimeWorkerUrl(runtimeProcessEntrypoints.preparedModelCatalog);
-      if (preload) {
-        const entry = path.join(tempDirs.make("openclaw-catalog-preload-"), "worker.mts");
-        fs.writeFileSync(
-          entry,
-          `await import(${JSON.stringify(preload.href)});
-await import(${JSON.stringify(workerUrl.href)});`,
-        );
-        workerUrl = pathToFileURL(entry);
-      }
-      catalogWorkerUrls.add(workerUrl.href);
-      return new WorkerTaskPool<PreparedModelCatalogWorkerTask, PreparedModelWorkerResult>({
-        workerUrl,
-        maxWorkers: 1,
-        idleTimeoutMs: 0,
-        restartOnError: false,
-        workerOptions: {
-          resourceLimits: { maxOldGenerationSizeMb: 512 },
-          workerData: { sourceCaptureDirectory: tempDirs.make("openclaw-catalog-heap-captures-") },
-          env,
-        },
-      });
-    },
-    readCatalogWorkers: (): readonly Worker[] => [...workers],
-    observeWorkers: (onWorker?: (worker: Worker) => void) => {
-      const spawned: Worker[] = [];
-      let peakWorkers = 0;
-      const recordWorker = (worker: Worker) => {
-        spawned.push(worker);
-        onWorker?.(worker);
-        peakWorkers = Math.max(
-          peakWorkers,
-          spawned.filter((entry) => entry.threadId !== -1).length,
-        );
-      };
-      return {
-        spawned,
-        get peakWorkers() {
-          return peakWorkers;
-        },
-        subscribe: () => workerObservers.add(recordWorker),
-        close: () => workerObservers.delete(recordWorker),
-      };
-    },
     makeTempDir: (prefix: string) => tempDirs.make(prefix),
     observeCatalogEntry: (
       receipts: FixtureReceiptChannel,
@@ -225,11 +128,10 @@ await import(${JSON.stringify(workerUrl.href)});`,
     retireAfterTest: (retire: () => void | Promise<void>) => {
       retirements.add(retire);
     },
-    waitForWorkers,
   };
 }
 
-/** Confirms the durable start record if the worker reply beats its independent receipt. */
+/** Confirms the durable start record if the catalog reply beats its independent receipt. */
 async function catalogFixtureEventBeforeSettlement(
   receipts: FixtureReceiptChannel,
   marker: string,
@@ -414,20 +316,4 @@ export function writeCatalogFailureControl(
           if (catalogControl === "alias") return { providers: { [${JSON.stringify(aliasId)}]: {
             baseUrl: "https://worker-catalog.invalid/v1", api: "openai-completions", models: legacyModels,
           } } };`;
-}
-
-export function catalogTask(
-  value: PreparedModelCatalogWorkerInput,
-): PreparedModelCatalogWorkerTask {
-  return {
-    context: prepareModelCatalogWorkerContext(value),
-    value,
-    request: {
-      kind: "catalog",
-      syntheticAuth: [],
-      templateInstallSchemaVersions: captureTemplateInstallSchemaVersionFacts({
-        env: value.input.env,
-      }),
-    },
-  };
 }

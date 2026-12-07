@@ -235,20 +235,18 @@ export function createPersistentModelCatalogAccess(
   const acquireProviderCatalog = async (
     requestedProviderIds: readonly string[] | undefined,
     refresh: boolean,
-    onFailure: (error: unknown, providers: readonly string[]) => void,
   ): Promise<PreparedModelCatalogCandidate> => {
     const providerIds = requestedProviderIds
       ? [...preparedSyntheticAuthProviderScope(requestedProviderIds)]
       : undefined;
     return limitFullModelCatalogBuild(async () => {
       assertCurrent();
-      const providers = providerIds ?? eligibleProviders;
       const {
         modelCatalog: workerCatalog,
         configuredRuntimeModels,
         runtimeModels,
         providerExpiries,
-      } = await worker.loadCatalog(providerIds, (error) => onFailure(error, providers), refresh);
+      } = await worker.loadCatalog(providerIds, refresh);
       assertCurrent();
       const scope = new Set(
         (
@@ -634,7 +632,7 @@ export function createPersistentModelCatalogAccess(
       attempt.setPending(fullRefresh || providers.length ? providers : undefined);
     }
     const providerIds = fullRefresh ? undefined : providers;
-    // Each failed acquisition advances backoff once; worker recovery and rejection share it.
+    // Each failed acquisition advances backoff once.
     let providerFailureRecorded = false;
     const failProvider = (error: unknown, scope: readonly string[]) => {
       if (
@@ -655,14 +653,12 @@ export function createPersistentModelCatalogAccess(
     // holds no plugin, so a slow native lookup does not defer reloads (#199521).
     const promise = runWithPreparedPluginGeneration(params, async () => {
       if (fullRefresh || providers.length) {
-        const candidate = await acquireProviderCatalog(
-          providerIds,
-          refreshResponses,
-          failProvider,
-        ).catch((error: unknown) => {
-          failProvider(error, providers);
-          throw error;
-        });
+        const candidate = await acquireProviderCatalog(providerIds, refreshResponses).catch(
+          (error: unknown) => {
+            failProvider(error, providers);
+            throw error;
+          },
+        );
         // Provider facts belong to their completed acquisition; optional native failure cannot
         // discard them. Native discovery starts from this accepted publication.
         attempt.published(providerIds, "provider", () => publishCatalog(candidate, "provider"));

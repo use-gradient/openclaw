@@ -13,25 +13,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readGatewayLockProcessNamespace } from "../infra/gateway-lock-payload.js";
-import { acquireGatewayStateOwner } from "../infra/gateway-state-owner.js";
 import * as sqliteQueries from "../infra/kysely-sync.js";
-import { createDeferredCore } from "../shared/deferred.js";
 import {
   closeOpenClawAgentDatabasesAsync,
   closeOpenClawAgentDatabasesForTest,
 } from "../state/openclaw-agent-db.js";
-import * as writeAdmissions from "../state/openclaw-agent-write-admission.js";
-import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths.js";
-import { observeMainThreadFs } from "../test-utils/main-thread-fs-spies.test-support.js";
-import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
-import { registerResolvedAgentDir } from "./agent-dir-registry.js";
 import {
   resolveAuthProfileDatabaseOwnerId,
   resolveAuthProfileDatabasePath,
 } from "./auth-profiles/sqlite.js";
 import { removePersistedPluginModelCatalogCredentials } from "./plugin-model-catalog-credentials.js";
-import * as pluginModelCatalogExecution from "./plugin-model-catalog-execution.js";
 import {
   decodePluginModelCatalogRelativePathPluginId,
   encodePluginModelCatalogRelativePath,
@@ -152,37 +143,6 @@ afterEach(async () => {
 });
 
 describe("SQLite-backed plugin model catalogs", () => {
-  it("publishes and reads catalogs without synchronous main-thread filesystem calls", async () => {
-    await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
-      agentDir = state.agentDir();
-      mkdirSync(agentDir, { recursive: true });
-      registerResolvedAgentDir({ agentId: "main", agentDir, env: state.env });
-      const owner = acquireGatewayStateOwner({
-        databasePath: resolveOpenClawStateSqlitePath(state.env),
-        payload: {
-          pid: process.pid,
-          createdAt: new Date().toISOString(),
-          configPath: state.configPath,
-          role: "gateway",
-          processNamespace: readGatewayLockProcessNamespace(),
-        },
-      });
-      try {
-        await replaceCatalogs({ zai: catalogContents("zai") });
-        await pluginModelCatalogExecution.loadPersistedPluginModelCatalogs(agentDir);
-        using filesystem = observeMainThreadFs();
-        await replaceCatalogs({ zai: catalogContents("zai", "synthetic-key") });
-        expect(
-          await pluginModelCatalogExecution.loadPersistedPluginModelCatalogs(agentDir),
-        ).toEqual([{ pluginId: "zai", contents: catalogContents("zai", "synthetic-key") }]);
-        expect(filesystem.stacks()).toEqual([]);
-      } finally {
-        await closeOpenClawAgentDatabasesAsync();
-        owner.release();
-      }
-    });
-  });
-
   it("refuses malformed UTF-8 catalogs and continues importing healthy owners", () => {
     const source = writeLegacy(catalogContents("broken", "synthetic-key"), "broken");
     const corrupted = Buffer.from(catalogContents("broken", "synthetic-key"));
@@ -262,72 +222,16 @@ describe("SQLite-backed plugin model catalogs", () => {
     };
     const removal = { candidates: [candidate], credentials: new Set([removedKey]) };
     const before = readCatalogCacheRow("zai");
-    using worker = vi.spyOn(pluginModelCatalogExecution, "withPluginModelCatalogWorker");
 
     await removePersistedPluginModelCatalogCredentials(removal);
-    expect(worker.mock.calls.length).toBe(0);
     expect(readCatalogCacheRow("zai")).toEqual(before);
 
     await replacePersistedPluginModelCatalogs({
       agentDir,
       pluginCatalogWrites: { [relativePath]: catalogContents("zai", removedKey) },
     });
-    worker.mockClear();
     await removePersistedPluginModelCatalogCredentials(removal);
-    expect(worker.mock.calls.length).toBe(1);
     expectCatalogs({ zai: catalogContents("zai") });
-  });
-
-  it("waits for an admitted catalog publication before skipping a clean catalog", async () => {
-    const removedKey = "synthetic-uncommitted-credential";
-    await replaceCatalogs({ zai: catalogContents("zai") });
-    const databasePath = resolveAuthProfileDatabasePath(agentDir);
-    const started = createDeferredCore();
-    const finish = createDeferredCore();
-    const waiting = createDeferredCore();
-    const publishing = pluginModelCatalogExecution.withPluginModelCatalogWorker(
-      { agentId: resolveAuthProfileDatabaseOwnerId(agentDir), path: databasePath },
-      false,
-      async (scope) => {
-        started.resolve();
-        await finish.promise;
-        await scope.execute({
-          type: "catalog.replace",
-          input: {
-            planned: [["zai", catalogContents("zai", removedKey)]],
-            env: { ...process.env },
-          },
-        });
-      },
-    );
-    await started.promise;
-    const admission = writeAdmissions.runOpenClawAgentWriteAdmissions;
-    const locking = vi
-      .spyOn(writeAdmissions, "runOpenClawAgentWriteAdmissions")
-      .mockImplementation((...args) => {
-        waiting.resolve();
-        return admission(...args);
-      });
-    const removing = removePersistedPluginModelCatalogCredentials({
-      candidates: [{ agentId: resolveAuthProfileDatabaseOwnerId(agentDir), databasePath }],
-      credentials: new Set([removedKey]),
-    });
-    try {
-      expect(
-        await Promise.race([
-          waiting.promise.then(() => "waiting"),
-          removing.then(() => "completed"),
-        ]),
-      ).toBe("waiting");
-      finish.resolve();
-      await publishing;
-      await removing;
-      expectCatalogs({ zai: catalogContents("zai") });
-    } finally {
-      finish.resolve();
-      await Promise.allSettled([publishing, removing]);
-      locking.mockRestore();
-    }
   });
 
   it("removes generated model rows whose API semantics cannot be derived", async () => {

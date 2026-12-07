@@ -41,12 +41,9 @@ export function refreshCommittedProviderCatalogs(
     if (owner.provenance !== "configured" || owner.pending || owner.needsRefresh) {
       continue;
     }
-    // Headless startup needs configured turn facts; acquire inventory when a client asks for it.
-    if (
-      !owner.catalogInventory &&
-      !owner.catalogAttempt &&
-      owner.input.config.gateway?.controlUi?.enabled === false
-    ) {
+    // Startup needs configured turn facts only; the first client read acquires the inventory.
+    // Refresh only inventories a client already acquired or is acquiring.
+    if (!owner.catalogInventory && !owner.catalogAttempt) {
       continue;
     }
     owner.catalogRecovery = undefined;
@@ -252,55 +249,6 @@ export function createPreparedModelRuntimeRecovery(host: {
     });
   }
 
-  async function recoverCatalog(
-    borrowers: readonly { agentDir: string; isCurrent: () => boolean }[],
-  ): Promise<void> {
-    const failed = new Map(
-      borrowers
-        .filter((borrower) => borrower.isCurrent())
-        .map((borrower) => [borrower.agentDir, borrower]),
-    );
-    const affected = [...owners.values()].filter(
-      (owner) =>
-        owner.provenance === "configured" &&
-        !owner.needsRefresh &&
-        !owner.pending &&
-        owner.input.agentId &&
-        owner.snapshot &&
-        failed.get(owner.input.agentDir)?.isCurrent(),
-    );
-    const first = affected[0];
-    if (!first?.snapshot) {
-      return;
-    }
-    // Owner inputs include config-only advances that the failed catalog's captured plan does not.
-    // The existing publication queue fences old snapshots and retains live service registrations.
-    try {
-      await publish(first.input.config, {
-        catalogMode: "static",
-        allowGatewaySubagentBinding: true,
-        agentIds: new Set(
-          affected.flatMap((owner) => (owner.input.agentId ? [owner.input.agentId] : [])),
-        ),
-        pluginMetadataSnapshot: first.snapshot.metadataSnapshot,
-      });
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        !(error instanceof PreparedModelRuntimePublicationSupersededError)
-      ) {
-        const refreshError = capturePreparedModelRuntimeRefreshError(error);
-        const recovery = { error: refreshError, scheduledAttempted: false, retryAfter: 0 };
-        for (const owner of affected) {
-          if (owners.get(ownerKey(owner.input)) === owner && owner.refreshError === refreshError) {
-            owner.catalogRecovery = recovery;
-          }
-        }
-      }
-      throw error;
-    }
-  }
-
   /** Rechecks failed publications using the existing publication barrier. */
   async function ensureGatewayPreparedModelRuntimeReady({
     agentId,
@@ -414,7 +362,6 @@ export function createPreparedModelRuntimeRecovery(host: {
 
   return {
     ensureReady: ensureGatewayPreparedModelRuntimeReady,
-    recoverCatalog,
     recoverPlugin,
   };
 }

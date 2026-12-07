@@ -853,10 +853,18 @@ describe("captured startup inventory refresh", () => {
       mocks.runPreparedModelCatalogWorker.mockRejectedValue(failure);
       mocks.warn.mockImplementation((message: string) => warning.resolve(message));
 
-      await refreshPreparedModelRuntimeSnapshots(
-        { agents: { entries: { pro: {} } } },
-        { gatewayLifecycle: true, catalogMode: "static" },
-      );
+      const config: OpenClawConfig = { agents: { entries: { pro: {} } } };
+      const options = { gatewayLifecycle: true, catalogMode: "static" } as const;
+      await refreshPreparedModelRuntimeSnapshots(config, options);
+      // Startup defers inventory to the first client read; later publications refresh it.
+      const owner = getPreparedModelRuntimeSnapshot({
+        config,
+        agentId: "pro",
+        agentDir: fixture.state.agentDir("pro"),
+      })!;
+      await owner.loadFullModelCatalog!().catch(() => undefined);
+      expect(mocks.warn).not.toHaveBeenCalled();
+      await refreshPreparedModelRuntimeSnapshots(config, options);
       const message = await warning.promise;
 
       expect(message).toContain("provider catalog refresh failed:");

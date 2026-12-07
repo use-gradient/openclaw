@@ -9,25 +9,33 @@ import { linkSync, readdirSync, renameSync, unlinkSync, type Dirent } from "node
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { normalizeProviderId } from "@openclaw/model-catalog-core/provider-id";
-import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
+import { asOptionalRecord, isRecord } from "@openclaw/normalization-core/record-coerce";
 import { cloneEnvWithPlatformSemantics } from "../config/config-env-vars.js";
-import { resolveStateDir } from "../config/state-dir.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { hasErrnoCode } from "../infra/errno.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "../infra/kysely-sync.js";
 import { resolveIdentityPathViaExistingAncestor } from "../infra/path-existence.js";
+import type { EngineConnection } from "../infra/sql-connection.js";
+import { normalizePluginProviderBaseUrl } from "../plugins/plugin-metadata-provider-facts.js";
 import type { PluginMetadataSnapshot } from "../plugins/plugin-metadata-snapshot.types.js";
 import { isProviderCatalogSourceAllowed } from "../plugins/provider-config-owner.js";
+import type { OpenClawAgentDatabaseOptions } from "../state/openclaw-agent-db-contract.js";
 import { withOpenClawAgentDatabaseReadOnly } from "../state/openclaw-agent-db-readonly.js";
 import type { DB as OpenClawAgentKyselyDatabase } from "../state/openclaw-agent-db.generated.js";
 import { runOpenClawAgentWriteTransaction } from "../state/openclaw-agent-db.js";
+import { withExistingOpenClawStateDatabaseCurrentReadOnly } from "../state/openclaw-state-db-readonly.js";
+import { loadPersistedAuthProfileStoreAtDatabasePath } from "./auth-profiles/persisted.js";
+import { readAuthProfileRows } from "./auth-profiles/sqlite-json.js";
+import { loadPersistedAuthProfileStoreFromRows } from "./auth-profiles/sqlite-read.js";
 import {
   resolveAuthProfileDatabaseOwnerId,
   resolveAuthProfileDatabasePath,
 } from "./auth-profiles/sqlite.js";
 import { MODELS_JSON_STATE } from "./models-config-state.js";
-import type { PluginModelCatalogAuthSnapshot } from "./plugin-model-catalog-auth.js";
-import { withPluginModelCatalogWorker } from "./plugin-model-catalog-execution.js";
+import {
+  pluginModelCatalogCredentialValues,
+  type PluginModelCatalogAuthSnapshot,
+} from "./plugin-model-catalog-auth.js";
 import {
   readLegacyPluginModelCatalog,
   PLUGIN_MODEL_CATALOG_FILE,
@@ -39,6 +47,7 @@ import {
 import {
   isGeneratedPluginModelCatalog,
   repairPluginModelCatalogTransportMetadata,
+  stripPluginModelCatalogCredentials,
 } from "./plugin-model-catalog-repair.js";
 import {
   PLUGIN_MODEL_CATALOG_CACHE_SCOPE,
@@ -630,15 +639,108 @@ export async function replacePersistedPluginModelCatalogs(params: {
       throw error;
     }
   }
-  return await withPluginModelCatalogWorker(options, planned.size > 0, (scope) =>
-    scope.execute({
-      type: "catalog.replace",
-      input: {
-        planned: [...planned],
-        authSnapshot: params.authSnapshot,
-        env: { ...options.env, OPENCLAW_STATE_DIR: resolveStateDir(options.env) },
-      },
-    }),
+  return runOpenClawAgentWriteTransaction(
+    (database) =>
+      replacePluginModelCatalogEntriesInDatabase({
+        database: database.db,
+        planned,
+        removedCredentials:
+          params.authSnapshot &&
+          findRemovedPluginModelCatalogCredentials(
+            params.authSnapshot,
+            database.db,
+            database.path,
+            options.env,
+          ),
+        updatedAt: Date.now(),
+      }),
+    options,
+    { operationLabel: "plugin-model-catalog.replace" },
+  );
+}
+
+/** Reread authorization inside the write, including outside discovery snapshots. */
+function findRemovedPluginModelCatalogCredentials(
+  snapshot: PluginModelCatalogAuthSnapshot,
+  database: EngineConnection,
+  databasePath: string,
+  env: NodeJS.ProcessEnv,
+): ReadonlySet<string> {
+  const captured = new Set<string>();
+  const authorized = new Set<string>();
+  for (const owner of snapshot) {
+    const read = (db: EngineConnection) =>
+      loadPersistedAuthProfileStoreFromRows(
+        readAuthProfileRows(db, owner.databasePath, owner.kind),
+        owner.databasePath,
+      );
+    const current =
+      owner.kind === "shared-state"
+        ? withExistingOpenClawStateDatabaseCurrentReadOnly(({ db }) => read(db), {
+            path: owner.databasePath,
+            env,
+          })
+        : owner.databasePath === databasePath
+          ? read(database)
+          : loadPersistedAuthProfileStoreAtDatabasePath(owner.databasePath, owner.kind);
+    for (const [id, values] of Object.entries(owner.credentials)) {
+      for (const value of values) {
+        captured.add(value);
+      }
+      for (const value of pluginModelCatalogCredentialValues(current?.profiles[id])) {
+        authorized.add(value);
+      }
+    }
+  }
+  for (const value of authorized) {
+    captured.delete(value);
+  }
+  return captured;
+}
+
+/** Strips removed credentials from saved catalogs; empty catalogs are deleted. */
+export function removePluginModelCatalogCredentialsFromAgentDatabase(
+  options: OpenClawAgentDatabaseOptions,
+  credentials: ReadonlySet<string>,
+): void {
+  runOpenClawAgentWriteTransaction(
+    ({ db }) => {
+      const kysely = getNodeSqliteKysely<PluginModelCatalogDatabase>(db);
+      const rows = executeSqliteQuerySync(
+        db,
+        kysely
+          .selectFrom("cache_entries")
+          .select(["scope", "key", "value_json"])
+          .where("scope", "in", [
+            PLUGIN_MODEL_CATALOG_CACHE_SCOPE,
+            PLUGIN_MODEL_CATALOG_MIGRATION_SCOPE,
+          ]),
+      ).rows;
+      for (const row of rows) {
+        if (row.value_json === null) {
+          continue;
+        }
+        const contents = stripPluginModelCatalogCredentials(row.value_json, credentials);
+        if (contents === row.value_json) {
+          continue;
+        }
+        executeSqliteQuerySync(
+          db,
+          contents === null
+            ? kysely
+                .deleteFrom("cache_entries")
+                .where("scope", "=", row.scope)
+                .where("key", "=", row.key)
+            : kysely
+                .updateTable("cache_entries")
+                .set({ value_json: contents, updated_at: Date.now() })
+                .where("scope", "=", row.scope)
+                .where("key", "=", row.key),
+        );
+      }
+    },
+    options,
+    { operationLabel: "plugin-model-catalog.remove-credentials" },
   );
 }
 
@@ -664,14 +766,75 @@ export async function pruneRemovedProviderPluginModelCatalogs(params: {
         }
         throw error;
       }
-      return await withPluginModelCatalogWorker(options, false, (scope) =>
-        scope.execute({
-          type: "catalog.pruneRemovedProviders",
-          input: { removedProviderBaseUrls: { ...params.removedProviderBaseUrls } },
-        }),
+      return runOpenClawAgentWriteTransaction(
+        ({ db }) =>
+          pruneRemovedProviderCatalogEntriesInDatabase(db, params.removedProviderBaseUrls),
+        options,
+        { operationLabel: "plugin-model-catalog.prune-removed-providers" },
       );
     },
   );
+}
+
+/** Applies removal-time endpoint facts to the current rows inside the write transaction. */
+function pruneRemovedProviderCatalogEntriesInDatabase(
+  database: EngineConnection,
+  removedProviderBaseUrls: Readonly<Record<string, string>>,
+): boolean {
+  const removedProviders = Object.entries(removedProviderBaseUrls).flatMap(
+    ([providerId, baseUrl]) => {
+      const normalized = normalizePluginProviderBaseUrl(baseUrl);
+      return normalized ? [[providerId, normalized] as const] : [];
+    },
+  );
+  const kysely = getNodeSqliteKysely<PluginModelCatalogDatabase>(database);
+  const rows = executeSqliteQuerySync(
+    database,
+    kysely
+      .selectFrom("cache_entries")
+      .select(["key", "value_json"])
+      .where("scope", "=", PLUGIN_MODEL_CATALOG_CACHE_SCOPE),
+  ).rows;
+  const updatedAt = Date.now();
+  let changed = false;
+  for (const row of rows) {
+    if (row.value_json === null) {
+      continue;
+    }
+    let catalog: unknown;
+    try {
+      catalog = JSON.parse(row.value_json);
+    } catch {
+      continue;
+    }
+    if (!isGeneratedPluginModelCatalog(catalog) || !isRecord(catalog.providers)) {
+      continue;
+    }
+    let removed = false;
+    for (const [providerId, normalizedBaseUrl] of removedProviders) {
+      const provider = catalog.providers[providerId];
+      if (
+        isRecord(provider) &&
+        typeof provider.baseUrl === "string" &&
+        normalizePluginProviderBaseUrl(provider.baseUrl) === normalizedBaseUrl
+      ) {
+        delete catalog.providers[providerId];
+        removed = true;
+      }
+    }
+    if (removed) {
+      executeSqliteQuerySync(
+        database,
+        kysely
+          .updateTable("cache_entries")
+          .set({ value_json: JSON.stringify(catalog), updated_at: updatedAt })
+          .where("scope", "=", PLUGIN_MODEL_CATALOG_CACHE_SCOPE)
+          .where("key", "=", row.key),
+      );
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 export type PluginModelCatalogMetadataSnapshot = Pick<PluginMetadataSnapshot, "owners"> & {

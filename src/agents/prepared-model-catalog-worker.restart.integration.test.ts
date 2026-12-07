@@ -31,7 +31,7 @@ import {
 import { retainPreparedPluginGeneration } from "./prepared-model-runtime.plugin-lifetime.js";
 import { usePreparedCatalogWorkerFixtures } from "./test-helpers/prepared-model-catalog-worker-fixture.js";
 
-const { makeTempDir, readCatalogWorkers, retireAfterTest } = usePreparedCatalogWorkerFixtures();
+const { makeTempDir, retireAfterTest } = usePreparedCatalogWorkerFixtures();
 
 it("rediscovers an inline-key provider outside the default model on restart", async () => {
   const fixture = await createCatalogFixture(makeTempDir, 0, { [EXTERNAL_AUTH_PATH_ENV]: "" });
@@ -169,7 +169,6 @@ it("loads restored generated JSONC on the first writable catalog request", async
     retirementSignal: retirement.signal,
   });
   const { modelCatalog, runtimeModels } = await worker.loadCatalog();
-  expect(readCatalogWorkers()).toHaveLength(1);
   expect(modelCatalog.entries).toContainEqual(
     expect.objectContaining({ provider: PROVIDER_ID, id: "restored-only" }),
   );

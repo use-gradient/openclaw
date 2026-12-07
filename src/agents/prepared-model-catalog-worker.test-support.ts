@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { threadId } from "node:worker_threads";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { fixtureReceiptWorkerClientSource } from "../../test/helpers/fixture-receipts.js";
 import type { AgentModelEntryConfig } from "../config/types.agent-defaults.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
@@ -396,7 +396,7 @@ export async function createCatalogFixture(
   fs.mkdirSync(workspaceDir, { recursive: true });
   const pluginFile = writeFixturePlugin({ root, spinMs, ...options });
   fs.writeFileSync(externalAuthPath, "A", "utf8");
-  const env = {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     OPENCLAW_DISABLE_BUNDLED_PLUGINS: options?.codexNativeOwner ? undefined : "1",
     OPENCLAW_STATE_DIR: stateDir,
@@ -406,6 +406,17 @@ export async function createCatalogFixture(
     [REF_ONLY_API_ENV]: "ref-only-api-secret-not-real",
     [REF_ONLY_TOKEN_ENV]: "ref-only-token-secret-not-real",
   };
+  // Discovery runs in-process, so plugin code reads these fixture paths from process.env.
+  for (const key of [
+    "OPENCLAW_WORKER_CATALOG_MARKER",
+    EXTERNAL_AUTH_PATH_ENV,
+    UNRELATED_PLUGIN_WORKER_MARKER_ENV,
+  ]) {
+    const value = env[key];
+    if (value !== undefined) {
+      vi.stubEnv(key, value);
+    }
+  }
   await prepareSharedAuthStoreOwnership(env);
   const models: Record<string, AgentModelEntryConfig> = {
     [`${PROVIDER_ID}/sqlite-model`]: { agentRuntime: { id: HARNESS_ID } },
