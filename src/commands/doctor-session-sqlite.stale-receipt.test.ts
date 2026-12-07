@@ -19,8 +19,6 @@ import * as sessionVerification from "../infra/deferred-plugin-session-verificat
 import * as migrationArtifacts from "../infra/session-sqlite-migration-artifact.js";
 import * as migrationRun from "../infra/session-sqlite-migration-manifest.js";
 import { readOnlySqliteValidationSnapshot } from "../infra/session-sqlite-migration-readers.js";
-import { migrateLegacyAcpSessionMetadata } from "../infra/state-migrations.session-store.js";
-import { EMPTY_LEGACY_SESSION_SURFACES } from "../plugins/legacy-session-surfaces.types.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import type { OpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import {
@@ -246,24 +244,6 @@ it.each(["changed", "unreadable"] as const)(
       }
     }),
 );
-
-it("keeps canonical ACP metadata authoritative on the next Doctor pass", async () => {
-  await withStaleReceipt(async (f) => {
-    await f.keep("legacy-kept", "Canonical settings");
-    const migrate = () =>
-      migrateLegacyAcpSessionMetadata({
-        cfg: f.cfg,
-        env: f.scope.env,
-        legacySessionSurfaces: EMPTY_LEGACY_SESSION_SURFACES,
-      });
-    expect((await migrate()).warnings).toEqual([]);
-    await f.run();
-    expect((await migrate()).warnings).toEqual([]);
-    expect(f.entry("agent:main:kept")?.label).toBe("Canonical settings");
-    expect(f.events()).toHaveLength(2);
-    expect(f.rows("SELECT count(*) AS count FROM acp_sessions")?.[0]).toEqual({ count: 0 });
-  });
-});
 
 it.each(["receipt", "physical", "foreign"] as const)(
   "only supersedes a foreign binding before verification (%s receipt)",

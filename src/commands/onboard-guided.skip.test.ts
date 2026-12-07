@@ -59,12 +59,10 @@ it.each(["interrupted", "replaced"] as const)(
       await import("../state/local-onboarding-state.js");
     const prompter = createWizardPrompter({}, { selectValues: ["full", "full"] });
     const activate = vi.fn();
-    const launchHatchTui = vi.fn();
     let interrupted = false;
     const deps: GuidedOnboardingDeps = {
       createPrompter: () => prompter,
       activate,
-      launchHatchTui,
       detect: async () => ({
         candidates: [],
         unavailableCandidates: [],
@@ -129,7 +127,6 @@ it.each(["interrupted", "replaced"] as const)(
     expect(await fs.readFile(path.join(workspace, "AGENTS.md"), "utf8")).not.toBe("");
     expect(readLocalOnboardingState(configPath)?.status).toBe("completed");
     expect(activate).not.toHaveBeenCalled();
-    expect(launchHatchTui).not.toHaveBeenCalled();
     expect(prompter.note).toHaveBeenCalledWith(
       expect.stringContaining("openclaw onboard"),
       "Next steps",

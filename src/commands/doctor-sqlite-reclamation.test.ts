@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { afterEach, assert, expect, it, vi } from "vitest";
 import { deriveTranscriptPredicateFields } from "../config/sessions/transcript-predicate-fields.js";
-import { writePortAnchor } from "../infra/database-engine/port-backup.test-support.js";
 import * as diskSpace from "../infra/disk-space.js";
 import * as nodeSqlite from "../infra/node-sqlite.js";
 import { openNodeSqliteDatabase } from "../infra/node-sqlite.js";
@@ -96,10 +95,6 @@ function convert(
 it("converts legacy stores once, preserves canonical rowids/search, and enables later reclamation", async () => {
   await withOpenClawTestState({ scenario: "external-service" }, async (state) => {
     const { shared, agents, paths } = await seed(state, true);
-    const pg = state.path("postgres.sqlite");
-    writePortAnchor(pg, "synthetic-postgres-store", "doctor_reclamation");
-    const pgBytes = fs.readFileSync(pg);
-    agents.push({ agentId: "retained", path: pg, realPath: pg, source: "disk" });
     const before = paths.map(inspect);
     expect(before.every((item) => item.mode === 0 && item.free > 0)).toBe(true);
     await expect(convert(state, { agents })).resolves.toEqual({ warnings: [] });
@@ -155,7 +150,6 @@ it("converts legacy stores once, preserves canonical rowids/search, and enables 
     await expect(convert(state, { agents, log })).resolves.toEqual({ warnings: [] });
     expect(log).not.toHaveBeenCalled();
     expect(physicalFamily()).toEqual(compactedFamily);
-    expect(fs.readFileSync(pg)).toEqual(pgBytes);
     expect(snapshots).not.toHaveBeenCalled();
 
     const db = openNodeSqliteDatabase(shared);

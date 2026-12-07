@@ -32,7 +32,6 @@ it("warns without blocking for confirmed network SQLite storage, not unknown or 
     stores: [
       store,
       { ...store, observed: "unknown", family: "agent", path: path.join(root, "agent.sqlite") },
-      { ...store, observed: "postgres", path: path.join(root, "postgres-anchor.sqlite") },
     ],
   });
   const networkFindings = async (options: Parameters<typeof noteDatabaseEngines>[1] = { env }) =>

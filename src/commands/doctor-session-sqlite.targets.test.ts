@@ -326,7 +326,6 @@ describe("runDoctorSessionSqlite", () => {
         await importLegacyStore(store);
         writePrivateFile(store.transcriptPath, '{"type":"event","id":"heartbeat"}\n');
         await upsertEntry(sessionScope(store), {
-          sessionFile: "session-1.jsonl",
           sessionId: "session-1",
           updatedAt: 3000,
         });

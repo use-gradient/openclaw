@@ -11,7 +11,6 @@ import { runSystemAgentWithInference } from "./system-agent-with-inference.js";
 const inferenceMocks = vi.hoisted(() => ({
   verifySetupInference: vi.fn(),
   runSystemAgent: vi.fn(),
-  runGuidedOnboarding: vi.fn(),
 }));
 vi.mock("../system-agent/setup-inference.js", () => ({
   verifySetupInference: inferenceMocks.verifySetupInference,
@@ -19,17 +18,12 @@ vi.mock("../system-agent/setup-inference.js", () => ({
 vi.mock("../system-agent/system-agent.js", () => ({
   runSystemAgent: inferenceMocks.runSystemAgent,
 }));
-vi.mock("./onboard-guided.js", () => ({
-  runGuidedOnboarding: inferenceMocks.runGuidedOnboarding,
-}));
 
 const exitMocks = vi.hoisted(() => ({ requestExitAfterOneShotOutput: vi.fn() }));
 vi.mock("../cli/one-shot-exit.js", () => ({
   requestExitAfterOneShotOutput: exitMocks.requestExitAfterOneShotOutput,
 }));
 
-const tty = { isTTY: true } as unknown as NodeJS.ReadableStream & NodeJS.WritableStream;
-const pipe = { isTTY: false } as unknown as NodeJS.ReadableStream & NodeJS.WritableStream;
 const verifiedInference = { execution: { modelLabel: "openai/gpt-5.5" } } as never;
 const verifiedResult = {
   ok: true,
@@ -96,43 +90,6 @@ describe("runSystemAgentWithInference", () => {
     expect(vi.mocked(currentRuntime.exit).mock.calls).toEqual(json ? [] : [[1]]);
   });
 
-  it("lets interactive OpenClaw execution errors propagate", async () => {
-    inferenceMocks.runSystemAgent.mockRejectedValue(new Error("interactive operation failed"));
-
-    await expect(
-      runSystemAgentWithInference({ input: tty, output: tty }, currentRuntime),
-    ).rejects.toThrow("interactive operation failed");
-
-    expect(currentRuntime.error).not.toHaveBeenCalled();
-    expect(requestExitAfterOneShotOutput).not.toHaveBeenCalled();
-  });
-
-  it("routes an interactive inference failure into guided setup", async () => {
-    inferenceMocks.verifySetupInference.mockResolvedValue(expiredAuth);
-
-    await runSystemAgentWithInference({ input: tty, output: tty }, currentRuntime, {
-      workspace: "/tmp/work",
-      acceptRisk: true,
-    });
-
-    expect(inferenceMocks.runGuidedOnboarding).toHaveBeenCalledWith(
-      { workspace: "/tmp/work", acceptRisk: true },
-      currentRuntime,
-      { handoffMode: "chat" },
-    );
-    expect(inferenceMocks.runSystemAgent).not.toHaveBeenCalled();
-  });
-
-  it("rejects an impossible interactive request before probing inference", async () => {
-    await runSystemAgentWithInference({ input: pipe, output: pipe }, currentRuntime);
-
-    expect(currentRuntime.error).toHaveBeenCalledWith(
-      "OpenClaw needs an interactive TTY. Use --message for one command.",
-    );
-    expect(currentRuntime.exit).toHaveBeenCalledWith(1);
-    expect(inferenceMocks.verifySetupInference).not.toHaveBeenCalled();
-  });
-
   it("returns one structured error for --json --yes without a message", async () => {
     await runSystemAgentWithInference({ json: true, yes: true }, currentRuntime);
 
@@ -158,7 +115,6 @@ describe("runSystemAgentWithInference", () => {
       expect(currentRuntime.error).not.toHaveBeenCalled();
     }
     expect(requestExitAfterOneShotOutput).toHaveBeenCalledWith(currentRuntime, 1);
-    expect(inferenceMocks.runGuidedOnboarding).not.toHaveBeenCalled();
     expect(currentRuntime.exit).toHaveBeenCalledWith(1);
   });
 });

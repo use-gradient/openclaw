@@ -464,13 +464,13 @@ describe("getStatusSummary", () => {
         family: "agent",
         path: privatePath,
         configured: {
-          default: "postgres",
+          default: "sqlite",
           override: null,
-          effective: "postgres",
+          effective: "sqlite",
           fixedLocal: false,
         },
       }),
-      observed: "postgres",
+      observed: "sqlite",
       namespace: "oc_agent_fixture",
     };
     using admitted = vi.spyOn(
@@ -486,7 +486,7 @@ describe("getStatusSummary", () => {
     expect(redacted.databaseStores?.[0]).toMatchObject({
       family: "agent",
       path: null,
-      observed: "postgres",
+      observed: "sqlite",
       namespace: "oc_agent_fixture",
     });
     expect(JSON.stringify(redacted)).not.toContain(privatePath);

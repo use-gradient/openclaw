@@ -196,7 +196,6 @@ describe("administrative CLI state owner routing", () => {
       ...channelPairingHandlers,
       ...execApprovalsHandlers,
       ...createSecretsHandlers({
-        reloadSecrets,
         storeWriteService: createSecretStoreWriteService({ reloadSecrets }),
         resolveSecrets: async () => ({ assignments: [], diagnostics: [], inactiveRefPaths: [] }),
       }),

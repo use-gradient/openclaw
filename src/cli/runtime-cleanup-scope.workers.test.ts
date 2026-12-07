@@ -46,7 +46,10 @@ it("joins shared-state workers after executable cleanup while preserving borrowe
     )
     .run(stateKey, '"retained for disposal"', 1);
   const read = () =>
-    executeExistingOpenClawStateRead(options, { type: "tui.lastSession.read", stateKey });
+    executeExistingOpenClawStateRead(options, {
+      type: "machineState.read",
+      input: { key: stateKey },
+    });
 
   const assertModelsCurrent = capturePreparedModelRuntimeLifetime();
   await withCliCommandCleanup(false, async () => {});

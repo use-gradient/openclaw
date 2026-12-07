@@ -498,34 +498,6 @@ describe("backupRestoreCommand", () => {
     });
   });
 
-  it.each([
-    ["not a name", undefined, /requires an environment variable name/u],
-    ["OC_TEST_UNSET_PG", undefined, /OC_TEST_UNSET_PG is not set; nothing was restored/u],
-    ["OC_SET_PG", "unused", /requires an archive with PostgreSQL stores; nothing was restored/u],
-  ] as const)("refuses --postgres-connection-env %s", async (env, value, msg) => {
-    await withState(async (state) => {
-      const archivePath = state.path("backup.tar.gz");
-      const target = state.path("restored");
-      await writeArchive({ archivePath });
-      delete process.env[env];
-      if (value !== undefined) {
-        process.env[env] = value;
-      }
-      try {
-        await expect(
-          backupRestoreCommand(createTestRuntime(), {
-            archive: archivePath,
-            target,
-            postgresConnectionEnv: env,
-          }),
-        ).rejects.toMatchObject({ message: expect.stringMatching(msg), name: "ExpectedCliError" });
-      } finally {
-        delete process.env[env];
-      }
-      await expect(fs.access(target)).rejects.toMatchObject({ code: "ENOENT" });
-    });
-  });
-
   it("refuses insufficient target capacity before extraction and counts hardlink data once", async () => {
     await withState(async (state) => {
       const archivePath = state.path("backup.tar.gz");

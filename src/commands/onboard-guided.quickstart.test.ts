@@ -106,7 +106,6 @@ describe("runGuidedOnboarding quick start", () => {
     expect(deps.runSetupMemoryImportStep).not.toHaveBeenCalled();
     expect(deps.runAppRecommendations).not.toHaveBeenCalled();
     expect(deps.runBrowserHandoff).not.toHaveBeenCalled();
-    expect(deps.launchHatchTui).not.toHaveBeenCalled();
     expect(deps.runForegroundGateway).toHaveBeenCalledExactlyOnceWith({ runtime });
     expect(promptAuthChoiceGrouped).toHaveBeenCalledOnce();
     expect(restoreTerminalState.mock.invocationCallOrder[0]).toBeLessThan(

@@ -97,7 +97,6 @@ describe("guided onboarding post-inference steps", () => {
     expect(deps.observeHandoff).toHaveBeenCalledWith(
       expect.objectContaining({ workspace: "/tmp/work", next: "hatch" }),
     );
-    expect(deps.launchHatchTui).toHaveBeenCalledWith(expect.objectContaining({ deliver: false }));
     expect(applySetup).toHaveBeenCalledWith(
       expect.objectContaining({ workspace: "/tmp/work", surface: "cli" }),
       expect.objectContaining({ beforePersistentApply: expect.any(Function) }),
@@ -112,12 +111,6 @@ describe("guided onboarding post-inference steps", () => {
     });
     expect(applySetup.mock.invocationCallOrder[0]).toBeLessThan(
       runAppRecommendations.mock.invocationCallOrder[0]!,
-    );
-    expect(runAppRecommendations.mock.invocationCallOrder[0]).toBeLessThan(
-      deps.launchHatchTui.mock.invocationCallOrder[0]!,
-    );
-    expect(restoreTerminalState.mock.invocationCallOrder[0]).toBeLessThan(
-      deps.launchHatchTui.mock.invocationCallOrder[0]!,
     );
   });
 
@@ -179,11 +172,9 @@ describe("guided onboarding post-inference steps", () => {
       await Promise.race([commitStarted.promise, outcome]);
       expect(commitResult).toHaveBeenCalledOnce();
       expect(deps.runBrowserHandoff).not.toHaveBeenCalled();
-      expect(deps.launchHatchTui).not.toHaveBeenCalled();
       commit.reject(failure);
       expect(await outcome).toBe(failure);
       expect(deps.runBrowserHandoff).not.toHaveBeenCalled();
-      expect(deps.launchHatchTui).not.toHaveBeenCalled();
       expect(restoreTerminalState).toHaveBeenCalledWith("setup finish", {
         resumeStdinIfPaused: false,
       });
@@ -227,8 +218,5 @@ describe("guided onboarding post-inference steps", () => {
     const memoryIndex = notes.findIndex((call) => call[1] === "Memories found");
     expect(appliedIndex).toBeGreaterThanOrEqual(0);
     expect(memoryIndex).toBeGreaterThan(appliedIndex);
-    expect(runSetupMemoryImportStep.mock.invocationCallOrder[0]).toBeLessThan(
-      deps.launchHatchTui.mock.invocationCallOrder[0]!,
-    );
   });
 });

@@ -14,7 +14,6 @@ vi.mock("./startup-metadata.js", () => ({ readCliStartupMetadata: readMetadata }
 const tempDirs = useAutoCleanupTempDirTracker(afterEach);
 const metadata = {
   rootHelpText: " root \n",
-  browserHelpText: " browser \n",
   secretsHelpText: " secrets \n",
   nodesHelpText: " nodes \n",
   config: "not nested config",
@@ -41,7 +40,6 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("precomputed help metadata output", () => {
   it.each([
-    ["browser", " browser \n"],
     ["secrets", " secrets \n"],
     ["nodes", " nodes \n"],
     ["config", " config \n"],
