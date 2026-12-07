@@ -323,9 +323,12 @@ function resolveWebchatReplyWorkspace(
   placement: WorkerSessionPlacementRecord | undefined,
 ) {
   const entry = params.sessionEntry;
+  // A node that sees the Gateway workspace at the same path (for example a shared network
+  // filesystem) writes reply files the Gateway reads like a local turn's.
+  const nodeSharesWorkspace = process.env.OPENCLAW_NODE_SHARED_WORKSPACE === "1";
   // Placement can be remote before any workspace metadata has been published.
   const remote = Boolean(
-    entry?.execNode ||
+    (entry?.execNode && !nodeSharesWorkspace) ||
     entry?.deviceFolder ||
     entry?.repositoryWorkspaceId ||
     isCloudWorkerPlacementState(placement?.state),
