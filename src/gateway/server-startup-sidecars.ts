@@ -28,12 +28,6 @@ import {
 } from "./server-startup-sidecar-scheduler.js";
 import { measureStartup, type GatewayStartupTrace } from "./server-startup-trace.js";
 
-const loadAgentDefaultsModule = createLazyRuntimeModule(() => import("../agents/defaults.js"));
-
-const loadAgentModelSelectionModule = createLazyRuntimeModule(
-  () => import("../agents/model-selection.js"),
-);
-
 const loadInternalHooksModule = createLazyRuntimeModule(() => import("../hooks/internal-hooks.js"));
 
 async function hasGatewayStartupInternalHookListeners(): Promise<boolean> {
@@ -256,20 +250,6 @@ export async function startGatewaySidecars(params: {
     );
   }
 
-  // Native catalogs are advisory, so readiness does not wait; a turn arriving first joins this
-  // acquisition instead of starting its own.
-  scheduleSidecar({
-    name: "sidecars.native-model-catalog",
-    run: async (isStopped) => {
-      const { prewarmDefaultNativeModelCatalog } =
-        await import("../agents/prepared-model-catalog.js");
-      if (isStopped()) {
-        return;
-      }
-      await prewarmDefaultNativeModelCatalog(getModelRuntimeConfig());
-    },
-  });
-
   let restartSentinelWake: GatewayPostReadySidecarHandle | undefined;
   scheduleSidecar({
     name: "sidecars.restart-sentinel",
@@ -298,77 +278,6 @@ export async function startGatewaySidecars(params: {
       await restartSentinelWake?.stop();
     },
   });
-
-  if (params.cfg.hooks?.enabled && params.cfg.hooks.gmail?.account) {
-    scheduleSidecar({
-      name: "sidecars.gmail-watch",
-      run: async (isStopped, signal) => {
-        const { startGmailWatcherWithLogs } = await import("../hooks/gmail-watcher-lifecycle.js");
-        if (isStopped()) {
-          return;
-        }
-        await startGmailWatcherWithLogs({
-          cfg: params.cfg,
-          log: params.logHooks,
-          signal,
-          scheduler: params.scheduler,
-        });
-      },
-    });
-  }
-
-  if (params.cfg.hooks?.gmail?.model) {
-    scheduleSidecar({
-      name: "sidecars.gmail-model",
-      run: async (isStopped) => {
-        const [
-          { DEFAULT_PROVIDER },
-          { loadPreparedModelCatalogOwnerSnapshot },
-          { getModelRefStatus, resolveConfiguredModelRef, resolveHooksGmailModel },
-        ] = await Promise.all([
-          loadAgentDefaultsModule(),
-          import("../agents/prepared-model-catalog.js"),
-          loadAgentModelSelectionModule(),
-        ]);
-        if (isStopped()) {
-          return;
-        }
-        const hooksModelRef = resolveHooksGmailModel({
-          cfg: params.cfg,
-          defaultProvider: DEFAULT_PROVIDER,
-        });
-        if (hooksModelRef) {
-          const defaultModel = resolveConfiguredModelRef({
-            cfg: params.cfg,
-            defaultProvider: DEFAULT_PROVIDER,
-          });
-          const catalog = (
-            await loadPreparedModelCatalogOwnerSnapshot({ config: params.cfg, readOnly: true })
-          ).modelCatalog.entries;
-          if (isStopped()) {
-            return;
-          }
-          const status = getModelRefStatus({
-            cfg: params.cfg,
-            catalog,
-            ref: hooksModelRef,
-            defaultProvider: defaultModel?.provider ?? DEFAULT_PROVIDER,
-            defaultModel,
-          });
-          if (!status.allowed) {
-            params.logHooks.warn(
-              `hooks.gmail.model "${status.key}" not allowed by agents.defaults.modelPolicy.allow (will use primary instead)`,
-            );
-          }
-          if (!status.inCatalog) {
-            params.logHooks.warn(
-              `hooks.gmail.model "${status.key}" not in the model catalog (may fail at runtime)`,
-            );
-          }
-        }
-      },
-    });
-  }
 
   // These handles schedule later tasks but do not yield after creation. Transfer
   // ownership in the same turn so close cannot seal between creation and publication.

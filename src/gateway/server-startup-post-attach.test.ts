@@ -295,7 +295,6 @@ describe("startGatewayPostAttachRuntime", () => {
     hoisted.refreshPreparedModelRuntimeSnapshots.mockReset().mockResolvedValue(undefined);
     hoisted.loadEmbeddedAgentRuntime.mockReset().mockResolvedValue(undefined);
     hoisted.loadSessionUpdatesRuntime.mockReset().mockResolvedValue(undefined);
-    hoisted.scheduleGatewayHandlerPrewarm.mockClear();
   });
 
   afterEach(async () => {
@@ -1682,77 +1681,6 @@ describe("startGatewayPostAttachRuntime", () => {
     );
   });
 
-  it("warms the CA cache before worker placement and sidecar startup", async () => {
-    const { promise: warmupReady, resolve: finishWarmup } = createDeferred();
-    const { promise: reconcileReady, resolve: finishReconcile } = createDeferred();
-    const startupOrder: string[] = [];
-    const warmSystemCa = vi.fn(async () => {
-      startupOrder.push("ca-warmup");
-      await warmupReady;
-      startupOrder.push("ca-ready");
-    });
-    const workerSidecar = { stop: vi.fn() };
-    const onGatewayLifetimeSidecars = vi.fn<SidecarPublisher>();
-    const startWorkerEnvironmentRuntime = vi.fn(async () => {
-      startupOrder.push("worker-reconcile");
-      adoptSidecars(publishedConnectionDependentSidecars, [workerSidecar]);
-      await reconcileReady;
-      startupOrder.push("worker-ready");
-      return workerSidecar;
-    });
-    const refreshChatMetadata = vi.fn(async () => {
-      startupOrder.push("gateway-sidecars");
-    });
-    const unavailableGatewayMethods = new Set<string>(STARTUP_UNAVAILABLE_GATEWAY_METHODS);
-
-    const runtimePromise = startGatewayPostAttachRuntime(
-      {
-        ...createPostAttachParams(),
-        unlockStartupMethods: createStartupMethodUnlocker(unavailableGatewayMethods),
-        sidecarStartup: "defer",
-        startWorkerEnvironmentRuntime,
-        refreshChatMetadata,
-        onGatewayLifetimeSidecars,
-      },
-      createPostAttachRuntimeDeps({
-        warmSystemCa,
-      }),
-    );
-
-    await waitForGatewayTestState(() => {
-      expect(warmSystemCa).toHaveBeenCalledTimes(1);
-    });
-    expect(startWorkerEnvironmentRuntime).not.toHaveBeenCalled();
-    expect(refreshChatMetadata).not.toHaveBeenCalled();
-    expect(startupOrder).toEqual(["ca-warmup"]);
-
-    finishWarmup?.();
-    await runtimePromise;
-    await waitForGatewayTestState(() => {
-      expect(startWorkerEnvironmentRuntime).toHaveBeenCalledTimes(1);
-    });
-    expect(refreshChatMetadata).not.toHaveBeenCalled();
-    expect(startupOrder).toEqual(["ca-warmup", "ca-ready", "worker-reconcile"]);
-    expect([...unavailableGatewayMethods]).toEqual([...STARTUP_UNAVAILABLE_GATEWAY_METHODS]);
-
-    finishReconcile?.();
-    await waitForGatewayTestState(() => {
-      expect(refreshChatMetadata).toHaveBeenCalledTimes(1);
-    });
-    expect(startupOrder).toEqual([
-      "ca-warmup",
-      "ca-ready",
-      "worker-reconcile",
-      "worker-ready",
-      "gateway-sidecars",
-    ]);
-    await waitForGatewayTestState(() =>
-      expect([...unavailableGatewayMethods].filter((method) => method !== "chat.send")).toEqual([]),
-    );
-    expect(publishedConnectionDependentSidecars.has(workerSidecar)).toBe(true);
-    expect(onGatewayLifetimeSidecars).not.toHaveBeenCalledWith(workerSidecar);
-  });
-
   it("stops worker placement runtime when channel and sidecar startup fails", async () => {
     const cleanupError = new Error("worker cleanup failed");
     const workerSidecar = {
@@ -2091,7 +2019,6 @@ function createPostAttachRuntimeDeps(
 ): GatewayStartupModuleMocks {
   return {
     logGatewayStartup: hoisted.logGatewayStartup,
-    warmSystemCa: vi.fn(async () => {}),
     ...overrides,
   };
 }

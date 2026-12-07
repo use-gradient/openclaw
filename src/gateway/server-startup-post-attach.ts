@@ -24,7 +24,6 @@ import type { GatewayBroadcastFn, GatewayBroadcastToConnIdsFn } from "./server-b
 import type { GatewayControlUiRootLifecycle } from "./server-control-ui-root.js";
 import type { GatewayClient, GatewayContextResolver } from "./server-methods/shared-types.js";
 import type { GatewaySidecarStartupMode } from "./server-sidecar-startup-mode.js";
-import { scheduleGatewayPrewarm } from "./server-startup-handler-prewarm.js";
 import { runGatewayStartupObservers } from "./server-startup-observers.js";
 import {
   createGatewayStartupOutcomeRecorder,
@@ -38,7 +37,6 @@ import {
 import { startGatewaySidecars } from "./server-startup-sidecars.js";
 import { measureStartup, type GatewayStartupTrace } from "./server-startup-trace.js";
 import { scheduleTranscriptsSidecar } from "./server-startup-transcripts.js";
-import { beginMacOSSystemCaWarmupOnce } from "./system-ca-warmup.js";
 type Awaitable<T> = T | Promise<T>;
 
 /** Start work that depends on the HTTP server being attached and visible. */
@@ -170,14 +168,6 @@ export async function startGatewayPostAttachRuntime(params: {
     // Publish before the first await: slow CA/plugin startup must not strand
     // the dashboard or hide its running builder from Gateway shutdown.
     params.onGatewayLifetimeSidecars(controlUiAssetsSidecar);
-  }
-
-  if (!params.minimalTestGateway) {
-    // The HTTP server is already attached, so keep health probes responsive while the worker
-    // resolves Node's effective default CA set before any plugin or worker provider can use TLS.
-    await measureStartup(params.startupTrace, "post-attach.system-ca", () =>
-      beginMacOSSystemCaWarmupOnce({ log: params.log }),
-    );
   }
 
   let pluginRegistry = params.pluginRegistry;
@@ -400,8 +390,7 @@ export async function startGatewayPostAttachRuntime(params: {
           if (params.isClosing?.()) {
             return pluginRegistry;
           }
-          const newGatewayLifetimeSidecars = scheduleGatewayPrewarm(params);
-          newGatewayLifetimeSidecars.push(
+          const newGatewayLifetimeSidecars = [
             scheduleTranscriptsSidecar({
               cfg: params.gatewayPluginConfigAtStart,
               getConfig: params.getConfig,
@@ -412,7 +401,7 @@ export async function startGatewayPostAttachRuntime(params: {
               waitForPostReadyWork: params.waitForPostReadyWork,
               shouldRun: () => params.isClosing?.() !== true,
             }),
-          );
+          ];
           params.onGatewayLifetimeSidecars(...newGatewayLifetimeSidecars);
           params.log.info(formatGatewayStartupOutcomes(startupOutcomes.snapshot()));
           await logGatewaySidecarsReady({

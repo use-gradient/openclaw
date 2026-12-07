@@ -132,11 +132,6 @@ vi.mock("./server/ws-connection/message-handler.js", () => ({
   attachGatewayWsMessageHandler: vi.fn(),
 }));
 
-// mock-isolation: Independent startup tasks do not participate in plugin replacement.
-vi.mock("./server-startup-handler-prewarm.js", () => ({
-  scheduleGatewayPrewarm: () => [{ stop() {} }],
-}));
-
 const cleanups: Array<() => Promise<void>> = [];
 const tempDirs: string[] = [];
 

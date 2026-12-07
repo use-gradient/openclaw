@@ -32,7 +32,6 @@ const graph = createRuntimeImportGraph(
     "src/gateway/server-close.runtime.ts",
     "src/gateway/server-methods/sessions-create.ts",
     "src/gateway/server-methods/chat-send-external-entry.ts",
-    "src/gateway/workspace/local-workspace-prewarm.ts",
     "src/agents/embedded-agent-runner/run/attempt-setup.ts",
     "src/worker/inference-stream.runtime.ts",
     "src/agents/embedded-agent-runner/run/attempt.ts",
@@ -48,7 +47,6 @@ const graph = createRuntimeImportGraph(
     "src/infra/sqlite-readonly-worker-context.ts",
     "src/infra/update-doctor-migration-context.ts",
     "src/infra/client-credential-store.ts",
-    "src/infra/client-credential.worker.ts",
   ],
   { sourceImports: true },
 );
@@ -168,49 +166,10 @@ console.log(JSON.stringify({ utilityModel: result.utilityModel, setupComplete: r
     );
   });
 
-  it("skips unused sandbox prewarming without loading worktree execution", async () => {
-    await withOpenClawTestState(
-      { label: "prewarm-cold-import", applyEnv: false },
-      async (state) => {
-        const entry = new URL("./workspace/local-workspace-prewarm.ts", import.meta.url).href;
-        const result = await runNodeScript(
-          [
-            "--import",
-            fileURLToPath(new URL("../../scripts/tsx.mjs", import.meta.url)),
-            "--input-type=module",
-            "--eval",
-            `
-import { registerHooks } from "node:module";
-registerHooks({ resolve(specifier, context, nextResolve) {
-  const resolved = nextResolve(specifier, context);
-  if ([".ts", ".js"].some((extension) => resolved.url.endsWith("/worktrees/service" + extension))) {
-    throw new Error("Unused prewarm loaded worktree execution");
-  }
-  return resolved;
-}});
-const { prewarmLocalWorkspaceTemplates } = await import(${JSON.stringify(entry)});
-const config = { gateway: { controlUi: { enabled: false } }, agents: { defaults: { sandbox: { mode: "off" } } } };
-await prewarmLocalWorkspaceTemplates({
-  getConfig: () => config,
-  signal: new AbortController().signal,
-});
-console.log("prewarm-cold-selection-ok");`,
-          ],
-          { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...state.envVars },
-          30_000,
-        );
-        expect(result.error).toBeUndefined();
-        expect(result.status, result.stderr).toBe(0);
-        expect(result.stdout).toContain("prewarm-cold-selection-ok");
-      },
-    );
-  });
-
   it.each([
     ["src/gateway/call.ts", "src/gateway/method-scopes.ts"],
     ["src/gateway/call.ts", "src/infra/worker-task-pool.ts"],
     ["src/gateway/call.ts", "src/infra/client-credential-store.ts"],
-    ["src/infra/client-credential.worker.ts", "src/infra/exec-approvals-config.ts"],
     ["src/infra/client-credential-native-bootstrap.ts", "src/infra/exec-approvals-config.ts"],
     ["src/gateway/config-get-response.ts", "src/config/runtime-schema.ts"],
     ["src/daemon/service-command.ts", "src/daemon/launchd-runtime.ts"],
@@ -224,7 +183,6 @@ console.log("prewarm-cold-selection-ok");`,
     "src/infra/sqlite-readonly-worker-context.ts",
     "src/infra/update-doctor-migration-context.ts",
     "src/infra/client-credential-store.ts",
-    "src/infra/client-credential.worker.ts",
   ])("reads cancellation in %s without loading SQLite workers", (entry) => {
     const modules = collectStaticValueImports(entry);
     expect(modules).not.toContain(path.normalize("src/infra/sqlite-readonly-worker.ts"));
@@ -275,20 +233,6 @@ console.log("prewarm-cold-selection-ok");`,
     expect(collectStaticValueImports(entry)).not.toContain(
       path.normalize("src/agents/tools/computer-tool.ts"),
     );
-  });
-
-  it("keeps sandbox workspace preparation out of the prewarm selection graph", () => {
-    const modules = collectStaticValueImports("src/gateway/workspace/local-workspace-prewarm.ts");
-    for (const file of [
-      "src/agents/worktrees/allocation.ts",
-      "src/agents/worktrees/base-ref.ts",
-      "src/agents/worktrees/repository-paths.ts",
-      "src/agents/worktrees/run-end-lifecycle.ts",
-      "src/agents/worktrees/service-preparation.ts",
-      "src/gateway/workspace/local-workspace-template.ts",
-    ]) {
-      expect(modules).not.toContain(path.normalize(file));
-    }
   });
 
   it("prepares chat.send without loading the media execution runtime", () => {

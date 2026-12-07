@@ -31,11 +31,6 @@ import {
 import * as chatMetadataHandler from "./chat-metadata-handler.js";
 import { createModelsTestState } from "./models-integration.test-support.js";
 
-// mock-isolation: Optional startup prewarming must not compete with the catalog request drain.
-vi.mock("../server-startup-handler-prewarm.js", () => ({
-  scheduleGatewayPrewarm: () => [{ stop() {} }],
-}));
-
 // Keep real catalog publication while excluding automatic startup work from the
 // manual-RPC root-work assertion.
 vi.mock("../server-runtime-services.js", async (importOriginal) => {

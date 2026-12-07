@@ -41,7 +41,6 @@ const postAttachMocks = vi.hoisted(() => {
     >(async () => {}),
     loadEmbeddedAgentRuntime: vi.fn(async () => {}),
     loadSessionUpdatesRuntime: vi.fn(async () => {}),
-    scheduleGatewayHandlerPrewarm: vi.fn(() => ({ stop: vi.fn() })),
   };
 });
 
@@ -158,9 +157,4 @@ vi.mock("../auto-reply/reply/get-reply-from-config.runtime.js", () => {
 // mock-isolation: Startup owns the import, not WebSocket request execution.
 vi.mock("./server/ws-connection/message-handler.js", () => ({
   attachGatewayWsMessageHandler: vi.fn(),
-}));
-
-// mock-isolation: Startup orchestration does not run independent background preparation.
-vi.mock("./server-startup-handler-prewarm.js", () => ({
-  scheduleGatewayPrewarm: () => [postAttachMocks.scheduleGatewayHandlerPrewarm()],
 }));

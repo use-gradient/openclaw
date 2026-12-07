@@ -54,7 +54,6 @@ import { collectMemoryStatusSnapshot, type MemoryStatusQuery } from "./manager-s
 export type MemorySearchWorkerInput =
   | ForgetIndexReadInput
   | MemoryOriginReadInput
-  | { kind: "prewarm" }
   | { kind: "presence"; databasePath: string; agentId?: string }
   | ({ databasePath: string; agentId: string } & (
       | { kind: "keyword"; query: MemoryKeywordWorkerQuery; includeIndexState?: boolean }
@@ -79,7 +78,6 @@ export type MemorySearchWorkerInput =
 export type MemorySearchWorkerOutput =
   | { kind: "forget-index-plan"; plan: ForgetIndexPlan }
   | MemoryOriginReadOutput
-  | { kind: "prewarm" }
   | { kind: "presence"; present: boolean }
   | { kind: "index-state"; state: ReturnType<typeof readMemoryRetrievalIndexState> }
   | { kind: "admission"; admission: MemoryDatabaseAdmission }
@@ -128,10 +126,6 @@ export async function executeMemorySearchWorkerQuery(
 serveWorkerTasks(async (input): Promise<MemorySearchWorkerOutput> => {
   // SAFETY: The paired runtime constructs the private request union.
   const request = input as MemorySearchWorkerInput;
-  if (request.kind === "prewarm") {
-    // A reply confirms module evaluation without opening an index or loading a provider.
-    return { kind: "prewarm" };
-  }
   if (request.kind === "presence") {
     // This pre-manager probe also recognizes shipped memory-only databases.
     return { kind: "presence", present: inspectMemoryIndexPresenceInWorker(request.databasePath) };
