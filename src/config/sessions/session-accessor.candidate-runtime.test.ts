@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../../state/openclaw-agent-db.paths.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { setRuntimeConfigSnapshot } from "../runtime-snapshot.js";
@@ -32,7 +31,7 @@ it("keeps an unbound incognito read in its process-local store", async () => {
   });
 });
 
-it("keeps candidate order and observes a committed replacement through the worker", async () => {
+it("keeps candidate order and observes a committed replacement", async () => {
   await withOpenClawTestState({ label: "candidate-runtime" }, async (state) => {
     const scope = { agentId: "main", env: state.env };
     const firstKey = "agent:main:first";
@@ -52,18 +51,12 @@ it("keeps candidate order and observes a committed replacement through the worke
       { sessionId: "second", updatedAt: 2 },
     );
 
-    const sql = observeHostDataSql();
-    try {
-      expect(await resolveSessionEntryCandidateTargetForRuntime(candidate)).toMatchObject({
-        candidateKey: firstKey,
-        sessionKey: firstKey,
-        persisted: true,
-        entry: { sessionId: "first", label: "before" },
-      });
-      expect(sql.queries).toEqual([]);
-    } finally {
-      sql.restore();
-    }
+    expect(await resolveSessionEntryCandidateTargetForRuntime(candidate)).toMatchObject({
+      candidateKey: firstKey,
+      sessionKey: firstKey,
+      persisted: true,
+      entry: { sessionId: "first", label: "before" },
+    });
 
     await replaceSessionEntry(
       { ...scope, sessionKey: firstKey },

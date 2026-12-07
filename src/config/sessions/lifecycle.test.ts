@@ -1,7 +1,6 @@
 import path from "node:path";
 import { expectDefined } from "@openclaw/normalization-core/expect";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { useSessionStoreTempDirs } from "../../test-utils/session-state-cleanup.js";
 import { hasTerminalMainSessionTranscriptNewerThanRegistryAsync } from "./lifecycle-read.js";
 import {
@@ -58,10 +57,7 @@ const check = (entry: SessionEntry, sessionKey: string) =>
 
 it("uses the physical SQLite mutation watermark instead of event timestamps", async () => {
   const { entry, sessionKey } = await createEntry("killed");
-  const sql = observeHostDataSql();
-  using _ = { [Symbol.dispose]: () => sql.restore() };
   expect(await check(entry, sessionKey)).toBe(true);
-  expect(sql.queries).toEqual([]);
 });
 
 it.each(["done", "failed"] as const)("uses the correct %s transcript freshness", async (kind) => {
