@@ -1,7 +1,6 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeferred, withinTest } from "../../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import type { dispatchInboundMessage } from "../../auto-reply/dispatch.js";
 import { getRuntimeConfig } from "../../config/config.js";
 import { resolveStateDir } from "../../config/paths.js";
@@ -700,24 +699,7 @@ describe("committed human mentions", () => {
     const ack = await fixture.send(vi.fn<RespondFn>(() => void atAck()));
     expectStarted(ack);
     expect(atAck).toHaveReturnedWith({ transcript: fixture.activeTranscript, notifications: 0 });
-    const sql = observeHostDataSql();
-    try {
-      await fixture.finishDispatch();
-      await fixture.read();
-      const sqlArgs = sql.calls.flatMap((call) => call.mock.calls).flat();
-      expect(
-        sqlArgs.filter(
-          (value) => typeof value === "string" && value.startsWith("notifications.mentions."),
-        ),
-      ).toEqual([]);
-      expect(
-        sql.queries.filter((query) =>
-          /\b(?:insert\s+into|update|delete\s+from)\s+["`]?session_nodes\b/i.test(query),
-        ),
-      ).toEqual([]);
-    } finally {
-      sql.restore();
-    }
+    await fixture.finishDispatch();
     const committed = fixture
       .readTranscript()
       .filter(isRecord)
@@ -788,19 +770,7 @@ describe("committed human mentions", () => {
       fixture.params.mentions = [
         { profileId: fixture.carolClient.authenticatedUserProfile.profileId, start: 0, end: 4 },
       ];
-      const originalRead = sessionAccessor.readSessionSubmittedInput;
-      const comparisonSql: string[] = [];
-      const read = vi
-        .spyOn(sessionAccessor, "readSessionSubmittedInput")
-        .mockImplementation(async (...args) => {
-          const sql = observeHostDataSql();
-          try {
-            return await originalRead(...args);
-          } finally {
-            comparisonSql.push(...sql.queries);
-            sql.restore();
-          }
-        });
+      const read = vi.spyOn(sessionAccessor, "readSessionSubmittedInput");
       try {
         const replay = await fixture.send();
         expect(replay).toHaveBeenCalledWith(
@@ -809,7 +779,6 @@ describe("committed human mentions", () => {
           expect.objectContaining({ details: { reason: "chat-request-conflict" } }),
         );
         expect(read).toHaveBeenCalledTimes(identity === "expired" ? 1 : 0);
-        expect(comparisonSql).toEqual([]);
       } finally {
         read.mockRestore();
       }

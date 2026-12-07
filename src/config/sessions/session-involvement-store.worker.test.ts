@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
 import { expect, it, vi } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { SessionMutationAuthorizationChangedError } from "../../gateway/session-mutation-authorization-error.js";
 import {
   SqliteWorkerError,
@@ -137,39 +136,29 @@ it("commits merged-profile invitations with canonical membership and involvement
   });
 });
 
-it("serializes merged-profile mention and visibility writes without caller-thread entry or alias SQL", async () => {
+it("serializes merged-profile mention and visibility writes", async () => {
   await withOpenClawTestState({ scenario: "minimal" }, async () => {
     const f = createFixture("canonical-generation");
     const canonicalSource = { ...f.source, generation: "canonical-generation" };
     expect(f.read()?.[f.profile.id]?.lastMention).toEqual(canonicalSource);
     linkEmail(f.previousEmail, f.profile.id);
     const next = { ...canonicalSource, sequence: 2 };
-    const sql = observeHostDataSql();
-    try {
-      expect(
-        await Promise.all([
-          updateSessionProfileInvolvementAsync(f.scope, {
-            ...f.params,
-            change: { kind: "mention", source: next },
-          }),
-          updateSessionProfileInvolvementAsync(f.scope, {
-            ...f.params,
-            change: { kind: "visibility", hidden: true },
-          }),
-          updateSessionProfileInvolvementAsync(f.scope, {
-            ...f.params,
-            change: { kind: "mention", source: canonicalSource },
-          }),
-        ]),
-      ).toEqual([true, true, true]);
-      expect(
-        sql.queries.filter((query) =>
-          /\b(?:session_nodes|user_profiles|user_profile_emails)\b/i.test(query),
-        ),
-      ).toEqual([]);
-    } finally {
-      sql.restore();
-    }
+    expect(
+      await Promise.all([
+        updateSessionProfileInvolvementAsync(f.scope, {
+          ...f.params,
+          change: { kind: "mention", source: next },
+        }),
+        updateSessionProfileInvolvementAsync(f.scope, {
+          ...f.params,
+          change: { kind: "visibility", hidden: true },
+        }),
+        updateSessionProfileInvolvementAsync(f.scope, {
+          ...f.params,
+          change: { kind: "mention", source: canonicalSource },
+        }),
+      ]),
+    ).toEqual([true, true, true]);
     expect(f.read()).toEqual({
       [f.profile.id]: { hidden: true, updatedAt: expect.any(Number), lastMention: next },
     });

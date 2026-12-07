@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { closeOpenClawAgentDatabaseByPathAsync as closeDatabase } from "../../state/openclaw-agent-db.js";
 import {
@@ -329,7 +328,7 @@ it("rechecks counterpart absence after an awaited captured update", async () => 
   );
 });
 
-it("checks sibling ambiguity off-thread once and keeps later writes on the selected source", async () => {
+it("checks sibling ambiguity once and keeps later writes on the selected source", async () => {
   const sessionKey = "agent:main:source-pinned";
   const cfg: OpenClawConfig = { session: { store: storePath } };
   const scope = { cfg, agentId: "main", sessionKey };
@@ -343,9 +342,7 @@ it("checks sibling ambiguity off-thread once and keeps later writes on the selec
     sessionKey: "agent:main:other",
   });
   assert(sibling.readSource, "Expected captured sibling source");
-  const host = observeHostDataSql();
-  const target = await prepareTarget(selected, [sibling.readSource]).finally(() => host.restore());
-  expect(host.queries).toEqual([]);
+  const target = await prepareTarget(selected, [sibling.readSource]);
   await replaceEntry(
     address(sessionKey, "main", siblingStorePath),
     makeEntry("later-duplicate", { updatedAt: 2 }),

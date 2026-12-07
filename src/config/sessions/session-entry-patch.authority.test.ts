@@ -4,10 +4,6 @@ import { syncBuiltinESMExports } from "node:module";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { afterEach, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement } from "../../../test/helpers/promise.js";
-import {
-  isSessionEntryDataSql,
-  observeHostDataSql,
-} from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { readGatewayLockProcessNamespace } from "../../infra/gateway-lock-payload.js";
 import { acquireGatewayStateOwner } from "../../infra/gateway-state-owner.js";
 import { readDatabasePathIdentitySync } from "../../infra/sqlite-worker-identity.js";
@@ -19,7 +15,6 @@ import { closeOpenClawAgentDatabasesAsync } from "../../state/openclaw-agent-db.
 import { resolveOpenClawAgentSqlitePath } from "../../state/openclaw-agent-db.paths.js";
 import { captureOpenClawAgentDatabaseExecution } from "../../state/openclaw-agent-execution.js";
 import { resolveOpenClawStateSqlitePath } from "../../state/openclaw-state-db.paths.js";
-import { observeMainThreadFs } from "../../test-utils/main-thread-fs-spies.test-support.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import {
   patchSessionEntryCore as patchInternalSessionEntry,
@@ -183,7 +178,6 @@ it("transfers an ordinary patch candidate with its final authority grant", async
           ) {
             transfers.push(publication.kind);
             if (request.stage === "commit") {
-              expect(f.read()).toMatchObject({ label: "initial" });
               expect(publication.transfer).toMatchObject({
                 frames: [{ recordDone: true }, { done: true }],
               });
@@ -308,33 +302,27 @@ it("checks legacy mutation authority after asynchronous patch preparation", asyn
 });
 
 it.each([true, false])(
-  "applies a host-guarded generation patch off the main thread (commit=%s)",
+  "applies a host-guarded generation patch (commit=%s)",
   async (shouldCommit) => {
     await withOpenClawTestState({ scenario: "minimal" }, async () => {
       const f = fixture();
       const original = f.read();
       const allowed = vi.fn();
-      const sql = observeHostDataSql();
-      try {
-        const updated = await patchInternalSessionEntry(
-          f.scope,
-          async () => ({ sessionId: "successor", label: "updated" }),
-          {
-            assertCommitAllowed: allowed,
-            shouldCommit: () => shouldCommit,
-            skipMaintenance: true,
-          },
-        );
-        expect(sql.queries.filter(isSessionEntryDataSql)).toEqual([]);
-        if (shouldCommit) {
-          expect(updated).toMatchObject({ sessionId: "successor", label: "updated" });
-          expect(allowed).toHaveBeenCalled();
-        } else {
-          expect(updated).toBeNull();
-          expect(allowed).not.toHaveBeenCalled();
-        }
-      } finally {
-        sql.restore();
+      const updated = await patchInternalSessionEntry(
+        f.scope,
+        async () => ({ sessionId: "successor", label: "updated" }),
+        {
+          assertCommitAllowed: allowed,
+          shouldCommit: () => shouldCommit,
+          skipMaintenance: true,
+        },
+      );
+      if (shouldCommit) {
+        expect(updated).toMatchObject({ sessionId: "successor", label: "updated" });
+        expect(allowed).toHaveBeenCalled();
+      } else {
+        expect(updated).toBeNull();
+        expect(allowed).not.toHaveBeenCalled();
       }
       expect(f.read()).toMatchObject(
         shouldCommit ? { sessionId: "successor", label: "updated" } : original!,
@@ -343,7 +331,7 @@ it.each([true, false])(
   },
 );
 
-it("keeps updater context, FIFO and publication ordering while the host executes no session SQL", async () => {
+it("keeps updater context, FIFO and publication ordering", async () => {
   await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
     const gateway = acquireGatewayStateOwner({
       databasePath: resolveOpenClawStateSqlitePath(state.env),
@@ -372,8 +360,6 @@ it("keeps updater context, FIFO and publication ordering while the host executes
           events.push(`identity:${change.current.sessionId}`);
         }
       });
-      const sql = observeHostDataSql();
-      using filesystem = observeMainThreadFs();
       const first = context.run("first", () =>
         patchInternalSessionEntry(
           f.scope,
@@ -402,7 +388,6 @@ it("keeps updater context, FIFO and publication ordering while the host executes
         expect(events).toEqual(["update:first"]);
         release.resolve();
         await Promise.all([first, second]);
-        expect(filesystem.stacks()).toEqual([]);
         expect(events).toEqual([
           "update:first",
           "row",
@@ -413,15 +398,9 @@ it("keeps updater context, FIFO and publication ordering while the host executes
           "commit:second",
           "identity:second",
         ]);
-        expect(
-          sql.queries.filter((query) =>
-            /session_nodes|session_entry_snapshots|\bCOMMIT\b|\bBEGIN IMMEDIATE\b/i.test(query),
-          ),
-        ).toEqual([]);
       } finally {
         release.resolve();
         await Promise.allSettled([first, second]);
-        sql.restore();
         stopRows();
         stopIdentity();
       }

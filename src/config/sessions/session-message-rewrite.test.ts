@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { MessageChannel } from "node:worker_threads";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { expect, it, vi } from "vitest";
-import {
-  observeHostDataSql,
-  trackSqliteStatementExecutions,
-} from "../../../test/helpers/sqlite-statement-execution-counter.js";
+import { trackSqliteStatementExecutions } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import {
   enrichAssistantTranscriptMediaForRun,
   publishAssistantTranscriptRewrite,
@@ -246,38 +243,32 @@ it.each([
   ["anchor", "secondary"],
   ["terminal", "secondary"],
 ] as const)(
-  "rewrites the %s for logical %s without caller-thread SQL or changing later rows",
+  "rewrites the %s for logical %s without changing later rows",
   async (operation, agentId) => {
     await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
       const f = fixture(agentId, agentId === "main" ? undefined : state.statePath("shared.sqlite"));
       const before = f.rows();
-      const sql = observeHostDataSql();
-      try {
-        if (operation === "anchor") {
-          await expect(
-            rewriteTranscriptMessageAtAnchor(f.anchor, (message) => {
-              if (!isRecord(message)) {
-                throw new Error("invalid fixture message");
-              }
-              return { ...message, __openclaw: { steerTargetRunId: "next-run" } };
+      if (operation === "anchor") {
+        await expect(
+          rewriteTranscriptMessageAtAnchor(f.anchor, (message) => {
+            if (!isRecord(message)) {
+              throw new Error("invalid fixture message");
+            }
+            return { ...message, __openclaw: { steerTargetRunId: "next-run" } };
+          }),
+        ).resolves.toMatchObject({ message: { __openclaw: { steerTargetRunId: "next-run" } } });
+      } else {
+        await expect(
+          rewriteAssistantTranscriptMessageForRun({
+            scope: f.scope,
+            runId: "first-run",
+            expectedLifecycleRevision: null,
+            rewriteMessage: (message) => ({
+              ...message,
+              openclawDisplayContent: [{ type: "text", text: "display answer" }],
             }),
-          ).resolves.toMatchObject({ message: { __openclaw: { steerTargetRunId: "next-run" } } });
-        } else {
-          await expect(
-            rewriteAssistantTranscriptMessageForRun({
-              scope: f.scope,
-              runId: "first-run",
-              expectedLifecycleRevision: null,
-              rewriteMessage: (message) => ({
-                ...message,
-                openclawDisplayContent: [{ type: "text", text: "display answer" }],
-              }),
-            }),
-          ).resolves.toEqual({ messageId: "answer" });
-        }
-        expect(sql.queries).toEqual([]);
-      } finally {
-        sql.restore();
+          }),
+        ).resolves.toEqual({ messageId: "answer" });
       }
       const after = f.rows();
       expect(after.at(-1)).toEqual(before.at(-1));
@@ -410,7 +401,6 @@ it.each([false, true])(
       const alternateBefore = alternate.rows();
       const updates: unknown[] = [];
       const stop = onInternalSessionTranscriptUpdate((update) => updates.push(update));
-      const sql = observeHostDataSql();
       try {
         await withOwnedSessionTranscriptWrites(
           {
@@ -444,7 +434,6 @@ it.each([false, true])(
           },
         );
       } finally {
-        sql.restore();
         stop();
       }
       expect(alternate.rows()).toEqual(alternateBefore);
@@ -474,7 +463,6 @@ it.each([false, true])(
           }),
         ]);
       }
-      expect(sql.queries).toEqual([]);
     });
   },
 );

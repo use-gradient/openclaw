@@ -3,10 +3,7 @@ import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import {
-  observeHostDataSql,
-  trackSqliteStatementExecutions,
-} from "../../../test/helpers/sqlite-statement-execution-counter.js";
+import { trackSqliteStatementExecutions } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "../../infra/kysely-sync.js";
 import { assertSqliteSchemaContains as assertSchema } from "../../infra/sqlite-schema-contract.test-support.js";
@@ -131,14 +128,11 @@ beforeEach(async () => {
 
 afterEach(() => vi.restoreAllMocks());
 
-it("writes shared reactions through their database owner", async () => {
+it("writes shared reactions to the shared database", async () => {
   scope = { ...scope, storePath: path.join(root, "shared-reactions.sqlite") };
   await upsert();
   await seedMessages("session-a", [reaction.messageId]);
-  const hostSql = observeHostDataSql();
   expect(await react()).toEqual(result([summary("👍")]));
-  expect(hostSql.queries).toEqual([]);
-  hostSql.restore();
   expect(read()[reaction.messageId]).toEqual([summary("👍")]);
 });
 

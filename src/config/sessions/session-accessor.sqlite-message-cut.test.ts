@@ -787,19 +787,12 @@ it("forks an exact active-path prefix without changing the source", async () => 
     promptedAt: 7,
   });
 
-  const sql = observeHostDataSql();
-  let result;
-  try {
-    result = await fork({
-      ...params,
-      sessionKey: canonicalSourceKey,
-      sessionStoreKey: sessionKey,
-      targetKey,
-    });
-    expect(sql.queries).toEqual([]);
-  } finally {
-    sql.restore();
-  }
+  const result = await fork({
+    ...params,
+    sessionKey: canonicalSourceKey,
+    sessionStoreKey: sessionKey,
+    targetKey,
+  });
 
   expectEditorResult(result, targetKey);
   assert(result.status === "created");

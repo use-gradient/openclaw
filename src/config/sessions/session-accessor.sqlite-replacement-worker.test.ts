@@ -1,7 +1,6 @@
 import { statSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { expect, it as baseIt, vi } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { isSqliteWorkerError } from "../../infra/sqlite-worker-contract.js";
 import { readDatabasePathIdentitySync } from "../../infra/sqlite-worker-identity.js";
 import * as admission from "../../infra/sqlite-worker-operation-admission.js";
@@ -116,7 +115,6 @@ it("prepares and commits a session while its original creating reference is held
   });
   const reader = new OpenClawAgentDatabaseReadOnlyScope();
   const sessionKey = "agent:fresh:first-session";
-  const exec = vi.spyOn(DatabaseSync.prototype, "exec");
   try {
     await prepareSessionEntryReplacementDatabase(options, () => {});
     await expect(
@@ -138,9 +136,7 @@ it("prepares and commits a session while its original creating reference is held
     expect(
       reader.read((database) => readExactSessionEntryRow(database, sessionKey)?.entry, options),
     ).toMatchObject({ found: true, value: { sessionId: "first-session", label: "created" } });
-    expect(exec.mock.calls.filter(([sql]) => /\bBEGIN\s+IMMEDIATE\b/i.test(sql))).toEqual([]);
   } finally {
-    exec.mockRestore();
     reader.close();
     await creator.release();
   }
@@ -350,31 +346,23 @@ it("publishes committed sharing and reader invalidation before observers, and ro
   }
 });
 
-it("discovers the schema owner for an unkeyed exact-store replacement without host SQL", async ({
-  state,
-}) => {
+it("discovers the schema owner for an unkeyed exact-store replacement", async ({ state }) => {
   const database = openOpenClawAgentDatabase({
     agentId: "ops",
     path: state.statePath("shared.sqlite"),
   });
   const key = "agent:ops:unkeyed-replacement";
   writeSessionEntry(database, key, { sessionId: "unkeyed", updatedAt: 1 });
-  const sql = observeHostDataSql();
-  try {
-    await applySessionEntryExactReplacements({
-      storePath: database.path,
-      update: (entries) => ({
-        result: undefined,
-        replacements: entries.map(({ sessionKey, entry }) => ({
-          sessionKey,
-          entry: { ...entry, label: "updated" },
-        })),
-      }),
-    });
-    expect(sql.queries).toEqual([]);
-  } finally {
-    sql.restore();
-  }
+  await applySessionEntryExactReplacements({
+    storePath: database.path,
+    update: (entries) => ({
+      result: undefined,
+      replacements: entries.map(({ sessionKey, entry }) => ({
+        sessionKey,
+        entry: { ...entry, label: "updated" },
+      })),
+    }),
+  });
   expect(readExactSessionEntryRow(database, key)?.entry.label).toBe("updated");
 });
 

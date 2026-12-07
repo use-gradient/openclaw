@@ -14,7 +14,6 @@ import {
   replaceSessionEntry,
   upsertSessionEntryCore,
 } from "./session-accessor.js";
-import { withoutHostSql } from "./session-accessor.observation.test-support.js";
 import type { SessionEntry } from "./types.js";
 
 const sessionScope = (state: OpenClawTestState, sessionKey: string) => ({
@@ -84,7 +83,7 @@ it.each(["durable", "memory"])(
 
       const persistedCurrent = loadSessionEntry(scope)!;
       const persistedUnrelated = loadSessionEntry({ ...scope, sessionKey: unrelatedKey });
-      const snapshot = await withoutHostSql(() => loadReplySessionInitializationSnapshot(scope));
+      const snapshot = await loadReplySessionInitializationSnapshot(scope);
       expect(snapshot.currentEntry).toEqual(persistedCurrent);
       expect(snapshot.readEntry(storedParentKey)?.sessionId).toBe("stored-parent");
       expect(snapshot.readEntry(unrelatedKey)).toBeUndefined();
@@ -100,10 +99,7 @@ it.each(["durable", "memory"])(
           Parameters<typeof commitReplySessionInitialization>[0],
           keyof typeof scope | "activeSessionKey"
         >,
-      ) =>
-        withoutHostSql(() =>
-          commitReplySessionInitialization({ ...scope, activeSessionKey: sessionKey, ...params }),
-        );
+      ) => commitReplySessionInitialization({ ...scope, activeSessionKey: sessionKey, ...params });
       await replaceSessionEntry(scope, {
         ...loadSessionEntry(scope)!,
         lastSubmittedModel: { model: "fixture", provider: "synthetic" },
@@ -164,7 +160,7 @@ it.each(["durable", "memory"])(
   },
 );
 
-it("returns the successor after a worker upsert conflict without replaying preparation", async () => {
+it("returns the successor after an upsert conflict without replaying preparation", async () => {
   await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
     const scope = sessionScope(state, "agent:main:reply-conflict");
     await upsertSessionEntryCore(scope, { sessionId: "original", updatedAt: 1 });

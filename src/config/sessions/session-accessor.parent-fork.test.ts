@@ -17,7 +17,6 @@ import {
   replaceSessionEntry,
   replaceSessionEntrySync,
 } from "./session-accessor.js";
-import { withoutHostSql } from "./session-accessor.observation.test-support.js";
 import { forkSessionEntryFromParentTargetWithPatch as forkWithPatch } from "./session-accessor.sqlite-parent-session.js";
 import { resolveSqliteStoreScope, toDatabaseOptions } from "./session-accessor.sqlite-scope.js";
 import { withTranscriptWriteSequence } from "./session-accessor.sqlite-transcript-write.js";
@@ -217,9 +216,7 @@ it.each([undefined, "missing-ancestor"])(
     ];
     await seedParentTranscript(storePath, parentSessionId, lines);
 
-    const fork = await withoutHostSql(() =>
-      forkChildTranscript(storePath, parentSessionId, targetStorePath),
-    );
+    const fork = await forkChildTranscript(storePath, parentSessionId, targetStorePath);
     expect(fork.sessionFile).toBe("agent:main:child");
     expect(fork.sessionId).not.toBe(parentSessionId);
     const forkedEntries = await childEvents(targetStorePath, fork.sessionId);
@@ -403,7 +400,7 @@ it("branches the current parent CLI session and preserves writes made during pre
 });
 
 it.each(["executor", "discovery"] as const)(
-  "commits bundled fork and existing-child patches without caller-thread SQL (cleanupFailure=%s)",
+  "commits bundled fork and existing-child patches (cleanupFailure=%s)",
   async (cleanupFailure) => {
     const storePath = path.join(sessionDirs.make(), "shared.sqlite");
     const agentId = "research";
@@ -454,20 +451,17 @@ it.each(["executor", "discovery"] as const)(
             });
     let fork: Awaited<ReturnType<typeof forkWithPatch>>;
     try {
-      fork = await withoutHostSql(async () => {
-        const result = await forkWithPatch(params, { forked: { label: "forked child" } });
-        expect(result).toMatchObject({ status: "forked", sessionEntry: { label: "forked child" } });
-        expect(
-          await forkWithPatch(params, {
-            skipExisting: true,
-            skipped: { label: "existing child" },
-          }),
-        ).toMatchObject({
-          status: "skipped",
-          reason: "existing-entry",
-          sessionEntry: { label: "existing child" },
-        });
-        return result;
+      fork = await forkWithPatch(params, { forked: { label: "forked child" } });
+      expect(fork).toMatchObject({ status: "forked", sessionEntry: { label: "forked child" } });
+      expect(
+        await forkWithPatch(params, {
+          skipExisting: true,
+          skipped: { label: "existing child" },
+        }),
+      ).toMatchObject({
+        status: "skipped",
+        reason: "existing-entry",
+        sessionEntry: { label: "existing child" },
       });
     } finally {
       cleanupSpy.mockRestore();

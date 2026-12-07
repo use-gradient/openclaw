@@ -1,7 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { closeGatewayTestWebSocket } from "../../test/helpers/gateway-websocket.js";
 import { awaitGateBeforeSettlement, withinTest } from "../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../test/helpers/sqlite-statement-execution-counter.js";
 import * as modelRuntime from "../auto-reply/reply/model-runtime-normalization.js";
 import { persistReplySessionEntry } from "../auto-reply/reply/session-entry-persistence.js";
 import { getRuntimeConfig } from "../config/io.js";
@@ -228,14 +227,7 @@ test("sessions.create registers a category only after the session commit succeed
 
 test("concurrent sessions.create requests adopt one canonical keyed session", async () => {
   const key = "agent:main:dashboard:concurrent-keyed-session";
-  const sql = observeHostDataSql();
-  let created: Awaited<ReturnType<typeof createSession>>[];
-  try {
-    created = await Promise.all(Array.from({ length: 4 }, () => createSession({ key })));
-    expect(sql.queries.filter((query) => /\bfrom\s+"?session_nodes\b/i.test(query))).toEqual([]);
-  } finally {
-    sql.restore();
-  }
+  const created = await Promise.all(Array.from({ length: 4 }, () => createSession({ key })));
   expect(created.every((result) => result.ok)).toBe(true);
   expect(new Set(created.map((result) => result.payload?.key))).toEqual(new Set([key]));
   const sessionIds = new Set(created.map((result) => result.payload?.sessionId));

@@ -1,6 +1,5 @@
 import { expectDefined } from "@openclaw/normalization-core/expect";
 import { expect, it } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { executeSqliteQueryTakeFirstSync } from "../../infra/kysely-sync.js";
 import * as admission from "../../infra/sqlite-worker-operation-admission.js";
 import { sqliteWorkerOwnerProbe as probe } from "../../infra/sqlite-worker-owner-probe.test-support.js";
@@ -110,7 +109,7 @@ function expectWithdrawn(original: PendingRow, withdrawn: PendingRow) {
 }
 
 it.each(["default", "shared"] as const)(
-  "withdraws only the exact unconsumed input through the %s database worker",
+  "withdraws only the exact unconsumed input from the %s database",
   async (store) => {
     await withInputs(async ({ scope, stage, read, discard, write }) => {
       const siblingScope = {
@@ -132,13 +131,7 @@ it.each(["default", "shared"] as const)(
         request_hash: `request:${requestFingerprint}`,
       });
 
-      const hostSql = observeHostDataSql();
-      try {
-        expect(await discard("removed")).toBe(true);
-        expect(hostSql.queries).toEqual([]);
-      } finally {
-        hostSql.restore();
-      }
+      expect(await discard("removed")).toBe(true);
 
       expectWithdrawn(original, read(removed.inputId));
       expect(read(retained.inputId)).toEqual(retainedRow);

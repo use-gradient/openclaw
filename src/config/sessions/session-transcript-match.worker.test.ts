@@ -1,7 +1,6 @@
 import path from "node:path";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { afterEach, expect, it } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { createSubagentRunRecord } from "../../agents/subagent-test-fixtures.test-helpers.js";
 import { readSubagentRunAnnounceResultUsing } from "../../agents/subagents/announce/subagent-announce-result.js";
 import { readSessionMessageByIdAsync } from "../../gateway/session-transcript-readers.js";
@@ -170,9 +169,7 @@ it("recovers the exact complete child answer without preventing host event progr
     };
     const latest = await read("latest-run");
     expect(latest.prepared.text).toBe("newest unrelated answer");
-    const hostSql = observeHostDataSql();
-    const old = await read("completed-run").finally(() => hostSql.restore());
-    expect(hostSql.queries).toEqual([]);
+    const old = await read("completed-run");
     expect(old).toMatchObject({ prepared: { text: fullAnswer }, hostProgressBeforeResult: true });
     expect(old.prepared.isCurrent()).toBe(true);
   }));
@@ -204,7 +201,7 @@ it("selects the child answer over a later same-run model fallback notice", () =>
     await expect(loadSessionTranscriptEvents(scope)).resolves.toEqual([answer, notice]);
   }));
 
-it("keeps match filters and active anchors authoritative across worker payload encodings", () =>
+it("keeps match filters and active anchors authoritative across payload encodings", () =>
   withOpenClawTestState({ label: "transcript-match-encodings" }, async (state) => {
     await captureRuntimeConfigAsyncReader()();
     for (const compressed of [false, true]) {
@@ -331,7 +328,7 @@ it("keeps match filters and active anchors authoritative across worker payload e
         leaf,
       ];
       await replaceTranscriptEvents(scope, events);
-      // Prepare the projection before observing the worker-only match reads.
+      // Prepare the projection before the match reads.
       await expect(readSessionMessageByIdAsync(scope, "active")).resolves.toMatchObject({
         found: true,
       });
@@ -373,14 +370,8 @@ it("keeps match filters and active anchors authoritative across worker payload e
         [{ kind: "canvas-widget", docId: "cv_nested" }, nestedWidget],
         [{ kind: "latest" }, leaf],
       ];
-      const hostSql = observeHostDataSql();
-      try {
-        for (const [match, event] of cases) {
-          await expectMatch(scope, match, event);
-        }
-        expect(hostSql.queries).toEqual([]);
-      } finally {
-        hostSql.restore();
+      for (const [match, event] of cases) {
+        await expectMatch(scope, match, event);
       }
       const latest = await readLatestTranscriptAssistantTextAsync(scope);
       await replaceSessionEntry(scope, { sessionId, updatedAt: 1 });

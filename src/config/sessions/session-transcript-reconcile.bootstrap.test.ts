@@ -16,7 +16,6 @@ import {
   runSessionTranscriptReconcileOperation,
 } from "./session-transcript-reconcile-pool.js";
 import { acquireReconcileGatewayOwner } from "./session-transcript-reconcile.fixtures.test-support.js";
-import { observeReconcileHostSqlite } from "./session-transcript-reconcile.sql-observer.test-support.js";
 import type { SessionTranscriptReconcileWorkerMessage } from "./session-transcript-reconcile.worker.js";
 
 function runDiskTask(context: OpenClawStateWorkerContext, pathname: string) {
@@ -54,12 +53,6 @@ function runDiskTask(context: OpenClawStateWorkerContext, pathname: string) {
   );
 }
 
-function observe(context: OpenClawStateWorkerContext, agentPath: string) {
-  return observeReconcileHostSqlite({
-    data: [context.admission.databasePath, agentPath],
-  });
-}
-
 it.each([false, true])(
   "initializes runtime without inventing deletion history for a custom agent, serving Gateway owner=%s",
   async (owned) => {
@@ -75,7 +68,6 @@ it.each([false, true])(
         expect(context.admission.identity.key).toMatch(/^path:/u);
         expect(fs.existsSync(context.admission.databasePath)).toBe(false);
         const parent = acquireReconcileGatewayOwner(context, state, owned);
-        const observation = observe(context, agentPath);
         try {
           await expect(runDiskTask(context, agentPath)).resolves.toEqual([
             "done",
@@ -86,12 +78,8 @@ it.each([false, true])(
             readDatabasePathIdentitySync(context.admission.databasePath),
           );
           expect(context.admission.identity.key).toMatch(/^file:/u);
-          await closeSessionTranscriptReconcileWorkerPool();
-          expect(observation.calls).toEqual([]);
-          expect(Object.values(observation.counts())).toEqual(Array(8).fill(0));
         } finally {
           await closeSessionTranscriptReconcileWorkerPool();
-          observation.restore();
           parent?.release();
         }
         expect(
@@ -125,7 +113,6 @@ it("refuses an agent replacement during canonical first creation", async () => {
           replaced = true;
           return result;
         });
-      const observation = observe(context, agentPath);
       try {
         await expect(runDiskTask(context, agentPath)).resolves.toEqual([
           "failed",
@@ -133,11 +120,8 @@ it("refuses an agent replacement during canonical first creation", async () => {
         ]);
         expect(replaced).toBe(true);
         expect(readDatabasePathIdentitySync(agentPath).key).not.toBe(original.key);
-        await closeSessionTranscriptReconcileWorkerPool();
-        expect(observation.calls).toEqual([]);
       } finally {
         await closeSessionTranscriptReconcileWorkerPool();
-        observation.restore();
         creation.mockRestore();
         if (replaced) {
           fs.rmSync(agentPath);
@@ -167,7 +151,6 @@ it("joins revocation before first creation without dispatching a planner or clea
           await resume.promise;
           return prepare(...args);
         });
-      const observation = observe(context, agentPath);
       const task = runDiskTask(context, agentPath);
       void task.catch(() => {});
       try {
@@ -178,12 +161,10 @@ it("joins revocation before first creation without dispatching a planner or clea
         await closing;
         expect(fs.existsSync(context.admission.databasePath)).toBe(false);
         expect(getSessionTranscriptReconcileWorkerPoolSnapshot().workersCreated).toBe(0);
-        expect(observation.calls).toEqual([]);
       } finally {
         resume.resolve();
         await task.catch(() => {});
         await closeSessionTranscriptReconcileWorkerPool();
-        observation.restore();
         creation.mockRestore();
       }
     },

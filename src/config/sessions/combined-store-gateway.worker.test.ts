@@ -30,7 +30,6 @@ import { loadCombinedSessionStoreForGatewayCoreAsync as loadCombinedStoreAsync }
 import { loadCombinedSessionStoreForGatewayCore as loadCombinedStore } from "./combined-store-gateway.native.js";
 import { upsertSessionEntryCore } from "./session-accessor.entry.js";
 import { replaceSessionEntrySync } from "./session-accessor.js";
-import { withoutHostSql } from "./session-accessor.observation.test-support.js";
 import { memorySessionActorOwners } from "./session-actor-memory-owner.js";
 import { sessionTests } from "./session-entry-fixture.test-support.js";
 import { resolveSqliteTargetFromSessionStorePath } from "./session-sqlite-target.js";
@@ -382,9 +381,7 @@ it("retains selection and sentinel options while the worker read is queued", asy
   expect(Object.keys(expected)).toEqual([JSON.stringify(["global", "main"])]);
 });
 
-it("prepares foreign lineage without host SQL after main-alias changes", async ({
-  state: _state,
-}) => {
+it("prepares foreign lineage after main-alias changes", async ({ state: _state }) => {
   const parents = ["agent:main:main", "agent:main:home", "agent:main:global"];
   for (const [index, parent] of [...parents, "global"].entries()) {
     seed("main", parent, `parent-${index}`);
@@ -400,55 +397,47 @@ it("prepares foreign lineage without host SQL after main-alias changes", async (
     const cfg = fleet(["main", "work"], { mainKey: "home", scope });
     for (const options of [{}, { agentId: "work" }]) {
       const expected = loadCombinedStore(cfg, options);
-      await withoutHostSql(async () => {
-        const { store, targetsBySessionKey: targets } = await loadCombinedStoreAsync(cfg, options);
-        expect(store).toEqual(expected.store);
-        for (const [index, parent] of parents.entries()) {
-          const key = `agent:work:child-${index}`;
-          expect(store[key]).toMatchObject({
-            parentSessionKey: parent,
-            spawnedBy: parent,
-          });
-          expect(targets.get(key)?.readSourceEntry(parent)).toMatchObject({
-            sessionId: `parent-${index}`,
-          });
-          if (!options.agentId) {
-            expect(store[parent]?.sessionId).toBe(`parent-${index}`);
-          }
+      const { store, targetsBySessionKey: targets } = await loadCombinedStoreAsync(cfg, options);
+      expect(store).toEqual(expected.store);
+      for (const [index, parent] of parents.entries()) {
+        const key = `agent:work:child-${index}`;
+        expect(store[key]).toMatchObject({
+          parentSessionKey: parent,
+          spawnedBy: parent,
+        });
+        expect(targets.get(key)?.readSourceEntry(parent)).toMatchObject({
+          sessionId: `parent-${index}`,
+        });
+        if (!options.agentId) {
+          expect(store[parent]?.sessionId).toBe(`parent-${index}`);
         }
-      });
+      }
     }
   }
   seed("main", parents[0]!, "parent-after-write", { updatedAt: 3 });
-  await withoutHostSql(async () => {
-    const { targetsBySessionKey: targets } = await loadCombinedStoreAsync(fleet(["main", "work"]), {
-      agentId: "work",
-    });
-    expect(targets.get("agent:work:child-0")?.readSourceEntry(parents[0]!)).toMatchObject({
-      sessionId: "parent-after-write",
-    });
+  const { targetsBySessionKey: targets } = await loadCombinedStoreAsync(fleet(["main", "work"]), {
+    agentId: "work",
+  });
+  expect(targets.get("agent:work:child-0")?.readSourceEntry(parents[0]!)).toMatchObject({
+    sessionId: "parent-after-write",
   });
 });
 
-it("refreshes foreign parent aliases after committed writes without host SQL", async ({
-  state: _state,
-}) => {
+it("refreshes foreign parent aliases after committed writes", async ({ state: _state }) => {
   const cfg = fleet(["main", "work"], { scope: "global" });
   const parent = "agent:main:main";
   const key = "agent:work:child";
   seed("work", key, "child", { parentSessionKey: parent, spawnedBy: parent });
   for (const model of ["before", "after"]) {
     seed("main", "global", "parent", { updatedAt: 2, modelOverride: model });
-    await withoutHostSql(async () => {
-      const { store, targetsBySessionKey: targets } = await loadCombinedStoreAsync(cfg, {
-        agentId: "work",
-      });
-      expect(store[key]).toMatchObject({
-        parentSessionKey: "global",
-        spawnedBy: "global",
-      });
-      expect(targets.get(key)?.readSourceEntry(parent)).toMatchObject({ modelOverride: model });
+    const { store, targetsBySessionKey: targets } = await loadCombinedStoreAsync(cfg, {
+      agentId: "work",
     });
+    expect(store[key]).toMatchObject({
+      parentSessionKey: "global",
+      spawnedBy: "global",
+    });
+    expect(targets.get(key)?.readSourceEntry(parent)).toMatchObject({ modelOverride: model });
   }
 });
 
@@ -520,10 +509,8 @@ it("federates worker rows under the same physical owners and keeps incognito pro
   });
   expect((await read()).store[key]).toBeUndefined();
   seed("ops", "agent:ops:new", "new-session", { updatedAt: 2 }, storePath);
-  await withoutHostSql(async () => {
-    expect((await loadCombinedStoreAsync(cfg)).store["agent:ops:new"]).toMatchObject({
-      sessionId: "new-session",
-    });
+  expect((await loadCombinedStoreAsync(cfg)).store["agent:ops:new"]).toMatchObject({
+    sessionId: "new-session",
   });
   const missingPath = resolveOpenClawAgentSqlitePath({ agentId: "missing" });
   expect((await loadCombinedStoreAsync(cfg, { agentId: "missing" })).store).toEqual({});

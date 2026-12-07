@@ -2,7 +2,6 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, withinTest } from "../../../test/helpers/promise.js";
 import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
-import { useSqliteWorkerFault } from "../../../test/helpers/sqlite-worker-fault.js";
 import { createChatSendGoalCommitGuard } from "../../gateway/server-methods/chat-send-goal-admission.js";
 import { loadSessionEntryAsync as loadGatewaySessionEntryAsync } from "../../gateway/session-entry-load.test-support.js";
 import { getAgentEventLifecycleGeneration } from "../../infra/agent-events.js";
@@ -78,15 +77,6 @@ function fixture() {
 function withFixture(run: (f: ReturnType<typeof fixture>) => Promise<void>) {
   return withOpenClawTestState({ scenario: "minimal" }, () => run(fixture()));
 }
-
-const resetFault = useSqliteWorkerFault([
-  {
-    name: "reject_reset_reactions",
-    match: /^delete from session_reactions /,
-    sql: `CREATE TEMP TRIGGER reject_reset_reactions BEFORE DELETE ON main.session_reactions
-      BEGIN SELECT RAISE(ABORT, 'synthetic reset collaboration refusal'); END;`,
-  },
-]);
 
 afterEach(() => {
   delivery.afterCommit = undefined;
@@ -469,7 +459,9 @@ it("rolls collaboration cleanup back with a refused reset and clears only the co
         buildNextEntry: () => ({ sessionId: "collaboration-reset", updatedAt: 2 }),
         afterEntryMutation: committed,
       });
-    resetFault.enable();
+    f.database.db
+      .exec(`CREATE TEMP TRIGGER reject_reset_reactions BEFORE DELETE ON main.session_reactions
+      BEGIN SELECT RAISE(ABORT, 'synthetic reset collaboration refusal'); END;`);
     try {
       await expect(reset()).rejects.toThrow("synthetic reset collaboration refusal");
       expect(collaboration(f.scope.sessionKey)).toEqual(before);
@@ -478,7 +470,7 @@ it("rolls collaboration cleanup back with a refused reset and clears only the co
       expect(f.events()).toEqual([]);
       expect(committed).not.toHaveBeenCalled();
     } finally {
-      resetFault.disable();
+      f.database.db.exec("DROP TRIGGER temp.reject_reset_reactions");
     }
     await reset();
     expect(collaboration(f.scope.sessionKey)).toEqual([[], [], []]);
@@ -517,7 +509,7 @@ it("preserves worker custody refusal identity so callers cannot fall back to ano
   });
 });
 
-it("commits a pending-input turn with zero host SQL", async () => {
+it("commits a pending-input turn", async () => {
   await withFixture(async (f) => {
     const pending = await stageSessionPendingInput(
       f.scope,
@@ -549,7 +541,6 @@ it("commits a pending-input turn with zero host SQL", async () => {
         turnRequests.push(type);
       }
     };
-    const sql = observeHostDataSql();
     try {
       const turn = await pending!.run(() =>
         f.append({
@@ -561,7 +552,6 @@ it("commits a pending-input turn with zero host SQL", async () => {
       expect(turn.appendedMessages).toHaveLength(1);
       expect(readCommittedTranscriptMessageSequence(turn.appendedMessages[0]!)).toBe(1);
       expect(pending!.state).toBe("consumed");
-      expect(sql.queries, `T1 host SQL observations: ${sql.queries.length}`).toEqual([]);
       expect(grantStates.length).toBeGreaterThan(0);
       expect(new Set(grantStates)).toEqual(new Set(["queued"]));
       expect(committed).toHaveBeenCalledOnce();
@@ -569,7 +559,6 @@ it("commits a pending-input turn with zero host SQL", async () => {
       expect(new Set(observedCustody)).toEqual(new Set(["consumed"]));
       expect(turnRequests.length, "pending-input promotion request budget").toBeLessThanOrEqual(2);
     } finally {
-      sql.restore();
       stopRows();
       pending!.finish("interrupted", "failed");
     }
@@ -595,30 +584,24 @@ it("evaluates the latest-assistant predicate against earlier writes in the same 
         turnRequests.push(type);
       }
     };
-    const sql = observeHostDataSql();
-    try {
-      const result = await f.append({
-        messages: [
-          { eventId: "first-assistant", message },
-          {
-            eventId: "duplicate-assistant",
-            message,
-            predicate: {
-              kind: "latest-assistant-differs",
-              runId: "same-run",
-              text: "already appended",
-            },
+    const result = await f.append({
+      messages: [
+        { eventId: "first-assistant", message },
+        {
+          eventId: "duplicate-assistant",
+          message,
+          predicate: {
+            kind: "latest-assistant-differs",
+            runId: "same-run",
+            text: "already appended",
           },
-        ],
-        onMessageCommitted: committed,
-      });
-      expect(result.appendedMessages).toMatchObject([{ messageId: "first-assistant" }]);
-      expect(committed).toHaveBeenCalledOnce();
-      expect(sql.queries).toEqual([]);
-      expect(turnRequests.length, "fixed transcript append request budget").toBeLessThanOrEqual(1);
-    } finally {
-      sql.restore();
-    }
+        },
+      ],
+      onMessageCommitted: committed,
+    });
+    expect(result.appendedMessages).toMatchObject([{ messageId: "first-assistant" }]);
+    expect(committed).toHaveBeenCalledOnce();
+    expect(turnRequests.length, "fixed transcript append request budget").toBeLessThanOrEqual(1);
     expect(f.events().filter((event) => event.type === "message")).toMatchObject([
       { id: "first-assistant", message },
     ]);

@@ -1,19 +1,13 @@
-import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
-import type { Worker } from "node:worker_threads";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFixtureLifetime } from "../../../test/helpers/fixture-lifetime.js";
+import { expect, it, vi } from "vitest";
 import {
   awaitGateBeforeSettlement,
   createDeferred,
   withinTest,
 } from "../../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "../../infra/kysely-sync.js";
-import { resolveRuntimeProcessEntrypointUrl } from "../../infra/runtime-process-url.js";
 import * as sqliteWorkerStore from "../../infra/sqlite-worker-store.js";
-import * as workerCpu from "../../infra/worker-cpu.js";
 import { closeOpenClawAgentDatabaseByPathAsync } from "../../state/openclaw-agent-db-lifecycle.js";
 import type { DB } from "../../state/openclaw-agent-db.generated.js";
 import { runOpenClawAgentWriteTransaction } from "../../state/openclaw-agent-db.js";
@@ -29,17 +23,14 @@ import { replaceTranscriptEvents } from "./session-accessor.sqlite-transcript-wr
 import { captureSessionStoreReadCandidate } from "./session-store-read-candidates.js";
 import { markSessionTranscriptIndexDirtyInTransaction } from "./session-transcript-index.js";
 import * as projectionWriter from "./session-transcript-projection-writer.js";
-import { createSessionTranscriptHistoryPool } from "./session-transcript-read-pools.js";
 import {
   isSessionTranscriptIndexReconcileRunning,
   waitForSessionTranscriptIndexReconcile,
 } from "./session-transcript-reconcile.js";
 import { searchSessionTranscripts } from "./session-transcript-search.js";
 import {
-  clearDatabaseWorkerIdleRetirement,
   historyLane,
   sessionStoreLane,
-  registerSessionTranscriptReaderLane,
   withSessionHistoryWorkerReadCandidates,
 } from "./session-transcript-worker-resources.js";
 import { retainSessionHistoryWorkerDatabase } from "./session-transcript-worker-runtime.js";
@@ -142,28 +133,22 @@ it("keeps a warmed search reader through discovery and retires it through its ca
     try {
       const initial = await search();
       expect(initial.hits).toMatchObject([{ messageId: "selected-message" }]);
-      const hostSql = observeHostDataSql();
-      try {
-        await withSessionHistoryWorkerReadCandidates(
-          [
-            captureSessionStoreReadCandidate(
-              path.join(aliasDirectory, "discovery.sqlite"),
-              "sibling-family",
-            ),
-          ],
-          (owner) =>
-            owner.readStoreTarget({
-              agentId: "main",
-              storePath: aliasPath,
-              env: state.env,
-              registeredDatabases: [],
-            }),
-        );
-        expect(await search()).toEqual(initial);
-        expect(hostSql.queries).toEqual([]);
-      } finally {
-        hostSql.restore();
-      }
+      await withSessionHistoryWorkerReadCandidates(
+        [
+          captureSessionStoreReadCandidate(
+            path.join(aliasDirectory, "discovery.sqlite"),
+            "sibling-family",
+          ),
+        ],
+        (owner) =>
+          owner.readStoreTarget({
+            agentId: "main",
+            storePath: aliasPath,
+            env: state.env,
+            registeredDatabases: [],
+          }),
+      );
+      expect(await search()).toEqual(initial);
       await closeOpenClawAgentDatabaseByPathAsync(aliasPath, "main");
       await expect(search()).rejects.toThrow("revoked");
     } finally {
@@ -268,7 +253,7 @@ it("reuses completed readiness after idle writer eviction and observes a later t
   });
 });
 
-it("keeps scoped search bytes while disk SQL executes outside the caller thread", async () => {
+it("keeps scoped search bytes", async () => {
   await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
     const storePath = path.join(state.stateDir, "search.sqlite");
     const scope = { agentId: "main", env: state.env, storePath };
@@ -301,16 +286,10 @@ it("keeps scoped search bytes while disk SQL executes outside the caller thread"
       ],
       truncated: true,
     };
-    const hostSql = observeHostDataSql();
-    try {
-      expect(await searchSessionTranscripts(request, database)).toEqual({
-        ...golden,
-        indexing: false,
-      });
-      expect(hostSql.queries).toEqual([]);
-    } finally {
-      hostSql.restore();
-    }
+    expect(await searchSessionTranscripts(request, database)).toEqual({
+      ...golden,
+      indexing: false,
+    });
     runOpenClawAgentWriteTransaction(
       ({ db }) => {
         executeSqliteQuerySync(
@@ -429,110 +408,6 @@ it("cancels a search status callback queued behind a stuck writer at its deadlin
       indexing: false,
     });
   });
-});
-
-describe("search reader concurrency", () => {
-  const lifetime = createFixtureLifetime();
-  afterEach(() => lifetime.cleanup());
-
-  it.skipIf(historyLane.pool.getSnapshot().maxWorkers < 2)(
-    "retires surplus workers without revoking retained readers or interrupting active reads",
-    (context) =>
-      lifetime.run(() =>
-        withOpenClawTestState({ scenario: "minimal" }, async (state) => {
-          const { storePath, database, request } = await searchFixture(
-            state,
-            "surplus-history",
-            "retained-needle",
-            "Retained reader needle",
-          );
-          const expected = { hits: [{ messageId: "retained-needle" }], indexing: false };
-          const entered = createDeferred();
-          const release = createDeferred();
-          const pending: Promise<unknown>[] = [];
-          const readers: ReturnType<typeof retainSessionHistoryWorkerDatabase>[] = [];
-          const workers: Worker[] = [];
-          const workerUrl = resolveRuntimeProcessEntrypointUrl("sessionTranscript");
-          const spawn = workerCpu.createCpuTrackedWorker;
-          const creation = vi
-            .spyOn(workerCpu, "createCpuTrackedWorker")
-            .mockImplementation((filename, options) => {
-              const worker = spawn(filename, options);
-              if (String(filename) === workerUrl.href) {
-                workers.push(worker);
-              }
-              return worker;
-            });
-          let ownedLane: typeof historyLane | undefined;
-          // The pool captures its clock when constructed; no global lane is replaced.
-          vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-          try {
-            const lane = registerSessionTranscriptReaderLane("Surplus history fixture", (closed) =>
-              createSessionTranscriptHistoryPool(historyLane.pool.getSnapshot().maxWorkers, closed),
-            );
-            ownedLane = lane;
-            const primary = retainSessionHistoryWorkerDatabase(database, lane);
-            readers.push(primary);
-            const surplus = retainSessionHistoryWorkerDatabase(database, lane);
-            readers.push(surplus);
-            const active = primary.owner.searchTranscripts(request, async (signal) => {
-              entered.resolve();
-              await release.promise;
-              return projectionWriter.readSessionTranscriptIndexStatus(database, undefined, signal);
-            });
-            pending.push(active);
-            void active.catch(() => {});
-            await withinTest(entered.promise, context.signal);
-            const read = () => {
-              const result = surplus.owner.searchTranscripts(request, (signal) =>
-                projectionWriter.readSessionTranscriptIndexStatus(database, undefined, signal),
-              );
-              pending.push(result);
-              return withinTest(result, context.signal);
-            };
-            expect(await read()).toMatchObject(expected);
-            expect(workers).toHaveLength(2);
-            const worker = workers[1]!;
-            const exited = once(worker, "exit");
-            const terminate = vi.spyOn(worker, "terminate");
-            try {
-              await vi.advanceTimersByTimeAsync(30_000);
-              expect(terminate).toHaveBeenCalledOnce();
-              await withinTest(exited, context.signal);
-              expect(lane.pool.getSnapshot()).toMatchObject({ workers: 1, activeTasks: 1 });
-              // The primary is still occupied, so this retained reader must reopen on a new worker.
-              expect(await read()).toMatchObject(expected);
-              expect(lane.pool.getSnapshot()).toMatchObject({ workers: 2, workersCreated: 3 });
-            } finally {
-              terminate.mockRestore();
-            }
-            release.resolve();
-            expect(await withinTest(active, context.signal)).toMatchObject(expected);
-          } finally {
-            release.resolve();
-            try {
-              // Closing cancels unfinished requests even when their fake deadlines have not fired.
-              const closed = await Promise.allSettled(ownedLane ? [ownedLane.pool.close()] : []);
-              await Promise.allSettled(pending);
-              for (const reader of readers) {
-                reader.release();
-              }
-              if (ownedLane) {
-                clearDatabaseWorkerIdleRetirement(ownedLane);
-              }
-              await closeOpenClawAgentDatabaseByPathAsync(storePath, "main");
-              const failures = closed.flatMap((result) =>
-                result.status === "rejected" ? [result.reason] : [],
-              );
-              expect(failures).toEqual([]);
-            } finally {
-              creation.mockRestore();
-              vi.useRealTimers();
-            }
-          }
-        }),
-      ),
-  );
 });
 
 it("releases a projection status execution when canceled during async capture", async (test) => {

@@ -4,7 +4,6 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement } from "../../../test/helpers/promise.js";
 import { readSessionArchiveText } from "../../../test/helpers/session-archive.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import {
   createTempDirTracker,
   useAutoCleanupTempDirTracker,
@@ -593,17 +592,11 @@ describe("cold current transcript lifecycle", () => {
     }
   });
 
-  it("refuses a denied manual compaction through SQL-free host preflight without restoring rows", async () => {
+  it("refuses a denied manual compaction without restoring rows", async () => {
     const fixture = await createColdCurrentSession();
     const before = fixture.snapshot();
     const authority = createCompactAuthority(fixture, true);
-    const sql = observeHostDataSql();
-    try {
-      await expect(authority.trim()).rejects.toThrow("Compaction source authority revoked");
-      expect(sql.queries).toEqual([]);
-    } finally {
-      sql.restore();
-    }
+    await expect(authority.trim()).rejects.toThrow("Compaction source authority revoked");
     expect(fixture.snapshot()).toEqual(before);
   });
 

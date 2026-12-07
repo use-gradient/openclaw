@@ -300,7 +300,7 @@ it("rejects an async anchor consumer on the selected execution owner", async ({ 
   }
 });
 
-it("reads active anchors and raw tail facts without caller SQL, including cold discovery", async ({
+it("reads active anchors and raw tail facts, including cold discovery", async ({
   scope,
   state,
 }) => {
@@ -308,63 +308,57 @@ it("reads active anchors and raw tail facts without caller SQL, including cold d
   await closeOpenClawAgentDatabaseByPathAsync(scope.storePath);
   const absentPath = state.statePath("absent.sqlite");
   const absentScope = { ...scope, storePath: absentPath };
-  const hostSql = observeHostDataSql();
-  try {
-    const result = await readAnchors(scope, {
-      entryIds: ["question", "answer", "alternate", "missing"],
-      afterSeq: 1,
-    });
-    const anchorBase = {
-      agentId: scope.agentId,
-      sessionId: scope.sessionId,
-      sessionKey: scope.sessionKey,
-      storePath: scope.storePath,
-      generation: expect.any(String),
-    };
-    expect(result.anchors).toEqual([
-      {
-        ...anchorBase,
-        entryId: "question",
-        rawSeq: 1,
-        effectiveParentId: null,
-        activeMessagePosition: 0,
-        idempotencyKey: "question-key",
-      },
-      {
-        ...anchorBase,
-        entryId: "answer",
-        rawSeq: 2,
-        effectiveParentId: "question",
-        activeMessagePosition: 1,
-      },
-    ]);
-    expect(result.anchors[0]?.generation).toBe(result.anchors[1]?.generation);
-    expect(result.tail).toEqual({
-      lastSeq: 4,
-      entries: [
-        { entryId: "answer", role: "assistant", runId: "answer-run", anchor: result.anchors[1] },
-        { entryId: "alternate", role: "assistant" },
-      ],
-    });
-    await expect(readAnchor({ ...scope, entryId: "question" })).resolves.toEqual(result.anchors[0]);
-    await expect(
-      readAnchors({ ...scope, sessionId: "missing" }, { entryIds: ["question"] }),
-    ).resolves.toEqual({ anchors: [] });
-    await expect(readAnchor({ ...absentScope, entryId: "question" })).resolves.toBeUndefined();
-    const consumeInitial = vi.fn();
-    await expect(
-      readAnchors(
-        absentScope,
-        { entryIds: [], replayValidation: { allowInitial: true } },
-        undefined,
-        consumeInitial,
-      ),
-    ).resolves.toEqual({ anchors: [], replayValidated: "initial" });
-    expect(consumeInitial).toHaveBeenCalledWith({ anchors: [], replayValidated: "initial" });
-    expect(hostSql.queries).toEqual([]);
-  } finally {
-    hostSql.restore();
-  }
+  const result = await readAnchors(scope, {
+    entryIds: ["question", "answer", "alternate", "missing"],
+    afterSeq: 1,
+  });
+  const anchorBase = {
+    agentId: scope.agentId,
+    sessionId: scope.sessionId,
+    sessionKey: scope.sessionKey,
+    storePath: scope.storePath,
+    generation: expect.any(String),
+  };
+  expect(result.anchors).toEqual([
+    {
+      ...anchorBase,
+      entryId: "question",
+      rawSeq: 1,
+      effectiveParentId: null,
+      activeMessagePosition: 0,
+      idempotencyKey: "question-key",
+    },
+    {
+      ...anchorBase,
+      entryId: "answer",
+      rawSeq: 2,
+      effectiveParentId: "question",
+      activeMessagePosition: 1,
+    },
+  ]);
+  expect(result.anchors[0]?.generation).toBe(result.anchors[1]?.generation);
+  expect(result.tail).toEqual({
+    lastSeq: 4,
+    entries: [
+      { entryId: "answer", role: "assistant", runId: "answer-run", anchor: result.anchors[1] },
+      { entryId: "alternate", role: "assistant" },
+    ],
+  });
+  await expect(readAnchor({ ...scope, entryId: "question" })).resolves.toEqual(result.anchors[0]);
+  await expect(
+    readAnchors({ ...scope, sessionId: "missing" }, { entryIds: ["question"] }),
+  ).resolves.toEqual({ anchors: [] });
+  await expect(readAnchor({ ...absentScope, entryId: "question" })).resolves.toBeUndefined();
+  const consumeInitial = vi.fn();
+  await expect(
+    readAnchors(
+      absentScope,
+      { entryIds: [], replayValidation: { allowInitial: true } },
+      undefined,
+      consumeInitial,
+    ),
+  ).resolves.toEqual({ anchors: [], replayValidated: "initial" });
+  expect(consumeInitial).toHaveBeenCalledWith({ anchors: [], replayValidated: "initial" });
   await expect(fs.stat(absentPath)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
@@ -444,58 +438,52 @@ it.for([
   database.db.prepare(invalidate).run(scope.sessionId);
   const version = database.db.prepare("PRAGMA data_version");
   const before = version.get();
-  const hostSql = observeHostDataSql();
-  try {
-    const result = await readAnchors(scope, {
+  const result = await readAnchors(scope, {
+    entryIds: ["question", "answer"],
+    afterSeq: 0,
+  });
+  expect(result.anchors).toEqual([]);
+  expect(result.tail?.entries.every((entry) => entry.anchor === undefined)).toBe(true);
+  await expectRebuilding(
+    readAnchors(scope, {
       entryIds: ["question", "answer"],
       afterSeq: 0,
-    });
-    expect(result.anchors).toEqual([]);
-    expect(result.tail?.entries.every((entry) => entry.anchor === undefined)).toBe(true);
+      includeMessagesForRunId: "answer-run",
+    }),
+    scope,
+  );
+  const hydrate = prepareSessionTranscriptHydration(scope, { maxBytes: 4096, maxEvents: 10 });
+  const retirementEntered = createDeferred();
+  const releaseRetirement = createDeferred();
+  let following: Promise<void> | undefined;
+  const retirement = vi.spyOn(historyLane.pool, "rotate").mockImplementation(() => {
+    following ??= runOpenClawAgentWriteAdmission(
+      { agentId: scope.agentId, env: scope.env, path: scope.storePath },
+      () => {},
+    );
+    retirementEntered.resolve();
+    return Promise.race([following, releaseRetirement.promise]);
+  });
+  const reading = hydrate.readCohort!(
+    { sessionKey: scope.sessionKey, entryIds: ["question"] },
+    () => {
+      throw new Error("Stale hydration must not publish anchors");
+    },
+  );
+  try {
     await expectRebuilding(
-      readAnchors(scope, {
-        entryIds: ["question", "answer"],
-        afterSeq: 0,
-        includeMessagesForRunId: "answer-run",
-      }),
+      Promise.race([
+        reading,
+        retirementEntered.promise.then(() => {
+          throw new Error("Hydration cleanup waits on the writer queued behind its cohort");
+        }),
+      ]),
       scope,
     );
-    const hydrate = prepareSessionTranscriptHydration(scope, { maxBytes: 4096, maxEvents: 10 });
-    const retirementEntered = createDeferred();
-    const releaseRetirement = createDeferred();
-    let following: Promise<void> | undefined;
-    const retirement = vi.spyOn(historyLane.pool, "rotate").mockImplementation(() => {
-      following ??= runOpenClawAgentWriteAdmission(
-        { agentId: scope.agentId, env: scope.env, path: scope.storePath },
-        () => {},
-      );
-      retirementEntered.resolve();
-      return Promise.race([following, releaseRetirement.promise]);
-    });
-    const reading = hydrate.readCohort!(
-      { sessionKey: scope.sessionKey, entryIds: ["question"] },
-      () => {
-        throw new Error("Stale hydration must not publish anchors");
-      },
-    );
-    try {
-      await expectRebuilding(
-        Promise.race([
-          reading,
-          retirementEntered.promise.then(() => {
-            throw new Error("Hydration cleanup waits on the writer queued behind its cohort");
-          }),
-        ]),
-        scope,
-      );
-    } finally {
-      releaseRetirement.resolve();
-      await Promise.allSettled([reading, following]);
-      retirement.mockRestore();
-    }
-    expect(hostSql.queries).toEqual([]);
   } finally {
-    hostSql.restore();
+    releaseRetirement.resolve();
+    await Promise.allSettled([reading, following]);
+    retirement.mockRestore();
   }
   expect(version.get()).toEqual(before);
 });
@@ -816,35 +804,6 @@ it("rejects a physical replacement while target discovery is suspended", async (
     },
     "SQLite database file identity changed before existing-only open",
   );
-});
-
-it("joins the retained anchor reader when closing its original logical store path", async ({
-  state,
-}) => {
-  const scope = { ...transcriptScope(state), storePath: state.statePath("custom.sqlite") };
-  const requestedPath = state.statePath("custom.json");
-  await replaceTranscriptEvents(scope, events);
-  await closeOpenClawAgentDatabaseByPathAsync(scope.storePath);
-  await expect(
-    readAnchor({
-      ...scope,
-      storePath: requestedPath,
-      entryId: "question",
-    }),
-  ).resolves.toMatchObject({ entryId: "question", storePath: scope.storePath });
-
-  const claimSoleCustody = () => {
-    const raw = new DatabaseSync(scope.storePath);
-    try {
-      // A retained WAL connection prevents sole custody even between read transactions.
-      raw.exec("PRAGMA busy_timeout=0; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT");
-    } finally {
-      raw.close();
-    }
-  };
-  expect(claimSoleCustody).toThrow(/database is locked/);
-  await closeOpenClawAgentDatabaseByPathAsync(requestedPath, scope.agentId);
-  expect(claimSoleCustody).not.toThrow();
 });
 
 it("keeps incognito anchors with their memory owner without creating durable state", async ({

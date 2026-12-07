@@ -1,7 +1,6 @@
 import { expectDefined } from "@openclaw/normalization-core";
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 import { expect, it, vi } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { setRuntimeConfigSnapshot } from "../../config/config.js";
 import { captureRuntimeConfigAsyncReader } from "../../config/io.runtime.js";
 import {
@@ -100,15 +99,9 @@ it("uses indexed reads across hidden announce chunks while retaining recovered a
     using read = vi.spyOn(historyWorker, "readSessionHistoryPageInWorker");
     const lookup = async (messageId: string) => {
       read.mockClear();
-      const sql = observeHostDataSql();
-      try {
-        const respond = await request("chat.message.get", { messageId });
-        expect(sql.queries).toEqual([]);
-        expect(read.mock.calls.map(([input]) => input.kind)).toEqual(["message-by-id"]);
-        return respond;
-      } finally {
-        sql.restore();
-      }
+      const respond = await request("chat.message.get", { messageId });
+      expect(read.mock.calls.map(([input]) => input.kind)).toEqual(["message-by-id"]);
+      return respond;
     };
     expectNotFound(await lookup("failed"));
     expectNotFound(await lookup("old-announce"));

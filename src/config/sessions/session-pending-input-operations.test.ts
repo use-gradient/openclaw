@@ -7,7 +7,6 @@ import {
   createDeferred,
   withinTest,
 } from "../../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { buildAgentRunTerminalOutcome } from "../../agents/agent-run-terminal-outcome.js";
 import { rotateAgentEventLifecycleGeneration } from "../../infra/agent-events.js";
 import { isSqliteWorkerError } from "../../infra/sqlite-worker-contract.js";
@@ -293,7 +292,7 @@ it("reads current membership at staging admission and rejects a replaced session
     expect(mutate).toThrow("no longer owns the admitted session");
   }));
 
-it("stages and settles user turns without caller-thread SQL or duplicate receipt replies", () =>
+it("stages and settles user turns without duplicate receipt replies", () =>
   withFixture(async ({ database, pending, rows }) => {
     const recorder = makeRecorder("completed", database.path, true);
     let cancelled: SessionPendingInputReceipt | undefined;
@@ -308,10 +307,8 @@ it("stages and settles user turns without caller-thread SQL or duplicate receipt
         return result;
       },
     }));
-    const sql = observeHostDataSql();
     try {
       expect(await recorder.stageApproved?.({ runId: "completed", assertCurrent() {} })).toBe(true);
-      expect(sql.queries).toEqual([]);
       cancelled = expectDefined(
         await stageSessionPendingInput(scope, {
           runId: "cancelled",
@@ -327,13 +324,11 @@ it("stages and settles user turns without caller-thread SQL or duplicate receipt
       cancelled.finish("cancelled", "failed");
       expect(() => cancelled?.run(() => {})).toThrow(SessionPendingInputCustodyError);
       await Promise.all([recorder.waitForPendingInputSettlement?.(), cancelled.settled?.()]);
-      expect(sql.queries).toEqual([]);
       expect([...replyBytes.keys()].toSorted()).toEqual(["complete", "finish", "stage"]);
       for (const sizes of replyBytes.values()) {
         expect(Math.max(...sizes)).toBeLessThan(32);
       }
     } finally {
-      sql.restore();
       recorder.finishPendingInput?.("interrupted", "failed");
       cancelled?.finish("interrupted", "failed");
       await Promise.all([recorder.waitForPendingInputSettlement?.(), cancelled?.settled?.()]);

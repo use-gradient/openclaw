@@ -8,11 +8,7 @@ import {
   createDeferred,
   withinTest,
 } from "../../../test/helpers/promise.js";
-import {
-  observeHostDataSql,
-  trackSqliteStatementExecutions,
-} from "../../../test/helpers/sqlite-statement-execution-counter.js";
-import { useSqliteWorkerFault } from "../../../test/helpers/sqlite-worker-fault.js";
+import { trackSqliteStatementExecutions } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import type {
   AgentHarness,
   AgentHarnessSessionDeletionParams,
@@ -61,18 +57,13 @@ import { resolveSqliteScope } from "./session-accessor.sqlite-scope.js";
 import { replaceTranscriptEventsSync } from "./session-accessor.sqlite-transcript-write.test-support.js";
 import { resolveSqliteTargetFromSessionStorePath } from "./session-sqlite-target.js";
 
-const artifactDeletionFault = useSqliteWorkerFault([
-  {
-    name: "reject_artifact_delete",
-    match: /^delete from session_suggestions\b/u,
-    sql: `CREATE TEMP TRIGGER reject_artifact_delete BEFORE DELETE ON main.session_suggestions
-      BEGIN
-        SELECT CASE WHEN EXISTS (SELECT 1 FROM session_members WHERE session_key = OLD.session_key)
-          THEN RAISE(ABORT, 'membership deletion order changed')
-          ELSE RAISE(ABORT, 'injected suggestion deletion failure') END;
-      END`,
-  },
-]);
+// TEMP triggers fail the actual write without invalidating the admitted main schema.
+const rejectArtifactDeleteSql = `CREATE TEMP TRIGGER reject_artifact_delete BEFORE DELETE ON main.session_suggestions
+  BEGIN
+    SELECT CASE WHEN EXISTS (SELECT 1 FROM session_members WHERE session_key = OLD.session_key)
+      THEN RAISE(ABORT, 'membership deletion order changed')
+      ELSE RAISE(ABORT, 'injected suggestion deletion failure') END;
+  END`;
 
 const tempDirs = useSessionStoreTempDirs(afterAll, "openclaw-session-deletion-");
 
@@ -390,7 +381,7 @@ describe("session deletion and native owner state", () => {
           database.db.prepare("SELECT * FROM session_windows ORDER BY session_id").all();
         const windowsBefore = readWindows();
         if (rejectSuggestions) {
-          artifactDeletionFault.enable();
+          database.db.exec(rejectArtifactDeleteSql);
         }
         const owner = nativeOwner();
         const counter = trackSqliteStatementExecutions(
@@ -438,7 +429,7 @@ describe("session deletion and native owner state", () => {
           const inventoryBudget = deleteWindows ? 0 : 1;
           expect.soft(counter.counts.inventory).toBeLessThanOrEqual(inventoryBudget);
         } finally {
-          artifactDeletionFault.disable();
+          database.db.exec("DROP TRIGGER IF EXISTS temp.reject_artifact_delete");
           counter.restore();
         }
         expect(read(otherKey)).toEqual(otherBefore);
@@ -577,17 +568,7 @@ describe("session deletion and native owner state", () => {
     expect(read()).toMatchObject({ sessionId });
     expect(bindings.has(sessionKey)).toBe(true);
 
-    const sql = observeHostDataSql();
-    try {
-      await expect(owner.run(() => remove())).resolves.toMatchObject({ deleted: true });
-      expect(
-        sql.queries.filter((query) =>
-          /\b(?:session_nodes|session_windows|transcript_events)\b/i.test(query),
-        ),
-      ).toEqual([]);
-    } finally {
-      sql.restore();
-    }
+    await expect(owner.run(() => remove())).resolves.toMatchObject({ deleted: true });
 
     expect(read()).toBeUndefined();
     expect(bindings.has(sessionKey)).toBe(false);

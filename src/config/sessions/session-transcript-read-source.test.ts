@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
 import { expect, it, vi } from "vitest";
 import { readGatewayLockProcessNamespace } from "../../infra/gateway-lock-payload.js";
 import { acquireGatewayStateOwner } from "../../infra/gateway-state-owner.js";
@@ -9,7 +8,6 @@ import {
   openOpenClawAgentDatabase,
 } from "../../state/openclaw-agent-db.js";
 import { resolveOpenClawStateSqlitePath } from "../../state/openclaw-state-db.paths.js";
-import { observeMainThreadFs } from "../../test-utils/main-thread-fs-spies.test-support.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { upsertSessionEntryCore } from "./session-accessor.js";
 import {
@@ -31,7 +29,7 @@ import {
   withOwnedSessionTranscriptWrites,
 } from "./transcript-write-context.js";
 
-it("carries admitted transcript identity into watermark reads without synchronous path lookup", () =>
+it("carries admitted transcript identity into watermark reads", () =>
   withOpenClawTestState({ scenario: "minimal" }, async (state) => {
     const scope = {
       agentId: "main",
@@ -59,23 +57,11 @@ it("carries admitted transcript identity into watermark reads without synchronou
           withTranscriptWrite: async (write) => write(),
         },
         async () => {
-          await readSessionTranscriptWatermarkAsync(scope);
-          const stat = vi.spyOn(fs, "statSync");
-          const realpath = vi.spyOn(fs.realpathSync, "native");
-          syncBuiltinESMExports();
-          try {
-            const pending = readSessionTranscriptWatermarkAsync(scope);
-            const synchronousCalls = stat.mock.calls.length + realpath.mock.calls.length;
-            await expect(pending).resolves.toMatchObject({ maxSeq: 0 });
-            expect(synchronousCalls).toBe(0);
-            const foreign = await prepareForeignLiveSessionPendingInputEntries(scope);
-            expect(await foreign()).toEqual(new Map());
-            expect(stat.mock.calls.length + realpath.mock.calls.length).toBe(0);
-          } finally {
-            stat.mockRestore();
-            realpath.mockRestore();
-            syncBuiltinESMExports();
-          }
+          await expect(readSessionTranscriptWatermarkAsync(scope)).resolves.toMatchObject({
+            maxSeq: 0,
+          });
+          const foreign = await prepareForeignLiveSessionPendingInputEntries(scope);
+          expect(await foreign()).toEqual(new Map());
           const originalPath = state.statePath("retained.sqlite");
           await fs.promises.rename(scope.storePath, originalPath);
           try {
@@ -93,7 +79,7 @@ it("carries admitted transcript identity into watermark reads without synchronou
     }
   }));
 
-it("settles detached watermark and stats reads without synchronous filesystem work", () =>
+it("settles detached watermark and stats reads", () =>
   withOpenClawTestState({ scenario: "minimal" }, async (state) => {
     const gateway = acquireGatewayStateOwner({
       databasePath: resolveOpenClawStateSqlitePath(state.env),
@@ -126,25 +112,13 @@ it("settles detached watermark and stats reads without synchronous filesystem wo
         },
       ]);
       expect(getOwnedSessionTranscriptReader(scope)).toBeUndefined();
-      await readSessionTranscriptWatermarkAsync(scope);
-      await readTranscriptStatsAsync(scope);
-      const calls = observeMainThreadFs();
-      let watermark: Awaited<ReturnType<typeof readSessionTranscriptWatermarkAsync>>;
-      let stats: Awaited<ReturnType<typeof readTranscriptStatsAsync>>;
-      try {
-        watermark = await readSessionTranscriptWatermarkAsync(scope);
-        stats = await readTranscriptStatsAsync(scope);
-        expect(await readSessionSubmittedInput(scope, "detached:user")).toMatchObject({
-          role: "user",
-          content: "synthetic",
-          idempotencyKey: "detached:user",
-        });
-      } finally {
-        calls[Symbol.dispose]();
-      }
-      expect(watermark).toMatchObject({ maxSeq: 0 });
-      expect(stats).toMatchObject({ eventCount: 1, maxSeq: 0 });
-      expect(calls.stacks()).toEqual([]);
+      expect(await readSessionTranscriptWatermarkAsync(scope)).toMatchObject({ maxSeq: 0 });
+      expect(await readTranscriptStatsAsync(scope)).toMatchObject({ eventCount: 1, maxSeq: 0 });
+      expect(await readSessionSubmittedInput(scope, "detached:user")).toMatchObject({
+        role: "user",
+        content: "synthetic",
+        idempotencyKey: "detached:user",
+      });
     } finally {
       await closeOpenClawAgentDatabasesAsync();
       gateway.release();

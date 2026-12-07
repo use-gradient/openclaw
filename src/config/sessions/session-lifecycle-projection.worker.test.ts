@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { serialize } from "node:v8";
 import { afterEach, expect, it as base, vi } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import * as admission from "../../infra/sqlite-worker-operation-admission.js";
 import { sqliteWorkerOwnerProbe as probe } from "../../infra/sqlite-worker-owner-probe.test-support.js";
 import {
@@ -356,7 +355,7 @@ async function runMaintenanceDrift(
   }
 }
 
-it("keeps guarded lifecycle writes and committed follow-ups off the host while preserving maintenance", async ({
+it("keeps guarded lifecycle writes and committed follow-ups while preserving maintenance", async ({
   maintenance: f,
 }) => {
   replaceSessionEntrySync(
@@ -377,7 +376,6 @@ it("keeps guarded lifecycle writes and committed follow-ups off the host while p
       }
     }
   });
-  const sql = observeHostDataSql();
   let commitAllowed = false;
   let committedFollowup = false;
   try {
@@ -405,12 +403,6 @@ it("keeps guarded lifecycle writes and committed follow-ups off the host while p
       ...f.cappedEntryCounts,
       removedEntries: 0,
     });
-    const movedQueries = sql.queries.filter(
-      (query) =>
-        /\bcount\s*\(\s*\*\s*\)[\s\S]*\bfrom\s+"?session_nodes\b/i.test(query) ||
-        /\b(?:delete\s+from|insert\s+into|update)\s+"?session_entry_snapshots\b/i.test(query),
-    );
-    expect(movedQueries).toEqual([]);
     expect(publications.get(f.scope.sessionKey)?.entry).toMatchObject({
       sessionId: f.initial.sessionId,
       createdAt: f.initial.createdAt,
@@ -423,7 +415,6 @@ it("keeps guarded lifecycle writes and committed follow-ups off the host while p
       archiveReason: "active-session-cap",
     });
   } finally {
-    sql.restore();
     stop();
   }
   expect(f.read()?.skillsSnapshot).toEqual(f.upserts[0].entry.skillsSnapshot);

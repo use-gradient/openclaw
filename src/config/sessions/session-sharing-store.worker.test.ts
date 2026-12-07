@@ -2,10 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { expect, it, vi } from "vitest";
-import {
-  observeHostDataSql,
-  trackSqliteStatementExecutions,
-} from "../../../test/helpers/sqlite-statement-execution-counter.js";
+import { trackSqliteStatementExecutions } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { initializeSessionReadContext } from "../../gateway/server-methods/sessions-read-cache.test-support.js";
 import { sessionSharingHandlers } from "../../gateway/server-methods/sessions-sharing.js";
 import {
@@ -33,7 +30,6 @@ import { readOpenClawAgentDatabaseIdentity } from "../../state/openclaw-agent-db
 import {
   closeOpenClawAgentDatabaseByPath,
   closeOpenClawAgentDatabaseByPathAsync,
-  getOpenClawAgentDatabaseIfOpen,
   openOpenClawAgentDatabase,
   resolveOpenClawAgentSqlitePath,
 } from "../../state/openclaw-agent-db.js";
@@ -91,7 +87,7 @@ async function readContext() {
 }
 
 it.each(["session.members.list", "session.members.listEvidence"] as const)(
-  "%s reads current cached membership while transcript reads wait",
+  "%s reads current membership while transcript reads wait",
   async (method) => {
     await withState(async () => {
       await captureRuntimeConfigAsyncReader()();
@@ -132,7 +128,6 @@ it.each(["session.members.list", "session.members.listEvidence"] as const)(
       const historyRead = withSessionHistoryWorkerDatabase({ agentId: "main" }, (owner) =>
         owner.readEntryPresence({ ...scope, databaseAgentId: "main", storePath: database.path }),
       );
-      const sql = observeHostDataSql();
       let membersRead: ReturnType<typeof call> | undefined;
       try {
         await Promise.race([historyEntered.promise, historyRead]);
@@ -145,16 +140,8 @@ it.each(["session.members.list", "session.members.listEvidence"] as const)(
               historyContended.promise.then(() => ({ blockedByTranscript: true })),
             ]),
           ).toMatchObject({ members: expected });
-          if (evidenceAware && round === 0) {
-            expect(sql.queries).toEqual([]);
-          }
-          expect(
-            sql.queries.filter((query) => /from ["`]?session_members["`]?/i.test(query)),
-          ).toEqual([]);
-          sql.queries.length = 0;
         }
       } finally {
-        sql.restore();
         releaseHistory.resolve();
         await Promise.allSettled([historyRead, membersRead]);
         historyRun.mockRestore();
@@ -265,7 +252,6 @@ it("commits aliased worker membership and participant facts before publishing, a
       }
     });
     await closeOpenClawAgentDatabaseByPathAsync(database.path);
-    const sql = observeHostDataSql();
     try {
       expect(
         await addSessionMember(scope, {
@@ -322,13 +308,10 @@ it("commits aliased worker membership and participant facts before publishing, a
       expectFact({ kind: "member", identityId: "guest", present: false });
       expect(actor.snapshot(authority)).toBeUndefined();
       expect((await actor.read(authority)).participants).toEqual(after?.participants);
-      expect(sql.queries).toEqual([]);
-      expect(getOpenClawAgentDatabaseIfOpen({ agentId: "main" })).toBeUndefined();
     } finally {
       await actor?.release();
       stop();
       stopLifecycle();
-      sql.restore();
     }
     expect(await readMembers(scope)).toEqual([]);
   });

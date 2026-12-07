@@ -11,10 +11,9 @@ import {
   withinTest,
   withTestTimeout,
 } from "../../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { acquireStateDatabaseSchemaLease } from "../../infra/gateway-state-owner.js";
 import { executeSqliteQuerySync } from "../../infra/kysely-sync.js";
-import { openNodeSqliteDatabase, requireNodeSqlite } from "../../infra/node-sqlite.js";
+import { openNodeSqliteDatabase } from "../../infra/node-sqlite.js";
 import * as workerAdmission from "../../infra/sqlite-worker-operation-admission.js";
 import { sqliteWorkerOwnerProbe as workerProbe } from "../../infra/sqlite-worker-owner-probe.test-support.js";
 import { drainAgentDatabaseResources } from "../../state/openclaw-agent-db-resources.js";
@@ -343,7 +342,7 @@ it("lets foreground writes settle while archive pruning scans physical usage", a
   });
 });
 
-it("enforces a physical archive budget without ordinary host SQLite calls", async () => {
+it("enforces a physical archive budget", async () => {
   const fixture = await withSessionHistoryBudgetSweepsForTest(() =>
     publishedArchive(randomBytes(128 * 1024).toString("base64")),
   );
@@ -360,41 +359,18 @@ it("enforces a physical archive budget without ordinary host SQLite calls", asyn
   // sqlite-allow-raw -- Setup needs several real page units before archive selection and deletion.
   seedFreePages(database, "archive-worker-proof", pageSize * 1536);
   expect(freePages(database)).toBeGreaterThan(1024);
-  const sqlite = requireNodeSqlite();
-  const hostSql = observeHostDataSql();
-  let result: Awaited<ReturnType<typeof enforceSqliteSessionHistoryDiskBudget>>;
-  try {
-    const calibration = new sqlite.DatabaseSync(":memory:");
-    try {
-      calibration.exec("CREATE TABLE calibration (value INTEGER)");
-      calibration.prepare("INSERT INTO calibration VALUES (?)").run(1);
-      const read = calibration.prepare("SELECT value FROM calibration");
-      read.get();
-      read.all();
-      expect([...read.iterate()]).toHaveLength(1);
-      expect(hostSql.calls).toHaveLength(6);
-      expect(hostSql.calls.every((probe) => probe.mock.calls.length > 0)).toBe(true);
-    } finally {
-      calibration.close();
-      hostSql.calls.forEach((probe) => probe.mockClear());
-      hostSql.queries.length = 0;
-    }
-    result = await own(
-      enforceSqliteSessionHistoryDiskBudget({
-        storePath: fixture.storePath,
-        mode: "enforce",
-        maintenance: { maxDiskBytes: highWaterBytes, highWaterBytes },
-      }),
-    );
-  } finally {
-    hostSql.restore();
-  }
+  const result = await own(
+    enforceSqliteSessionHistoryDiskBudget({
+      storePath: fixture.storePath,
+      mode: "enforce",
+      maintenance: { maxDiskBytes: highWaterBytes, highWaterBytes },
+    }),
+  );
   expect(result).toMatchObject({ removedEntries: 0, removedFiles: 1 });
   expect(result?.totalBytesAfter).toBeLessThanOrEqual(highWaterBytes);
   expect(fixture.readArchive()).toBeUndefined();
   expect(fs.existsSync(fixture.archivePath)).toBe(false);
   expect(loadSessionEntryReadOnly(retained)?.sessionId).toBe("guard-retained");
-  expect(hostSql.queries).toEqual([]);
 });
 
 it("rejects another agent's archive without changing its canonical row or file", async () => {

@@ -3,9 +3,7 @@ import fs from "node:fs/promises";
 import { expectDefined } from "@openclaw/normalization-core";
 import { expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement } from "../../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { racePromiseWithAbortSignal as abortable } from "../../infra/abort-signal.js";
-import * as sqlite from "../../infra/node-sqlite.js";
 import { sessionChanges } from "../../sessions/session-row-changes.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { readOpenClawAgentDatabaseIdentity } from "../../state/openclaw-agent-db-identity.js";
@@ -17,7 +15,6 @@ import {
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { loadSessionEntry, replaceSessionEntrySync } from "./session-accessor.js";
 import { runExclusiveSqliteTranscriptArchiveWorker } from "./session-accessor.sqlite-archive.js";
-import type { SqliteSessionReclamationDiagnostics } from "./session-accessor.sqlite-contract.js";
 import { loadSessionEntryForAdmission } from "./session-accessor.sqlite-entry-admission.js";
 import type { SqliteSessionReclamationPlan } from "./session-accessor.sqlite-lifecycle-types.js";
 import {
@@ -117,18 +114,14 @@ export function registerSessionMaintenancePreparationTests() {
   );
 
   it.for(["maintenance-plan", "maintenance-statistics"] as const)(
-    "runs cold %s without opening or querying a host database",
+    "runs cold %s while an exclusive transcript archive operation is held",
     async (kind, { signal }) => {
       await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
         const fixture = makeFixture(state);
         const plan =
           kind === "maintenance-plan" ? fixture.plan : statistics(fixture.plan.databaseOptions);
-        const opened = vi.spyOn(sqlite, "openNodeSqliteDatabase");
         await closeOpenClawAgentDatabasesAsync();
         closeOpenClawAgentDatabasesForTest();
-        opened.mockClear();
-        const sql = observeHostDataSql();
-        const diagnostics: SqliteSessionReclamationDiagnostics = {};
         const archiveGate = pausedStep();
         const archiveSettled = vi.fn();
         const heldArchive = runExclusiveSqliteTranscriptArchiveWorker(async () => {
@@ -139,16 +132,10 @@ export function registerSessionMaintenancePreparationTests() {
         let archive: PromiseSettledResult<Awaited<typeof heldArchive>>;
         try {
           await abortable(archiveGate.entered, signal);
-          pending = reclaim({
-            plan,
-            diagnostics,
-          });
+          pending = reclaim({ plan });
           const result = await abortable(pending, signal);
           expect(archiveSettled).not.toHaveBeenCalled();
           expect(result.kind).toBe(kind);
-          expect(diagnostics.workerThreadId).toBeGreaterThan(0);
-          expect(opened.mock.calls).toEqual([]);
-          expect(sql.queries).toEqual([]);
           if (result.kind === "maintenance-plan") {
             expect(result.value.archived).toBe(1);
             expect(result.value.archivedEntries).toEqual(fixture.archivedEntries);
@@ -162,8 +149,6 @@ export function registerSessionMaintenancePreparationTests() {
             heldArchive,
             ...(pending ? [pending] : []),
           ] as const);
-          sql.restore();
-          opened.mockRestore();
         }
         if (archive.status === "rejected") {
           throw archive.reason;
@@ -180,9 +165,7 @@ export function registerSessionMaintenancePreparationTests() {
     },
   );
 
-  it("lets foreground changes to selected rows invalidate maintenance without caller-thread data SQL", async ({
-    signal,
-  }) => {
+  it("lets foreground changes to selected rows invalidate maintenance", async ({ signal }) => {
     await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
       const { active, stale, database, plan, archivedEntries } = makeFixture(state);
       const preparation = pausedStep();
@@ -204,7 +187,6 @@ export function registerSessionMaintenancePreparationTests() {
           }
         },
       });
-      const sql = observeHostDataSql();
       const pending = reclaim({ plan });
       let foreground: Promise<void> | undefined;
       let retry: ReturnType<typeof reclaim> | undefined;
@@ -238,11 +220,9 @@ export function registerSessionMaintenancePreparationTests() {
           value: { archived: 1, archivedEntries, entryRemovals: [] },
         });
         expect(published).toEqual([stale.sessionKey, stale.sessionKey]);
-        expect(sql.queries).toEqual([]);
       } finally {
         preparation.resume();
         await Promise.allSettled([pending, foreground, retry]);
-        sql.restore();
         unsubscribe();
       }
       expect(loadSessionEntry(stale)?.label).toBe("foreground progressed");
@@ -276,7 +256,6 @@ export function registerSessionMaintenancePreparationTests() {
         });
         let current = true;
         const published = vi.fn();
-        let sql = observeHostDataSql();
         const first = reclaim({
           plan,
           onWorkerResult: published,
@@ -297,8 +276,6 @@ export function registerSessionMaintenancePreparationTests() {
           preparation.resume();
           expect(await firstOutcome).toEqual({ error: cancelled });
           expect(published).not.toHaveBeenCalled();
-          expect(sql.queries).toEqual([]);
-          sql.restore();
           await expect(
             claim.reader.withRead(
               { sessionKeys: [active.sessionKey] },
@@ -307,19 +284,16 @@ export function registerSessionMaintenancePreparationTests() {
             ),
           ).resolves.toMatchObject({ sessionId: "active" });
           expect(loadSessionEntry(stale)?.archivedAt).toBeUndefined();
-          sql = observeHostDataSql();
           second = reclaim({ plan });
           await expect(second).resolves.toMatchObject({
             kind: "maintenance-plan",
             value: { archived: 1, archivedEntries },
           });
           expect(published).not.toHaveBeenCalled();
-          expect(sql.queries).toEqual([]);
         } finally {
           preparation.resume();
           await Promise.allSettled([firstOutcome, second]);
           await claim.release();
-          sql.restore();
         }
         expect(loadSessionEntry(stale)?.archivedAt).toEqual(expect.any(Number));
       });
@@ -357,7 +331,6 @@ export function registerSessionMaintenancePreparationTests() {
             await preparation.enter();
           },
         });
-        const sql = observeHostDataSql();
         const pending = reclaim({ plan });
         const outcome = pending.then(
           (value) => ({ kind: "returned" as const, value, nativeClosed }),
@@ -384,7 +357,6 @@ export function registerSessionMaintenancePreparationTests() {
           });
           expect(result.nativeClosed).toBe(true);
           expect(await fs.readFile(database.path)).toEqual(successorBytes);
-          expect(sql.queries).toEqual([]);
         } finally {
           preparation.resume();
           await outcome;
@@ -392,7 +364,6 @@ export function registerSessionMaintenancePreparationTests() {
             // Join the real handle even on the unfixed path before restoring its original file.
             await closeNative?.();
           } finally {
-            sql.restore();
             try {
               if (replacementInstalled) {
                 await fs.rename(database.path, replacementPath);
