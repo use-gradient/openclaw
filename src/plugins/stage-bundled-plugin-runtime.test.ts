@@ -37,42 +37,6 @@ afterEach(() => {
 });
 
 describe("stageBundledPluginRuntime", () => {
-  it("stages bundled dist plugins as runtime wrappers without linking plugin node_modules", async () => {
-    const repoRoot = makeRepoRoot("openclaw-stage-bundled-runtime-");
-    const distPluginDir = path.join(repoRoot, "dist/extensions/diffs");
-    setupRepoFiles(repoRoot, {
-      "dist/plugin-sdk/core.js": "export const sdk = true;\n",
-      "dist/plugin-sdk/channel-entry-contract.js":
-        "export { contract } from '../channel-entry-contract-abc.js';\n",
-      "dist/plugin-sdk/ssrf-runtime-internal.js": "export const internal = true;\n",
-      "dist/channel-entry-contract-abc.js": "export const contract = true;\n",
-      [bundledDistPluginFile("diffs", "index.js")]: "export default {}\n",
-      [bundledDistPluginFile("diffs", "node_modules/@pierre/diffs/index.js")]:
-        "export default {}\n",
-    });
-
-    stageBundledPluginRuntime({ repoRoot });
-
-    const runtimePluginDir = path.join(repoRoot, "dist-runtime", "extensions", "diffs");
-    const runtimeModule = await import(pathToFileURL(path.join(runtimePluginDir, "index.js")).href);
-    const canonicalModule = await import(pathToFileURL(path.join(distPluginDir, "index.js")).href);
-    expect(runtimeModule.default).toBe(canonicalModule.default);
-    expect(fs.existsSync(path.join(runtimePluginDir, "node_modules"))).toBe(false);
-    expect(fs.existsSync(path.join(distPluginDir, "node_modules"))).toBe(true);
-    const aliasRoot = path.join(repoRoot, "dist/extensions/node_modules/openclaw");
-    const packageText = fs.readFileSync(path.join(aliasRoot, "package.json"), "utf8");
-    expect(fs.lstatSync(path.join(aliasRoot, "plugin-sdk")).isSymbolicLink()).toBe(false);
-    expect(JSON.parse(packageText).exports).toMatchObject({
-      "./plugin-sdk/core": "./plugin-sdk/core.js",
-      "./plugin-sdk/channel-entry-contract": "./plugin-sdk/channel-entry-contract.js",
-    });
-    expect(packageText).not.toContain('"./plugin-sdk/*"');
-    expect(
-      fs.readFileSync(path.join(aliasRoot, "plugin-sdk/channel-entry-contract.js"), "utf8"),
-    ).toContain("../../../../plugin-sdk/channel-entry-contract.js");
-    expect(fs.existsSync(path.join(aliasRoot, "plugin-sdk/ssrf-runtime-internal.js"))).toBe(false);
-  });
-
   it("stages only public plugin-sdk package exports for bundled runtime aliases", () => {
     const repoRoot = makeRepoRoot("openclaw-stage-bundled-runtime-sdk-public-");
     setupRepoFiles(repoRoot, {

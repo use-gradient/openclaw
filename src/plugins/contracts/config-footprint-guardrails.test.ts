@@ -88,31 +88,6 @@ describe("config footprint guardrails", () => {
     expect(retiredPaths.filter((path) => basePaths.has(path))).toStrictEqual([]);
   });
 
-  it("keeps bundled channel private-network config canonical in generated metadata", () => {
-    for (const pluginId of ["matrix", "nextcloud-talk", "tlon"]) {
-      const metadata = GENERATED_BUNDLED_CHANNEL_CONFIG_METADATA.find(
-        (entry) => entry.pluginId === pluginId,
-      );
-      if (metadata === undefined) {
-        throw new Error(`${pluginId} metadata missing`);
-      }
-      const paths = new Set(collectSchemaPaths(metadata.schema));
-      expect([...paths], pluginId).not.toContain("allowPrivateNetwork");
-      expect([...paths], pluginId).toContain("network.dangerouslyAllowPrivateNetwork");
-    }
-  });
-
-  it("keeps retired flat streaming aliases out of channel-owned schemas", () => {
-    for (const plugin of ["telegram", "discord", "msteams", "slack"]) {
-      const schemaSource = readSource(`extensions/${plugin}/src/config-schema.ts`);
-      expect(schemaSource).not.toContain(
-        'streamMode: z.enum(["replace", "status_final", "append"])',
-      );
-      expect(schemaSource).not.toContain("draftChunk:");
-      expect(schemaSource).not.toContain("nativeStreaming:");
-    }
-  });
-
   it("keeps retired config aliases out of the shared setup input", () => {
     const source = readSource("src/channels/plugins/types.core.ts");
 

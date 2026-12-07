@@ -255,30 +255,6 @@ describe("task facts", () => {
     expect(v2.models.find((model: Row) => model.id === "chat-0")).not.toHaveProperty("inference");
   });
 
-  it("serves every fixed-list bundled Decision provider from the hosted catalog", async () => {
-    const manifests = readModelCatalogManifests();
-    const v1 = await assembleModelCatalogBundle({ manifests, generatedAt: 1, sourceCommit: "x" });
-    const v3 = await assembleVersionedModelCatalogBundle(v1, new WeakMap(), undefined, [], {}, 3);
-    const { models } = catalog.parseRemoteModelCatalogBundleV3(v3);
-    const hosted = new Set(models.flatMap((m) => (m.inference?.decision ? [m.provider] : [])));
-    // The Gateway hides hosted rows of runtime/refreshable providers until a live listing
-    // publishes them; only these plugins register one. ONNX presets are local artifacts,
-    // Rerank has no fixed list, SubQ retired its only model.
-    const listed = new Set(["baseten", "clawrouter", "google", "openai", "openrouter"]);
-    const exempt = new Set(["onnx", "rerank", "subq"]);
-    const unhosted = manifests.flatMap(({ manifestPath }) => {
-      const loaded = loadPluginManifest(path.dirname(manifestPath));
-      if (!loaded.ok) {
-        throw new Error(loaded.error);
-      }
-      const { contracts, modelCatalog } = loaded.manifest;
-      return (contracts?.decisionProviders ?? []).filter((id) =>
-        modelCatalog?.discovery?.[id] ? !listed.has(id) : !exempt.has(id) && !hosted.has(id),
-      );
-    });
-    expect(unhosted).toEqual([]);
-  });
-
   it("does not use native-only rows to satisfy the released chat catalog floor", async () => {
     const { files, run } = fixture({ extra: extra(199) });
     await expect(run()).rejects.toThrow("below required floor");

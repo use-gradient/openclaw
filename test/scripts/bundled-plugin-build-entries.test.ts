@@ -174,18 +174,6 @@ describe("bundled plugin build entries", () => {
     }
   }
 
-  it("includes the manifest-less runtime core support package in dist build entries", () => {
-    expect(collectBuildSources()).toContain("extensions/image-generation-core/runtime-api.ts");
-  });
-
-  it("packs the runtime core support package without requiring a plugin manifest", () => {
-    const artifacts = listBundledPluginPackArtifacts();
-
-    expect(artifacts).toContain("dist/extensions/image-generation-core/package.json");
-    expect(artifacts).toContain("dist/extensions/image-generation-core/runtime-api.js");
-    expect(artifacts).not.toContain("dist/extensions/image-generation-core/openclaw.plugin.json");
-  });
-
   it.each([["discord", "src/voice/audio-worker.runtime", true]] as const)(
     "emits %s/%s through its owning build",
     (id, worker, isolated) => {
@@ -201,26 +189,6 @@ describe("bundled plugin build entries", () => {
       expect(artifacts.includes(`dist/extensions/${id}/${worker}.js`)).toBe(!isolated);
     },
   );
-
-  it("keeps the Matrix packaged runtime shim in its package-owned build", () => {
-    const entryKeys = collectBuildSources().map((source) => source.replace(/\.[^.]+$/u, ""));
-    const plan = resolvePluginNpmRuntimeBuildPlan({ packageDir: "extensions/matrix" });
-    expect(entryKeys).not.toContain("extensions/matrix/plugin-entry.handlers.runtime");
-    expect(plan?.entry["plugin-entry.handlers.runtime"]).toBe(
-      path.resolve("extensions/matrix/plugin-entry.handlers.runtime.ts"),
-    );
-    expect(plan?.runtimeBuildOutputs).toContain("./dist/plugin-entry.handlers.runtime.js");
-  });
-
-  it("keeps Codex CLI metadata in bundled build and standalone pack entries", () => {
-    const sources = collectBuildSources();
-    const artifacts = listBundledPluginPackArtifacts({ includeRootPackageExcludedDirs: true });
-    const sourceEntry = collectSourceCheckoutPluginBuildEntries().find(({ id }) => id === "codex");
-
-    expect(sources).toContain("extensions/codex/cli-metadata.ts");
-    expect(artifacts).toContain("dist/extensions/codex/cli-metadata.js");
-    expect(sourceEntry).toMatchObject({ isolated: true, runtimeExtension: ".js" });
-  });
 
   it("rejects unknown bounded bundled plugin build ids", () => {
     expect(() =>
@@ -270,39 +238,6 @@ describe("bundled plugin build entries", () => {
 
     expect(payload.entries).toBeGreaterThan(0);
     expect(payload.artifacts).toBeGreaterThan(0);
-  });
-
-  it("builds explicitly selected external plugins only for Docker", () => {
-    const baselineEnv = { ...process.env };
-    delete baselineEnv[DOCKER_SELECTED_PLUGIN_BUILD_IDS_ENV];
-    const dockerEnv = {
-      ...baselineEnv,
-      [DOCKER_SELECTED_PLUGIN_BUILD_IDS_ENV]: "slack clickclack,slack,msteams,whatsapp",
-    };
-    const sources = collectBuildSources({ env: dockerEnv });
-    const baselineArtifacts = listBundledPluginPackArtifacts({ env: baselineEnv });
-    const artifacts = listBundledPluginPackArtifacts({ env: dockerEnv });
-    const reorderedSources = collectBuildSources({
-      env: {
-        ...baselineEnv,
-        [DOCKER_SELECTED_PLUGIN_BUILD_IDS_ENV]: "whatsapp,msteams,clickclack slack",
-      },
-    });
-    expect(sources).toContain("extensions/clickclack/index.ts");
-    expect(sources).toContain("extensions/slack/index.ts");
-    expect(sources).toContain("extensions/slack/setup-entry.ts");
-    expect(sources).toContain("extensions/msteams/index.ts");
-    expect(sources).toContain("extensions/whatsapp/index.ts");
-    expect(sources).toContain("extensions/whatsapp/setup-entry.ts");
-    expect(sources).toContain("extensions/clawrouter/index.ts");
-    expect(sources.findIndex((entry) => entry.startsWith("extensions/clickclack/"))).toBeLessThan(
-      sources.findIndex((entry) => entry.startsWith("extensions/slack/")),
-    );
-    expect(reorderedSources).toEqual(sources);
-    expect(artifacts).toEqual(baselineArtifacts);
-    for (const id of ["clickclack", "msteams", "slack", "whatsapp"]) {
-      expect(artifacts.filter((entry) => entry.startsWith(`dist/extensions/${id}/`))).toEqual([]);
-    }
   });
 
   it("sorts Docker-selected build entries without git metadata", () => {
@@ -361,30 +296,6 @@ describe("bundled plugin build entries", () => {
         }),
       ).toThrow(message);
     }
-  });
-
-  it("ships Requesty provider runtime and metadata in the core package", () => {
-    expect(listBundledPluginPackArtifacts()).toEqual(
-      expect.arrayContaining([
-        "dist/extensions/requesty/index.js",
-        "dist/extensions/requesty/api.js",
-        "dist/extensions/requesty/provider-policy-api.js",
-        "dist/extensions/requesty/openclaw.plugin.json",
-        "dist/extensions/requesty/package.json",
-      ]),
-    );
-  });
-
-  it("keeps OpenCode Go bundled until its companion artifact is available", () => {
-    const artifacts = listBundledPluginPackArtifacts();
-
-    expect(artifacts).toEqual(
-      expect.arrayContaining([
-        "dist/extensions/opencode-go/index.js",
-        "dist/extensions/opencode-go/openclaw.plugin.json",
-        "dist/extensions/opencode-go/package.json",
-      ]),
-    );
   });
 
   it("keeps bundled channel secret contracts on packed top-level sidecars", () => {

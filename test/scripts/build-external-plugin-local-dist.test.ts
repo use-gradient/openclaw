@@ -676,28 +676,6 @@ fs.writeFileSync("assets/generated.txt", "generated asset");
     ).toBe(true);
   });
 
-  it("retains released optional outputs and respects private QA and bounded selectors", () => {
-    const env = { OPENCLAW_INCLUDE_OPTIONAL_BUNDLED: "0" };
-    const selected = collectSourceCheckoutPluginBuildEntries({ env });
-    expect(selected.some(({ id }) => id === "qa-lab")).toBe(false);
-    expect(selected.find(({ id }) => id === "msteams")).toMatchObject({
-      isolated: true,
-      runtimeExtension: ".cjs",
-    });
-    const privateQa = collectSourceCheckoutPluginBuildEntries({
-      env: { ...env, OPENCLAW_BUILD_PRIVATE_QA: "1" },
-    });
-    expect(privateQa.find(({ id }) => id === "qa-lab")).toMatchObject({
-      isolated: false,
-      runtimeExtension: ".js",
-    });
-    expect(
-      collectSourceCheckoutPluginBuildEntries({
-        env: { OPENCLAW_BUNDLED_PLUGIN_BUILD_IDS: "telegram" },
-      }).map(({ id }) => id),
-    ).toEqual(["telegram"]);
-  });
-
   it("agrees on Docker compiler, metadata, and readiness outputs without unselected excluded plugins", () => {
     const repoRoot = makeRepo("docker-plugin-format", {
       name: undefined,

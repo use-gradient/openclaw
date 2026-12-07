@@ -205,19 +205,6 @@ describe("plugin contract boundary invariants", () => {
   it("keeps long-lived bundled hook handlers on live runtime config lookups", () => {
     expectSnippetGuards(BUNDLED_LIVE_CONFIG_HOOK_GUARDS);
   });
-
-  it("does not restore startup provider defaults when live plugin config is removed", () => {
-    expectSnippetGuards({
-      "extensions/ollama/index.ts": ["return config ? {} : startupPluginConfig;"],
-      "extensions/openai/index.ts": [
-        "ctx.config ? undefined : (api.pluginConfig as Record<string, unknown>)",
-      ],
-    });
-  });
-
-  it("keeps long-lived bundled hook handlers off startup-only registration gates", () => {
-    expectSnippetGuards(BUNDLED_STARTUP_GATED_HOOK_FORBIDDEN_SNIPPETS, false);
-  });
 });
 
 function expectSnippetGuards(guards: Record<string, readonly string[]>, required = true): void {

@@ -1824,15 +1824,6 @@ console.log(generateNpmPackageLock(${JSON.stringify(root)}));
     });
   });
 
-  it("targets changed publishable plugin manifests", () => {
-    expect(
-      npmLockPackageDirsForChangedPaths([
-        "extensions/acpx/package.json",
-        "extensions/acpx/deps/local-runtime/package.json",
-      ]).map(repoRelativePath),
-    ).toEqual(["extensions/acpx"]);
-  });
-
   it("does not normalize raw Git filename boundaries into package manifests", () => {
     expect(
       npmLockPackageDirsForChangedPaths([

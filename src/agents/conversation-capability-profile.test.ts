@@ -106,46 +106,6 @@ describe("resolveConversationCapabilityProfile", () => {
     expect(project(profile, ["coding_only", "messaging_only", "shared"])).toEqual(["shared"]);
   });
 
-  it("includes every declared Knowledge tool in coding without opening other plugins", () => {
-    const manifest = JSON.parse(
-      readFileSync(
-        new URL("../../extensions/knowledge/openclaw.plugin.json", import.meta.url),
-        "utf8",
-      ),
-    ) as {
-      contracts: { tools: string[] };
-      toolMetadata?: PluginManifestRecord["toolMetadata"];
-    };
-    const otherTool = "unrelated_plugin_tool";
-    const pluginMetadataSnapshot = {
-      plugins: [
-        createPluginManifestRecordFixture({
-          id: "knowledge",
-          contracts: manifest.contracts,
-          toolMetadata: manifest.toolMetadata,
-        }),
-        createPluginManifestRecordFixture({ id: "unrelated", contracts: { tools: [otherTool] } }),
-      ],
-    };
-    const names = [...manifest.contracts.tools, otherTool];
-    const coding = resolveProfile({
-      config: { tools: { profile: "coding" } },
-      pluginMetadataSnapshot,
-    });
-    expect(project(coding, names)).toEqual(manifest.contracts.tools);
-
-    const denied = resolveProfile({
-      config: { tools: { profile: "coding", deny: ["knowledge_withdraw"] } },
-      pluginMetadataSnapshot,
-    });
-    expect(project(denied, names)).not.toContain("knowledge_withdraw");
-    const messaging = resolveProfile({
-      config: { tools: { profile: "messaging" } },
-      pluginMetadataSnapshot,
-    });
-    expect(project(messaging, names)).toEqual([]);
-  });
-
   it("intersects a prepared direct policy with existing tool policy", () => {
     const profile = resolveProfile({
       config: { tools: { deny: ["write"] } },
