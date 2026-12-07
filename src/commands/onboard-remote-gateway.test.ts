@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => ({
   callGateway: vi.fn<typeof import("../gateway/call.js").callGatewayCli>(),
   createPrompter: vi.fn<typeof import("../wizard/clack-prompter.js").createClackPrompter>(),
   runGuidedOnboarding: vi.fn<typeof import("./onboard-guided.js").runGuidedOnboarding>(),
-  runTui: vi.fn<typeof import("../tui/tui.js").runTui>(),
 }));
 
 vi.mock("../gateway/call.js", async (importOriginal) => ({
@@ -392,7 +391,7 @@ describe("runRemoteGatewayInferenceOnboarding", () => {
       configuredRemote: true,
     },
   ])(
-    "pins $label across detect, activate, verify, OpenClaw, and in-process TUI",
+    "pins $label across detect, activate, verify, and OpenClaw",
     async ({ auth, secret, configuredRemote }) => {
       const localConfig = makeLocalConfig();
       const gatewayUrl = configuredRemote ? "ws://127.0.0.1:18789" : "wss://selected.example/ws";
@@ -456,25 +455,6 @@ describe("runRemoteGatewayInferenceOnboarding", () => {
         }
         throw new Error(`unexpected Gateway method ${options.method}`);
       });
-      const runTui = vi.fn(async (options: Record<string, unknown>) => {
-        order.push("tui");
-        expect(options).toEqual({
-          config: expect.objectContaining({
-            gateway: expect.objectContaining({
-              remote: expect.objectContaining({ url: gatewayUrl }),
-            }),
-          }),
-          deliver: false,
-          message: "Wake up, my friend!",
-          boundGateway: {
-            url: gatewayUrl,
-            ...(configuredRemote ? { configuredRemote: true } : {}),
-            ...auth,
-            tlsFingerprint: "sha256:selected",
-          },
-        });
-        return { exitReason: "exit" as const };
-      });
       const text = vi.fn(async () => "unexpected");
       const prompter = createWizardPrompter({ text });
       const runtime = makeRuntime();
@@ -484,15 +464,12 @@ describe("runRemoteGatewayInferenceOnboarding", () => {
         runtime,
         callGateway: asGatewayCall(callGatewayMock),
         createPrompter: () => prompter,
-        runTui,
       });
 
-      expect(order).toEqual([
-        ...activationMethods,
-        "openclaw.setup.verify",
-        "openclaw.chat",
-        "tui",
-      ]);
+      expect(order).toEqual([...activationMethods, "openclaw.setup.verify", "openclaw.chat"]);
+      expect(prompter.outro).toHaveBeenCalledWith(
+        "Open the Control UI to chat with your agent: openclaw dashboard",
+      );
       expect(remoteConfig.modelRef).toBe("claude-cli/opus");
       expect(localConfig).toEqual(localConfigBefore);
       expect(text).not.toHaveBeenCalled();
@@ -635,7 +612,7 @@ describe("runRemoteGatewayInferenceOnboarding", () => {
       )?.[0].timeoutMs,
     ).toBe(500);
   });
-  it("hands an auth-free Gateway to the TUI as the exact bound route", async () => {
+  it("points an auth-free Gateway setup at the Control UI", async () => {
     const callGatewayMock = vi.fn(async (options: CallGatewayCliOptions): Promise<unknown> => {
       if (options.method === "openclaw.chat") {
         return {
@@ -646,26 +623,17 @@ describe("runRemoteGatewayInferenceOnboarding", () => {
       }
       return setupReply(options);
     });
-    const runTui = vi.fn(async () => ({ exitReason: "exit" as const }));
+    const prompter = createWizardPrompter();
 
     await runWithGatewayMocks({
       target: makeTarget(makeLocalConfig(), {}),
       callGateway: asGatewayCall(callGatewayMock),
-      runTui,
+      createPrompter: () => prompter,
     });
 
-    expect(runTui).toHaveBeenCalledWith({
-      config: expect.objectContaining({
-        gateway: expect.objectContaining({
-          remote: expect.objectContaining({ url: "wss://selected.example/ws" }),
-        }),
-      }),
-      deliver: false,
-      boundGateway: {
-        url: "wss://selected.example/ws",
-        tlsFingerprint: "sha256:selected",
-      },
-    });
+    expect(prompter.outro).toHaveBeenCalledWith(
+      "Open the Control UI to chat with your agent: openclaw dashboard",
+    );
   });
 
   it.each([
@@ -690,18 +658,15 @@ describe("runRemoteGatewayInferenceOnboarding", () => {
       }
       return setupReply(options);
     });
-    const runTui = vi.fn();
 
     await expect(
       runWithGatewayMocks({
         target: makeTarget(localConfig),
         callGateway: asGatewayCall(callGatewayMock),
-        runTui,
       }),
     ).rejects.toThrow(error);
 
     expect(methods).toEqual([...activationMethods, "openclaw.setup.verify"]);
-    expect(runTui).not.toHaveBeenCalled();
     expect(localConfig).toEqual(localConfigBefore);
   });
 
@@ -721,12 +686,10 @@ describe("runRemoteGatewayInferenceOnboarding", () => {
       }
       throw new Error(`unexpected Gateway method ${options.method}`);
     });
-    const runTui = vi.fn();
 
     await expect(
       runWithGatewayMocks({
         callGateway: asGatewayCall(callGatewayMock),
-        runTui,
       }),
     ).rejects.toThrow("gateway connection closed after request");
 
@@ -735,7 +698,6 @@ describe("runRemoteGatewayInferenceOnboarding", () => {
       "openclaw.setup.activate.start",
       "wizard.cancel",
     ]);
-    expect(runTui).not.toHaveBeenCalled();
   });
 
   it.each(["device", "unavailable"])(
@@ -773,18 +735,15 @@ describe("runRemoteGatewayInferenceOnboarding", () => {
           })
           .mockResolvedValueOnce("Keep the existing configuration."),
       });
-      const runTui = vi.fn();
 
       const onboarding = runWithGatewayMocks({
         callGateway: asGatewayCall(callGatewayMock),
         createPrompter: () => prompter,
-        runTui,
       });
 
       if (identity === "unavailable") {
         await expect(onboarding).rejects.toThrow(/Cannot load device identity.*doctor --fix/);
         expect(methods).not.toContain("openclaw.chat");
-        expect(runTui).not.toHaveBeenCalled();
         return;
       }
       await onboarding;
@@ -796,7 +755,6 @@ describe("runRemoteGatewayInferenceOnboarding", () => {
         "openclaw.chat",
       ]);
       expect(prompter.outro).toHaveBeenCalledWith("OpenClaw setup paused.");
-      expect(runTui).not.toHaveBeenCalled();
     },
   );
 });

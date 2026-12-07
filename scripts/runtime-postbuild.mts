@@ -27,12 +27,7 @@ import {
   discoverStaticExtensionAssets,
   shouldCopyStaticExtensionAssets,
 } from "./lib/static-extension-assets.mts";
-import {
-  isUpdateCompatibilityChunk,
-  listUpdateCompatibilityChunkPaths,
-  readUpdateCompatibilityInventory,
-  writeUpdateCompatibilityChunks,
-} from "./lib/update-compat-chunks.mts";
+import { isUpdateCompatibilityChunk } from "./lib/update-compat-contract.mjs";
 import { buildUpdateConfigRuntimeAlias } from "./lib/update-config-runtime-compat.mts";
 import { CLI_DIAGNOSTIC_COMPANIONS, writeTextFileIfChanged } from "./runtime-postbuild-shared.mjs";
 import { stageBundledPluginRuntime } from "./stage-bundled-plugin-runtime.mts";
@@ -55,7 +50,6 @@ const LEGACY_UPDATE_NODE_RUNNER_COMPAT_CHUNK =
   'export { resolveNodeRunner } from "./cli/update-cli/node-runner.js";\n';
 
 const ROOT = resolveRepoRoot(import.meta.url);
-const UPDATE_COMPATIBILITY_INVENTORY = path.join(ROOT, "scripts/lib/update-compat-inventory.json");
 const ROOT_RUNTIME_ALIAS_PATTERN = /^(?<base>.+\.(?:runtime|contract))-[A-Za-z0-9_-]+\.m?js$/u;
 const ROOT_STABLE_RUNTIME_ALIAS_PATTERN = /^.+\.(?:runtime|contract)\.js$/u;
 const ROOT_RUNTIME_IMPORT_SPECIFIER_PATTERN =
@@ -245,9 +239,6 @@ export function listCoreRuntimePostBuildOutputs(params: RuntimeFsParams = {}) {
     ...listStableRootRuntimeAliasOutputs(params),
     ...listLegacyRootRuntimeCompatOutputs(params),
     ...LEGACY_CLI_EXIT_COMPAT_CHUNKS.map(({ dest }) => dest),
-    ...listUpdateCompatibilityChunkPaths(
-      readUpdateCompatibilityInventory(UPDATE_COMPATIBILITY_INVENTORY),
-    ).map((fileName) => `dist/${fileName}`),
   ].toSorted((left, right) => left.localeCompare(right));
 }
 
@@ -626,13 +617,6 @@ export function runRuntimePostBuild(params: RuntimePostBuildParams = {}) {
     writeLegacyRootRuntimeCompatAliases(phaseParams),
   );
   runPhase("legacy CLI exit compat chunks", () => writeLegacyCliExitCompatChunks(phaseParams));
-  runPhase("previous release update compat chunks", () =>
-    writeUpdateCompatibilityChunks({
-      distDir: path.join(rootDir, "dist"),
-      sourceDir: rootDir,
-      inventory: readUpdateCompatibilityInventory(UPDATE_COMPATIBILITY_INVENTORY),
-    }),
-  );
   runPhase("built plugin control-plane loads", () =>
     verifyBuiltPluginControlPlaneModules(phaseParams),
   );
