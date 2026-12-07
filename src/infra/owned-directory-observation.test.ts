@@ -8,29 +8,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { runInDetachedAsyncContext } from "../shared/detached-async-context.js";
 
-// mock-isolation: native handles keep observer policy deterministic; the host suite proves subprocess isolation.
-vi.mock("./directory-watch-host.js", () => ({
-  watchDirectory(directory: string, listener: fs.WatchListener<string>, recursive: boolean) {
-    try {
-      if (recursive) {
-        fs.accessSync(directory, fs.constants.R_OK);
-      }
-      return fs.watch(directory, { persistent: false, recursive }, listener);
-    } catch (error) {
-      const watch = new EventEmitter();
-      queueMicrotask(() => watch.emit("error", error, true));
-      return Object.assign(watch, { close() {} });
-    }
-  },
-}));
-
 const importingScope = new AsyncLocalStorage<string>();
 const { observeOwnedDirectory } = await runInDetachedAsyncContext(() =>
   importingScope.run("retired-importer", () => import("./owned-directory-observation.js")),
 );
 
 const tempDirs = useAutoCleanupTempDirTracker(afterEach);
-// These cases drive in-process watchers; directory-watch-host.test.ts covers the helper host.
 const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
 beforeEach(() => {
   Object.defineProperty(process, "platform", { ...platform, value: "linux" });
@@ -183,14 +166,14 @@ it("keeps recursive handles outside replaceable subtrees and filters their event
   expect(watch.mock.calls[1]![0]).toBe(workspace);
 });
 
-it("repairs a failed host within 30 seconds without treating it as a missing directory", async () => {
+it("repairs a failed watch within 30 seconds without treating it as a missing directory", async () => {
   const directory = timedDirectory("repair");
   const watch = vi.spyOn(nativeWatchFs, "watch");
   const listener = vi.fn();
   const observation = observeOwnedDirectory(directory, listener);
   subscriptions.push(observation);
   expect(observation.isWatching()).toBe(true);
-  watch.mock.results[0]!.value.emit("error", new Error("lost host"), false);
+  watch.mock.results[0]!.value.emit("error", new Error("lost watch"), false);
   expect(observation.isWatching()).toBe(false);
   listener.mockClear();
   await vi.advanceTimersByTimeAsync(30_000);
