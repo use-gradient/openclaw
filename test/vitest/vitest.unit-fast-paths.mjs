@@ -131,12 +131,6 @@ const ownerRoutedUnitTestPatterns = [
   // subprocess harness moves into shared test support.
   // Release orchestration executes real CLI subprocesses through shared fixtures.
   // Detached handoff and service-manager fixtures retain their infra owner when shared.
-  "src/infra/update-managed-service-handoff-lifecycle.test.ts",
-  "src/infra/update-managed-service-handoff-native-lifecycle.test.ts",
-  "src/infra/update-managed-service-handoff-recovery-systemd.test.ts",
-  "src/infra/update-managed-service-handoff-recovery-launchd.test.ts",
-  "src/infra/update-managed-service-handoff-terminal-result.test.ts",
-  "src/infra/update-managed-service-handoff-triage.test.ts",
   // Command compaction tests need the scoped runtime registry even when their
   // mocks live in a shared helper.
   // Source plugin workers retain the agent runtime owner after test extraction.

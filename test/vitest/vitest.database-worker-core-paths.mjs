@@ -622,8 +622,6 @@ export const databaseWorkerCoreTestFiles = [
   "src/plugins/provider-setup-availability.test.ts",
   "src/plugins/update-authority.test.ts",
   "src/plugins/update-channel.consent.test.ts",
-  "src/plugins/update-cohort.integration.test.ts",
-  "src/plugins/update-cohort.test.ts",
   "src/plugins/update.test.ts",
   "src/state/agent-database-admission.test.ts",
   "src/state/dreaming-startup-admission.test.ts",

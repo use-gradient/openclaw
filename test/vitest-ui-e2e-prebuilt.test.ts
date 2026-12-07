@@ -4,11 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as metadata from "../scripts/lib/local-build-metadata.mts";
-import { writeUpdateCompatibilityChunks } from "../scripts/lib/update-compat-chunks.mts";
 import { listCoreRuntimePostBuildOutputs } from "../scripts/runtime-postbuild.mts";
 import { writeBuildInfo } from "../scripts/write-build-info.ts";
 import { spawnNodeEvalSync } from "../src/test-utils/node-process.ts";
-import * as compat from "./scripts/update-compat-chunks.test-support.js";
 import { assertPrebuiltUiE2eRuntime } from "./vitest/vitest.ui-e2e-prebuilt.global-setup.ts";
 
 let root: string;
@@ -50,12 +48,6 @@ beforeEach(() => {
   git("config", "core.hooksPath", "/dev/null");
   git("add", ".");
   git("commit", "--quiet", "-m", "fixture");
-  compat.writeUpdateCompatibilityBuildFixture(root);
-  writeUpdateCompatibilityChunks({
-    distDir: path.join(root, "dist"),
-    sourceDir: root,
-    inventory: compat.previousReleaseInventory,
-  });
   for (const file of [
     "dist/entry.js",
     "dist/plugin-sdk/qa-lab.js",

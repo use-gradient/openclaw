@@ -18,7 +18,6 @@ import {
   writeBuildStamp,
   writeRuntimePostBuildStamp,
 } from "../../scripts/lib/local-build-metadata.mts";
-import { writeUpdateCompatibilityChunks } from "../../scripts/lib/update-compat-chunks.mts";
 import { withTestDir } from "../../src/test-helpers/temp-dir.js";
 import { runNodeMain } from "./run-node-boundary.test-support.js";
 // These launcher fixtures have no service. Publication custody is covered at its owner.
@@ -28,10 +27,6 @@ vi.mock("../../src/cli/update-cli/update-command-service-publication.js", () => 
     publish: () => Promise<unknown>,
   ) => publish(),
 }));
-import {
-  previousReleaseInventory,
-  writeUpdateCompatibilityBuildFixture,
-} from "./update-compat-chunks.test-support.js";
 export const it = baseIt.extend<{ tmp: string }>({
   tmp: async ({ task: _task }, use) => {
     await withTestDir({ prefix: "openclaw-run-node-" }, async (tmp) => {
@@ -189,22 +184,7 @@ export async function writeRuntimePostBuildScaffold(tmp: string): Promise<void> 
     [DIST_OPENCLAW_ALIAS_PLUGIN_SDK_CORE]: "export * from '../../../../plugin-sdk/core.js';\n",
   };
   await writeProjectFiles(tmp, files);
-  writeUpdateCompatibilityBuildFixture(tmp);
-  writeUpdateCompatibilityChunks({
-    distDir: path.join(tmp, "dist"),
-    sourceDir: tmp,
-    inventory: previousReleaseInventory,
-  });
-  await touchProjectFiles(
-    tmp,
-    [
-      ...Object.keys(files),
-      ...previousReleaseInventory.releases.flatMap((release) =>
-        release.chunks.map((chunk) => `dist/${chunk.path}`),
-      ),
-    ],
-    BUILD_TIME,
-  );
+  await touchProjectFiles(tmp, [...Object.keys(files)], BUILD_TIME);
 }
 
 export function expectedBuildSpawn() {

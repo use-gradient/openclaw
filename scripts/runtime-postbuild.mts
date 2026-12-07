@@ -27,7 +27,6 @@ import {
   discoverStaticExtensionAssets,
   shouldCopyStaticExtensionAssets,
 } from "./lib/static-extension-assets.mts";
-import { isUpdateCompatibilityChunk } from "./lib/update-compat-contract.mjs";
 import { buildUpdateConfigRuntimeAlias } from "./lib/update-config-runtime-compat.mts";
 import { CLI_DIAGNOSTIC_COMPANIONS, writeTextFileIfChanged } from "./runtime-postbuild-shared.mjs";
 import { stageBundledPluginRuntime } from "./stage-bundled-plugin-runtime.mts";
@@ -143,9 +142,6 @@ function collectStableRootRuntimeAliasCandidates(distDir: string, fsImpl: typeof
     if (aliasFileName === PLUGIN_INSTALL_RUNTIME_ALIAS.aliasFileName) {
       // Marker disambiguation also inspects compatibility facades.
       pluginInstallCandidates.push(candidate);
-    }
-    if (isUpdateCompatibilityChunk(source)) {
-      continue;
     }
     const candidates = candidatesByAlias.get(aliasFileName) ?? [];
     candidates.push(candidate);

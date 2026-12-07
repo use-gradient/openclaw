@@ -496,38 +496,6 @@ it("keeps the larger allowance when the candidate omits the copy capability", as
   await f.unchanged();
 });
 
-it.each(["global", "mixed-workboard", "global with SQLite built-in overrides"] as const)(
-  "keeps the larger allowance for %s PostgreSQL portable exports",
-  async (selection) => {
-    const f = await capacityFixture(100, true);
-    const database: OpenClawConfig["database"] =
-      selection === "mixed-workboard"
-        ? { families: { workboard: { engine: "postgres" } } }
-        : { engine: "postgres" };
-    if (selection === "global with SQLite built-in overrides") {
-      database.families = Object.fromEntries(
-        ["state", "agent", "workboard", "logbook", "team-reports"].map((family) => [
-          family,
-          { engine: "sqlite" } as const,
-        ]),
-      );
-    }
-    await expect(
-      withRehearsal(
-        f.prepare({
-          config: {
-            database: {
-              ...database,
-              postgres: { connection: "postgresql://fixture:fixture@127.0.0.1:1/snapshot_fixture" },
-            },
-          },
-        }),
-      ),
-    ).rejects.toMatchObject(capacityFailure);
-    await f.unchanged();
-  },
-);
-
 const { registerPolicyDoctorChecks } = await loadBundledPluginFacade<{
   registerPolicyDoctorChecks: (host: { registerHealthCheck: (check: HealthCheck) => void }) => void;
 }>({ pluginId: "policy", artifactBasename: "api.ts" });

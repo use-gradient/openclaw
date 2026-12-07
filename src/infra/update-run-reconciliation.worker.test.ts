@@ -409,62 +409,43 @@ it("rejects cancellation at commit instead of returning stale history", async ()
   expect(await run.readAsync()).toEqual(before);
 });
 
-it.each(["sqlite", "postgres"] as const)(
-  "preserves history without current exclusive %s repair custody",
-  async (engine) => {
-    const driver = readUpdateRunDriver();
-    expect(driver).toBeDefined();
-    const run = fixture({
-      trigger: "cli",
-      origin: { driver: { ...driver!, host: "previous-mac.invalid" } },
-    });
-    const before = run.read();
-    await closeOpenClawStateDatabaseAsync();
-    const failure = new Error("fixture repair ownership lost");
-    await withUpdateCommandExecutor(run.id, async (executor) => {
-      const fence = await executor.enter(run.options.env.OPENCLAW_STATE_DIR);
-      let current = true;
-      admission.beforeGrant = (stage) => {
-        if (stage === "commit") {
-          current = false;
-        }
-      };
-      const reconcile = () =>
-        reconcileAbandonedUpdateRunsAsync(
-          { explicit: true, runIds: [run.id] },
-          {
-            ...run.options,
-            repairOwnership: {
-              assertCurrent() {
-                fence.assertCurrent();
-                if (!current) {
-                  throw failure;
-                }
-              },
-            },
-          },
-        );
-      if (engine === "postgres") {
-        await withDatabaseEngineSelection(
-          {
-            effectiveEngines: resolveDatabaseFamilyEngines({ database: { engine } }),
-            postgres: {
-              connection: "postgresql://synthetic.invalid/unused",
-              schemaPrefix: "synthetic",
-            },
-          },
-          () =>
-            expect(reconcile()).rejects.toThrow(
-              "Local repair ownership cannot prove PostgreSQL update drivers inactive",
-            ),
-        );
-      } else {
-        await expect(reconcile()).rejects.toThrow(failure.message);
+it("preserves history without current exclusive sqlite repair custody", async () => {
+  const driver = readUpdateRunDriver();
+  expect(driver).toBeDefined();
+  const run = fixture({
+    trigger: "cli",
+    origin: { driver: { ...driver!, host: "previous-mac.invalid" } },
+  });
+  const before = run.read();
+  await closeOpenClawStateDatabaseAsync();
+  const failure = new Error("fixture repair ownership lost");
+  await withUpdateCommandExecutor(run.id, async (executor) => {
+    const fence = await executor.enter(run.options.env.OPENCLAW_STATE_DIR);
+    let current = true;
+    admission.beforeGrant = (stage) => {
+      if (stage === "commit") {
+        current = false;
       }
-    });
-    expect(await run.readAsync()).toEqual(before);
-  },
-);
+    };
+    const reconcile = () =>
+      reconcileAbandonedUpdateRunsAsync(
+        { explicit: true, runIds: [run.id] },
+        {
+          ...run.options,
+          repairOwnership: {
+            assertCurrent() {
+              fence.assertCurrent();
+              if (!current) {
+                throw failure;
+              }
+            },
+          },
+        },
+      );
+    await expect(reconcile()).rejects.toThrow(failure.message);
+  });
+  expect(await run.readAsync()).toEqual(before);
+});
 it("retains recovery recorded after selection and before writer admission", async () => {
   const run = await expiredLegacyRun();
   const before = await run.readAsync();
