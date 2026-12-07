@@ -64,10 +64,6 @@ import {
   resolveFollowupReplyExpectation,
   resolveSourceReplyVisibilityPolicy,
 } from "./source-reply-delivery-mode.js";
-import {
-  isReplyOperationStalledBeforeOutput,
-  resolveStalledTurnNoticeText,
-} from "./stalled-turn-recovery.js";
 import { resolveStrandedReplyRecovery } from "./stranded-reply-recovery.js";
 import { createTypingSignaler } from "./typing-mode.js";
 import { buildWaitingStatusPayload } from "./waiting-status.js";
@@ -132,22 +128,6 @@ export async function resolveFollowupDeliveryDecision(params: {
   const deliveryContext = resolveFollowupPayloadContext(turn);
   const preparePayloads = createFollowupPayloadPreparer(deliveryContext);
   if (execution.outcome.kind === "aborted") {
-    // The one recovery run for a stalled turn stalled too: the notice is the last resort.
-    // Like the dispatch-owned notice it replaces, it bypasses message-tool-only suppression.
-    if (
-      turn.queued.stalledTurnRecovery === true &&
-      isReplyOperationStalledBeforeOutput(turn.operation)
-    ) {
-      const payloads = preparePayloads([
-        markReplyPayloadForSourceSuppressionDelivery({
-          text: resolveStalledTurnNoticeText(turn.operation),
-          isError: true,
-        }),
-      ]);
-      if (payloads.length > 0) {
-        return { kind: "deliver" as const, payloads };
-      }
-    }
     return { kind: "suppress" as const, reason: "aborted" as const };
   }
   const postCompactionModelFailure = execution.outcome.postCompactionModelFailure;
@@ -405,7 +385,9 @@ export async function resolveFollowupDeliveryDecision(params: {
 }
 
 export async function deliverFollowupDecision(params: {
-  decision: Awaited<ReturnType<typeof resolveFollowupDeliveryDecision>>;
+  decision:
+    | Awaited<ReturnType<typeof resolveFollowupDeliveryDecision>>
+    | { kind: "deliver"; payloads: ReplyPayload[]; resolved?: undefined };
   turn: AdmittedFollowupTurn;
   defaults: FollowupRunnerParams;
   runId: string;
@@ -606,13 +588,7 @@ export async function deliverFollowupDecision(params: {
       }
     }
     await typing.signalTextDelta(payload.text);
-    // The stalled recovery owner delivers its terminal notice after the operation aborts.
-    if (
-      turn.queued.stalledTurnRecovery !== true ||
-      !isReplyOperationStalledBeforeOutput(turn.operation)
-    ) {
-      payload = await prepareSpeech(payload, route);
-    }
+    payload = await prepareSpeech(payload, route);
     if (route !== "origin") {
       await dispatchPayload(payload);
     } else if (isRoutableChannel(originatingChannel) && originatingTo) {

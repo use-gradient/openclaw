@@ -1,9 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { resolveDefaultAgentId } from "../../agents/agent-scope-config.js";
-import {
-  isRequiredReplyExpectation,
-  resolveReplyCompletion,
-} from "../../agents/reply-completion.js";
+import { resolveReplyCompletion } from "../../agents/reply-completion.js";
 import { isUserInitiatedAgentRunAbortReason } from "../../agents/run-termination.js";
 import { readChannelContextGatewayContextResolver } from "../../channels/message-access/admission-evidence.js";
 import { isChannelRunAuthorizationError } from "../../channels/message-access/run-authorization-error.js";
@@ -36,11 +33,7 @@ import {
   type RunReplyAgentParams,
   scheduleFollowupDrainAfterReplyOperationClear,
 } from "./agent-runner-core.js";
-import {
-  continueStalledReplyTurn,
-  executePreparedReplyAgentRun,
-  prependCompactionNotices,
-} from "./agent-runner-execute.js";
+import { executePreparedReplyAgentRun, prependCompactionNotices } from "./agent-runner-execute.js";
 import { createShouldEmitToolOutput, createShouldEmitToolResult } from "./agent-runner-helpers.js";
 import {
   prepareReplyRunOptions,
@@ -155,10 +148,6 @@ export async function runReplyAgent(
           "reply:partial_delivered",
         ),
     });
-    if (replyOperationRunState && isRequiredReplyExpectation(replyExpectation)) {
-      // Preparation has not transferred the accepted input into an executable turn yet.
-      replyOperationRunState.continueStalledTurn = () => false;
-    }
     if (replyOperationRunState) {
       replyOperationRunState.replyCompletion = resolveReplyCompletion(
         followupRun.run.terminalReplyExpectation,
@@ -524,21 +513,6 @@ export async function runReplyAgent(
       shouldDrainQueuedFollowupsAfterClear = true;
       return value;
     };
-    if (replyOperationRunState && isRequiredReplyExpectation(replyExpectation)) {
-      // Dispatch owns the stall notice; this owner holds the queue facts needed to answer
-      // instead. The same sender's next queued request inherits the guidance; otherwise one
-      // recovery run bound to this turn's route and authority is queued.
-      replyOperationRunState.continueStalledTurn = (guidance, owner = replyOperation) =>
-        owner === replyOperation &&
-        continueStalledReplyTurn({
-          followupRun,
-          queueKey,
-          resolvedQueue,
-          replyOperation,
-          runFollowupTurn,
-          guidance,
-        });
-    }
     const { admitUserTurn, recordPendingDelivery } = createReplyInputAdmission({
       followupRun,
       replyOperation,

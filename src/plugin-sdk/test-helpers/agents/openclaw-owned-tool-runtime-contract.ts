@@ -41,8 +41,6 @@ import type { RunExit, SpawnInput } from "../../../process/supervisor/types.js";
 import { createDeferredCore } from "../../../shared/deferred.js";
 import * as ttsRuntime from "../../../tts/tts.js";
 
-export { createToolTerminalObserver as createContractToolTerminalObserver } from "../../../agents/tool-terminal-outcome.js";
-
 type ToolResult = AgentToolResult<unknown>;
 
 /** Real process poll producer and notification queue, with a synthetic completed process. */

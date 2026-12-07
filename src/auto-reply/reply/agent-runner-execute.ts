@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import { appendCurrentInboundContext } from "../../agents/run-shared/run/runtime-context-prompt.js";
 import type { SessionEntry } from "../../config/sessions.js";
 import { withBeforeAgentReplyObserver } from "../../plugins/before-agent-reply.js";
 import { getGatewayContextResolver } from "../../plugins/runtime/gateway-request-scope.js";
@@ -11,7 +10,6 @@ import type { ReplyPayload } from "../types.js";
 import {
   resolveReplyRunDeliveryContext,
   resolveSourceReplyPolicy,
-  scheduleFollowupDrainAfterReplyOperationClear,
   type RunReplyAgentParams,
 } from "./agent-runner-core.js";
 import { executeAgentTurn } from "./agent-runner-execution.js";
@@ -25,7 +23,6 @@ import {
   buildRecoverablePendingFinalDeliveryText,
   normalizePendingFinalDeliveryPayloads,
 } from "./pending-final-delivery.js";
-import { claimNextQueuedFollowupRequestFrom, enqueueFollowupRun } from "./queue.js";
 import { admitFollowupRunLifecycle } from "./queue/lifecycle.js";
 import type { PendingReplyDelivery } from "./reply-input-admission.js";
 import {
@@ -36,7 +33,6 @@ import {
   recordReplyOperationAgentTurn,
   resolveReplyOperationRunState,
 } from "./reply-operation-run-state.js";
-import { buildStalledTurnRecoveryRun, STALLED_TURN_GUIDANCE } from "./stalled-turn-recovery.js";
 
 export function prependCompactionNotices(
   result: ReplyPayload | ReplyPayload[] | undefined,
@@ -47,74 +43,6 @@ export function prependCompactionNotices(
     return result;
   }
   return [...notices, ...(Array.isArray(result) ? result : result ? [result] : [])];
-}
-
-/** Continues a saved stalled request once, retaining its final-feedback obligation. */
-export function continueStalledReplyTurn({
-  followupRun,
-  queueKey,
-  resolvedQueue,
-  replyOperation,
-  runFollowupTurn,
-  guidance,
-}: Pick<RunReplyAgentParams, "followupRun" | "queueKey" | "resolvedQueue"> & {
-  replyOperation: ReplyOperation;
-  runFollowupTurn: FinalizeReplyAgentRunInput["runFollowupTurn"];
-  guidance?: string;
-}): boolean {
-  // A rerun would hit the same saturated quota.
-  if (replyOperation.staleExpiryReason === "rate_limited") {
-    return false;
-  }
-  // Preflight can stall before admission persists the request. Transcript-only
-  // recovery cannot answer that input; leave its notice with dispatch.
-  if (
-    followupRun.stalledTurnRecovery ||
-    followupRun.userTurnTranscriptRecorder?.hasPersisted() !== true
-  ) {
-    return false;
-  }
-  // Refusing this continuation does not revoke or settle any queued source.
-  if (followupRun.operatorAuthority?.signal?.aborted) {
-    return false;
-  }
-  const queuedRequest = !guidance && claimNextQueuedFollowupRequestFrom(queueKey, followupRun);
-  if (queuedRequest) {
-    // The handoff owns the same last-resort feedback as a dedicated recovery.
-    queuedRequest.stalledTurnRecovery = true;
-    followupRun.stalledTurnRecovery = true;
-    queuedRequest.currentInboundContext = appendCurrentInboundContext(
-      queuedRequest.currentInboundContext,
-      [{ kind: "runtime-instruction", text: STALLED_TURN_GUIDANCE }],
-    );
-    return true;
-  }
-  // Group-thread participants declare no queued reply owner, so a recovery's
-  // answer would be dropped; leave the notice with the stalled turn's dispatch.
-  if (followupRun.queuedFollowupReplyDisposition?.kind === "drop") {
-    return false;
-  }
-  const enqueued = enqueueFollowupRun(
-    queueKey,
-    buildStalledTurnRecoveryRun(followupRun, guidance),
-    resolvedQueue,
-    "none",
-    runFollowupTurn,
-    false,
-    {
-      position: "front",
-      storePath: followupRun.controllerInput?.mailbox.owner.target?.storeScope,
-    },
-  );
-  if (enqueued) {
-    followupRun.stalledTurnRecovery = true;
-    scheduleFollowupDrainAfterReplyOperationClear({
-      operation: replyOperation,
-      queueKey,
-      runFollowup: runFollowupTurn,
-    });
-  }
-  return enqueued;
 }
 
 type ExecutePreparedReplyAgentRunInput = Omit<

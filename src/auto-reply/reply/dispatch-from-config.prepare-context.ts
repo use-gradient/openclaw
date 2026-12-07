@@ -446,15 +446,12 @@ export async function prepareDispatchOperationContext(state: PrepareDispatchDeli
     recordReplyOperationAgentTurn([state.replyOperationRunState], operation);
     // Feedback only for pre-run drops: the user never saw output. Finalization or
     // terminal-settle stalls already produced/settled output, so a notice is noise.
-    // Last resort: an armed run owner first hands the request to the follow-up lane.
-    const queuedFinal =
-      isReplyOperationStalledBeforeOutput(operation) &&
-      state.replyOperationRunState.continueStalledTurn?.() !== true
-        ? dispatcher.sendFinalReply({
-            text: resolveStalledTurnNoticeText(operation),
-            isError: true,
-          })
-        : false;
+    const queuedFinal = isReplyOperationStalledBeforeOutput(operation)
+      ? dispatcher.sendFinalReply({
+          text: resolveStalledTurnNoticeText(operation),
+          isError: true,
+        })
+      : false;
     if (
       state.turnAdoptionState &&
       !state.turnAdoptionState.adopted &&

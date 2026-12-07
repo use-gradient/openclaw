@@ -11,7 +11,6 @@ export {
   openFileBackedSessionManagerForTest,
 } from "./test-helpers/agents/session-manager-file-fixture.js";
 export {
-  createContractToolTerminalObserver,
   createHostTtsRuntimeContract,
   createOwnerBackedContractTool,
   createProcessPollDeliveryContract,
@@ -56,7 +55,5 @@ export {
 } from "./test-helpers/agents/transcript-repair-runtime-contract.js";
 
 export { buildEmbeddedRunPayloads } from "../agents/run-shared/run/payloads.js";
-export { subscribeEmbeddedAgentSession } from "../agents/embedded-agent-subscribe.js";
 export { createReadToolDefinition } from "../agents/sessions/tools/read.js";
-export { createSubscribedSessionHarness } from "../agents/embedded-agent-subscribe.e2e-harness.js";
 export { createAssistantOutput } from "../../packages/ai/src/transports/assistant-output.js";

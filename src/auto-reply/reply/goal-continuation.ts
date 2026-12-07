@@ -325,7 +325,6 @@ export async function enqueueGoalContinuation(params: GoalContinuationParams): P
       : cancellation.signal,
     controllerInput: params.controllerInput,
     strandedReplyRetry: undefined,
-    stalledTurnRecovery: undefined,
   };
   if (params.controllerInput) {
     bindSessionControllerSource(params.controllerInput, nudge);

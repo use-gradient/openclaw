@@ -1,4 +1,3 @@
-import { resolveCompactionTimeoutMs } from "../agents/run-shared/compaction-safety-timeout.js";
 import { resolveActiveEmbeddedRunRecoveryBlocker } from "../agents/run-shared/run-state.js";
 import { getRuntimeConfig } from "../config/config.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
@@ -48,14 +47,6 @@ import {
 } from "./diagnostic-session-attention.js";
 import { logWithSessionDiagnosticContext } from "./diagnostic-session-context.js";
 import {
-  requestStuckSessionRecovery,
-  type RecoverStuckSession,
-} from "./diagnostic-session-recovery-coordinator.js";
-import type {
-  StuckSessionRecoveryOutcome,
-  StuckSessionRecoveryRequest,
-} from "./diagnostic-session-recovery.js";
-import {
   diagnosticSessionStates,
   retireDiagnosticSessionObservations,
   getDiagnosticSessionState,
@@ -90,9 +81,6 @@ const STALLED_EMBEDDED_RUN_ABORT_WARN_MULTIPLIER = 3;
 const RECENT_DIAGNOSTIC_ACTIVITY_MS = 120_000;
 const DIAGNOSTIC_HEARTBEAT_INTERVAL_MS = 30_000;
 const MEMORY_PRESSURE_INTERVAL_MS = 1_000;
-const loadStuckSessionRecoveryRuntime = createLazyRuntimeModule(
-  () => import("./diagnostic-stuck-session-recovery.runtime.js"),
-);
 
 type DiagnosticWorkSnapshot = {
   activeCount: number;
@@ -107,7 +95,6 @@ type StartDiagnosticHeartbeatOptions = {
   getConfig?: () => OpenClawConfig;
   emitMemorySample?: EmitDiagnosticMemorySample;
   sampleLiveness?: (now: number, work: DiagnosticWorkSnapshot) => DiagnosticLivenessSample | null;
-  recoverStuckSession?: RecoverStuckSession;
   startupGraceMs?: number;
   /** Bounds diagnostic reporting in tests, never the controller-owned watchdog policy. */
   testTimings?: {
@@ -119,28 +106,6 @@ type StartDiagnosticHeartbeatOptions = {
 const loadCommandPollBackoffRuntime = createLazyRuntimeModule(
   () => import("../agents/command-poll-backoff.runtime.js"),
 );
-
-async function recoverStuckSession(
-  params: StuckSessionRecoveryRequest,
-): Promise<StuckSessionRecoveryOutcome> {
-  // Runtime loading can outlive the diagnostic alias used by an ID-only request.
-  const incognito = isIncognitoDiagnosticSession(params);
-  return loadStuckSessionRecoveryRuntime()
-    .then(({ recoverStuckDiagnosticSession }) => recoverStuckDiagnosticSession(params))
-    .catch((err: unknown) => {
-      if (!incognito) {
-        diag.warn(`stuck session recovery unavailable: ${String(err)}`);
-      }
-      return {
-        status: "failed",
-        action: "none",
-        reason: "exception",
-        sessionId: params.sessionId,
-        sessionKey: params.sessionKey,
-        error: String(err),
-      };
-    });
-}
 
 function pushLimitedDiagnosticLabel(labels: string[], state: SessionState, now: number): void {
   const label = state.sessionKey ?? state.sessionId ?? "unknown";
@@ -565,7 +530,6 @@ export function startGatewayDiagnosticHeartbeat(
       opts?.testTimings?.stuckSessionWarnMs ?? DEFAULT_STUCK_SESSION_WARN_MS;
     const stuckSessionAbortMs =
       opts?.testTimings?.stuckSessionAbortMs ?? resolveStuckSessionAbortMs(stuckSessionWarnMs);
-    const compactionSafetyTimeoutMs = resolveCompactionTimeoutMs(heartbeatConfig);
     const now = scheduler.now();
     const heartbeatElapsedMs =
       lastDiagnosticHeartbeatTickAt === undefined ? 0 : now - lastDiagnosticHeartbeatTickAt;
@@ -781,25 +745,7 @@ export function startGatewayDiagnosticHeartbeat(
           markActivity();
           return classification;
         }
-        const classification = logSessionAttention();
-        if (!classification || shouldDeferRecovery) {
-          continue;
-        }
-        requestStuckSessionRecovery({
-          recover: opts?.recoverStuckSession ?? recoverStuckSession,
-          classification,
-          request: {
-            ...observation,
-            ageMs: attentionAgeMs,
-            operation,
-            // SDK callback fields describe this observation, not recovery authority.
-            staleActiveProgressAbortMs: stuckSessionAbortMs,
-            ...(classification.reason === "repeated_model_requests_without_progress"
-              ? { repeatedRequestNoProgressAbortMs: stuckSessionAbortMs }
-              : {}),
-            compactionSafetyTimeoutMs,
-          },
-        });
+        logSessionAttention();
       }
     }
   };

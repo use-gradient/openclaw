@@ -13,7 +13,7 @@ import {
 import { resolveReplyFailoverFacts } from "../../agents/failover/request-error-facts.js";
 import { isAgentHarnessPreflightError } from "../../agents/harness/errors.js";
 import { LiveSessionModelSwitchError } from "../../agents/live-model-switch-error.js";
-import { resolveReplyCompletion, resolveReplyExpectation } from "../../agents/reply-completion.js";
+import { resolveReplyExpectation } from "../../agents/reply-completion.js";
 import { isChannelRunAuthorizationError } from "../../channels/message-access/run-authorization-error.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import { GatewayOperatorRecoveryAuthorizationError } from "../../infra/restart-recovery-errors.js";
@@ -170,27 +170,6 @@ export async function handleAgentExecutionError(params: {
   }
   if (err instanceof WorkerNodeLostError) {
     const runState = resolveReplyOperationRunState(turn.opts);
-    if (
-      err.canContinue &&
-      turn.replyOperation &&
-      runState?.continueStalledTurn?.(
-        `${err.message} Continue the interrupted request from the transcript.`,
-        turn.replyOperation,
-      )
-    ) {
-      runState.replyCompletion = resolveReplyCompletion(
-        resolveReplyExpectation({
-          ...turn.followupRun.run,
-          scheduledAutomation: turn.followupRun.run.scheduledAutomation !== undefined,
-        }),
-        "pending",
-      );
-      takePendingLifecycleTerminal().emit("end", undefined, {
-        yielded: true,
-        terminalReply: { disposition: "empty" },
-      });
-      return { kind: "final", payload: { text: "" } };
-    }
     delete runState?.replyCompletion;
     return settleFailure({ text: `${err.message} This turn will not be continued automatically.` });
   }
