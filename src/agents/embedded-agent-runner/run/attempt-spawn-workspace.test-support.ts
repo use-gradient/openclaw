@@ -462,10 +462,6 @@ vi.mock("../../model-selection.js", () => ({
   resolveDefaultModelForAgent: () => ({ provider: "openai", model: "gpt-test" }),
 }));
 
-vi.mock("../../anthropic-vertex-stream.js", () => ({
-  createAnthropicVertexStreamFnForModel: vi.fn(),
-}));
-
 vi.mock("../../custom-api-registry.js", () => ({
   ensureCustomApiRegistered: () => {},
 }));

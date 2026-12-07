@@ -4,7 +4,6 @@ import { runWithPrecomputedHelpMocks } from "./precomputed-help.test-helpers.js"
 
 describe("tryOutputPrecomputedCommandHelp", () => {
   it.each([
-    { args: ["browser", "--help"], commandName: "browser" },
     {
       args: ["--profile", "work", "gateway", "--help"],
       commandName: "gateway",
@@ -25,7 +24,7 @@ describe("tryOutputPrecomputedCommandHelp", () => {
     {
       args: ["--log-level", "warn", "tasks", "--help"],
     },
-    { args: ["browser", "--target", "--help"] },
+    { args: ["secrets", "--target", "--help"] },
     {
       args: ["secrets", "apply", "--from", "--help"],
     },

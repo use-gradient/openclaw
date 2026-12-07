@@ -15,7 +15,7 @@ import {
   wrapAnthropicProviderStream,
 } from "./stream-wrappers.js";
 
-useProviderCatalogMetadata(new URL(".", import.meta.url), new URL("../google/", import.meta.url));
+useProviderCatalogMetadata(new URL(".", import.meta.url));
 
 const CONTEXT_1M_BETA = "context-1m-2025-08-07";
 const OAUTH_BETA = "oauth-2025-04-20";

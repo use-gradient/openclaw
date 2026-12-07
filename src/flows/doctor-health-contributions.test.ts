@@ -107,7 +107,6 @@ const mocks = vi.hoisted(() => ({
     status: { ok: true },
   })),
   probeGatewayMemoryStatus: vi.fn(async () => ({ checked: true, ready: true, skipped: false })),
-  collectBrowserReadinessFindings: vi.fn().mockResolvedValue([]),
   detectLegacyStateMigrations: vi.fn(),
   runLegacyStateMigrations: vi.fn(),
   repairObsoleteGeneratedExecApprovals: vi.fn(() => 0),
@@ -437,10 +436,6 @@ vi.mock("../commands/doctor-gateway-health.js", () => ({
 }));
 
 // mock-isolation: Contribution fixtures own browser diagnostics and isolate host executable probes and personal browser state.
-vi.mock("../commands/doctor-browser.js", () => ({
-  collectBrowserReadinessFindings: mocks.collectBrowserReadinessFindings,
-}));
-
 vi.mock("../agents/agent-scope.js", () => ({
   listAgentIds: mocks.listAgentIds,
   listAgentEntries: mocks.listAgentEntries,
@@ -740,7 +735,6 @@ describe("doctor health contributions", () => {
       checksRepaired: 0,
       checksValidated: 0,
     }));
-    mocks.collectBrowserReadinessFindings.mockResolvedValue([]);
     mocks.detectLegacyStateMigrations.mockResolvedValue({ preview: [], warnings: [], notices: [] });
     mocks.runLegacyStateMigrations.mockResolvedValue({
       changes: [],
