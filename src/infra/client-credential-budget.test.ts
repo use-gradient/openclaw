@@ -1,9 +1,7 @@
-import fs from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import { drainGlobalSingletonLifecycleState } from "../shared/global-singleton.js";
-import { withEnvAsync } from "../test-utils/env.js";
 import { runClientCredentialOperationAsync } from "./client-credential-async.js";
 import { writeClientCredentialReceipt } from "./client-credential-readiness.js";
 import { emptyClientCredentialReceipt } from "./client-credential-receipt.js";
@@ -12,7 +10,6 @@ import {
   generateStoredDeviceIdentity,
   storedDeviceIdentityToRow,
 } from "./device-identity-material.js";
-import { sqliteWorkerPreloadEnv } from "./sqlite-worker-preload.test-support.js";
 
 const dirs = useAutoCleanupTempDirTracker(afterEach);
 const statementKinds: [RegExp, string][] = [
@@ -39,63 +36,49 @@ it("admits the six-call census identity workload once and bounds its database wo
     using seed = openClientCredentialCustody(env, { createIfMissing: true, migration: true })!;
     writeClientCredentialReceipt(seed.database, emptyClientCredentialReceipt(), "complete");
   }
-  const statements = path.join(root, "statements.jsonl");
-  const preload = path.join(root, "trace.cjs");
-  // Observe native execution in the real worker; never capture bindings or credential contents.
-  fs.writeFileSync(
-    preload,
-    `
-    const fs = require('node:fs');
-    const path = require('node:path');
-    const { DatabaseSync } = require('node:sqlite');
-    const record = (db, sql) => {
-      if (db.location()?.endsWith(path.join('client', 'credentials.sqlite'))) {
-        fs.appendFileSync(process.env.CREDENTIAL_SQL_TRACE, JSON.stringify(sql) + '\\n');
-      }
-    };
-    const exec = DatabaseSync.prototype.exec;
-    DatabaseSync.prototype.exec = function(sql) {
-      record(this, sql);
-      return Reflect.apply(exec, this, arguments);
-    };
-    const prepare = DatabaseSync.prototype.prepare;
-    DatabaseSync.prototype.prepare = function(sql) {
-      const db = this;
-      const statement = Reflect.apply(prepare, db, arguments);
-      for (const method of ['get', 'all', 'run', 'iterate']) {
-        const original = statement[method];
-        statement[method] = function() {
-          record(db, sql);
-          return Reflect.apply(original, this, arguments);
-        };
-      }
-      return statement;
-    };
-  `,
-  );
+  // Observe native execution; never capture bindings or credential contents.
+  const statements: string[] = [];
+  const record = (db: DatabaseSync, sql: string) => {
+    if (db.location()?.endsWith(path.join("client", "credentials.sqlite"))) {
+      statements.push(sql);
+    }
+  };
+  const { exec, prepare } = DatabaseSync.prototype;
+  DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
+    record(this, sql);
+    return Reflect.apply(exec, this, [sql]);
+  };
+  DatabaseSync.prototype.prepare = function (this: DatabaseSync, ...args) {
+    const statement = Reflect.apply(prepare, this, args);
+    for (const method of ["get", "all", "run", "iterate"] as const) {
+      const original = statement[method] as (...values: unknown[]) => unknown;
+      Object.assign(statement, {
+        [method]: (...values: unknown[]) => {
+          record(this, args[0]);
+          return Reflect.apply(original, statement, values);
+        },
+      });
+    }
+    return statement;
+  } as typeof prepare;
   const identity = storedDeviceIdentityToRow("primary", generateStoredDeviceIdentity(123), 456);
   const read = { kind: "identity.read", identity_key: "node" } as const;
   const create = { kind: "identity.create", identity } as const;
   try {
-    await withEnvAsync(
-      { ...env, ...sqliteWorkerPreloadEnv(preload), CREDENTIAL_SQL_TRACE: statements },
-      async () => {
-        for (const operation of [read, create, create, read, create, create]) {
-          const result = await runClientCredentialOperationAsync(env, operation);
-          expect(result).toEqual({
-            kind: "identity",
-            identity: operation === read ? null : identity,
-          });
-        }
-        await drainGlobalSingletonLifecycleState();
-      },
-    );
+    for (const operation of [read, create, create, read, create, create]) {
+      const result = await runClientCredentialOperationAsync(env, operation);
+      expect(result).toEqual({
+        kind: "identity",
+        identity: operation === read ? null : identity,
+      });
+    }
   } finally {
-    await drainGlobalSingletonLifecycleState();
+    DatabaseSync.prototype.exec = exec;
+    DatabaseSync.prototype.prepare = prepare;
   }
   const counts: Record<string, number> = {};
-  for (const line of fs.readFileSync(statements, "utf8").trim().split("\n")) {
-    const sql = String(JSON.parse(line)).trim().toLowerCase();
+  for (const statement of statements) {
+    const sql = statement.trim().toLowerCase();
     const kind = statementKinds.find(([pattern]) => pattern.test(sql))?.[1] ?? "unexpected";
     counts[kind] = (counts[kind] ?? 0) + 1;
   }

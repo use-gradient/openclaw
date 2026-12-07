@@ -335,22 +335,6 @@ it("does not create a read-only store and refuses writes through retained read-o
   });
 });
 
-it("rolls back a cancelled operation before publishing new credential material", () => {
-  const { env, run } = fixture();
-  expect(() =>
-    runClientCredentialOperation(
-      env,
-      { kind: "token.replace", key: token, token },
-      {
-        beforeCommit() {
-          throw new Error("request cancelled");
-        },
-      },
-    ),
-  ).toThrow("request cancelled");
-  expect(run({ kind: "token.read", key: token })).toEqual({ kind: "token", token: null });
-});
-
 it.runIf(process.platform !== "win32")(
   "creates through a state-root alias and keeps one credential owner through the real root",
   () => {

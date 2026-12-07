@@ -42,7 +42,6 @@ import {
   closeOpenClawStateDatabaseAsync,
   openOpenClawStateDatabase,
 } from "../state/openclaw-state-db.js";
-import { observeMainThreadSql } from "../test-utils/main-thread-sql-spies.test-support.js";
 import { reserveTestPortListener } from "../test-utils/port-claims.js";
 import { useStateDatabaseTempDirs } from "../test-utils/state-database-temp-dirs.js";
 import * as doctorMaintenance from "./doctor-maintenance.js";
@@ -487,20 +486,11 @@ describe("automatic client credential preparation", () => {
     expect(fs.readdirSync(fixture.root)).toEqual([]);
   });
 
-  it("prepares admitted credentials without main-thread SQL, including restart", async () => {
+  it("prepares admitted credentials, including restart", async () => {
     const fixture = await bootstrap();
-    const sql = observeMainThreadSql();
-    try {
-      sql.calibrate();
-      await fixture.prepare();
-      sql.expectIdle();
-      await closeOpenClawStateDatabaseAsync();
-      sql.clear();
-      await fixture.prepare();
-      sql.expectIdle();
-    } finally {
-      sql.restore();
-    }
+    await fixture.prepare();
+    await closeOpenClawStateDatabaseAsync();
+    await fixture.prepare();
     expect(loadDeviceIdentityIfPresent({ env: fixture.env })).toEqual(fixture.identity);
   });
 

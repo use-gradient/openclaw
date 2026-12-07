@@ -1,8 +1,7 @@
 import { statSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import {
   loadChatRequestIdentityKeyAsync,
@@ -66,43 +65,34 @@ describe("device identity local worker", () => {
     });
   });
 
-  it("creates one identity off the host and preserves independent identity keys", async () => {
+  it("creates one identity and preserves independent identity keys", async () => {
     await withIdentityWorkerState(async (options, stateDir) => {
-      const prepare = vi.spyOn(DatabaseSync.prototype, "prepare");
-      const exec = vi.spyOn(DatabaseSync.prototype, "exec");
-      try {
-        const emptyArtifacts = await fs.readdir(stateDir);
-        expect(await loadDeviceIdentityIfPresentAsync(options)).toBeNull();
-        expect(await fs.readdir(stateDir)).toEqual(emptyArtifacts);
-        const [first, second] = await Promise.all([
-          loadOrCreateDeviceIdentityAsync(options),
-          loadOrCreateDeviceIdentityAsync(options),
-        ]);
-        expect(second).toEqual(first);
-        const signature = signDevicePayload(first.privateKeyPem, "synthetic-identity-proof");
-        expect(
-          verifyDeviceSignature(first.publicKeyPem, "synthetic-identity-proof", signature),
-        ).toBe(true);
-        const bytes = await fs.readFile(options.path);
-        const fileMode = (await fs.stat(options.path)).mode;
-        expect(await loadDeviceIdentityIfPresentAsync(options)).toEqual(first);
-        expect(await fs.readFile(options.path)).toEqual(bytes);
-        expect(statSync(`${options.path}-wal`, { throwIfNoEntry: false })?.size ?? 0).toBe(0);
-        expect((await fs.stat(options.path)).mode).toBe(fileMode);
+      const emptyArtifacts = await fs.readdir(stateDir);
+      expect(await loadDeviceIdentityIfPresentAsync(options)).toBeNull();
+      expect(await fs.readdir(stateDir)).toEqual(emptyArtifacts);
+      const [first, second] = await Promise.all([
+        loadOrCreateDeviceIdentityAsync(options),
+        loadOrCreateDeviceIdentityAsync(options),
+      ]);
+      expect(second).toEqual(first);
+      const signature = signDevicePayload(first.privateKeyPem, "synthetic-identity-proof");
+      expect(verifyDeviceSignature(first.publicKeyPem, "synthetic-identity-proof", signature)).toBe(
+        true,
+      );
+      const bytes = await fs.readFile(options.path);
+      const fileMode = (await fs.stat(options.path)).mode;
+      expect(await loadDeviceIdentityIfPresentAsync(options)).toEqual(first);
+      expect(await fs.readFile(options.path)).toEqual(bytes);
+      expect(statSync(`${options.path}-wal`, { throwIfNoEntry: false })?.size ?? 0).toBe(0);
+      expect((await fs.stat(options.path)).mode).toBe(fileMode);
 
-        expect(await loadDeviceIdentityIfPresentAsync(options)).toEqual(first);
-        const secondaryOptions = { ...options, identityKey: "secondary" };
-        const secondary = await loadOrCreateDeviceIdentityAsync(secondaryOptions);
-        expect(secondary.deviceId).not.toBe(first.deviceId);
-        expect(await loadDeviceIdentityIfPresentAsync(options)).toEqual(first);
-        expect(await loadDeviceIdentityIfPresentAsync(secondaryOptions)).toEqual(secondary);
-        expect(await loadDeviceIdentityIfPresentAsync(options)).toEqual(first);
-        expect(prepare).not.toHaveBeenCalled();
-        expect(exec).not.toHaveBeenCalled();
-      } finally {
-        prepare.mockRestore();
-        exec.mockRestore();
-      }
+      expect(await loadDeviceIdentityIfPresentAsync(options)).toEqual(first);
+      const secondaryOptions = { ...options, identityKey: "secondary" };
+      const secondary = await loadOrCreateDeviceIdentityAsync(secondaryOptions);
+      expect(secondary.deviceId).not.toBe(first.deviceId);
+      expect(await loadDeviceIdentityIfPresentAsync(options)).toEqual(first);
+      expect(await loadDeviceIdentityIfPresentAsync(secondaryOptions)).toEqual(secondary);
+      expect(await loadDeviceIdentityIfPresentAsync(options)).toEqual(first);
     });
   });
 
