@@ -33,7 +33,7 @@ import {
 } from "./schema-portability.js";
 import { parseTemplateManifest, type TemplateManifest } from "./schema.js";
 
-export const MAX_TEMPLATE_DRAFT_BYTES = 1_000_000;
+const MAX_TEMPLATE_DRAFT_BYTES = 1_000_000;
 const DRAFT_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 
 /** ClawHub reads a package's listing icon only from `assets/icon.png`, as a PNG of at most 512 KiB. */
@@ -54,7 +54,7 @@ export function templateDraftRevision(content: string): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
-export function templateDraftRelativePath(draftId: string): string {
+function templateDraftRelativePath(draftId: string): string {
   if (!DRAFT_ID.test(draftId)) {
     throw new TemplateProjectError("invalid_draft_id", "Invalid Template draft id.");
   }

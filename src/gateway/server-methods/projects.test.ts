@@ -1,4 +1,3 @@
-import fs from "node:fs/promises";
 import path from "node:path";
 import type { StatementSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -37,12 +36,7 @@ import {
   type SessionRowProjection,
 } from "../session-row-projection.js";
 import * as rowInputs from "../session-utils-row.js";
-import {
-  clonedProject,
-  expectCheckoutInUse,
-  expectProjectListingChanged,
-  projectConfig,
-} from "./projects-shard.test-support.js";
+import { expectProjectListingChanged, projectConfig } from "./projects-shard.test-support.js";
 import { projectsHandlers as registeredProjectsHandlers } from "./projects.js";
 import {
   execFileAsync,
@@ -754,50 +748,6 @@ test.each(["write scope", "session access", "registry access", "probe access"])(
   },
 );
 
-test("projects.rename renames a registry project in place and rejects other targets", async () => {
-  return withProjectState(async (state) => {
-    const repo = await initializeRepository(state.root);
-    const project = await registerProjectRegistry({ path: repo, name: "Registered" });
-    expect(
-      await invoke("projects.rename", { projectId: project.id, name: "  Handbook  " }),
-    ).toEqual({
-      ok: true,
-      payload: {
-        id: project.id,
-        displayName: "Handbook",
-        repoRoot: repo,
-        originUrl: "https://github.com/openclaw/openclaw.git",
-        source: "registered",
-      },
-      error: undefined,
-    });
-    // Re-registering keeps the renamed display name and the same ID.
-    await expect(registerProjectRegistry({ path: repo, name: "Other" })).resolves.toMatchObject({
-      id: project.id,
-      displayName: "Handbook",
-    });
-    for (const params of [
-      { projectId: "missing", name: "Missing" },
-      { projectId: "workspace:main", name: "Workspace" },
-      { projectId: project.id, name: "   " },
-      { projectId: project.id },
-    ]) {
-      expect(
-        await invoke("projects.rename", params, projectConfig("/workspace/alpha")),
-      ).toMatchObject({ ok: false, error: { code: "INVALID_REQUEST" } });
-    }
-  });
-});
-
-test("projects.remove returns INVALID_REQUEST for an unknown id", async () => {
-  return withProjectState(async () => {
-    expect(await invoke("projects.remove", { id: "missing" })).toMatchObject({
-      ok: false,
-      error: { code: "INVALID_REQUEST", message: "unknown project id: missing" },
-    });
-  });
-});
-
 test("projects.add returns an existing project for the same canonical remote", async () => {
   return withProjectState(async (state) => {
     const repo = await initializeRepository(
@@ -824,86 +774,5 @@ test("projects.add returns a typed invalid-url failure", async () => {
         details: { code: "PROJECT_CLONE_FAILED", cause: "invalid_url" },
       },
     });
-  });
-});
-
-test.each([
-  ["managed", "Managed", "live-worktree"],
-  ["workspace-project", "Workspace project", "agent workspace"],
-  ["session-root", "Session root", "session"],
-  ["session-child", "Session child", "session"],
-])(
-  "projects.remove preserves a checkout referenced by %s",
-  async (name, displayName, reference) => {
-    await withProjectState(async (state) => {
-      const { repo, project, fingerprint } = await clonedProject(state, name, displayName);
-      if (reference === "live-worktree") {
-        await insertRegistryWorktree(
-          process.env,
-          makeWorktreeRecord(repo, reference, {
-            repoFingerprint: fingerprint,
-            path: path.join(state.stateDir, "worktrees", fingerprint, reference),
-            branch: `openclaw/${reference}`,
-            baseRef: "main",
-            ownerId: "agent:main:session",
-          }),
-          { provisionedPaths: [] },
-        );
-      }
-      if (reference === "session") {
-        replaceSessionEntrySync(
-          { agentId: "main", sessionKey: "agent:main:checkout" },
-          {
-            sessionId: "checkout",
-            updatedAt: 1,
-            spawnedCwd: name === "session-child" ? path.join(repo, "src") : repo,
-          },
-        );
-      }
-      const cfg = reference === "agent workspace" ? projectConfig(repo) : {};
-      await expectCheckoutInUse(repo, project.id, cfg, reference);
-    });
-  },
-);
-
-test("projects.remove preserves a cloned checkout while a duplicate registry row remains", async () => {
-  return withProjectState(async (state) => {
-    const { repo, project, originUrl } = await clonedProject(
-      state,
-      "shared-managed",
-      "Shared managed",
-    );
-    const now = Date.now();
-    openOpenClawStateDatabase()
-      .db.prepare(
-        `INSERT INTO projects
-          (id, display_name, repo_root, origin_url, source, created_at_ms, updated_at_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run("shared-managed-copy", "Shared managed copy", repo, null, "registered", now, now);
-
-    expect(await invoke("projects.remove", { id: project.id, deleteCheckout: true })).toMatchObject(
-      { ok: true, payload: { removed: true } },
-    );
-    await expect(fs.stat(repo)).resolves.toBeDefined();
-
-    const listed = await listProjects();
-    const survivor = (
-      listed?.payload as { projects?: Array<Record<string, unknown>> } | undefined
-    )?.projects?.find((candidate) => candidate.id === "shared-managed-copy");
-    expect(survivor).toMatchObject({
-      id: "shared-managed-copy",
-      repoRoot: repo,
-      originUrl,
-      source: "cloned",
-    });
-
-    expect(
-      await invoke("projects.remove", {
-        id: "shared-managed-copy",
-        deleteCheckout: true,
-      }),
-    ).toMatchObject({ ok: true, payload: { removed: true } });
-    await expect(fs.stat(repo)).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

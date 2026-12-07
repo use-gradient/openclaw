@@ -74,7 +74,7 @@ it.each([
     }),
   );
   const [ok, result] = await invoke(
-    source === "worker alias" ? "worker.desktop.observe" : "desktop.observe",
+    "desktop.observe",
     params,
     {
       getRuntimeConfig: () => ({ desktop: { host: { enabled: true } } }),

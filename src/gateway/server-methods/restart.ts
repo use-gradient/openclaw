@@ -7,12 +7,8 @@ import {
 } from "../../../packages/gateway-protocol/src/index.js";
 import { prepareCommandOwnerAuthority } from "../../auto-reply/command-auth.js";
 import { isRestartEnabled } from "../../config/commands.flags.js";
-import { formatErrorMessage } from "../../infra/errors.js";
 import { readActiveGatewayLockIdentity } from "../../infra/gateway-lock.js";
-import {
-  createSafeGatewayRestartPreflight,
-  scheduleSafeGatewayRestart,
-} from "../../infra/restart-coordinator.js";
+import { scheduleSafeGatewayRestart } from "../../infra/restart-coordinator.js";
 import {
   clearRestartSentinelIfRevision,
   writeRestartSentinel,
@@ -40,34 +36,6 @@ function rejectRestartRequest(respond: RespondFn, message: string): void {
 }
 
 export const restartHandlers: GatewayRequestHandlers = {
-  "gateway.stop.request": async (options) => {
-    const { params, respond, context } = options;
-    const target = isRecord(params) ? parseTargetedGatewayRestart(params.target) : null;
-    if (!target) {
-      return rejectRestartRequest(respond, "invalid targeted gateway stop");
-    }
-    const { assertCurrent } = readGatewayRequestMutationAuthority(options);
-    try {
-      assertCurrent();
-      const activeLock = await readActiveGatewayLockIdentity();
-      assertCurrent();
-      if (
-        activeLock?.pid !== process.pid ||
-        activeLock.pid !== target.pid ||
-        activeLock.ownerId !== target.ownerId ||
-        activeLock.port !== target.port
-      ) {
-        return rejectRestartRequest(respond, "target gateway no longer owns the active lock");
-      }
-      const result = await context.hostLifecycle?.request("stop", assertCurrent);
-      if (!result?.ok) {
-        throw new Error(result?.error ?? "Gateway host does not own process exit");
-      }
-      respond(true, { ok: true, pid: process.pid, status: "scheduled" });
-    } catch (error) {
-      respond(false, undefined, errorShape(ErrorCodes.UNAVAILABLE, formatErrorMessage(error)));
-    }
-  },
   "gateway.restart.request": async (options) => {
     const { respond, params } = options;
     if (!isRecord(params)) {
@@ -192,10 +160,5 @@ export const restartHandlers: GatewayRequestHandlers = {
         : {}),
     });
     respond(true, result);
-  },
-  // Deprecated compatibility preview for shipped read-only clients. This is
-  // restart-specific information, not the atomic fence owned by suspend.prepare.
-  "gateway.restart.preflight": async ({ respond }) => {
-    respond(true, createSafeGatewayRestartPreflight());
   },
 };

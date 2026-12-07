@@ -23,11 +23,6 @@ it.each([
     kind: "consent write" as const,
     method: "plugins.reload" as const,
   })),
-  ...[undefined, "OPENCLAW_CONFIG_READONLY"].map((mode) => ({
-    mode,
-    kind: "accepted" as const,
-    method: "plugins.refresh" as const,
-  })),
 ] as const)(
   "$method preserves root include config under $mode ($kind)",
   async ({ mode, kind, method }) => {

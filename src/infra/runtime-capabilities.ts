@@ -152,15 +152,15 @@ export function collectRuntimeCapabilities() {
       debugger: debuggerCapability,
       cpuProfiling: profileCapability(
         "cpuProfiling",
-        "Local CPU profiling is independent of debugger breakpoints. Not yet requested in this process; use diagnostics.cpuProfile.",
+        "Local CPU profiling is independent of debugger breakpoints. Not yet requested in this process.",
       ),
       heapSampling: profileCapability(
         "heapSampling",
-        "Requires HeapProfiler sampling methods. Not yet requested in this process; use diagnostics.heapProfile.",
+        "Requires HeapProfiler sampling methods. Not yet requested in this process.",
       ),
       heapSnapshot: profileCapability(
         "heapSnapshot",
-        "Native snapshots and allocation sampling are separate capabilities. Not yet requested in this process; use diagnostics.heapSnapshot explicitly.",
+        "Native snapshots and allocation sampling are separate capabilities. Not yet requested in this process.",
       ),
     },
     nativeCompatibility: {

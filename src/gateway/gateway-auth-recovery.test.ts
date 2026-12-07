@@ -297,12 +297,7 @@ it(
         );
         const saved = await saveAuthKey(credentials.recovered);
         expect(saved).toEqual({ provider: provider.providerId, profileId: profileIds.auth });
-        const refreshed = await request<{ refreshed: boolean }>(
-          "models.authRefresh",
-          { agentId: "auth", operation: "login" },
-          { timeoutMs: 30_000 },
-        );
-        expect(refreshed.refreshed).toBe(true);
+        // Saving the key refreshes model auth state; no separate refresh RPC exists.
         const catalog = await request<{ models: ModelChoice[] }>("models.list", {
           agentId: "auth",
           view: "configured",

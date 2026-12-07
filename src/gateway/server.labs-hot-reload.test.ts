@@ -229,22 +229,17 @@ it("hot-applies Labs and the native UI opt-out through config.patch without rest
     expect(await withTestTimeout(banner, 5_000, "VNC banner timeout")).toBe(RFB_VERSION);
     return observer;
   };
-  const assertWorkerDesktop = async (enabled: boolean) => {
-    for (const [method, params] of [
-      ["worker.desktop.observe", { environmentId: "missing-labs-worker" }],
-      ["worker.desktop.launch", { environmentId: "missing-labs-worker", app: "browser" }],
-      [
-        "desktop.launch",
-        { source: { kind: "environment", environmentId: "missing-labs-worker" }, app: "browser" },
-      ],
-    ] as const) {
-      await expect(gateway.request(method, params)).rejects.toMatchObject({
-        code: "INVALID_REQUEST",
-        message: expect.stringContaining(
-          enabled ? "Unknown worker environment: missing-labs-worker" : "is disabled",
-        ),
-      });
-    }
+  // This Gateway never hosts worker environments, whatever the Labs setting.
+  const assertWorkerDesktop = async () => {
+    await expect(
+      gateway.request("desktop.launch", {
+        source: { kind: "environment", environmentId: "missing-labs-worker" },
+        app: "browser",
+      }),
+    ).rejects.toMatchObject({
+      code: "INVALID_REQUEST",
+      message: expect.stringContaining("unknown environmentId"),
+    });
   };
 
   await assertPluginUi(false);
@@ -267,7 +262,7 @@ it("hot-applies Labs and the native UI opt-out through config.patch without rest
     expect(patch.restart).toBeUndefined();
     await assertPluginUi(enabled);
     await expect.poll(() => pluginUiChanges.length).toBe(previousUiChanges + 1);
-    await assertWorkerDesktop(enabled);
+    await assertWorkerDesktop();
     if (enabled) {
       const observed = await observeHost();
       expect(observed).toMatchObject({ transport: "rfb", auth: "vnc-password" });
@@ -284,7 +279,4 @@ it("hot-applies Labs and the native UI opt-out through config.patch without rest
     expect(hotReloadRecovery).not.toHaveBeenCalled();
     expect(restartSignal).not.toHaveBeenCalled();
   }
-  expect(hello.features.methods).toEqual(
-    expect.arrayContaining(["desktop.launch", "worker.desktop.observe", "worker.desktop.launch"]),
-  );
 });

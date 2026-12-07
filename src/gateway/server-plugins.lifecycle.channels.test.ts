@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { waitForGatewayStartup } from "../../test/helpers/gateway-startup.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import type { ChannelPlugin } from "../channels/plugins/types.public.js";
 import {
   attachRuntimeConfigWriteApplication,
   createRuntimeConfigWriteApplication,
@@ -13,25 +12,12 @@ import {
 } from "../config/runtime-write-application.js";
 import * as configFileSource from "../config/source-file.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { registerPluginHttpRoute } from "../plugins/http-registry.js";
 import { commitConfigWithPendingPluginInstalls } from "../plugins/install-record-commit.js";
-import { getActivePluginRegistry } from "../plugins/runtime.js";
-import { getPluginRuntimeGatewayRequestScope } from "../plugins/runtime/gateway-request-scope.js";
-import { createDeferredCore } from "../shared/deferred.js";
-import { createChannelTestPluginBase } from "../test-utils/channel-plugins.js";
 import { createWatcherMock } from "./config-reload.watcher.test-support.js";
-import { readHttp } from "./control-ui-fixture.test-support.js";
-import {
-  INSTANCE_BINDING_PROBE_METHOD,
-  installInstanceBindingProbeCoordinator,
-  type InstanceBindingProbeResult,
-  writeInstanceBindingProbePlugin,
-} from "./server-plugins.lifecycle.test-fixtures.js";
 import {
   installInstanceBindingConfigIo,
   closePluginGateway,
   configurePluginGateway,
-  observePostReadyStartupMaintenance,
   startPluginGateway,
   reloadPlugin,
   writeJson,
@@ -78,13 +64,10 @@ function enabledPlugins(ids: string[], previous: OpenClawConfig["plugins"] = {})
   };
 }
 
-const channelId = "reload-webhook";
 let server: PluginServer | undefined;
 let socket: PluginSocket | undefined;
-let releasePending = createDeferredCore();
 
 afterEach(async () => {
-  releasePending.resolve();
   try {
     await closePluginGateway(server, socket);
   } finally {
@@ -297,181 +280,6 @@ module.exports = { id: ${JSON.stringify(id)}, register(api) {
     expect(explicit.ok, explicit.error?.message).toBe(true);
     expect(await settledProbe("sibling-chat")).toEqual(sibling);
     expect(connected.readyState).toBe(connected.OPEN);
-    expect(hotReloadRecovery).not.toHaveBeenCalled();
-  },
-);
-
-it.each([false, true])(
-  "hands off webhook accounts while preserving manual stops (cleanup rejects=%s)",
-  { timeout: 120_000 },
-  async (teardownFails) => {
-    releasePending = createDeferredCore();
-    const starts = new Map<string, number>();
-    const handledRequests = new Map<string, number>();
-    const channelPlugin: ChannelPlugin = {
-      ...createChannelTestPluginBase({
-        id: channelId,
-        config: {
-          listAccountIds: () => ["active", "pending", "parked"],
-          defaultAccountId: () => "pending",
-          inspectAccount: (_cfg, accountId) => ({
-            accountId: `${accountId}-display`,
-            enabled: true,
-            configured: true,
-          }),
-          resolveAccount: (_cfg, accountId) => ({ accountId }),
-          isEnabled: () => true,
-          isConfigured: () => true,
-        },
-      }),
-      gateway: {
-        async startAccount({ accountId, abortSignal, setStatus }) {
-          const generation = (starts.get(accountId) ?? 0) + 1;
-          starts.set(accountId, generation);
-          const aborted = new Promise<void>((resolve) => {
-            abortSignal.addEventListener("abort", () => resolve(), { once: true });
-          });
-          if (accountId === "pending" && generation === 1) {
-            await Promise.race([releasePending.promise, aborted]);
-          }
-          if (abortSignal.aborted) {
-            return;
-          }
-          const unregister = registerPluginHttpRoute({
-            path: `/reload-webhook/${accountId}`,
-            auth: "plugin",
-            pluginId: "instance-binding-probe",
-            accountId,
-            throwOnFailure: true,
-            handler: (_req, res) => {
-              handledRequests.set(accountId, (handledRequests.get(accountId) ?? 0) + 1);
-              const registry = getPluginRuntimeGatewayRequestScope()?.pluginRegistry;
-              res.setHeader(
-                "x-webhook-registry",
-                registry === getActivePluginRegistry() ? "current" : "stale",
-              );
-              res.end(`${accountId}:${generation}`);
-            },
-          });
-          setStatus({ accountId, running: true, connected: true, lifecycle: "ready" });
-          try {
-            await aborted;
-          } finally {
-            unregister();
-          }
-        },
-      },
-    };
-    const coordinator = installInstanceBindingProbeCoordinator(
-      teardownFails ? { serviceStopFailure: "rejection" } : undefined,
-    );
-    coordinator.channel = channelPlugin;
-    const pluginRoot = tempDirs.make("openclaw-instance-binding-");
-    await writeInstanceBindingProbePlugin(pluginRoot, coordinator.channelName, channelId);
-    const configPath = configurePluginGateway(tempDirs.make("openclaw-bundled-empty-"), true);
-    const config = loadGatewayTestConfig();
-    config.plugins = {
-      ...enabledPlugins(["instance-binding-probe"], config.plugins),
-      load: { paths: [pluginRoot] },
-    };
-    await writeJson(configPath, config);
-    const hotReloadRecovery = vi.fn(() => ({ status: "emitted" as const }));
-    await useGatewayGraphPluginRuntime();
-    const maintenance = await observePostReadyStartupMaintenance();
-    const started = await startPluginGateway({ hotReloadRecovery });
-    server = started.server;
-    const port = started.port;
-    await server.startupSettled;
-    await waitForGatewayStartup(port);
-    await maintenance.settled;
-    const probe = async (accountId: string) => {
-      const before = handledRequests.get(accountId) ?? 0;
-      try {
-        // Reload assertions do not depend on idle sockets retained by startup probes.
-        const response = await readHttp(`http://127.0.0.1:${port}/reload-webhook/${accountId}`, {
-          method: "POST",
-        });
-        return {
-          status: response.status,
-          body: response.text,
-          registry: response.headers["x-webhook-registry"] ?? null,
-        };
-      } catch (error) {
-        process.stderr.write(
-          `[plugin-webhook-probe] ${JSON.stringify({
-            accountId,
-            phase: "request",
-            starts: [...starts],
-            handlerEntered: (handledRequests.get(accountId) ?? 0) > before,
-          })}\n`,
-        );
-        throw error;
-      }
-    };
-    await expect
-      .poll(() => [...starts.keys()].toSorted(), { timeout: 30_000 })
-      .toEqual(["active", "parked", "pending"]);
-    expect(await probe("active")).toEqual({ status: 200, body: "active:1", registry: "current" });
-    expect((await probe("pending")).status).toBe(404);
-    socket = await connectWebchatClient({ port, scopes: ["operator.admin"] });
-    const connected = socket;
-    const stopped = await rpcReq(connected, "channels.stop", {
-      channel: channelId,
-      accountId: "parked",
-    });
-    expect(stopped.ok, stopped.error?.message).toBe(true);
-    expect((await probe("parked")).status).toBe(404);
-
-    await vi.waitUntil(
-      async () => {
-        const settlement = await rpcReq<InstanceBindingProbeResult>(
-          connected,
-          INSTANCE_BINDING_PROBE_METHOD,
-          {},
-        );
-        expect(settlement.ok, settlement.error?.message).toBe(true);
-        return settlement.payload?.reloadSettled === true;
-      },
-      { timeout: 30_000 },
-    );
-    const initialRegistry = getActivePluginRegistry();
-    const reload = await reloadPlugin(socket);
-    if (teardownFails) {
-      expect(reload).toMatchObject({
-        ok: false,
-        error: { details: { runtime: { committed: false, phase: "drain" } } },
-      });
-      expect(reload.error?.message).toContain("instance-binding service cleanup rejected");
-      expect(getActivePluginRegistry()).toBe(initialRegistry);
-      releasePending.resolve();
-      for (const accountId of ["active", "pending", "parked"]) {
-        expect((await probe(accountId)).status).toBe(accountId === "active" ? 503 : 404);
-        expect(starts.get(accountId)).toBe(1);
-      }
-      expect(hotReloadRecovery).not.toHaveBeenCalled();
-      return;
-    }
-    expect(reload, reload.error?.message).toMatchObject({
-      ok: true,
-      payload: {
-        ok: true,
-        restartRequired: false,
-        runtime: { pluginIds: ["instance-binding-probe"] },
-      },
-    });
-    await expect
-      .poll(() => getActivePluginRegistry() !== initialRegistry, { timeout: 180_000 })
-      .toBe(true);
-    await expect
-      .poll(() => probe("active"), { timeout: 30_000 })
-      .toEqual({ status: 200, body: "active:2", registry: "current" });
-    await expect
-      .poll(() => probe("pending"), { timeout: 30_000 })
-      .toEqual({ status: 200, body: "pending:2", registry: "current" });
-    releasePending.resolve();
-    expect(await probe("pending")).toEqual({ status: 200, body: "pending:2", registry: "current" });
-    expect((await probe("parked")).status).toBe(404);
-    expect(starts.get("parked")).toBe(1);
     expect(hotReloadRecovery).not.toHaveBeenCalled();
   },
 );

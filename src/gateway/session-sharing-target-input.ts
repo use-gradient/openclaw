@@ -241,8 +241,7 @@ export function resolveTalkSessionTargetInput(
     method !== "talk.session.create" &&
     method !== "talk.client.transcript" &&
     method !== "talk.client.close" &&
-    method !== "talk.client.steer" &&
-    method !== "talk.client.say"
+    method !== "talk.client.steer"
   ) {
     return undefined;
   }

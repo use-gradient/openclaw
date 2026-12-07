@@ -6,13 +6,8 @@ import { join } from "node:path";
 import { expectDefined } from "@openclaw/normalization-core";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { validateTemplateDraftDocument } from "../../../packages/gateway-protocol/src/index.js";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import {
-  templateDraftRevision,
-  createTemplateDraft,
-  MAX_TEMPLATE_DRAFT_BYTES,
-} from "../../templates/draft.js";
+import { createTemplateDraft } from "../../templates/draft.js";
 import { createResearchBriefProposal } from "../../templates/draft.test-support.js";
 import { extractBuiltTemplateArtifact } from "../../templates/project-build.js";
 import { reserveTestPortListener } from "../../test-utils/port-claims.js";
@@ -27,7 +22,7 @@ import type { RespondFn } from "./types.js";
 const tempDirs = useAutoCleanupTempDirTracker(afterEach);
 
 async function requestDraft(
-  operation: "create" | "save" | "review" | "publish",
+  operation: "create" | "review" | "publish",
   workspace: string,
   params: Record<string, unknown> = {},
   condition?: string,
@@ -75,34 +70,6 @@ describe("Template draft human authority", () => {
       ).toBe(false);
       expect(authorizeOperatorScopesForMethod(method, ["operator.admin"]).allowed).toBe(true);
     }
-  });
-
-  it("saves a maximum-size draft while retaining revision conflicts", async () => {
-    const size = MAX_TEMPLATE_DRAFT_BYTES;
-    const workspace = tempDirs.make("openclaw-large-template-draft-");
-    const draft = await createTemplateDraft(workspace);
-    const document: unknown = JSON.parse(await readFile(draft.path, "utf8"));
-    assert(validateTemplateDraftDocument(document));
-    const file = { path: "notes.md", content: "" };
-    document.files = [file];
-    const overhead = Buffer.byteLength(JSON.stringify(document));
-    file.content = "a".repeat(size - overhead);
-    const original = JSON.stringify(document);
-    const edited = original.replace('"my-template"', '"my-edit"');
-    await writeFile(draft.path, original);
-    const save = (content: string) =>
-      requestDraft("save", workspace, {
-        draftId: draft.draftId,
-        content,
-        expectedRevision: templateDraftRevision(original),
-      });
-    expect(Buffer.byteLength(original)).toBe(size);
-    const result = await save(edited);
-    expect(result[0], JSON.stringify(result[2])).toBe(true);
-    expect(result[1]).toMatchObject({ revision: templateDraftRevision(edited) });
-    expect(await readFile(draft.path, "utf8")).toBe(edited);
-    expect((await save(original))[0]).toBe(false);
-    expect(await readFile(draft.path, "utf8")).toBe(edited);
   });
 
   it.each(["synthetic", "disconnected", "labs-off"])(

@@ -34,9 +34,7 @@ import { respondError } from "./response.js";
 import { skillsFilesHandlers } from "./skills-files.js";
 import { handleSkillsInstall } from "./skills-install.js";
 import { skillsLibraryHandlers } from "./skills-library.js";
-import { skillsRetiredHandlers } from "./skills-retired.js";
 import { buildRemoteAwareWorkspaceSkillStatus, handleSkillsStatus } from "./skills-status.js";
-import { skillsUploadHandlers } from "./skills-upload.js";
 import { resolveSkillsAgentWorkspace } from "./skills-workspace-handler.js";
 import type { GatewayRequestHandlers } from "./types.js";
 import { assertValidParams, defineValidatedGatewayHandler } from "./validation.js";
@@ -44,8 +42,6 @@ import { assertValidParams, defineValidatedGatewayHandler } from "./validation.j
 export const skillsHandlers: GatewayRequestHandlers = {
   ...skillsFilesHandlers,
   ...skillsLibraryHandlers,
-  ...skillsUploadHandlers,
-  ...skillsRetiredHandlers,
   "skills.status": handleSkillsStatus,
   "skills.securityVerdicts": defineValidatedGatewayHandler(
     "skills.securityVerdicts",

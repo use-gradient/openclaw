@@ -403,7 +403,6 @@ describe("agent deletion product proof with a state dir outside home and the tem
                 agentId: EXTERNAL_STATE_AGENT_ID,
                 key: `agent:${EXTERNAL_STATE_AGENT_ID}:main`,
               });
-              await client.request("secrets.reload", {});
               const databasePath = resolveOpenClawAgentSqlitePath({
                 agentId: EXTERNAL_STATE_AGENT_ID,
                 env: process.env,

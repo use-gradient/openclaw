@@ -489,28 +489,7 @@ async function startPendingPeer(
   marker: string,
 ) {
   await scenario.provider.refreshStarted;
-  const baseline = await client.request<{ lastSeq?: number }>("diagnostics.stability", {
-    type: "run.execution_phase",
-    limit: 1,
-  });
   const peer = await startTurn(client, "peer", marker);
-  await vi.waitFor(
-    async () => {
-      const snapshot = await client.request<{
-        events?: Array<{ model?: string; phase?: string }>;
-      }>("diagnostics.stability", {
-        type: "run.execution_phase",
-        sinceSeq: baseline.lastSeq ?? 0,
-        limit: 200,
-      });
-      expect(snapshot.events).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ model: PEER_MODEL_ID, phase: "model_resolution" }),
-        ]),
-      );
-    },
-    { interval: 20, timeout: REQUEST_TIMEOUT_MS },
-  );
   const result = await client.request<AgentResult>(
     "agent.wait",
     { runId: peer.runId, timeoutMs: 0 },
@@ -647,11 +626,6 @@ describe("OAuth refresh authority chain", () => {
       expect(readLocalCredential(scenario.instance, "owner")).toBeUndefined();
       expect(readLocalCredential(scenario.instance, "peer")).toBeUndefined();
       expect(readSharedCredential(scenario.instance)).toBeUndefined();
-
-      // CLI logout may finish with a refresh warning; the follow-up needs published auth state.
-      await expect(
-        client.request("models.authRefresh", { agentId: "owner", operation: "logout" }),
-      ).resolves.toEqual({ refreshed: true });
 
       const followup = await startTurn(client, "owner", LOGOUT_FOLLOWUP_MARKER);
       const followupTerminal = await followup.terminal;

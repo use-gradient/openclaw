@@ -2,13 +2,11 @@ import { expectDefined } from "@openclaw/normalization-core";
 import { describe, expect, it, vi } from "vitest";
 import { environmentsHandlers } from "./environments.js";
 import { nodeHandlers } from "./nodes.js";
-import { nodePendingWorkHandlers } from "./nodes.pending-work.js";
 import { pushHandlers } from "./push.js";
 import type { GatewayRequestContext, GatewayRequestHandlers, RespondFn } from "./types.js";
 
 const handlers: GatewayRequestHandlers = {
   ...nodeHandlers,
-  ...nodePendingWorkHandlers,
   ...pushHandlers,
   ...environmentsHandlers,
 };
@@ -19,15 +17,12 @@ describe("node and environment request validation", () => {
     ["node.pair.approve", { requestId: 1 }],
     ["node.pair.reject", { requestId: 1 }],
     ["node.pair.remove", { nodeId: 1 }],
-    ["node.rename", { nodeId: "node-1", displayName: 1 }],
     ["node.list", { unexpected: true }],
     ["node.describe", { nodeId: 1 }],
     ["node.pluginTools.update", { tools: {} }],
     ["node.skills.update", { skills: {} }],
     ["node.pending.pull", { unexpected: true }],
     ["node.pending.ack", { ids: [] }],
-    ["node.pending.drain", { maxItems: 0 }],
-    ["node.pending.enqueue", { nodeId: "node-1", type: "unknown" }],
     [
       "node.invoke",
       { nodeId: "node-1", command: "debug.ping", idempotencyKey: "request-1", timeoutMs: "1" },
@@ -35,7 +30,6 @@ describe("node and environment request validation", () => {
     ["node.invoke.result", { id: "invoke-1", nodeId: "node-1", ok: "yes" }],
     ["node.invoke.progress", { invokeId: "invoke-1", nodeId: "node-1", seq: -1, chunk: "" }],
     ["node.event", { event: 1 }],
-    ["push.test", { nodeId: 1 }],
     ["push.web.vapidPublicKey", { unexpected: true }],
     [
       "push.web.subscribe",

@@ -2,13 +2,13 @@ import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 import { sanitizeServerName, TOOL_NAME_SEPARATOR } from "./agent-bundle-mcp-names.js";
 import { readToolResultStatus, resolveToolResultFailureKind } from "./tool-result-error.js";
 
-export const TOOL_USAGE_HALF_LIFE_MS = 14 * 24 * 60 * 60 * 1000;
+const TOOL_USAGE_HALF_LIFE_MS = 14 * 24 * 60 * 60 * 1000;
 export const TOOL_USAGE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 
 export type ToolUsageRow = { toolId: string; score: number; updatedAt: number };
 export type ToolUsageCatalogEntry = { id: string; name: string };
 
-export function decayToolUsage(row: ToolUsageRow, at: number): number {
+function decayToolUsage(row: ToolUsageRow, at: number): number {
   return row.score * 2 ** (-Math.max(0, at - row.updatedAt) / TOOL_USAGE_HALF_LIFE_MS);
 }
 

@@ -10,11 +10,8 @@ import {
   validateWorktreesCreateParams,
   validateWorktreesGcParams,
   validateWorktreesListParams,
-  validateWorktreesRecoverFileParams,
-  validateWorktreesRecoverRemovalParams,
   validateWorktreesRemoveParams,
   validateWorktreesRestoreParams,
-  validateWorktreesRetireSnapshotParams,
 } from "../../../packages/gateway-protocol/src/index.js";
 import { WorktreeRestoreError } from "../../agents/worktrees/errors.js";
 import { WORKTREE_CHECKOUT_TIMEOUT_MS } from "../../agents/worktrees/git.js";
@@ -317,7 +314,6 @@ export const worktreesHandlers: GatewayRequestHandlers = {
     if (!repoRoot) {
       return;
     }
-    const cfg = opts.context.getRuntimeConfig();
     const branches = runGitReadOperation(
       {
         type: "repository.branches",
@@ -326,19 +322,6 @@ export const worktreesHandlers: GatewayRequestHandlers = {
       {
         snapshot: true,
         signal: opts.signal,
-        onRefresh: () => {
-          if (
-            opts.client?.connId &&
-            opts.hasCurrentClientAuthority?.() !== false &&
-            opts.context.getRuntimeConfig() === cfg
-          ) {
-            opts.context.broadcastToConnIds(
-              "worktrees.branches.changed",
-              { repoRoot: params.repoRoot },
-              new Set([opts.client.connId]),
-            );
-          }
-        },
       },
     );
     const [result, clone] = await Promise.all([
@@ -362,59 +345,4 @@ export const worktreesHandlers: GatewayRequestHandlers = {
     });
     respond(true, receipt, undefined);
   }),
-  "worktrees.recoverFile": worktreeHandler(
-    validateWorktreesRecoverFileParams,
-    async (opts, params) => {
-      const commitGuard = captureWorktreeMutationGuard(params.expectedOwnerId, opts);
-      if (!commitGuard) {
-        return;
-      }
-      const { recoverLocalWorkspaceFile } =
-        await import("../workspace/local-workspace-recovery.js");
-      const result = await recoverLocalWorkspaceFile({
-        ...params,
-        cfg: opts.context.getRuntimeConfig(),
-        signal: opts.signal,
-        assertCurrent: commitGuard,
-      });
-      commitGuard();
-      opts.respond(true, result, undefined);
-    },
-  ),
-  "worktrees.recoverRemoval": worktreeHandler(
-    validateWorktreesRecoverRemovalParams,
-    async (opts, params) => {
-      const { respond } = opts;
-      const commitGuard = captureWorktreeMutationGuard(params.expectedOwnerId, opts);
-      if (!commitGuard) {
-        return;
-      }
-      const result = await managedWorktrees.recoverRemoval({
-        id: normalizeOptionalString(params.id) ?? params.id,
-        snapshot: params.snapshot,
-        commitGuard,
-        signal: opts.signal,
-      });
-      commitGuard();
-      respond(true, result, undefined);
-    },
-  ),
-  "worktrees.retireSnapshot": worktreeHandler(
-    validateWorktreesRetireSnapshotParams,
-    async (opts, params) => {
-      const { respond } = opts;
-      const commitGuard = captureWorktreeMutationGuard(params.expectedOwnerId, opts);
-      if (!commitGuard) {
-        return;
-      }
-      const { expectedOwnerId: _expectedOwnerId, ...input } = params;
-      const result = await managedWorktrees.retireSnapshot({
-        ...input,
-        commitGuard,
-        signal: opts.signal,
-      });
-      commitGuard();
-      respond(true, result, undefined);
-    },
-  ),
 };

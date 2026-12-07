@@ -586,7 +586,7 @@ export function createQuestionHandlers(
                   ? ErrorCodes.INVALID_REQUEST
                   : ErrorCodes.UNAVAILABLE,
                 saved
-                  ? "Secret store entry was saved, but runtime refresh failed. Resolve provider errors and retry secrets.reload; do not resubmit this answer."
+                  ? "Secret store entry was saved, but runtime refresh failed. Resolve provider errors and save the secret again; do not resubmit this answer."
                   : error instanceof SecretStoreValidationError
                     ? error.message
                     : "Secret store entry could not be saved.",
@@ -605,7 +605,7 @@ export function createQuestionHandlers(
             respondError(
               respond,
               ErrorCodes.UNAVAILABLE,
-              "Secret store entry was saved, but runtime refresh failed. Resolve provider errors and retry secrets.reload; do not resubmit this answer.",
+              "Secret store entry was saved, but runtime refresh failed. Resolve provider errors and save the secret again; do not resubmit this answer.",
             );
           }
         }

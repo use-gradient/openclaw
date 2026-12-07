@@ -353,7 +353,6 @@ export function createGatewayAuxHandlers(
         loadSecretStoreWriteService(),
       ]);
       return createSecretsHandlers({
-        reloadSecrets,
         storeWriteService,
         log: params.log,
         resolveSecrets: async ({
@@ -475,13 +474,10 @@ export function createGatewayAuxHandlers(
       "question.resolve": questionHandler("question.resolve"),
       "question.get": questionHandler("question.get"),
       "question.list": questionHandler("question.list"),
-      "secrets.reload": secretsHandler("secrets.reload"),
       "secrets.resolve": secretsHandler("secrets.resolve"),
       "secrets.store.list": secretsHandler("secrets.store.list"),
       "secrets.store.set": secretsHandler("secrets.store.set"),
       "secrets.store.delete": secretsHandler("secrets.store.delete"),
-      "secrets.store.import": secretsHandler("secrets.store.import"),
-      "secrets.store.allowedHosts": secretsHandler("secrets.store.allowedHosts"),
     },
   };
 }

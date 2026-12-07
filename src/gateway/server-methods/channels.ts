@@ -1,8 +1,6 @@
 import {
-  type ChannelsStartParams,
+  type ChannelsLogoutParams,
   ErrorCodes,
-  validateChannelsStartParams,
-  validateChannelsStopParams,
   validateChannelsLogoutParams,
   validateChannelsStatusParams,
 } from "../../../packages/gateway-protocol/src/index.js";
@@ -40,28 +38,18 @@ import {
   resolveChannelHealthState,
 } from "../channel-health-policy.js";
 import { formatForLog } from "../ws-log.js";
-import {
-  logoutChannelAccount,
-  resolveChannelGatewayAccountId,
-  type ChannelAccountParams,
-  resolveRuntimeAccountSnapshot,
-} from "./channels-account.js";
+import { logoutChannelAccount, resolveRuntimeAccountSnapshot } from "./channels-account.js";
 import { respondError, respondUnavailableOnThrow } from "./response.js";
 import { readGatewayRequestMutationAuthority } from "./session-mutation-guards.js";
-import type {
-  GatewayRequestContext,
-  GatewayRequestHandler,
-  GatewayRequestHandlers,
-  RespondFn,
-} from "./types.js";
+import type { GatewayRequestContext, GatewayRequestHandlers, RespondFn } from "./types.js";
 import { assertValidParams, type Validator } from "./validation.js";
 
 function resolveChannelOperationParams(params: {
-  method: "channels.start" | "channels.stop" | "channels.logout";
+  method: "channels.logout";
   rawParams: unknown;
   respond: RespondFn;
-  validate: Validator<ChannelsStartParams>;
-}): { params: ChannelsStartParams; channelId: ChannelId; plugin: ChannelPlugin } | null {
+  validate: Validator<ChannelsLogoutParams>;
+}): { params: ChannelsLogoutParams; channelId: ChannelId; plugin: ChannelPlugin } | null {
   const rawParams = params.rawParams;
   if (!assertValidParams(rawParams, params.validate, params.method, params.respond)) {
     return null;
@@ -73,62 +61,15 @@ function resolveChannelOperationParams(params: {
     return null;
   }
   const plugin = getChannelPlugin(channelId);
-  if (!plugin) {
-    const message =
-      params.method === "channels.start"
-        ? `unknown channel: ${formatForLog(rawChannel)}`
-        : params.method === "channels.stop"
-          ? `unknown channel ${channelId}`
-          : `channel ${channelId} does not support logout`;
-    respondError(params.respond, ErrorCodes.INVALID_REQUEST, message);
-    return null;
-  }
-  const unsupported =
-    params.method === "channels.start" && !plugin.gateway?.startAccount
-      ? "start"
-      : params.method === "channels.logout" && !plugin.gateway?.logoutAccount
-        ? "logout"
-        : undefined;
-  if (unsupported) {
+  if (!plugin?.gateway?.logoutAccount) {
     respondError(
       params.respond,
       ErrorCodes.INVALID_REQUEST,
-      `channel ${channelId} does not support ${unsupported}`,
+      `channel ${channelId} does not support logout`,
     );
     return null;
   }
   return { params: rawParams, channelId, plugin };
-}
-
-function channelAccountOperationHandler(
-  method: "channels.start" | "channels.stop",
-  validate: Validator<ChannelsStartParams>,
-  run: (params: ChannelAccountParams) => Promise<unknown>,
-): GatewayRequestHandler {
-  return async ({ params, respond, context }) => {
-    const resolved = resolveChannelOperationParams({
-      method,
-      rawParams: params,
-      respond,
-      validate,
-    });
-    if (!resolved) {
-      return;
-    }
-    await respondUnavailableOnThrow(respond, async () => {
-      respond(
-        true,
-        await run({
-          channelId: resolved.channelId,
-          accountId: resolved.params.accountId,
-          cfg: context.getRuntimeConfig(),
-          context,
-          plugin: resolved.plugin,
-        }),
-        undefined,
-      );
-    });
-  };
 }
 
 const CHANNEL_STATUS_MAX_TIMEOUT_MS = 30_000;
@@ -186,42 +127,6 @@ function channelStatusFailureMessage(value: unknown): string | null {
     return null;
   }
   return record.error;
-}
-
-async function changeChannelAccount(params: ChannelAccountParams, action: "start" | "stop") {
-  const accountId = resolveChannelGatewayAccountId(params, () =>
-    params.context.getRuntimeSnapshot({ channelId: params.channelId, inspectAccounts: false }),
-  );
-  const outcomes =
-    action === "start"
-      ? await params.context.startChannel(params.channelId, accountId, { manual: true })
-      : await params.context.stopChannel(params.channelId, accountId);
-  const outcome = action === "start" && outcomes ? outcomes.get(accountId) : undefined;
-  if (action === "start" && !outcome) {
-    throw new Error(`Channel ${params.channelId} did not report a start outcome for ${accountId}`);
-  }
-  const runtime = params.context.getRuntimeSnapshot({
-    channelId: params.channelId,
-    inspectAccounts: false,
-  });
-  const running =
-    resolveRuntimeAccountSnapshot({ runtime, channelId: params.channelId, accountId })?.running ===
-    true;
-  const result = { channel: params.channelId, accountId };
-  if (action === "stop") {
-    return { ...result, stopped: !running };
-  }
-  const deferredIssue = resolveDeferredChannelReloadIssue(
-    params.context,
-    params.channelId,
-    accountId,
-  );
-  return {
-    ...result,
-    started: running,
-    outcome,
-    ...(deferredIssue ? { statusIssues: [deferredIssue] } : {}),
-  };
 }
 
 export const channelsHandlers: GatewayRequestHandlers = {
@@ -563,16 +468,6 @@ export const channelsHandlers: GatewayRequestHandlers = {
 
     respond(true, payload, undefined);
   },
-  "channels.start": channelAccountOperationHandler(
-    "channels.start",
-    validateChannelsStartParams,
-    (params) => changeChannelAccount(params, "start"),
-  ),
-  "channels.stop": channelAccountOperationHandler(
-    "channels.stop",
-    validateChannelsStopParams,
-    (params) => changeChannelAccount(params, "stop"),
-  ),
   "channels.logout": async (invocation) => {
     const { params, respond, context } = invocation;
     const resolved = resolveChannelOperationParams({

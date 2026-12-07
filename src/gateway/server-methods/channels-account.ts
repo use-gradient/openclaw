@@ -24,7 +24,7 @@ export function resolveRuntimeAccountSnapshot(params: {
   return fallback?.accountId === params.accountId ? fallback : undefined;
 }
 
-export function resolveChannelGatewayAccountId(
+function resolveChannelGatewayAccountId(
   params: {
     plugin: ChannelPlugin;
     cfg: OpenClawConfig;

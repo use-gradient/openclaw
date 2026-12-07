@@ -34,8 +34,6 @@ import type {
   CronReadOnlyRequest,
   CronReadOnlyResult,
   CronRunHistoryCandidates,
-  CronRunHistoryBinding,
-  CronRunHistorySelector,
 } from "./read-only.types.js";
 import type { CronRunRecord } from "./run-history.types.js";
 import type { LoadedCronStore } from "./types.js";
@@ -305,18 +303,4 @@ export async function readCronRunHistoryRecords(
       })
     ).history ?? []
   );
-}
-
-export async function readCronRunHistoryBinding(
-  storeKey: string,
-  jobId: string,
-  transcript: CronRunHistorySelector,
-): Promise<CronRunHistoryBinding | undefined> {
-  return (
-    await readCronState({
-      storeKey,
-      env: process.env,
-      history: { jobId, transcript },
-    })
-  ).binding;
 }

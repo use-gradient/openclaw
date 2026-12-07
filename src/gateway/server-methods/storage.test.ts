@@ -25,7 +25,7 @@ const tempDirs = useAutoCleanupTempDirTracker(afterEach);
 afterEach(() => loadedRegistry.mockReset());
 
 function invoke(
-  method: "storage.locations.list" | "storage.locations.probe",
+  method: "storage.locations.probe",
   locations: NonNullable<OpenClawConfig["storage"]>["locations"],
   params: Record<string, unknown> = {},
 ) {
@@ -40,59 +40,6 @@ function location(provider: string, settings = {}) {
 }
 
 describe("storage Gateway methods", () => {
-  it("lists sanitized destinations without opening roots or activating providers", async () => {
-    const root = path.join(tempDirs.make("openclaw-storage-rpc-"), "missing");
-    const open = vi.fn();
-    const storageProviders: StorageRegistry["storageProviders"] = new Map();
-    const register = (provider: Parameters<typeof storageProviders.set>[1]["provider"]) =>
-      storageProviders.set(provider.id, {
-        pluginId: "fixture-storage",
-        source: "test",
-        provider,
-      });
-    register({
-      id: "memory",
-      label: "Memory",
-      open,
-      describeTarget: (settings) =>
-        typeof settings.bucket === "string" ? `memory://${settings.bucket}` : undefined,
-    });
-    register({ id: "opaque", label: "Opaque", open });
-    loadedRegistry.mockReturnValue({ storageProviders });
-    const respond = await invoke("storage.locations.list", {
-      archive: location("memory", { bucket: "example" }),
-      local: {
-        provider: "filesystem",
-        settings: { path: root },
-        encryption: {
-          passphrase: { source: "env", provider: "default", id: "STORAGE_TEST_KEY" },
-        },
-      },
-      opaque: location("opaque"),
-      unavailable: location("unloaded"),
-    });
-    expect(respond).toEqual({
-      ok: true,
-      response: {
-        locations: [
-          {
-            name: "archive",
-            provider: "memory",
-            displayTarget: "memory://example",
-            encrypted: false,
-          },
-          { name: "local", provider: "filesystem", displayTarget: root, encrypted: true },
-          { name: "opaque", provider: "opaque", encrypted: false },
-          { name: "unavailable", provider: "unloaded", encrypted: false },
-        ],
-      },
-      error: undefined,
-    });
-    await expect(fs.stat(root)).rejects.toMatchObject({ code: "ENOENT" });
-    expect(open).not.toHaveBeenCalled();
-    expect(pluginInspection).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["fixture-storage", "error"],
     ["filesystem", "unavailable"],
@@ -111,7 +58,7 @@ describe("storage Gateway methods", () => {
     },
   );
 
-  it.each(["storage.locations.list", "storage.locations.probe"] as const)(
+  it.each(["storage.locations.probe"] as const)(
     "%s is available with read scope and rejects unknown request properties",
     async (method) => {
       expect([

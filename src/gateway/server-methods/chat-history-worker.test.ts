@@ -218,7 +218,7 @@ it("serializes direct history calls but keeps object messages for method adapter
         {},
         {
           acceptsSerializedJson: true,
-          req: { type: "req", id: "encoded-history", method: "cron.history" },
+          req: { type: "req", id: "encoded-history", method: "cron.runs" },
         },
       ),
     );

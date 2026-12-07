@@ -357,7 +357,3 @@ export function createMcpLoopbackServerConfig(port: number, options?: { deferToo
     !options?.deferTools,
   );
 }
-
-export function createMcpAttachGrantServerConfig(port: number) {
-  return createMcpServerConfig(port, MCP_AUTH_HEADERS);
-}

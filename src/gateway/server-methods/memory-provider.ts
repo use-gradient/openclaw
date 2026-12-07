@@ -1,4 +1,3 @@
-import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { ErrorCodes, errorShape } from "../../../packages/gateway-protocol/src/index.js";
 import { AgentSelectionRequiredError } from "../../agents/agent-scope-config.js";
 import { listAgentIds, resolveDefaultAgentId } from "../../agents/agent-scope.js";
@@ -55,51 +54,18 @@ function requireSourcesIfPresent(value: unknown): MemorySearchRequest["sources"]
   });
 }
 
-function parseOperation(method: string, params: Record<string, unknown>) {
-  if (method === "memory.search") {
-    const query = requireNonEmptyStringIfPresent(params.query, "query")?.trim();
-    if (!query) {
-      throw new TypeError("query must be a non-empty string");
-    }
-    return {
-      kind: "search" as const,
-      input: {
-        query,
-        maxResults: Math.min(
-          50,
-          requireNumberIfPresent(params.maxResults, "maxResults", true) ?? 20,
-        ),
-        minScore: requireNumberIfPresent(params.minScore, "minScore"),
-        cursor: requireNonEmptyStringIfPresent(params.cursor, "cursor"),
-        sources: requireSourcesIfPresent(params.sources),
-      },
-    };
+function parseSearchOperation(params: Record<string, unknown>) {
+  const query = requireNonEmptyStringIfPresent(params.query, "query")?.trim();
+  if (!query) {
+    throw new TypeError("query must be a non-empty string");
   }
-  if (method === "memory.get") {
-    const record = params.reference;
-    if (!isRecord(record)) {
-      throw new TypeError("reference must be a provider-scoped memory reference");
-    }
-    const providerId = requireNonEmptyStringIfPresent(record.providerId, "reference.providerId");
-    const id = requireNonEmptyStringIfPresent(record.id, "reference.id");
-    if (!providerId || !id) {
-      throw new TypeError("reference.providerId and reference.id are required");
-    }
-    return {
-      kind: "get" as const,
-      input: {
-        reference: {
-          providerId,
-          id,
-          revision: requireNonEmptyStringIfPresent(record.revision, "reference.revision"),
-          fragment: requireNonEmptyStringIfPresent(record.fragment, "reference.fragment"),
-        },
-        from: requireNumberIfPresent(params.from, "from", true),
-        lines: requireNumberIfPresent(params.lines, "lines", true),
-      },
-    };
-  }
-  return { kind: "health" as const };
+  return {
+    query,
+    maxResults: Math.min(50, requireNumberIfPresent(params.maxResults, "maxResults", true) ?? 20),
+    minScore: requireNumberIfPresent(params.minScore, "minScore"),
+    cursor: requireNonEmptyStringIfPresent(params.cursor, "cursor"),
+    sources: requireSourcesIfPresent(params.sources),
+  };
 }
 
 /**
@@ -148,18 +114,13 @@ function assertOperatorMemoryAccess(params: {
   client: GatewayRequestHandlerOptions["client"];
   cfg: OpenClawConfig;
   agentId: string;
-  operation: ReturnType<typeof parseOperation>;
   scopes: readonly string[];
 }): void {
   const roleAgents = resolveOperatorRoleAgents(params.client, params.cfg);
   if (roleAgents && !roleAgents.includes(params.agentId)) {
     throw new Error(`Your operator role does not include agent "${params.agentId}".`);
   }
-  if (
-    params.operation.kind !== "health" &&
-    !params.scopes.includes(ADMIN_SCOPE) &&
-    hasMultipleResidentSessionSharingIdentities()
-  ) {
+  if (!params.scopes.includes(ADMIN_SCOPE) && hasMultipleResidentSessionSharingIdentities()) {
     throw new Error(
       "On a shared Gateway, reading an agent's private memory requires an administrator.",
     );
@@ -168,12 +129,12 @@ function assertOperatorMemoryAccess(params: {
 
 /** Neutral reads deliberately do not use workspace RPCs or Memory Core artifacts. */
 async function handleMemoryProviderRequest(options: GatewayRequestHandlerOptions) {
-  const { params, req, respond, context, client, signal } = options;
+  const { params, respond, context, client, signal } = options;
   const cfg = context.getRuntimeConfig();
   let agentId: string;
-  let operation: ReturnType<typeof parseOperation>;
+  let input: ReturnType<typeof parseSearchOperation>;
   try {
-    operation = parseOperation(req.method, params);
+    input = parseSearchOperation(params);
     const requested = requireNonEmptyStringIfPresent(params.agentId, "agentId");
     if (requested !== undefined) {
       agentId = normalizeAgentId(requested);
@@ -208,12 +169,12 @@ async function handleMemoryProviderRequest(options: GatewayRequestHandlerOptions
     assertRequestCurrent();
     captured = await captureMemoryReadAuthority(options, assertRequestCurrent);
     const { scopes, assertCurrent } = captured;
-    assertOperatorMemoryAccess({ client, cfg, agentId, operation, scopes });
+    assertOperatorMemoryAccess({ client, cfg, agentId, scopes });
     assertCurrent();
     const acquired = await getActiveMemoryProviderCore({
       cfg,
       agentId,
-      purpose: operation.kind === "search" ? "default" : "cli",
+      purpose: "default",
       context: {
         authority: { kind: "operator", scopes: captured.scopes, connId: client?.connId },
         assertCurrent,
@@ -224,12 +185,7 @@ async function handleMemoryProviderRequest(options: GatewayRequestHandlerOptions
     if (!provider) {
       throw new Error(acquired.error ?? "Memory provider unavailable");
     }
-    const result =
-      operation.kind === "search"
-        ? await provider.search(operation.input)
-        : operation.kind === "get"
-          ? await provider.get(operation.input)
-          : await provider.health();
+    const result = await provider.search(input);
     assertCurrent();
     respond(true, { version: 2, agentId, providerId: acquired.providerId, ...result }, undefined);
   } catch (error) {
@@ -246,6 +202,4 @@ async function handleMemoryProviderRequest(options: GatewayRequestHandlerOptions
 
 export const memoryProviderHandlers = {
   "memory.search": handleMemoryProviderRequest,
-  "memory.get": handleMemoryProviderRequest,
-  "memory.status": handleMemoryProviderRequest,
 } satisfies GatewayRequestHandlers;

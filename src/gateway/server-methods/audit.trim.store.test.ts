@@ -3,13 +3,12 @@ import path from "node:path";
 import { expectDefined } from "@openclaw/normalization-core";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { cleanupTempDirs, makeTempDir } from "../../../test/helpers/temp-dir.js";
-import { listAuditEvents, recordAuditEventInDatabase } from "../../audit/audit-event-store.js";
+import { listAuditEvents } from "../../audit/audit-event-store.js";
 import { prepareExecutionIdentityContextAtAdmission } from "../../audit/execution-identity.test-support.js";
 import { requireNodeSqlite } from "../../infra/node-sqlite.js";
 import {
   closeOpenClawStateDatabaseForTest,
   closeOpenClawStateDatabaseAsync,
-  openOpenClawStateDatabase,
 } from "../../state/openclaw-state-db.js";
 import { observeMainThreadSql } from "../../test-utils/main-thread-sql-spies.test-support.js";
 import { auditHandlers } from "./audit.js";
@@ -83,74 +82,6 @@ describe("audit methods against a real audit store", () => {
         decisionDisplays: [],
       });
       expect(existsSync(path.join(stateDir, "state", "openclaw.sqlite"))).toBe(false);
-    },
-  );
-
-  it.each(["audit.list", "audit.activity.list"] as const)(
-    "%s returns padded filters without host SQLite",
-    async (method) => {
-      const database = createDatabaseOptions();
-      const input = {
-        occurredAt: Date.now(),
-        kind: "agent_run" as const,
-        actorType: "agent" as const,
-        actorId: "main",
-        agentId: "main",
-        sessionKey: "agent:main:main",
-        runId: "run-trim-1",
-      };
-      const store = { ...database, database: openOpenClawStateDatabase(database) };
-      const [, finished] = (
-        [
-          { action: "agent.run.started", status: "started" },
-          { action: "agent.run.finished", status: "succeeded" },
-        ] as const
-      ).map((phase, index) =>
-        recordAuditEventInDatabase(
-          {
-            ...input,
-            sourceId: `audit-trim-${index}`,
-            sourceSequence: index + 1,
-            ...phase,
-          },
-          store,
-        ),
-      );
-
-      // Negative control: untrimmed filter values miss the planted row at the store.
-      const untrimmed = await listAuditEvents({
-        limit: 20,
-        filters: { agentId: " main ", runId: " run-trim-1 " },
-        database,
-      });
-      expect(untrimmed.events).toEqual([]);
-
-      await closeOpenClawStateDatabaseAsync();
-      requireNodeSqlite();
-      const counters = observeMainThreadSql();
-      const result = await callAudit(method, {
-        limit: 1,
-        agentId: " main ",
-        sessionKey: " agent:main:main ",
-        runId: " run-trim-1 ",
-      });
-
-      counters.expectIdle();
-      expect(result).toMatchObject({
-        nextCursor: String(finished?.sequence),
-        events: [
-          {
-            agentId: "main",
-            runId: "run-trim-1",
-            action: "agent.run.finished",
-          },
-        ],
-      });
-      const next = await callAudit(method, { limit: 1, cursor: String(finished?.sequence) });
-      expect(next).toEqual({
-        events: [expect.objectContaining({ action: "agent.run.started" })],
-      });
-      counters.expectIdle();
     },
   );
 });

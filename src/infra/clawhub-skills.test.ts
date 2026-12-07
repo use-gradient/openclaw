@@ -8,7 +8,6 @@ import {
 } from "./clawhub-packages.js";
 import {
   fetchClawHubSkillCard,
-  fetchClawHubSkillCatalog,
   fetchClawHubSkillDetail,
   fetchClawHubSkillInstallResolution,
   fetchClawHubSkillSecurityVerdicts,
@@ -41,46 +40,6 @@ function expectRoute(url: URL, pathname: string, params: Record<string, string>)
   expect(Object.fromEntries(url.searchParams)).toEqual(params);
 }
 const telemetryRequest = () => captureResponse(new Response(null, { status: 200 }));
-const trendingWeather = {
-  slug: "weather",
-  displayName: "Weather",
-  source: "clawhub",
-  official: true,
-  publisher: { handle: "alice", official: true },
-  install: { kind: "clawhub", reference: "alice/weather" },
-  metrics: { updatedAt: 123 },
-};
-const listing = {
-  family: "skill",
-  name: "weather",
-  displayName: "Weather",
-  ownerHandle: "alice",
-  isOfficial: false,
-  latestVersion: "1.0.0",
-  updatedAt: 123,
-};
-const catalog = (options: Parameters<typeof fetchClawHubSkillCatalog>[0] = {}) =>
-  fetchClawHubSkillCatalog({ baseUrl: "https://registry.example", ...options });
-
-function catalogListing(
-  packageValue: unknown = listing,
-  nextCursor: string | null = "snapshot:next",
-) {
-  const urls: URL[] = [];
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    urls.push(url);
-    return Response.json(
-      url.pathname === "/api/v1/packages/search"
-        ? { results: [{ score: 9, package: packageValue }] }
-        : url.pathname === "/api/v1/packages/weather"
-          ? { package: packageValue }
-          : { items: [trendingWeather], ...(nextCursor ? { nextCursor } : {}) },
-    );
-  });
-  return urls;
-}
-
 describe("clawhub skills", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -145,115 +104,6 @@ describe("clawhub skills", () => {
       searchRow("keep"),
     ]);
     expect(results.map((entry) => entry.installRef)).toEqual(["@acme/keep"]);
-  });
-
-  it("browses the full skill catalog with listing flags and publisher-qualified identity", async () => {
-    const request = jsonRequest({
-      items: [true, false, undefined].map((isOfficial, index) =>
-        Object.assign({}, listing, {
-          name: "email",
-          ownerHandle: ["alice", "bob", "charlie"][index],
-          isOfficial,
-          latestVersion: index === 0 ? "1.2.3" : null,
-        }),
-      ),
-      nextCursor: "skillcat:following",
-    });
-    const result = await catalog({ cursor: "skillcat:next", officialOnly: true, limit: 25 });
-
-    expectRoute(request.url(), "/api/v1/packages", {
-      family: "skill",
-      sort: "downloads",
-      isOfficial: "true",
-      limit: "25",
-      cursor: "skillcat:next",
-    });
-    expect(result.nextCursor).toBe("skillcat:following");
-    expect(result.items).toMatchObject([
-      { installRef: "@alice/email", official: true, version: "1.2.3" },
-      { installRef: "@bob/email", official: false, version: undefined },
-      { installRef: "@charlie/email", official: undefined },
-    ]);
-  });
-
-  it("pages canonical trending while preserving external installation identity", async () => {
-    const request = jsonRequest({
-      items: [
-        {
-          source: "skills-sh",
-          slug: "email",
-          displayName: "Email",
-          publisher: null,
-          official: false,
-          install: { kind: "skills-sh", reference: "skills-sh:alice/skills/email" },
-          metrics: { updatedAt: 456 },
-        },
-      ],
-      nextCursor: null,
-    });
-    const result = await catalog({ feed: "trending", cursor: "snapshot:next" });
-    expectRoute(request.url(), "/api/v1/trending", {
-      kind: "skills",
-      limit: "100",
-      cursor: "snapshot:next",
-    });
-    expect(result.items).toMatchObject([
-      {
-        installRef: "skills-sh:alice/skills/email",
-        installOnly: true,
-        trustState: "not-scanned-by-clawhub",
-        updatedAt: 456,
-      },
-    ]);
-    expect(result.nextCursor).toBeUndefined();
-  });
-
-  it("searches listing metadata and resolves trending publisher badges to the listing flag", async () => {
-    const requestedUrls = catalogListing();
-    await expect(
-      fetchClawHubSkillCatalog({ query: "weather", officialOnly: true }),
-    ).resolves.toMatchObject({
-      items: [{ installRef: "@alice/weather", score: 9, official: false }],
-    });
-    expectRoute(requestedUrls[0]!, "/api/v1/packages/search", {
-      family: "skill",
-      q: "weather",
-      isOfficial: "true",
-      limit: "100",
-    });
-    await expect(fetchClawHubSkillCatalog({ feed: "trending" })).resolves.toMatchObject({
-      items: [{ installRef: "@alice/weather", official: false }],
-      nextCursor: "snapshot:next",
-    });
-    expectRoute(requestedUrls[2]!, "/api/v1/packages/weather", {
-      family: "skill",
-      ownerHandle: "alice",
-    });
-    catalogListing(null);
-    await expect(fetchClawHubSkillCatalog({ feed: "trending" })).rejects.toThrow(
-      "Malformed ClawHub skill listing",
-    );
-  });
-
-  it.each([{ family: "code-plugin" }, { ownerHandle: "bob" }])(
-    "does not borrow official status from mismatched trending metadata: %j",
-    async (mismatch) => {
-      catalogListing({ ...listing, isOfficial: true, ...mismatch }, null);
-      const result = await fetchClawHubSkillCatalog({ feed: "trending" });
-      expect(result.items).toMatchObject([{ installRef: "@alice/weather", official: undefined }]);
-    },
-  );
-
-  it("rejects malformed catalog envelopes and unsupported search pagination", async () => {
-    for (const response of [{}, { items: null }, { items: [null] }, { items: [], nextCursor: 1 }]) {
-      jsonRequest(response);
-      await expect(fetchClawHubSkillCatalog({})).rejects.toThrow("Malformed ClawHub");
-    }
-    await expect(fetchClawHubSkillCatalog({ query: "email", cursor: "next" })).rejects.toThrow(
-      "does not support a cursor",
-    );
-    jsonRequest({});
-    await expect(fetchClawHubSkillCatalog({ query: "email" })).rejects.toThrow("Malformed ClawHub");
   });
 
   it.each([

@@ -229,7 +229,6 @@ const malformedRequests = [
   ["users.self", {}],
   ["users.prefs.get", { keys: ["ui.theme"] }],
   ["users.prefs.set", { entries: { "ui.theme": "claw" } }],
-  ["users.linkEmail", { email: "ada@example.test", targetProfileId: "profile-1" }],
   ["users.setDisplayName", nameParams],
   ["users.setRole", { profileId: "profile-1", role: null }],
   ["users.setAvatar", avatarParams],
@@ -244,7 +243,6 @@ const malformed = malformedRequests.map<InvalidRequest>(([method, params]) => [
 it.each<InvalidRequest>([
   ...malformed,
   ["users.setRole", { profileId: profile.id, role: "   " }],
-  ["users.linkEmail", { email: "   ", targetProfileId: profile.id }, "email must not be empty"],
   ["users.setAvatar", { ...avatarParams, avatarBase64: "not base64" }],
 ])(
   "rejects invalid %s params before state effects: %j",
@@ -370,50 +368,7 @@ it.each([
   expect(ensureProfileIdForEmail).not.toHaveBeenCalled();
 });
 
-it.each(["users.linkEmail", "users.merge"] as const)(
-  "suppresses %s publications when the administrator changes during the write",
-  async (method) => {
-    const gate = pauseWrite({ profile, movedAliasKinds: ["email"] });
-    const client = {
-      connect: { role: "operator", scopes: ["operator.admin"] },
-      authenticatedUserProfile: { profileId: "admin-profile" },
-    };
-    const store = method === "users.merge" ? mergeProfiles : linkEmail;
-    store.mockImplementationOnce(gate.run);
-    const refresh = vi.fn();
-    const broadcast = vi.fn();
-    const pending = runUsersHandler(
-      method,
-      method === "users.merge"
-        ? { sourceProfileId: "source-profile", targetProfileId: profile.id }
-        : { email: "ada@example.com", targetProfileId: profile.id },
-      client,
-      { refreshConnectedUserProfile: refresh, broadcast },
-    );
-    const respond = await finishWrite(gate, pending, () => {
-      expectUntouched(refresh, broadcast);
-      client.authenticatedUserProfile.profileId = "replacement-profile";
-    });
-    if (method === "users.merge") {
-      expect(respond).toHaveBeenCalledExactlyOnceWith(true, {
-        profile,
-        movedAliasKinds: ["email"],
-      });
-    } else {
-      expectFailure(respond);
-    }
-    expectUntouched(refresh, broadcast);
-  },
-);
-
 it.each([
-  [
-    "users.linkEmail",
-    "merge",
-    { email: "person@example.test", targetProfileId: "gateway-owner" },
-    linkEmail,
-    "the shared owner profile cannot be merged; sign in with a personal identity instead",
-  ],
   [
     "users.setRole",
     "role",

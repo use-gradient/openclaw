@@ -12,10 +12,10 @@ import {
 } from "../sessions/session-controller.lifecycle.js";
 import * as sessionRuns from "../sessions/session-controller.queries.js";
 import * as agentRuns from "./agent-run-registry.js";
-import {
-  createSafeGatewayRestartPreflight,
-  scheduleSafeGatewayRestart,
-} from "./restart-coordinator.js";
+import { scheduleSafeGatewayRestart } from "./restart-coordinator.js";
+
+// The restart scheduler is mocked, so a safe request only reports its preflight.
+const readRestartPreflight = () => scheduleSafeGatewayRestart().preflight;
 
 const scheduleGatewayRestart = vi.hoisted(() => vi.fn());
 
@@ -66,7 +66,7 @@ it("counts an admitted spawn handoff while excluding the preflight request", asy
 
   try {
     await request?.run(async () => {
-      const preflight = createSafeGatewayRestartPreflight();
+      const preflight = readRestartPreflight();
       expect(preflight.safe).toBe(false);
       expect(preflight.counts).toMatchObject({ rootRequests: 1, totalActive: 1 });
       expect(preflight.summary).toContain("restart deferred");
@@ -114,7 +114,7 @@ it.each(["admission", "mutation"] as const)(
     } else {
       await runSessionMutation({ ...target, policy: "wait", run: check });
     }
-    expect(createSafeGatewayRestartPreflight()).toMatchObject({
+    expect(readRestartPreflight()).toMatchObject({
       safe: true,
       counts: { sessionAdmissions: 0, sessionMutations: 0, totalActive: 0 },
       blockers: [],

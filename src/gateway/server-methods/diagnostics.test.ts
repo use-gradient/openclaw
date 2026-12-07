@@ -1,15 +1,6 @@
 import { expectDefined } from "@openclaw/normalization-core";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
-import {
-  emitDiagnosticEvent,
-  resetDiagnosticEventsForTest,
-} from "../../infra/diagnostic-events.js";
-import {
-  resetDiagnosticStabilityRecorderForTest,
-  startDiagnosticStabilityRecorder,
-  stopDiagnosticStabilityRecorder,
-} from "../../logging/diagnostic-stability.js";
 import { getCommandLaneDiagnostics } from "../../process/command-lane-diagnostics.js";
 import {
   enqueueCommandInLane,
@@ -23,12 +14,12 @@ type LaneDiagnosticsPayload = {
   ts: number;
 } & ReturnType<typeof getCommandLaneDiagnostics>;
 
-async function requestDiagnostics(method: string, params: Record<string, unknown> = {}) {
+async function requestDiagnostics(method: string) {
   const respond = vi.fn();
   const handler = expectDefined(diagnosticsHandlers[method], method);
   await handler({
     req: { type: "req", id: "diagnostics", method, params: {} },
-    params,
+    params: {},
     client: null,
     isWebchatConnect: () => false,
     context: {} as never,
@@ -78,81 +69,6 @@ async function expectLane(lane: string, state: Partial<LaneDiagnosticsPayload["l
 }
 
 describe("diagnostics gateway methods", () => {
-  beforeEach(() => {
-    resetDiagnosticStabilityRecorderForTest();
-    resetDiagnosticEventsForTest();
-    startDiagnosticStabilityRecorder();
-  });
-
-  afterEach(() => {
-    stopDiagnosticStabilityRecorder();
-    resetDiagnosticStabilityRecorderForTest();
-    resetDiagnosticEventsForTest();
-    vi.useRealTimers();
-  });
-
-  it("returns a filtered stability snapshot", async () => {
-    const now = new Date("2026-01-02T03:04:05.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
-    emitDiagnosticEvent({ type: "webhook.received", channel: "telegram" });
-    const event = {
-      type: "payload.large" as const,
-      surface: "gateway.http.json",
-      action: "rejected" as const,
-      bytes: 1024,
-      limitBytes: 512,
-    };
-    emitDiagnosticEvent(event);
-
-    const respond = await requestDiagnostics("diagnostics.stability", {
-      type: "payload.large",
-      limit: 10,
-    });
-    const firstRespondCall = respond.mock.calls[0];
-    expect(firstRespondCall).toStrictEqual([
-      true,
-      {
-        generatedAt: now.toISOString(),
-        capacity: 1000,
-        count: 1,
-        dropped: 0,
-        firstSeq: 2,
-        lastSeq: 2,
-        events: [
-          {
-            seq: 2,
-            ts: now.getTime(),
-            ...event,
-            count: undefined,
-            channel: undefined,
-            pluginId: undefined,
-          },
-        ],
-        summary: {
-          byType: { "payload.large": 1 },
-          payloadLarge: {
-            count: 1,
-            rejected: 1,
-            truncated: 0,
-            chunked: 0,
-            bySurface: { "gateway.http.json": 1 },
-          },
-        },
-      },
-      undefined,
-    ]);
-  });
-
-  it("rejects invalid stability params", async () => {
-    const respond = await requestDiagnostics("diagnostics.stability", { limit: 0 });
-
-    expect(respond).toHaveBeenCalledWith(false, undefined, {
-      code: "INVALID_REQUEST",
-      message: "limit must be between 1 and 1000",
-    });
-  });
-
   it("reports static lanes in sorted order and hides disabled lanes only after work drains", async () => {
     const lane = CommandLane.HookDispatch;
     await using blocked = await blockLane(lane);

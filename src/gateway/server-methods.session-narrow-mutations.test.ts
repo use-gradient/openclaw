@@ -554,8 +554,8 @@ describe("invocation-owned session mutations", () => {
       }),
   );
 
-  it("sessions.steer forwards the original source and exact target across the dispatch await", async () => {
-    const method = "sessions.steer";
+  it("sessions.send forwards the original source and exact target across the dispatch await", async () => {
+    const method = "sessions.send";
     await withState(async () => {
       const { client, context } = ownerFixture("send-owner");
       for (const changed of ["none", "generation"] as const) {

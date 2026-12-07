@@ -74,7 +74,7 @@ it("admits session-only artifact readers with current session visibility and pre
     client.connectionSignal = controller.signal;
     using _ = { [Symbol.dispose]: () => controller.abort() };
     const request = async (
-      method: "artifacts.list" | "artifacts.get" | "artifacts.download",
+      method: "artifacts.list" | "artifacts.download",
       params: Record<string, unknown> = {},
       throughDispatcher = true,
     ) => {
@@ -112,7 +112,7 @@ it("admits session-only artifact readers with current session visibility and pre
     const fetched = await fetchSessionFileDownload(client, download.url);
     expect(fetched.response.statusCode).toBe(200);
     expect(fetched.body).toEqual(new Uint8Array(Buffer.from(data, "base64")));
-    for (const method of ["artifacts.get", "artifacts.download"] as const) {
+    for (const method of ["artifacts.download"] as const) {
       const missing = await request(method, { artifactId: "artifact_missing" });
       expect(missing[0]).toBe(false);
       expect(missing[2]).toMatchObject({ details: { type: "artifact_not_found" } });
@@ -129,7 +129,7 @@ it("admits session-only artifact readers with current session visibility and pre
       sessionId: "other-artifacts",
     };
     await replaceSessionEntry(otherScope, { ...entry, sessionId: otherScope.sessionId });
-    for (const method of ["artifacts.get", "artifacts.download"] as const) {
+    for (const method of ["artifacts.download"] as const) {
       const unrelated = await request(method, { sessionKey: otherScope.sessionKey, artifactId });
       expect(unrelated[0]).toBe(false);
       expect(unrelated[2]).toMatchObject({ details: { type: "artifact_not_found" } });
@@ -137,12 +137,11 @@ it("admits session-only artifact readers with current session visibility and pre
     const prepare = vi.spyOn(preparation, "prepareSessionMutationFacts");
     const samples: Record<string, number[]> = {
       "artifacts.list": [],
-      "artifacts.get": [],
       "artifacts.download": [],
     };
     const rounds = process.env.OPENCLAW_DB_WORKER_BENCH === "1" ? 100 : 1;
     for (let round = 0; round < rounds; round++) {
-      for (const method of ["artifacts.list", "artifacts.get", "artifacts.download"] as const) {
+      for (const method of ["artifacts.list", "artifacts.download"] as const) {
         const start = performance.now();
         const result = await request(
           method,
@@ -186,7 +185,7 @@ it("admits session-only artifact readers with current session visibility and pre
     const revokedDownload = await fetchSessionFileDownload(client, download.url);
     expect(revokedDownload.response.statusCode).toBe(404);
     expect(revokedDownload.body).toEqual(new Uint8Array(Buffer.from("Not Found")));
-    for (const method of ["artifacts.list", "artifacts.get", "artifacts.download"] as const) {
+    for (const method of ["artifacts.list", "artifacts.download"] as const) {
       const result = await request(method, method === "artifacts.list" ? {} : { artifactId });
       expect(result[0]).toBe(false);
       expect(result[1]).toBeUndefined();
@@ -194,7 +193,7 @@ it("admits session-only artifact readers with current session visibility and pre
     }
     client = identifiedClient("owner");
     client.connect.scopes = ["operator.sessions.read"];
-    for (const method of ["artifacts.list", "artifacts.get", "artifacts.download"] as const) {
+    for (const method of ["artifacts.list", "artifacts.download"] as const) {
       const owned = await request(method, method === "artifacts.list" ? {} : { artifactId });
       expect(owned[0]).toBe(true);
     }

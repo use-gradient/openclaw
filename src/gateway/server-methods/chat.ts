@@ -3,7 +3,6 @@ import {
   ErrorCodes,
   errorShape,
   validateChatInjectParams,
-  validateChatToolTitlesParams,
   type ChatInjectParams,
 } from "../../../packages/gateway-protocol/src/index.js";
 import { acquireSessionActorStorage } from "../../config/sessions/session-actor-storage-acquisition.js";
@@ -24,14 +23,6 @@ export const chatHandlers: GatewayRequestHandlers = {
   ...chatPredictionHandlers,
   ...chatPendingInputsDismissHandlers,
   ...chatSteerNowHandlers,
-  "chat.toolTitles": async ({ params, respond }) => {
-    if (!assertValidParams(params, validateChatToolTitlesParams, "chat.toolTitles", respond)) {
-      return;
-    }
-    // Keep the shipped disabled response until a versioned protocol removal;
-    // older clients stop asking, while current clients read the tool call title.
-    respond(true, { titles: {}, disabled: true });
-  },
   "chat.inject": async (options) => {
     const { params, respond, sessionMutationCommitGuard } = options;
     if (!assertValidParams(params, validateChatInjectParams, "chat.inject", respond)) {

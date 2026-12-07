@@ -9,10 +9,10 @@ import {
   normalizeSkillUploadSha256,
 } from "./upload-store.js";
 
-export const UPLOADED_SKILL_ARCHIVES_DISABLED_MESSAGE =
+const UPLOADED_SKILL_ARCHIVES_DISABLED_MESSAGE =
   "Uploaded skill archive installs are disabled by skills.install.allowUploadedArchives";
 
-export function areUploadedSkillArchivesEnabled(config: OpenClawConfig): boolean {
+function areUploadedSkillArchivesEnabled(config: OpenClawConfig): boolean {
   return config.skills?.install?.allowUploadedArchives === true;
 }
 
