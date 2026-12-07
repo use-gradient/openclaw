@@ -169,92 +169,12 @@ describe("context cache lifecycle", () => {
     },
   );
 
-  it("warms configured, discovered, and static windows from the published owner", async () => {
-    const requested = config("synthetic", "stale-model", 111_000);
-    state.config = config("synthetic", "current-model", 222_000);
-    state.catalog = {
-      entries: [discovered("discovered-model", 64_000, "synthetic")],
-      staticEntries: [discovered("static-model", 1_048_576, "google")],
-    };
-    await context.prewarmContextWindowCacheAfterReady({ config: requested });
-    expect(state.publishedOwner).toHaveBeenCalledWith({
-      config: requested,
-      allowGatewaySubagentBinding: true,
-    });
-    expect(state.loadOwner).not.toHaveBeenCalled();
-    const options = { allowAsyncLoad: false, cfg: {} };
-    expectTokens("current-model", 222_000, options);
-    expectTokens("discovered-model", 64_000, options);
-    expectTokens("static-model", 1_048_576, options);
-    expectTokens("stale-model", undefined, options);
-  });
-
-  it("retires failed prewarm so exact request-time loading can recover", async () => {
-    state.publishedOwner.mockReturnValueOnce(undefined);
-    state.config = config("synthetic", "recovered-model", 96_000);
-    await context.prewarmContextWindowCacheAfterReady({ config: state.config });
-    expect(CONTEXT_WINDOW_RUNTIME_STATE.loadPromise).toBeNull();
-    expect(CONTEXT_WINDOW_RUNTIME_STATE.configuredConfig).toBeUndefined();
-    await context.ensureContextWindowCacheLoaded();
-    expect(state.loadOwner).toHaveBeenCalledWith({ config: state.config, readOnly: true });
-    expectTokens("recovered-model", 96_000, sync);
-  });
-
   it("retires stale discovery when exact catalog loading fails", async () => {
     replaceDiscoveredContextTokenCache(new Map([["stale-model", 999_000]]));
     state.loadOwner.mockRejectedValueOnce(new Error("catalog unavailable"));
     state.config = config("synthetic", "current-model", 96_000);
     await context.ensureContextWindowCacheLoaded();
     expectTokens("stale-model", undefined, { cfg: {} });
-  });
-
-  it("does not publish prewarm cancelled during cooperative projection", async () => {
-    let cancelled = false;
-    state.catalog.entries = Array.from({ length: 600 }, (_, index) =>
-      discovered(`cancelled-${index}`, 64_000),
-    );
-    state.publishedOwner.mockImplementationOnce(() => {
-      queueMicrotask(() => {
-        cancelled = true;
-      });
-      return { config: state.config, modelCatalog: state.catalog };
-    });
-
-    await context.prewarmContextWindowCacheAfterReady({
-      config: state.config,
-      isCancelled: () => cancelled,
-    });
-
-    expect(cancelled).toBe(true);
-    expectTokens("cancelled-599", undefined, { cfg: {} });
-    expect(CONTEXT_WINDOW_RUNTIME_STATE.loadPromise).toBeNull();
-  });
-
-  it("keeps the prior generation visible until a cooperative prewarm is complete", async () => {
-    const caches = getContextWindowCaches();
-    caches.configuredTokenCache.set("prior-model", 48_000);
-    state.config = config("synthetic", "next-model", 96_000);
-    const entries = Array.from({ length: 600 }, (_, index) =>
-      discovered(`discovered-${index}`, 64_000, "synthetic"),
-    );
-    const projecting = Promise.withResolvers<void>();
-    state.catalog = {
-      get entries() {
-        queueMicrotask(() => projecting.resolve());
-        return entries;
-      },
-      staticEntries: [],
-    };
-    const pending = context.prewarmContextWindowCacheAfterReady({ config: state.config });
-    await projecting.promise;
-    expectTokens("prior-model", 48_000, { cfg: {} });
-    expectTokens("next-model", undefined, { cfg: {} });
-    expectTokens("discovered-0", undefined, { cfg: {} });
-
-    await pending;
-    expectTokens("prior-model", undefined, { cfg: {} });
-    expectTokens("next-model", 96_000, { cfg: {} });
-    expectTokens("discovered-599", 64_000, { cfg: {} });
   });
 });
 

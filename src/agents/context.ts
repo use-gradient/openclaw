@@ -4,10 +4,8 @@ import { normalizeLowercaseStringOrEmpty } from "@openclaw/normalization-core/st
 import { getRuntimeConfigSnapshot } from "../config/config.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
-  type ContextWindowCacheState,
   providerContextTokenCacheKey,
   getContextWindowCaches,
-  replaceContextWindowCaches,
   replaceDiscoveredContextTokenCache,
 } from "./context-cache.js";
 import {
@@ -209,72 +207,6 @@ export function ensureContextWindowCacheLoaded(): Promise<void> {
     });
   CONTEXT_WINDOW_RUNTIME_STATE.loadPromise = loadPromise;
   return loadPromise;
-}
-
-/**
- * Reuse the Gateway's published catalog generation. Omitting the Gateway binding
- * falls through to a read-only owner whose key hashes the full model config.
- */
-export async function prewarmContextWindowCacheAfterReady(params: {
-  config: OpenClawConfig;
-  isCancelled?: () => boolean;
-}): Promise<void> {
-  // Post-ready warmup owns a published-owner generation. Do not reuse a request-time
-  // load that may have completed before Gateway catalog publication.
-  beginContextWindowCacheRefresh();
-  if (params.isCancelled?.()) {
-    return;
-  }
-  let published = false;
-  const loadPromise = Promise.resolve()
-    .then(async () => {
-      const { getPublishedPreparedModelCatalogOwnerSnapshot } =
-        await loadPreparedModelCatalogRuntime();
-      const owner = getPublishedPreparedModelCatalogOwnerSnapshot({
-        config: params.config,
-        allowGatewaySubagentBinding: true,
-      });
-      if (!owner) {
-        throw new Error("published Gateway model catalog owner is unavailable");
-      }
-      // Gateway publication intentionally exposes configured/static turn facts. Full catalog
-      // inventory is a separate control-plane load and must not run in post-ready warmup.
-      const caches: ContextWindowCacheState = {
-        configuredTokenCache: new Map(),
-        discoveredTokenCache: new Map(),
-        contextWindowCache: new Map(),
-      };
-      let processed = 0;
-      for (const model of configuredModels(owner.config.models)) {
-        applyConfiguredContextWindow({
-          cache: caches.configuredTokenCache,
-          windowCache: caches.contextWindowCache,
-          ...model,
-        });
-        processed += 1;
-        if (processed % CONTEXT_PROJECTION_BATCH_SIZE === 0) {
-          await yieldToGateway();
-        }
-      }
-      await projectModels(caches.discoveredTokenCache, owner.modelCatalog, processed);
-      if (params.isCancelled?.()) {
-        return;
-      }
-      replaceContextWindowCaches(caches);
-      CONTEXT_WINDOW_RUNTIME_STATE.configuredConfig = owner.config;
-      published = true;
-    })
-    .catch(() => {
-      // Optional Gateway warmup is best-effort; failed publication can retry on demand.
-    })
-    .finally(() => {
-      // Overlapping optional warmups may publish older metadata until the next refresh.
-      if (!published) {
-        CONTEXT_WINDOW_RUNTIME_STATE.loadPromise = null;
-      }
-    });
-  CONTEXT_WINDOW_RUNTIME_STATE.loadPromise = loadPromise;
-  await loadPromise;
 }
 
 /** Restore configured context limits without acquiring a model catalog. */
