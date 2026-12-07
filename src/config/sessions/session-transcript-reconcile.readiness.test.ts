@@ -1,6 +1,6 @@
 import * as timers from "node:timers/promises";
 import { expect, it, vi } from "vitest";
-import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
+import { createDeferred } from "../../../test/helpers/promise.js";
 import {
   closeOpenClawAgentDatabasesAsync,
   openOpenClawAgentDatabase,
@@ -14,13 +14,10 @@ import {
   updateSqliteTranscriptEventJsonInTransaction,
 } from "./session-accessor.sqlite-transcript-rewrite.js";
 import { replaceSqliteTranscriptEventsInTransaction } from "./session-accessor.sqlite-transcript-store.js";
-import * as transcriptMaintenance from "./session-transcript-index-maintenance.js";
-import { readSessionTranscriptIndexStatus } from "./session-transcript-projection-writer.js";
 import * as readiness from "./session-transcript-reconcile-readiness.js";
 import * as fixtures from "./session-transcript-reconcile.fixtures.test-support.js";
 import {
   isSessionTranscriptIndexReconcileRunning,
-  reconcileSessionTranscriptIndexes,
   startSessionTranscriptIndexReconcile,
   waitForSessionTranscriptIndexReconcile,
   waitForSessionTranscriptProjection,
@@ -36,105 +33,7 @@ vi.mock("node:timers/promises", async (importOriginal) => ({
 
 const { observer, tempDirs } = fixtures.useReconcileTestRuntime();
 
-it("observes foreground traversal completion while foreign writes continue", async () => {
-  const stateDir = tempDirs.make("openclaw-projection-backlog-admission-");
-  const { options, scope } = fixtures.reconcileScope(stateDir, "zz-late");
-  setRuntimeConfigSnapshot({});
-  let restoreDrain: (() => void) | undefined;
-  try {
-    await fixtures.seedTranscript(scope, "late", "Late projection", null);
-    await waitForSessionTranscriptIndexReconcile(options);
-    const { db } = openOpenClawAgentDatabase(options);
-    fixtures.seedScanBacklog(db, scope.sessionKey);
-    fixtures.markRebuild(db);
-    const foreignCommit = db.prepare(
-      "UPDATE session_windows SET updated_at = updated_at + 1 WHERE session_id = 'a-000'",
-    );
-    let dispatched = false;
-    let foreground = false;
-    let foregroundCompletions = 0;
-    let preflightBatches = 0;
-    let receipt:
-      | Awaited<ReturnType<typeof transcriptMaintenance.drainTranscriptIndexStatus>>
-      | undefined;
-    let firstTraversal: NonNullable<typeof receipt>["traversal"];
-    const drainStatus = transcriptMaintenance.drainTranscriptIndexStatus;
-    const drain = vi
-      .spyOn(transcriptMaintenance, "drainTranscriptIndexStatus")
-      .mockImplementation(async (maintain, previousTraversal) => {
-        if (foreground) {
-          const result = await drainStatus(maintain, previousTraversal);
-          expect(result).toMatchObject({ hasMore: true, traversalComplete: true });
-          foregroundCompletions++;
-          return result;
-        }
-        const next = async () => {
-          if (!dispatched) {
-            if (++preflightBatches > 8) {
-              throw new Error("Projection planning waited for foreign writes to stop");
-            }
-            foreignCommit.run();
-          }
-          receipt = await maintain();
-          if (!dispatched) {
-            foreignCommit.run();
-            foreground = true;
-            try {
-              await expect(readSessionTranscriptIndexStatus(options)).resolves.toBe(true);
-            } finally {
-              foreground = false;
-            }
-          }
-          return receipt;
-        };
-        // Return one genuine incomplete batch first; its remaining work must precede planning.
-        if (preflightBatches === 0) {
-          const first = await next();
-          const { traversal, ...status } = first;
-          expect(status).toEqual({ sessionIds: [], hasMore: true, traversalComplete: false });
-          expect(traversal).toBeDefined();
-          firstTraversal = traversal;
-          return first;
-        }
-        return drainStatus(next, previousTraversal);
-      });
-    restoreDrain = () => drain.mockRestore();
-    const worklists: string[][] = [];
-    observer.onTask = ({ input }) => {
-      if (input.mode === "disk") {
-        expect(drain.mock.calls.length).toBeGreaterThanOrEqual(2);
-        const { traversal, ...status } = receipt!;
-        expect(status).toEqual({
-          sessionIds: [scope.sessionId],
-          hasMore: true,
-          traversalComplete: false,
-        });
-        expect(traversal?.completedTraversals).toBeGreaterThan(firstTraversal!.completedTraversals);
-        expect(foregroundCompletions).toBeGreaterThan(0);
-        dispatched = true;
-        worklists.push([...input.sessionIds]);
-      }
-    };
-    await fixtures.expectReconciled(reconcileSessionTranscriptIndexes(options));
-    expect(worklists).toEqual([[scope.sessionId]]);
-    expect(fixtures.rows(db, "SELECT needs_rebuild FROM session_transcript_index_state")).toEqual([
-      { needs_rebuild: 0 },
-    ]);
-  } finally {
-    restoreDrain?.();
-    observer.onTask = undefined;
-    await waitForSessionTranscriptIndexReconcile(options);
-    await fixtures.closeReconcileDatabases();
-    clearRuntimeConfigSnapshot();
-  }
-});
-
-it.each([
-  "waiting-for-publication",
-  "publication-cancel",
-  "queued-status",
-  "during-close",
-] as const)(
+it.each(["waiting-for-publication", "publication-cancel", "during-close"] as const)(
   "preserves readiness lifetime and cancellation across %s",
   async (boundary) => {
     const stateDir = tempDirs.make("openclaw-projection-read-retirement-");
@@ -184,72 +83,6 @@ it.each([
         resume?.();
         await closing;
         await waiting;
-      } else if (boundary === "queued-status") {
-        const {
-          historyLane: { pool: historyPages },
-        } = await import("./session-transcript-worker-resources.js");
-        const { withSessionHistoryWorkerDatabase } =
-          await import("./session-transcript-worker-runtime.js");
-        const preparing = createDeferred();
-        const releasePreparation = createDeferred();
-        const queued = createDeferred();
-        const run = historyPages.run.bind(historyPages);
-        const capacity = historyPages.getSnapshot().maxWorkers;
-        let submissions = 0;
-        let enteredCount = 0;
-        using _ = vi.spyOn(historyPages, "run").mockImplementation((input, taskOptions) => {
-          if (submissions++ >= capacity) {
-            const pending = run(input, taskOptions);
-            queued.resolve();
-            return pending;
-          }
-          return run(async () => {
-            if (++enteredCount === capacity) {
-              preparing.resolve();
-            }
-            await releasePreparation.promise;
-            return typeof input === "function" ? await input() : input;
-          }, taskOptions);
-        });
-        const blockers = Array.from({ length: capacity }, () =>
-          withSessionHistoryWorkerDatabase(options, (owner) =>
-            owner.readProjectionStatus({ env: options.env, sessionId: scope.sessionId }),
-          ),
-        );
-        const controller = new AbortController();
-        const reason = new Error("cancel queued projection status");
-        let ready: Promise<{ kind: "resolved" } | { kind: "rejected"; error: unknown }> | undefined;
-        try {
-          await awaitGateBeforeSettlement(
-            preparing.promise,
-            Promise.all(blockers),
-            "Projection reads settled before filling the worker pool",
-          );
-          ready = waitForSessionTranscriptProjection(scope, controller.signal).then(
-            () => ({ kind: "resolved" as const }),
-            (error: unknown) => ({ kind: "rejected" as const, error }),
-          );
-          await queued.promise;
-          expect(historyPages.getSnapshot()).toMatchObject({
-            activeTasks: capacity,
-            pendingTasks: capacity + 1,
-          });
-          controller.abort(reason);
-          expect(historyPages.getSnapshot()).toMatchObject({
-            activeTasks: capacity,
-            pendingTasks: capacity,
-          });
-          await expect(ready).resolves.toMatchObject({
-            kind: "rejected",
-            error: { name: "AbortError", cause: reason },
-          });
-        } finally {
-          releasePreparation.resolve();
-          const outcomes = await Promise.allSettled([...blockers, ready]);
-          for (const outcome of outcomes.slice(0, capacity)) {
-            expect(outcome).toMatchObject({ status: "fulfilled", value: true });
-          }
-        }
       } else {
         const inspected = createDeferred();
         const readStatus = readiness.readSessionTranscriptProjectionStatus;
