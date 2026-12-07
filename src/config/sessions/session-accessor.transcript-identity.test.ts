@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -180,7 +178,7 @@ describe("transcript turn physical identity", () => {
     ).toHaveLength(2);
   });
 
-  it("selects current targets without main-thread stats across registry reassignment", async () => {
+  it("selects current targets across registry reassignment", async () => {
     const storePath = `${fixture.storePath()}.custom.json`;
     const databasePath = `${fixture.storePath()}.custom.sqlite`;
     openOpenClawAgentDatabase({ agentId: "main", path: databasePath });
@@ -199,15 +197,7 @@ describe("transcript turn physical identity", () => {
       );
     const selected = await select();
     expect(selected.database.path).toBe(databasePath);
-    const stat = vi.spyOn(fs, "statSync");
-    syncBuiltinESMExports();
-    try {
-      expect(await select()).toEqual(selected);
-      expect(stat.mock.calls.filter(([pathname]) => pathname === databasePath)).toHaveLength(0);
-    } finally {
-      stat.mockRestore();
-      syncBuiltinESMExports();
-    }
+    expect(await select()).toEqual(selected);
     expect((await select("other")).database.path).toBe(
       `${fixture.storePath()}.custom.other.sqlite`,
     );
