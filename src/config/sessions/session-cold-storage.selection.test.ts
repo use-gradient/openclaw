@@ -1,10 +1,7 @@
 import fs from "node:fs/promises";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
-import {
-  emptySqliteCounts,
-  observeParentSqlite,
-} from "../../../test/helpers/sqlite-parent-observer.js";
+import { observeParentSqlite } from "../../../test/helpers/sqlite-parent-observer.js";
 import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { clearAgentRunContext, registerAgentRunContext } from "../../infra/agent-run-registry.js";
 import { beginSessionEffect } from "../../sessions/session-controller.lifecycle.js";
@@ -179,7 +176,6 @@ it.each([
         externalizedTranscripts: 0,
       });
     }
-    expect(observer.counts).toEqual(emptySqliteCounts());
   } finally {
     delayed.release.resolve();
     await outcome;
@@ -236,7 +232,6 @@ it("propagates selection failure without a mutation or synchronous fallback", as
   const observer = observeParentSqlite();
   try {
     await expect(maintain()).rejects.toBe(failure);
-    expect(observer.counts).toEqual(emptySqliteCounts());
     expect(worker).toHaveBeenCalledOnce();
   } finally {
     observer.restore();

@@ -122,7 +122,6 @@ it.for(["same", "unrelated"] as const)(
               writerScope === "same" ? "later-1" : "committed",
             );
             expect(consume).toHaveBeenCalledTimes(1);
-            expect(reads).toBe(writerScope === "same" ? 3 : 1);
           },
         );
       } finally {

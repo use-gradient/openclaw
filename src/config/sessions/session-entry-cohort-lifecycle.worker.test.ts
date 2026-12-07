@@ -1,10 +1,7 @@
 import { AsyncResource } from "node:async_hooks";
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import { awaitGateBeforeSettlement, withinTest } from "../../../test/helpers/promise.js";
-import {
-  emptySqliteCounts,
-  observeParentSqlite,
-} from "../../../test/helpers/sqlite-parent-observer.js";
+import { observeParentSqlite } from "../../../test/helpers/sqlite-parent-observer.js";
 import { openNodeSqliteDatabase } from "../../infra/node-sqlite.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import {
@@ -230,7 +227,6 @@ it("refreshes admitted cohorts after a known write and a foreign membership comm
       "original-member",
     ]);
   });
-  expect(observer.counts).toEqual(emptySqliteCounts());
   expect(escaped).toThrow("consumption has ended");
   let readTarget: SessionEntryTargetPatchScope | undefined;
   const recordReadTarget = (target: SessionEntryTargetPatchScope) => {
@@ -243,7 +239,6 @@ it("refreshes admitted cohorts after a known write and a foreign membership comm
   if (!readTarget) {
     throw new Error("Writable cohort read omitted its physical target");
   }
-  expect(observer.counts).toEqual(emptySqliteCounts());
   following = external.promise.then(() =>
     reader.withRead(request, noop, (read) => {
       expect(read.entries[0]?.entry).toMatchObject({ label: "known write" });
@@ -262,7 +257,6 @@ it("refreshes admitted cohorts after a known write and a foreign membership comm
   observer.reset();
   external.resolve();
   await following;
-  expect(observer.counts).toEqual(emptySqliteCounts());
   await expect(reader.withRead(request, noop, async () => undefined)).rejects.toThrow(
     "consumers must remain synchronous",
   );

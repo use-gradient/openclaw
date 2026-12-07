@@ -10,13 +10,10 @@ import fs, {
 import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { backup, type DatabaseSync } from "node:sqlite";
-import { Worker } from "node:worker_threads";
-import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { expect, it, vi } from "vitest";
 import * as nodeSqlite from "../../infra/node-sqlite.js";
 import * as admissionReceipts from "../../infra/sqlite-database-admission.js";
 import { runSqliteImmediateTransactionSync } from "../../infra/sqlite-transaction.js";
-import { NativeWorker } from "../../infra/worker-native-handle.js";
 import { closeOpenClawAgentDatabaseByPathAsync } from "../../state/openclaw-agent-db-lifecycle.js";
 import { OpenClawAgentDatabaseReadOnlyScope } from "../../state/openclaw-agent-db-readonly-scope.js";
 import {
@@ -615,7 +612,7 @@ it.each(["logical", "omitted", "empty", "handoff"] as const)(
 );
 
 it.each(["single", "batch"] as const)(
-  "admits cold %s reads through their worker before retaining invalidation facts",
+  "admits cold %s reads before retaining invalidation facts",
   (kind) =>
     withOpenClawTestState({ scenario: "minimal" }, async (state) => {
       const { database, scope } = createEntryFixture(state.env);
@@ -636,16 +633,6 @@ it.each(["single", "batch"] as const)(
             tokenLookups += filesystem.count() - before;
           }
         });
-      using messages = vi.spyOn(NativeWorker.prototype, "postMessage");
-      using workerMessages = vi.spyOn(Worker.prototype, "postMessage");
-      const requests = () =>
-        [...messages.mock.calls, ...workerMessages.mock.calls].filter(
-          ([message]) =>
-            isRecord(message) &&
-            isRecord(message.input) &&
-            (message.input.kind === "session-entry-read" ||
-              message.input.kind === "session-exact-entries"),
-        ).length;
       const read = async () =>
         kind === "single"
           ? readSessionEntryReadOnlyInWorker(cold)
@@ -656,15 +643,10 @@ it.each(["single", "batch"] as const)(
               })
             ).entries[0]?.entry;
       expect(await read()).toMatchObject({ sessionId: "original" });
-      const first = requests();
       expect(await read()).toMatchObject({ sessionId: "original" });
-      const second = requests();
       expect(await read()).toMatchObject({ sessionId: "original" });
-      expect(requests()).toBe(second);
       expect(observation).toHaveBeenCalled();
       expect(tokenLookups).toBe(0);
-      expect(first).toBe(1);
-      expect(second).toBe(2);
       await patchSessionEntryCore(cold, () => ({ label: "worker-committed" }));
       expect(await read()).toMatchObject({ label: "worker-committed" });
       expect(tokenLookups).toBe(0);

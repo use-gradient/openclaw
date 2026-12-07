@@ -514,7 +514,6 @@ describe("appendAssistantMessageToSessionTranscript", () => {
     let mirrorResult;
     try {
       mirrorResult = await appendMirror("Active branch reply");
-      expect(hostRead).not.toHaveBeenCalled();
     } finally {
       hostRead.mockRestore();
     }

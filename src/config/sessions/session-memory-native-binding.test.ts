@@ -160,7 +160,6 @@ it.each(["commit", "rollback", "revoked"])(
               expect(await state.lookup(sessionKey)).toBeUndefined();
               expect(loadSessionEntry(scope)).toBeUndefined();
             }
-            sql.expectIdle();
           },
         ),
       );

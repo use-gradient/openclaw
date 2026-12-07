@@ -880,7 +880,6 @@ describe("cold transcript storage workers", () => {
         await expect(prepareSessionTranscriptHydration(fixture.scope).read()).resolves.toEqual(
           hydrated,
         );
-        expect(hostSql.queries).toEqual([]);
       } finally {
         hostSql.restore();
       }

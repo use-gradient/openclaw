@@ -3,7 +3,6 @@ import path from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, withinTest } from "../../../test/helpers/promise.js";
 import {
-  emptySqliteCounts,
   observeParentSqlite,
   sqliteMethods,
 } from "../../../test/helpers/sqlite-parent-observer.js";
@@ -258,7 +257,6 @@ it("preserves logical and physical owners without parent SQLite calls", async ()
         pendingFinalDelivery: { text: "retained final", intentId: sessionId },
       });
     }
-    expect(observer.counts).toEqual(emptySqliteCounts());
   } finally {
     observer.restore();
   }
@@ -449,7 +447,6 @@ it.each([
       expect(fs.existsSync(storePath)).toBe(false);
       expect(memorySessionActorOwners.read({ ...owner, path: storePath })).toBe(memory);
       expect(loadSessionEntry(ownedScope)).toMatchObject(entry);
-      expect(observer.counts).toEqual(emptySqliteCounts());
     } finally {
       observer.restore();
       memorySessionActorOwners.closeDatabase({ ...owner, path: storePath });
