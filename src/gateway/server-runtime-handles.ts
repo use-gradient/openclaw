@@ -38,7 +38,6 @@ export type GatewayServerMutableState = {
   stopMediaCleanup: () => Promise<MediaCleanupStopResult>;
   stopScheduledServices: () => Promise<void>;
   stopDeliveryRecovery: () => Promise<void>;
-  stopGatewayUpdateCheck: () => Promise<void>;
   tailscaleCleanup: (() => Promise<void>) | null;
   readonly postReadySidecars: GatewaySidecarStopOwner;
   readonly gatewayLifetimeSidecars: GatewaySidecarStopOwner;
@@ -59,7 +58,6 @@ export function createGatewayServerMutableState(): GatewayServerMutableState {
     stopMediaCleanup: () => waitForMediaCleanupDrains({ timeoutMs: MEDIA_CLEANUP_STOP_TIMEOUT_MS }),
     stopScheduledServices: async () => {},
     stopDeliveryRecovery: async () => {},
-    stopGatewayUpdateCheck: async () => {},
     tailscaleCleanup: null,
     postReadySidecars: createGatewaySidecarStopOwner(),
     gatewayLifetimeSidecars: createGatewaySidecarStopOwner(),

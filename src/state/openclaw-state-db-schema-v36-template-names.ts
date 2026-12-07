@@ -105,12 +105,6 @@ export function withLegacyTemplateStateCompatibility(
   };
 }
 
-function versionUpdates(table: string, versions: readonly (readonly [string, string])[]): string {
-  return `UPDATE ${quote(table)} SET schema_version = CASE schema_version
-    ${versions.map(([oldValue, newValue]) => `WHEN ${literal(oldValue)} THEN ${literal(newValue)}`).join("\n")}
-    ELSE schema_version END WHERE schema_version IN (${versions.map(([oldValue]) => literal(oldValue)).join(", ")});`;
-}
-
 /** The existing schema owner has disabled foreign keys before BEGIN. */
 function migrateTemplateStateNames(db: DatabaseSync, previousVersion: number): boolean {
   if (previousVersion >= 36) {
@@ -272,47 +266,3 @@ export const stateTemplateNamesMigration = {
   migrate: migrateTemplateStateNames,
   applied: "Migrated released starter tables and provenance to canonical Template names (v36)",
 };
-
-// PostgreSQL retains table/constraint identity through ALTER; the owner verifies
-// the exact predecessor and successor catalogs and publishes both version seals.
-export const TEMPLATE_STATE_POSTGRES_MIGRATION_SQL = `DO $template_names_v36$
-DECLARE item record; column_item record; constraint_name text; next_constraint_name text;
-BEGIN
-  FOR item IN SELECT * FROM (VALUES
-    ${TEMPLATE_STATE_TABLE_RENAMES.map(([oldName, newName]) => `(${literal(oldName)}, ${literal(newName)})`).join(",\n")}
-  ) AS names(old_name, new_name) LOOP
-    EXECUTE format('ALTER TABLE %I RENAME TO %I', item.old_name, item.new_name);
-    FOR column_item IN SELECT * FROM (VALUES
-      ${columns.map(([table, oldName, newName]) => `(${literal(table)}, ${literal(oldName)}, ${literal(newName)})`).join(",\n")}
-    ) AS columns(table_name, old_name, new_name) WHERE table_name = item.new_name LOOP
-      EXECUTE format('ALTER TABLE %I RENAME COLUMN %I TO %I', item.new_name, column_item.old_name, column_item.new_name);
-    END LOOP;
-    FOR constraint_name IN SELECT conname FROM pg_constraint
-      WHERE conrelid = to_regclass(item.new_name) LOOP
-      next_constraint_name := constraint_name;
-      IF left(constraint_name, length(item.old_name) + 1) = item.old_name || '_' THEN
-        next_constraint_name := item.new_name || substr(constraint_name, length(item.old_name) + 1);
-      END IF;
-      next_constraint_name := replace(replace(next_constraint_name, '_claw_name_', '_template_name_'), '_claw_version_', '_template_version_');
-      IF next_constraint_name <> constraint_name THEN
-        EXECUTE format('ALTER TABLE %I RENAME CONSTRAINT %I TO %I', item.new_name, constraint_name, next_constraint_name);
-      END IF;
-    END LOOP;
-  END LOOP;
-  ${["template_package_refs", "template_mcp_server_refs"]
-    .map(
-      (table) => `
-    ALTER TABLE ${quote(table)} DROP CONSTRAINT ${quote(`${table}_origin_check`)};
-    UPDATE ${quote(table)} SET origin = 'template-introduced' WHERE origin = 'claw-introduced';
-    ALTER TABLE ${quote(table)} ADD CONSTRAINT ${quote(`${table}_origin_check`)}
-      CHECK (origin IN ('template-introduced', 'pre-existing'));`,
-    )
-    .join("\n")}
-  IF to_regclass('agent_provenance') IS NOT NULL THEN
-    ALTER TABLE agent_provenance DROP CONSTRAINT agent_provenance_created_via_check;
-    UPDATE agent_provenance SET created_via = 'template' WHERE created_via = 'claw';
-    ALTER TABLE agent_provenance ADD CONSTRAINT agent_provenance_created_via_check
-      CHECK (created_via IN ('operator', 'agent', 'template'));
-  END IF;
-  ${TEMPLATE_RECORD_VERSIONS.map(([table, versions]) => versionUpdates(table, versions)).join("\n")}
-END $template_names_v36$;`;

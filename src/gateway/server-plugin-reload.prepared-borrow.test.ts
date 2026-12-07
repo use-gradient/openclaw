@@ -570,7 +570,6 @@ it.for(["cold start", "hot enable", "hot limits"] as const)(
         loadSubagentRegistryActivation: () => async () => {},
         createHookRunner: async (...args) =>
           (await import("../plugins/hooks.js")).createHookRunner(...args),
-        refreshLatestUpdateRestartSentinel: async () => null,
         signal: runtime.requestEntryLifetime.signal,
         port: 0,
         config,

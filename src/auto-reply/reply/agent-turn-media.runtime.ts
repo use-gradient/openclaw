@@ -1,0 +1,9 @@
+/** Runtime media-understanding dependencies used to inline agent-turn attachments. */
+export { applyMediaUnderstanding } from "../../media-understanding/apply.js";
+export { MediaAttachmentCache } from "../../media-understanding/attachments.cache.js";
+export {
+  isImageAttachment,
+  normalizeAttachments,
+} from "../../media-understanding/attachments.normalize.js";
+export { isMediaUnderstandingSkipError } from "../../../packages/media-understanding-common/src/errors.js";
+export { resolveMediaAttachmentLocalRoots } from "../../media-understanding/runner.js";

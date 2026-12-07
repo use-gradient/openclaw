@@ -166,10 +166,6 @@ async function withPreparedEmbeddedRunToolAuthorityOwned<T, Attempt extends Tool
     assertHostActive?.();
     if (
       (source && (source.agentId !== agentId || source.sessionKey !== sessionKey)) ||
-      (source?.workerTurnClaim &&
-        (source.workerTurnClaim.sessionId !== sessionId ||
-          source.workerTurnClaim.runId !== runId ||
-          !source.receiptAuthority)) ||
       (source?.gatewayContextResolver && !source.gatewayContextResolver())
     ) {
       throw new Error("embedded tool authority lost its source execution claim");

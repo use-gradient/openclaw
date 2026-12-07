@@ -1,6 +1,5 @@
 import type { PreparedReadinessChecker } from "./health/types.js";
 import type { GatewayStartupTrace } from "./server-startup-trace.js";
-import { announceGatewayInstallationReady } from "./stale-install.js";
 
 type GatewayReadinessLog = {
   log: { info: (message: string) => void };
@@ -15,9 +14,6 @@ export async function logGatewayReady(
 ): Promise<void> {
   if (params.isClosing?.()) {
     return;
-  }
-  if (!updateCanary) {
-    await announceGatewayInstallationReady(params.getReadiness);
   }
   const prepared = await params.getReadiness.prepare();
   if (!params.isClosing?.() && prepared.publish().ready) {

@@ -48,27 +48,15 @@ export async function respondSessionFileDownload(params: {
     hostRead.assertCurrent();
   };
   const read = (offset?: number, identity?: string) =>
-    repository?.kind === "active"
-      ? repository.inspect(
-          "download",
-          {
-            files: params.loaded.files,
-            path: params.path,
-            offset,
-            identity,
-          },
-          assertCurrent,
-        )
-      : readSessionFileDownloadWindow({
-          ...params.loaded,
-          path: params.path,
-          offset,
-          identity,
-          authorizeHostRead: hostRead.authorizeHostRead,
-          assertCurrent,
-        });
-  const prepare = () =>
-    repository?.kind === "stored" ? downloadRepositoryArtifact(repository, params.path) : read();
+    readSessionFileDownloadWindow({
+      ...params.loaded,
+      path: params.path,
+      offset,
+      identity,
+      authorizeHostRead: hostRead.authorizeHostRead,
+      assertCurrent,
+    });
+  const prepare = () => (repository ? downloadRepositoryArtifact(repository, params.path) : read());
   const initial = await prepare();
   assertCurrent();
   if (initial.status === "missing") {

@@ -9,7 +9,6 @@ import {
   type SessionActorMemoryCollaborationState,
 } from "./session-actor-memory-collaboration-state.js";
 import type { SessionActorMemoryConversationLink } from "./session-actor-memory-conversation-contract.js";
-import type { SessionActorMemoryWorkerTranscriptLedger } from "./session-actor-memory-reports-contract.js";
 import {
   createSessionActorMemorySideEffects,
   cloneSessionActorMemorySideEffects,
@@ -35,7 +34,6 @@ export type SessionActorMemoryWindow = {
   sourceCreatedAt?: number;
   conversationLinks: Map<string, SessionActorMemoryConversationLink>;
   primaryConversationRef?: string;
-  workerTranscriptCommits: Map<number, SessionActorMemoryWorkerTranscriptLedger>;
   events: Array<{
     rawSeq: number;
     event: unknown;
@@ -108,7 +106,6 @@ export function cloneSessionActorMemoryState(
     sourceCreatedAt: state.sourceCreatedAt,
     conversationLinks: new Map(state.conversationLinks),
     primaryConversationRef: state.primaryConversationRef,
-    workerTranscriptCommits: new Map(state.workerTranscriptCommits),
     events: [...state.events],
     pendingInputs: new Map(state.pendingInputs),
     completions: new Map(state.completions),
@@ -134,7 +131,6 @@ export function selectSessionActorMemoryWindow(
       sourceCreatedAt: state.sourceCreatedAt,
       conversationLinks: state.conversationLinks,
       primaryConversationRef: state.primaryConversationRef,
-      workerTranscriptCommits: state.workerTranscriptCommits,
       events: state.events,
       pendingInputs: state.pendingInputs,
       completions: state.completions,
@@ -156,7 +152,6 @@ export function selectSessionActorMemoryWindow(
   state.sourceCreatedAt = selected?.sourceCreatedAt;
   state.conversationLinks = new Map(selected?.conversationLinks);
   state.primaryConversationRef = selected?.primaryConversationRef;
-  state.workerTranscriptCommits = new Map(selected?.workerTranscriptCommits);
   state.events = selected ? [...selected.events] : [];
   state.pendingInputs = new Map(selected?.pendingInputs);
   state.completions = new Map(selected?.completions);
@@ -182,7 +177,6 @@ export function createSessionActorMemoryState(target: SessionActorTarget): Sessi
     },
     events: [],
     conversationLinks: new Map(),
-    workerTranscriptCommits: new Map(),
     pendingInputs: new Map(),
     completions: new Map(),
     goalReceipts: new Map(),

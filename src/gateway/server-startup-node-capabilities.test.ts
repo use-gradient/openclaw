@@ -117,7 +117,6 @@ it("reconnects affected nodes when plugins attach after their handshake", async 
     await params.onStartupPluginsLoaded?.({ pluginRegistry: registry, gatewayMethods: [] });
     await params.startWorkerEnvironmentRuntime?.();
     return {
-      stopGatewayUpdateCheck: async () => {},
       startupSettled: Promise.resolve(),
     };
   });

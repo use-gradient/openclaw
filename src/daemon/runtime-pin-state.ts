@@ -7,7 +7,6 @@ import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths
 import { resolveNodeServiceIdentityEnvironment } from "./constants.js";
 import { resolveLaunchAgentLabel } from "./launchd-label.js";
 import {
-  completeUnshippedDaemonRuntimePinMigration,
   daemonRuntimePinMigrationSourcesMatch,
   readDaemonRuntimePinValue,
   readDaemonRuntimePinMigrationReceipt,
@@ -44,11 +43,8 @@ function resolveKey({ kind, env }: PinScope) {
 const migrationPending = new Map<string, boolean>();
 export function readDaemonRuntimePinMigrationPending(
   env: NodeJS.ProcessEnv,
-  stateEngine?: DatabaseEngineId,
+  _stateEngine?: DatabaseEngineId,
 ): boolean {
-  if (completeUnshippedDaemonRuntimePinMigration(env, stateEngine)) {
-    return false;
-  }
   const source = resolveOpenClawStateSqlitePath(env);
   if (!migrationPending.has(source)) {
     const receipt = readDaemonRuntimePinMigrationReceipt(env);

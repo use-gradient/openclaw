@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { sha256Hex } from "@openclaw/normalization-core/node-crypto";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import {
   ErrorCodes,
@@ -23,7 +22,6 @@ import { getNodeWorkerSupervisorTransport } from "../node-registry-private.js";
 import { operatorSessionCap } from "../operator-role-policy.js";
 import { prepareGatewayOperatorRunAuthority } from "../operator-run-authority.js";
 import { projectRequesterForClient } from "../project-access.js";
-import { repositoryDispatchCredentialReader } from "../repository-dispatch.js";
 import { startSessionCreateDiagnostics } from "../session-create-diagnostics.js";
 import { buildDashboardSessionKey } from "../session-create-key.js";
 import { resolveSessionCreateCatalogSelectionError } from "../session-create-model-selection.js";
@@ -458,7 +456,6 @@ export const sessionCreateHandlers: GatewayRequestHandlers = {
           workspace: emptyWorkspace ? { kind: "empty" } : (projectRoot ?? requestedCwd),
           inheritParentKey: inheritParentWorktree ? spawnRequesterSessionKey : undefined,
           projectRequester: projectRequesterForClient(client, cfg),
-          repositoryMutations: context.workerRepositoryWorkspaceMutationService,
           projectGitUrl: requestedProjectGitUrl,
           name: normalizeOptionalString(p.worktreeName),
           baseRef: worktreeBaseRef,
@@ -600,23 +597,6 @@ export const sessionCreateHandlers: GatewayRequestHandlers = {
           requiredProfile,
           pendingWorktree: Boolean(preparedWorktree?.pendingWorktree),
           requestedProjectGitUrl,
-          prepare: context.workerPlacementDispatchService?.withRequiredSession,
-          session,
-          assertCurrent: assertSessionCreateCurrent,
-          retainDispatch: sessionMutationAuthorization?.retain,
-          readNativeCredential:
-            repository && requiredProfile
-              ? repositoryDispatchCredentialReader({
-                  sessionId: session.entry.sessionId,
-                  sessionKey: session.key,
-                  agentId: session.agentId,
-                  client,
-                  hasCurrentClientAuthority,
-                  requestDigest: sha256Hex(JSON.stringify({ requiredProfile, repository })),
-                  assertCurrent: assertSessionCreateCurrent,
-                })
-              : undefined,
-          signal,
         });
         await reportCreatedVisibleSpawn(cfg, sessionCreation, session, publicRead);
         if (!hasInitialTurn) {

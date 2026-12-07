@@ -61,7 +61,6 @@ function buildSystemPrompt(params: {
     modelAliasLines: [],
     promptMode: "full",
     silentReplyPromptMode: params.silentReplyPromptMode,
-    acpEnabled: true,
     contextFiles: params.contextFiles,
     bootstrapTruncationNotice: params.bootstrapTruncationNotice,
   });

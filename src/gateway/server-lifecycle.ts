@@ -30,7 +30,6 @@ import { retireDeviceTokenClients } from "./device-token-client-lifecycle.js";
 import { publishHooksTokenEnvKey } from "./hooks.js";
 import { STARTUP_UNAVAILABLE_GATEWAY_METHODS } from "./methods/core-method-policy.js";
 import { startNodeConnectionNotifications } from "./node-connection-notifications.js";
-import { waitForNodeWorkerSupervisor } from "./node-registry-private.js";
 import { clearNodeWakeState } from "./node-wake-state.js";
 import { measureGatewayCloseStep } from "./restart-trace.js";
 import { createLazyGatewayCronState } from "./server-cron-lazy.js";
@@ -102,9 +101,6 @@ export async function prepareGatewayLifecycle(params: {
     defaultWorkspaceDir,
     desktopSessionRegistry,
     nodeDesktopStreamBroker,
-    bindDeviceNodeControl,
-    bindWorkerNodeDesktopControl,
-    workerPlacementRuntime,
     lifecycle,
   } = runtime;
   const nodeDesktopServiceRef: {
@@ -118,12 +114,7 @@ export async function prepareGatewayLifecycle(params: {
       sessionMessageSubscribers,
       listRegisteredNodePluginToolCommands: () => pluginRuntime.registry.nodeHostCommands,
       getConfig: getRuntimeConfig,
-      onRunnerStateChanged: (nodeId, change) => {
-        if (change.availabilityChanged) {
-          workerPlacementRuntime?.runnerAvailability.markChanged(nodeId);
-          void workerPlacementRuntime?.scheduleNodeWorkspaceRetention(nodeId);
-        }
-      },
+
       onPairingInvalidated: ({ nodeId, connId }) => {
         void nodeDesktopServiceRef.current?.stopNode(nodeId);
         upsertPresence(nodeId, { reason: "disconnect" });
@@ -147,11 +138,7 @@ export async function prepareGatewayLifecycle(params: {
     streamBroker: nodeDesktopStreamBroker,
   });
   nodeDesktopServiceRef.current = nodeDesktopService;
-  workerPlacementRuntime?.bindNodeWorkerAvailability((nodeId, options) =>
-    waitForNodeWorkerSupervisor(nodeRegistry, nodeId, options),
-  );
-  bindDeviceNodeControl?.(nodeWorkerSupervisorTransport);
-  bindWorkerNodeDesktopControl?.(nodeWorkerSupervisorTransport);
+
   const { createWatchNodeHttpRuntime } = await import("./watch-node-http.js");
   const watchNodeHttpRuntime = createWatchNodeHttpRuntime({
     nodeRegistry,
@@ -300,11 +287,6 @@ export async function prepareGatewayLifecycle(params: {
       runtimeState.stopScheduledServices = handles.stopScheduledServices;
       runtimeState.stopDeliveryRecovery = handles.stopDeliveryRecovery;
     },
-    setPostAttachHandles: (handles: {
-      stopGatewayUpdateCheck: typeof runtimeState.stopGatewayUpdateCheck;
-    }) => {
-      runtimeState.stopGatewayUpdateCheck = handles.stopGatewayUpdateCheck;
-    },
     setTailscaleCleanup: (cleanup: typeof runtimeState.tailscaleCleanup) => {
       runtimeState.tailscaleCleanup = cleanup;
     },
@@ -421,7 +403,6 @@ export async function prepareGatewayLifecycle(params: {
     // producers now, before their plugin/channel and shared-state dependencies can close.
     void runtimeState.stopDeliveryRecovery();
     void stopMediaCleanupForClose();
-    void runtimeState.stopGatewayUpdateCheck().catch(() => {});
     void stopConfigReloaderForClose().catch(() => {});
     void runtimeState.controlUiSessionPullRequests?.stop();
     runtimeState.sessionViewerPresence?.stop();
@@ -449,7 +430,6 @@ export async function prepareGatewayLifecycle(params: {
       step("pending-request-entries", () => requestEntryLifetime.waitForPendingEntries()),
       step("delivery-recovery", runtimeState.stopDeliveryRecovery),
       step("media-cleanup", stopMediaCleanupForClose),
-      step("update-check", () => runtimeState.stopGatewayUpdateCheck()),
       step("config-reloader", () => stopConfigReloaderForClose().catch(() => {})),
       step("periodic-maintenance", () =>
         runtimeState.maintenance?.stopPeriodicTasks().catch(() => {}),
@@ -560,7 +540,6 @@ export async function prepareGatewayLifecycle(params: {
           runtime.connectionWork.beginClose(reason);
         },
         disposeAllCodeModeRuns: shutdownRuntime.disposeAllCodeModeRuns,
-        updateCheckStop: runtimeState.stopGatewayUpdateCheck,
         configReloader: { stop: stopConfigReloaderForClose },
       },
       optsValue,

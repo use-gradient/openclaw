@@ -9,7 +9,7 @@ import {
 } from "../process/gateway-work-admission.js";
 import { sweepSessionStateWatchNotices } from "../sessions/session-state-events.js";
 import type { GatewayContextResolver } from "./server-methods/types.js";
-import { measureStartup, type GatewayStartupTrace } from "./server-startup-trace.js";
+import type { GatewayStartupTrace } from "./server-startup-trace.js";
 
 type SubagentRegistryActivation = (resolveGatewayContext: GatewayContextResolver) => Promise<void>;
 
@@ -37,7 +37,6 @@ export async function runGatewayStartupObservers(params: {
   createHookRunner: (
     ...args: Parameters<typeof createHookRunner>
   ) => ReturnType<typeof createHookRunner> | Promise<ReturnType<typeof createHookRunner>>;
-  refreshLatestUpdateRestartSentinel: () => Promise<unknown>;
   startDurableProcesses?: () => Promise<void>;
 }): Promise<void> {
   if (params.signal.aborted || params.isClosing?.()) {
@@ -89,54 +88,36 @@ export async function runGatewayStartupObservers(params: {
   if (params.signal.aborted || params.isClosing?.()) {
     return;
   }
-  const sentinelRefresh = runWithGatewayIndependentRootWorkAdmission(
+  await sweepSessionStateWatchNotices();
+  const hookRunner = await params.createHookRunner(params.registry, { logger: params.logHooks });
+  if (params.isClosing?.() || !hookRunner.hasHooks("gateway_start")) {
+    return;
+  }
+  const { withPluginHttpRouteRegistry } = await import("../plugins/http-registry.js");
+  if (params.isClosing?.()) {
+    return;
+  }
+  await runWithGatewayIndependentRootWorkAdmission(
     async () => {
-      await measureStartup(params.startupTrace, "post-attach.update-sentinel", async () => {
-        if (!params.isClosing?.()) {
-          await params.refreshLatestUpdateRestartSentinel();
-        }
-      });
+      if (params.isClosing?.()) {
+        return;
+      }
+      await withPluginHttpRouteRegistry(params.registry, () =>
+        hookRunner.runGatewayStart(
+          { port: params.port },
+          {
+            port: params.port,
+            config: params.config,
+            workspaceDir: params.workspaceDir,
+            abortSignal: AbortSignal.any([params.signal, getGatewayRestartDrainSignal()]),
+            getCron: params.getCron,
+          },
+        ),
+      );
     },
-    "startup:update-sentinel",
+    "hooks:gateway-start",
     params.signal,
   ).catch((err: unknown) => {
-    params.log.warn(`restart sentinel refresh failed: ${String(err)}`);
+    params.log.warn(`gateway_start hook failed: ${String(err)}`);
   });
-  try {
-    await sweepSessionStateWatchNotices();
-    const hookRunner = await params.createHookRunner(params.registry, { logger: params.logHooks });
-    if (params.isClosing?.() || !hookRunner.hasHooks("gateway_start")) {
-      return;
-    }
-    const { withPluginHttpRouteRegistry } = await import("../plugins/http-registry.js");
-    if (params.isClosing?.()) {
-      return;
-    }
-    await runWithGatewayIndependentRootWorkAdmission(
-      async () => {
-        if (params.isClosing?.()) {
-          return;
-        }
-        await withPluginHttpRouteRegistry(params.registry, () =>
-          hookRunner.runGatewayStart(
-            { port: params.port },
-            {
-              port: params.port,
-              config: params.config,
-              workspaceDir: params.workspaceDir,
-              abortSignal: AbortSignal.any([params.signal, getGatewayRestartDrainSignal()]),
-              getCron: params.getCron,
-            },
-          ),
-        );
-      },
-      "hooks:gateway-start",
-      params.signal,
-    ).catch((err: unknown) => {
-      params.log.warn(`gateway_start hook failed: ${String(err)}`);
-    });
-  } finally {
-    // Independent observers overlap, but shutdown joins all accepted startup work.
-    await sentinelRefresh;
-  }
 }

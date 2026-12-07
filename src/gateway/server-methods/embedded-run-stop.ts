@@ -112,7 +112,7 @@ export async function stopEmbeddedChatRun(params: {
   sessionEntry: SessionStopHookContext["sessionEntry"];
   assertCurrent: () => void;
   hookContext: SessionStopHookContext;
-  afterParent: () => void;
+  afterParent?: () => void;
   onAborted?: (runId: string) => void;
 }) {
   const { context, embeddedRun, cfg, sessionKey, agentId, sessionEntry } = params;

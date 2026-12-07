@@ -34,10 +34,8 @@ import {
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { readAgentDatabaseAdmissionRefusal } from "../state/agent-database-admission.js";
 import { createRetainedAgentDatabaseMatcher } from "../state/agent-deletion-discovery.js";
-import { withOpenClawAgentDatabaseReadOnly } from "../state/openclaw-agent-db-readonly.js";
 import { resolveOpenClawAgentSqlitePath } from "../state/openclaw-agent-db.js";
 import { tableExists, tableHasColumn } from "../state/openclaw-state-db-schema-helpers.js";
-import { getDatabaseEngineInput } from "./database-engine/context.js";
 import { executeSqliteQuerySync } from "./kysely-sync.js";
 import type { EngineConnection } from "./sql-connection.js";
 import { openSqliteReadOnlyDatabase } from "./sqlite-snapshot-source.js";
@@ -367,23 +365,11 @@ export function readSqliteEntryCount(target: SessionStoreTarget): number {
   return result.ok ? (result.value ?? 0) : 0;
 }
 
-/** The local PostgreSQL anchor locates the agent store but contains no session rows. */
 export function readSessionImportValidationSnapshot(
   target: SessionStoreTarget,
   env: NodeJS.ProcessEnv,
 ): ReadOnlySqliteValidationSnapshotResult {
-  if (!getDatabaseEngineInput("agent")) {
-    return readOnlySqliteValidationSnapshot(target, env);
-  }
-  try {
-    const result = withOpenClawAgentDatabaseReadOnly(
-      ({ db }) => readSessionValidationRows(db),
-      resolveTargetSqliteOptions(target, env),
-    );
-    return { ok: true, snapshot: result.found ? result.value : emptySessionValidationSnapshot() };
-  } catch (error) {
-    return { ok: false, error };
-  }
+  return readOnlySqliteValidationSnapshot(target, env);
 }
 
 export function readOnlySqliteValidationSnapshot(

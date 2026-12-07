@@ -157,7 +157,6 @@ describe("createGatewayKernel", () => {
       const configReloaderStop = createDeferred();
       const reloadStarted = createDeferred();
       const recoveryStop = createDeferred();
-      const updateCheckStopped = createDeferred();
       const periodicStopped = createDeferred();
       const nativePreparation = createDeferred();
       const preparationStarted = createDeferred();
@@ -178,14 +177,11 @@ describe("createGatewayKernel", () => {
       };
       const reloadSettled = vi.fn(() => {});
       const recoverySettled = vi.fn(() => {});
-      const updateSettled = vi.fn(() => {});
       const reloadWork = configReloaderStop.promise.then(reloadSettled);
       const recoveryWork = recoveryStop.promise.then(recoverySettled);
-      const updateWork = updateCheckStopped.promise.then(updateSettled);
       const release = () => {
         configReloaderStop.resolve();
         recoveryStop.resolve();
-        updateCheckStopped.resolve();
         periodicStopped.resolve();
         nativePreparation.resolve();
         publicationPreparation.resolve();
@@ -288,9 +284,6 @@ describe("createGatewayKernel", () => {
           stopScheduledServices: kernel.runtimeState.stopScheduledServices,
           stopDeliveryRecovery: stopRecovery,
         });
-        const stopUpdateCheck = vi
-          .spyOn(kernel.runtimeState, "stopGatewayUpdateCheck")
-          .mockReturnValue(updateWork);
         const terminalDispose = vi.spyOn(kernel.terminalSessions, "disposeAll");
         const gatewayStop = vi.spyOn(kernel.shutdownRuntime, "runGlobalGatewayStopSafely");
         const maintenance = createMaintenanceHandles();
@@ -330,9 +323,7 @@ describe("createGatewayKernel", () => {
         }
         recoveryStop.resolve();
         await nextTurn();
-        expect(stopUpdateCheck).toHaveBeenCalled();
         expect(closeFirstStop).not.toHaveBeenCalled();
-        updateCheckStopped.resolve();
         await nextTurn();
         periodicStopped.resolve();
         await Promise.race([publicationDrainEntered.promise, closing]);
@@ -348,7 +339,7 @@ describe("createGatewayKernel", () => {
         expect(kernel.runtimeState.discovery).toBeNull();
         if (server) {
           expectCalls(1, terminalDispose, gatewayStop);
-          for (const settled of [reloadSettled, recoverySettled, updateSettled]) {
+          for (const settled of [reloadSettled, recoverySettled]) {
             expect(settled).toHaveBeenCalledBefore(terminalDispose);
             expect(settled).toHaveBeenCalledBefore(gatewayStop);
           }
@@ -356,7 +347,7 @@ describe("createGatewayKernel", () => {
       } finally {
         release();
         try {
-          await Promise.all([closing, pendingPublication, reloadWork, recoveryWork, updateWork]);
+          await Promise.all([closing, pendingPublication, reloadWork, recoveryWork]);
         } finally {
           try {
             await (server?.close() ?? kernel?.closeOnStartupFailure());

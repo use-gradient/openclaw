@@ -43,14 +43,12 @@ import {
   listTaskSuggestions,
 } from "../task-suggestion-registry.js";
 import { handleChatSend } from "./chat-send-handler.js";
-import { listWorkerProfiles } from "./environments.profiles.js";
 import { respondError } from "./response.js";
 import {
   retainForwardedSessionMutationAuthorization,
   withSessionMutationCommitGuard,
 } from "./session-mutation-guards.js";
 import { sessionCreateHandlers } from "./sessions-create.js";
-import { sessionDispatchHandlers } from "./sessions-dispatch.js";
 import {
   abandonSuggestedTaskAcceptance,
   broadcastResolvedTaskSuggestion,
@@ -210,7 +208,6 @@ async function sendSuggestedTaskPrompt(
 async function createSuggestedTaskSession(
   params: SuggestedTaskContext & {
     mode: Exclude<TaskSuggestionAcceptMode, "session">;
-    cloudProfileId?: string;
     cwd?: string;
   },
 ): Promise<TaskSuggestionAcceptanceResult> {
@@ -270,25 +267,7 @@ async function createSuggestedTaskSession(
       errorShape(ErrorCodes.UNAVAILABLE, "sessions.create returned no session key"),
     );
   }
-  if (params.mode === "cloud") {
-    const dispatchResponse = await captureSuggestedTaskResponse(
-      "sessions.dispatch",
-      "failed to dispatch suggested task",
-      (respond) =>
-        sessionDispatchHandlers["sessions.dispatch"]?.({
-          ...params.options,
-          params: { key, agentId, profileId: params.cloudProfileId },
-          respond,
-        }),
-    );
-    if (!dispatchResponse.ok) {
-      return await fail(key, dispatchResponse.error);
-    }
-    const sendError = await sendSuggestedTaskPrompt({ ...params, sessionKey: key });
-    if (sendError) {
-      return await fail(key, sendError);
-    }
-  } else if (payload?.runStarted !== true) {
+  if (payload?.runStarted !== true) {
     const runError = asOptionalRecord(payload?.runError);
     const runMessage =
       typeof runError?.message === "string" ? runError.message : "initial task did not start";
@@ -504,24 +483,9 @@ export const taskSuggestionsHandlers: GatewayRequestHandlers = {
           }
         }
       }
-      let cloudProfileId: string | undefined;
       if (mode === "cloud") {
-        const profiles = listWorkerProfiles(options.context);
-        if (profiles.length === 0) {
-          respondError(respond, ErrorCodes.INVALID_REQUEST, "no cloud worker profiles configured");
-          return;
-        }
-        cloudProfileId = params.cloudProfileId;
-        if (!cloudProfileId || !profiles.some((profile) => profile.id === cloudProfileId)) {
-          respondError(
-            respond,
-            ErrorCodes.INVALID_REQUEST,
-            cloudProfileId
-              ? `unknown cloud worker profile: ${cloudProfileId}`
-              : "cloudProfileId is required for cloud mode",
-          );
-          return;
-        }
+        respondError(respond, ErrorCodes.INVALID_REQUEST, "no cloud worker profiles configured");
+        return;
       }
       const active = activeAcceptances.get(params.taskId);
       if (active) {
@@ -562,7 +526,6 @@ export const taskSuggestionsHandlers: GatewayRequestHandlers = {
               ...task,
               mode,
               cwd: params.cwd,
-              ...(cloudProfileId ? { cloudProfileId } : {}),
             });
       })().catch((error: unknown) => {
         abandonSuggestedTaskAcceptance(params.taskId, options);

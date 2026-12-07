@@ -37,7 +37,6 @@ import type {
   DevicePairingList,
   PairedDevice as RedactedPairedDevice,
 } from "../device-pairing-list.types.js";
-import { reconcileRevokedDeviceWorker } from "../device-worker-revocation.js";
 import { GATEWAY_EVENT_DEVICE_PAIR_CHANGED } from "../events.js";
 import { clearRemovedNodeRuntimeState } from "../node-runtime-state.js";
 import { invalidateNodeWakeState } from "../node-wake-state.js";
@@ -273,7 +272,6 @@ function createDeviceTokenHandler(operation: "rotate" | "revoke"): GatewayReques
         });
         if (entry.role === "node") {
           clearRemovedNodeRuntimeState({ nodeId: normalizedDeviceId, context });
-          await reconcileRevokedDeviceWorker(context, normalizedDeviceId);
         }
       }
     } finally {
@@ -606,7 +604,6 @@ export const deviceHandlers: GatewayRequestHandlers = {
                 `device pairing removed device=${removed.deviceId} but its OpenClaw ID token bindings were not cleared: ${String(error)}`,
               );
             });
-            await reconcileRevokedDeviceWorker(context, removed.deviceId);
           }
           context.logGateway.info(`device pairing removed device=${removed.deviceId}`);
           emitDevicePairingLifecycleSecurityEvent({

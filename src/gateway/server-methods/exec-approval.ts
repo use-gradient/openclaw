@@ -42,10 +42,7 @@ import {
 import { listCronStandingGrants, revokeCronStandingGrant } from "../operator-approval-store.js";
 import { resolveGrantExpiryDaysConfig } from "../standing-grant-expiry-config.js";
 import { approvalReaderSessionPolicy } from "./approval-record-lookup.js";
-import {
-  captureApprovalWorkerOwner,
-  registerPendingApprovalRecord,
-} from "./approval-registration.js";
+import { registerPendingApprovalRecord } from "./approval-registration.js";
 import { createApprovalRequestAuthority } from "./approval-request-authority.js";
 import { handlePendingApprovalRequestWithDelivery } from "./approval-request-delivery.js";
 import {
@@ -148,7 +145,6 @@ export function createExecApprovalHandlers(
           rejectRequest("The approval run ended. Start a new turn to request approval again.");
           return;
         }
-        const workerOwner = captureApprovalWorkerOwner(trustedAgentRuntime);
         const approvalContext = resolveSystemRunApprovalRequestContext({
           host,
           command: p.command,
@@ -386,7 +382,6 @@ export function createExecApprovalHandlers(
           timeoutMs,
           respond,
           context,
-          workerOwner,
         });
         if (!registration) {
           return;

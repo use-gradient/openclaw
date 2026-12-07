@@ -146,7 +146,6 @@ export function createRequesterWakeSessionFixture(params: {
       raw: { visible: true },
       task: `finish ${runId}`,
       label: runId,
-      runtime: "subagent",
       sandbox: "inherit",
       expectsCompletionMessage: true,
       options: {

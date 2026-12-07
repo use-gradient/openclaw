@@ -38,7 +38,6 @@ import {
 import { startGatewaySidecars } from "./server-startup-sidecars.js";
 import { measureStartup, type GatewayStartupTrace } from "./server-startup-trace.js";
 import { scheduleTranscriptsSidecar } from "./server-startup-transcripts.js";
-import { createDeferredGatewayUpdateCheck } from "./server-startup-update-check.js";
 import { beginMacOSSystemCaWarmupOnce } from "./system-ca-warmup.js";
 type Awaitable<T> = T | Promise<T>;
 
@@ -274,22 +273,6 @@ export async function startGatewayPostAttachRuntime(params: {
   };
   const skipStartupLog = () => assignStartupLogOwner(Promise.resolve());
 
-  const updateCheck = createDeferredGatewayUpdateCheck({
-    scheduler: params.scheduler,
-    startupTrace: params.startupTrace,
-    getConfig: params.getConfig,
-    getPluginRegistry: () => params.getCurrentPluginRegistry?.() ?? pluginRegistry,
-    log: params.log,
-    isNixMode: params.isNixMode,
-    broadcastToConnIds: params.broadcastToConnIds,
-    getClientConnIds: params.getClientConnIds,
-    waitForPostReadyWork: params.waitForPostReadyWork,
-    isClosing: params.isClosing,
-    activeWorkInspectors: params.activeWorkInspectors,
-  });
-  // Startup failure can precede publication of the post-attach return handle.
-  params.onGatewayLifetimeSidecars(updateCheck);
-
   const startSidecars = () =>
     params.minimalTestGateway
       ? startStartupLog().then(() => {
@@ -486,10 +469,6 @@ export async function startGatewayPostAttachRuntime(params: {
         logHooks: params.logHooks,
         createHookRunner: async (...args) =>
           (await import("../plugins/hooks.js")).createHookRunner(...args),
-        refreshLatestUpdateRestartSentinel: async () =>
-          (await import("./server-update-sentinel.js")).prepareLatestUpdateRestartSentinel(
-            restartSentinelContext.workerContext.environment,
-          ),
       });
     })
     .catch((err: unknown) => {
@@ -499,9 +478,6 @@ export async function startGatewayPostAttachRuntime(params: {
   if (params.sidecarStartup !== "defer") {
     await sidecarsPromise;
   }
-  if (!params.minimalTestGateway && !candidateCanary) {
-    updateCheck.start();
-  }
   const startupSettled =
     params.sidecarStartup === "defer"
       ? Promise.all([sidecarsPromise, startupLogSettled.promise]).then(() => undefined)
@@ -510,8 +486,5 @@ export async function startGatewayPostAttachRuntime(params: {
   // Pre-handle so an ignored deferred sidecar failure never becomes an unhandled rejection.
   void startupSettled.catch(() => {});
 
-  return {
-    stopGatewayUpdateCheck: updateCheck.stop,
-    startupSettled,
-  };
+  return { startupSettled };
 }

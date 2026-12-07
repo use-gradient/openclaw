@@ -20,7 +20,6 @@ import {
   listApprovedPairedDeviceRoles,
   removePairedDeviceRole,
 } from "../../infra/device-pairing.js";
-import { reconcileRevokedDeviceWorker } from "../device-worker-revocation.js";
 import { clearRemovedNodeRuntimeState } from "../node-runtime-state.js";
 import type { NodeSession } from "../node-session.types.js";
 import { invalidateNodeWakeState } from "../node-wake-state.js";
@@ -315,7 +314,6 @@ export const nodePairingHandlers: GatewayRequestHandlers = {
       });
       try {
         clearRemovedNodeRuntimeState({ nodeId: removed.deviceId, context });
-        await reconcileRevokedDeviceWorker(context, removed.deviceId);
         context.broadcast(
           "node.pair.resolved",
           {

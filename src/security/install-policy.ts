@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { inspectPathPermissions, safeStat } from "@openclaw/fs-safe/permissions";
 import type { OpenClawConfig, SecurityConfig } from "../config/types.openclaw.js";
 import { formatErrorMessage } from "../infra/errors.js";
 import { runCommandWithTimeout } from "../process/exec.js";
@@ -7,7 +8,6 @@ import { normalizePositiveInt, normalizePositiveTimerMs } from "../secrets/share
 import type { SkillInstallSpec } from "../skills/types.js";
 import { resolveUserPath } from "../utils.js";
 import { resolveRuntimeServiceVersion } from "../version.js";
-import { inspectPathPermissions, safeStat } from "./audit-fs.js";
 import {
   createInstallPolicyFailure,
   parseInstallPolicyResponse,

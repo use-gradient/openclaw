@@ -1,17 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeferred } from "../../test/helpers/promise.js";
-import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { doctorConfigRuntimeEntrypoints } from "../commands/doctor-config-runtime.test-support.js";
-import { dashboardTitleRuntimeEntrypoints } from "../gateway/dashboard-session-title-runtime.test-support.js";
 import { nativeBoundaryTestEntrypoints } from "../infra/native-boundary-runtime.test-support.js";
 import { resolveRuntimeWorkerArgv, resolveRuntimeWorkerUrl } from "../infra/runtime-worker-url.js";
 import { defaultRuntime, ExitError } from "../runtime.js";
 import { stateNativeProcessEntrypoints } from "../state/native-process-runtime.test-support.js";
-import {
-  cliMessageExitEntrypoints,
-  oneShotExitProbeEntrypoints,
-} from "./cli-entrypoint.test-support.js";
+import { cliMessageExitEntrypoints } from "./cli-entrypoint.test-support.js";
 import {
   exitCliAfterOutput,
   requestExitAfterOneShotOutput,
@@ -27,7 +22,6 @@ const oneShotExitUrl = resolveRuntimeWorkerUrl(cliMessageExitEntrypoints.oneShot
 const sourceImportArgs = resolveRuntimeWorkerArgv(oneShotExitUrl).slice(0, -1);
 const successfulRun = async () => {};
 const ignoreError = () => {};
-const proxyChildTempDir = useAutoCleanupTempDirTracker(afterAll).make("openclaw-proxy-child-tmp-");
 
 function runCliChild(script: string, envOverrides: NodeJS.ProcessEnv = {}, maxBuffer?: number) {
   const env = { ...process.env, ...envOverrides };
@@ -245,58 +239,6 @@ describe("one-shot CLI completion", () => {
     expect(result.stderr).toBe("");
     expect(result.stdout).toBe(
       `${JSON.stringify({ ok: false, payload: "x".repeat(payloadBytes) }, null, 2)}\n`,
-    );
-  });
-
-  it("keeps the real proxy command exit truthful when --help is consumed as a proxy URL", () => {
-    const script = `
-      import { Command, CommanderError } from "commander";
-      import { setRuntimeConfigSnapshot } from ${JSON.stringify(resolveRuntimeWorkerUrl(dashboardTitleRuntimeEntrypoints.config).href)};
-      import { resolveCliArgvInvocation } from ${JSON.stringify(resolveRuntimeWorkerUrl(oneShotExitProbeEntrypoints.argv).href)};
-      import { registerProxyCli } from ${JSON.stringify(resolveRuntimeWorkerUrl(oneShotExitProbeEntrypoints.proxy).href)};
-      import { requestExitAfterOneShotOutput, runCliWithExitFinalization } from ${JSON.stringify(oneShotExitUrl.href)};
-
-      setRuntimeConfigSnapshot({});
-      const argv = ["node", "openclaw", "proxy", "validate", ...${JSON.stringify(["--proxy-url", "--help", "--json"])}];
-      await runCliWithExitFinalization({
-        run: async () => {
-          const program = new Command().enablePositionalOptions().exitOverride();
-          registerProxyCli(program);
-          try {
-            await program.parseAsync(argv);
-          } catch (error) {
-            if (!(error instanceof CommanderError) || error.exitCode !== 0) {
-              throw error;
-            }
-            process.exitCode = error.exitCode;
-          }
-          if (resolveCliArgvInvocation(argv).hasHelpOrVersion) {
-            requestExitAfterOneShotOutput();
-          }
-        },
-        onError: (error) => { throw error; },
-      });
-    `;
-
-    const result = runCliChild(script, {
-      OPENCLAW_STATE_DIR: "/dev/null",
-      OPENCLAW_CONFIG_PATH: "/dev/null",
-      TMPDIR: proxyChildTempDir,
-      TEMP: proxyChildTempDir,
-      TMP: proxyChildTempDir,
-      NODE_DISABLE_COMPILE_CACHE: "1",
-    });
-
-    expect(result.error).toBeUndefined();
-    expect(result.signal).toBeNull();
-    expect(result.status).toBe(1);
-    expect(JSON.parse(result.stdout)).toEqual(
-      expect.objectContaining({
-        ok: false,
-        config: expect.objectContaining({
-          errors: ["proxyUrl must use http:// or https://"],
-        }),
-      }),
     );
   });
 

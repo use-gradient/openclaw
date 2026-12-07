@@ -57,8 +57,8 @@ export type {
 export type {
   GitHubPublicationClaimRequestV2,
   GitHubPublicationSessionRequestV2,
-} from "../gateway/github-publication-coordinator-methods.js";
-export type { PersonalGitHubSessionActionV2 } from "../gateway/github-personal-publication.js";
+} from "../gateway/github-publication-request.types.js";
+export type { PersonalGitHubSessionActionV2 } from "../gateway/github-publication-request.types.js";
 
 /** Prepare a host-owned requester from this handler's admitted Gateway authority. */
 export async function prepareGitHubPublicationRequesterV2(

@@ -74,8 +74,6 @@ const mocks = vi.hoisted(() => {
       setLocalMcpAllowed: vi.fn(),
       cancel: vi.fn(),
       cancelAll: vi.fn(async () => {}),
-      tryPauseForUpdate: vi.fn(async () => true),
-      resumeAfterUpdate: vi.fn(),
       updateGatewayConnection: vi.fn(),
       close: vi.fn(async () => {}),
     },
@@ -204,15 +202,8 @@ vi.mock("./runtime.js", async (importOriginal) => {
       }
       return {
         manifest: { caps: [], commands: [], pathEnv: process.env.PATH ?? "" },
-        workerHostingEnabled: mocks.fakeRuntimeWorkerHosting,
-        preparedWorkspacesEnabled: false,
-        nativeInferenceEnabled: false,
-        workerHostingDisabledReason: mocks.fakeRuntimeWorkerHostingDisabledReason,
         initialInventory: { skills: [], pluginTools: [] },
-        start: (params) => {
-          mocks.runnerCapacityChanged = params.onRunnerCapacityChanged;
-          return mocks.activeRuntime;
-        },
+        start: () => mocks.activeRuntime,
       };
     },
   };

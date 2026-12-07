@@ -338,14 +338,7 @@ function createGatewayPluginRuntimeBindings(
       dispatchReplyFromConfig: async (params) => {
         const { dispatchLowLevelChannelReplyFromConfig } =
           await import("../auto-reply/reply/dispatch-from-config.js");
-        const sessionWorkerPlacementContext = getInProcessGatewayRequestContext(
-          resolveBoundGatewayContext,
-        );
-        const run = async () =>
-          await dispatchLowLevelChannelReplyFromConfig({
-            ...params,
-            ...(sessionWorkerPlacementContext ? { sessionWorkerPlacementContext } : {}),
-          });
+        const run = async () => await dispatchLowLevelChannelReplyFromConfig(params);
         return resolveBoundGatewayContext
           ? await withPluginRuntimeGatewayContextResolver(resolveBoundGatewayContext, run)
           : await run();

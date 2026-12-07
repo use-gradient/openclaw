@@ -18,7 +18,7 @@ import { sessionFileWorkspaceMatches } from "./session-file-read-authority.js";
 import { prepareSessionFileReadPath } from "./session-file-read.js";
 import { resolveRepositoryWorkspaceAccess } from "./session-repository-workspace-access.js";
 import { loadSessionTouchedFiles } from "./session-touched-files.js";
-import type { GatewayRequestContext, RespondFn } from "./types.js";
+import type { RespondFn } from "./types.js";
 import { resolveFileRoot, type LoadedSessionFiles } from "./workspace-files.js";
 
 async function loadSessionFileRoot(loaded: GatewaySessionEntryRead, messageEntryId?: string) {
@@ -137,7 +137,6 @@ export async function withSessionFileRoot<T>(
 
 export async function loadSessionFiles(
   loaded: Awaited<ReturnType<typeof loadSessionFileRoot>>,
-  context: GatewayRequestContext,
   assertSourceCurrent: () => void,
   assertReaderCurrent: () => void,
   filePath?: string,
@@ -169,7 +168,7 @@ export async function loadSessionFiles(
   if (options.touchedFiles === false) {
     return {
       files: [],
-      repository: await resolveRepositoryWorkspaceAccess(loaded, context, assertSourceCurrent),
+      repository: await resolveRepositoryWorkspaceAccess(loaded, assertSourceCurrent),
       readPath: preparedPath,
       readRoot: preparedPath.readRoot,
       root: loaded.root,
@@ -197,7 +196,7 @@ export async function loadSessionFiles(
     `${agentId}\0${entry.sessionId}\0${target.storePath ?? ""}${sourceIdentity ? `\0${sourceIdentity}` : ""}`,
   );
   return {
-    repository: await resolveRepositoryWorkspaceAccess(loaded, context, assertSourceCurrent),
+    repository: await resolveRepositoryWorkspaceAccess(loaded, assertSourceCurrent),
     readPath: preparedPath,
     readRoot: preparedPath.readRoot,
     root: loaded.root,

@@ -536,19 +536,7 @@ export function attachGatewayConnection(params: AttachGatewayConnectionParams) {
     ) {
       return false;
     }
-    if (next.worker) {
-      for (const existing of clients) {
-        if (existing.worker?.environmentId === next.worker.environmentId) {
-          existing.invalidated = true;
-          clients.delete(existing);
-          try {
-            existing.socket.terminate();
-          } catch {
-            existing.socket.close(1008, "credential-replaced");
-          }
-        }
-      }
-    }
+
     releasePreauthBudget();
     next.connectionSignal = connectionController.signal;
     client = next;

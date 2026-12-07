@@ -49,21 +49,11 @@ export async function startTranscriptReloadFixtureSidecars(
   installGatewayStartupModuleMocks(
     {
       logGatewayStartup: () => {},
-      refreshLatestUpdateRestartSentinel: async () => null,
-      createGatewayUpdateCheck: () => ({
-        initialize: async () => ({
-          root: null,
-          status: { root: null, installKind: "unknown", packageManager: "unknown" },
-          installReceipt: null,
-        }),
-        start: () => {},
-        stop: idle,
-      }),
       warmSystemCa: idle,
     },
     startupModuleRestorers,
   );
-  const startup = await startGatewayPostAttachRuntime({
+  await startGatewayPostAttachRuntime({
     scheduler: runtime.scheduler,
     minimalTestGateway: false,
     cfgAtStart: config,
@@ -100,7 +90,6 @@ export async function startTranscriptReloadFixtureSidecars(
     unregisterConnectionDependentSidecar: vi.fn(),
     trackStartupWork: createDeferredWorkTracker(startupWork),
   });
-  cleanups.push(() => startup.stopGatewayUpdateCheck());
   return sidecars;
 }
 

@@ -36,7 +36,6 @@ import {
 import { registerCronSessionCompletionEventTests } from "./session-message-cron.test-support.js";
 import { findWatchedPresenceEntry, getConnId } from "./session-message-presence.test-support.js";
 import { registerTerminalSubagentSessionEventTest } from "./session-message-subagent.test-support.js";
-import { createWorkerFanoutFixture } from "./session-message-worker.test-support.js";
 import { removeSessionTestDirectories } from "./session-test-directories.test-support.js";
 import { testState } from "./test-helpers.runtime-state.js";
 import {
@@ -951,106 +950,5 @@ describe("session.message websocket events", () => {
     await expectNoSessionMessage(ws, "agent:main:main", () =>
       appendAssistant(storePath, "agent:main:main", "hidden after unsubscribe"),
     );
-  });
-
-  test("streams worker commits and local-equivalent live events to the selected session", async () => {
-    const sessionId = "sess-worker-commit-fanout";
-    const sessionKey = "agent:main:worker";
-    const storePath = await createSessionStore({ worker: { sessionId } });
-    const { committer, identity, receiver, push, sessionTarget, source } =
-      await createWorkerFanoutFixture({
-        storePath,
-        sessionId,
-        sessionKey,
-      });
-    using ws = await openTestSocket();
-    using workerChats = collectEventPayloads(ws, "chat", { runId: "worker" });
-    try {
-      await connectOk(ws, { scopes: ["operator.read"] });
-      await subscribeMessages(ws, sessionKey);
-
-      const eventPromises = [1, 2, 3].map((messageSeq) =>
-        onceMessage(ws, matchingEvent("session.message", { sessionKey, messageSeq })),
-      );
-      const outcome = await committer.commit({
-        assertCurrent: () => {
-          source.receiptAuthority();
-          return undefined;
-        },
-        sessionTarget,
-        identity,
-        request: {
-          runEpoch: identity.ownerEpoch,
-          seq: 1,
-          baseLeafId: null,
-          messages: ["first", "second", "third"].map((text, index) => ({
-            role: "user" as const,
-            content: [{ type: "text" as const, text }],
-            timestamp: 100 + index,
-          })),
-        },
-      });
-      expect(outcome.ok).toBe(true);
-      if (!outcome.ok) {
-        throw new Error(`expected worker transcript commit, received ${outcome.reason}`);
-      }
-      const events = await Promise.all(eventPromises);
-      const payloads = events.map((event) =>
-        requireRecord(event.payload, "session.message payload"),
-      );
-      expect(
-        payloads.map((payload) => {
-          const metadata = messageMetadata(payload.message);
-          return [payload.messageId, payload.messageSeq, metadata.id, metadata.seq];
-        }),
-      ).toEqual(outcome.result.entryIds.map((id, index) => [id, index + 1, id, index + 1]));
-
-      const waitForChat = (runId: string, timeoutMs?: number) =>
-        onceMessage(ws, matchingEvent("chat", { runId }), timeoutMs);
-      const [workerEvent] = await Promise.all([
-        waitForChat("worker"),
-        expectNoSessionMessage(ws, sessionKey, async () => {
-          expect((await push()).ok).toBe(true);
-        }),
-      ]);
-      const workerChat = requireRecord(workerEvent.payload, "worker chat");
-      await expectNoMessageWithin({
-        watch: (timeoutMs) => waitForChat("worker", timeoutMs),
-        action: async () => {
-          expect(await push()).toEqual({ ok: true, result: { ackedSeq: 1 } });
-        },
-      });
-      expect(workerChats.messages).toHaveLength(1);
-
-      claimAgentRunContext("local", {
-        sessionKey,
-        sessionId,
-        agentId: "main",
-        isControlUiVisible: false,
-      });
-      const localEvent = waitForChat("local");
-      emitAgentEvent({
-        runId: "local",
-        stream: "assistant",
-        data: { text: "hello", delta: "hello" },
-      });
-      const localChat = requireRecord((await localEvent).payload, "local chat");
-      for (const payload of [workerChat, localChat]) {
-        payload.runId = "normalized";
-        requireRecord(payload.message, "chat message").timestamp = 0;
-      }
-      expect(workerChat).toEqual(localChat);
-      await expectNoMessageWithin({
-        watch: (timeoutMs) => waitForChat("stale", timeoutMs),
-        action: async () => {
-          expect((await push(3, "stale")).ok).toBe(false);
-        },
-      });
-    } finally {
-      receiver.clear();
-      clearAgentRunContext("local");
-      ws.close();
-      await source.release();
-    }
   });
 });

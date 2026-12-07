@@ -380,16 +380,8 @@ export function registerOnboardCommand(program: Command): void {
             yes: false,
             json: Boolean(opts.json),
             interactive: !opts.nonInteractive,
-            welcomeVariant: "onboarding",
-            ...(opts.workspace ? { setupWorkspace: opts.workspace as string } : {}),
-            ...(opts.agentName ? { setupAgentName: opts.agentName as string } : {}),
           },
           defaultRuntime,
-          {
-            ...(opts.workspace ? { workspace: opts.workspace as string } : {}),
-            ...(opts.agentName ? { agentName: opts.agentName as string } : {}),
-            ...(opts.acceptRisk ? { acceptRisk: true } : {}),
-          },
         );
         return;
       }
