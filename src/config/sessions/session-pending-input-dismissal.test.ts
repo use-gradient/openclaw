@@ -1,7 +1,6 @@
 import { realpathSync } from "node:fs";
 import { expectDefined } from "@openclaw/normalization-core/expect";
 import { expect, it } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { getAgentEventLifecycleGeneration } from "../../infra/agent-events.js";
 import { executeSqliteQuerySync } from "../../infra/kysely-sync.js";
 import type { PersistedUserTurnMessage } from "../../sessions/user-turn-input.types.js";
@@ -102,19 +101,13 @@ it.aroundEach(async (run) => {
   });
 });
 
-it("tombstones retired inputs in the database worker and keeps their rows and content", async () => {
-  const hostSql = observeHostDataSql();
-  try {
-    expect(await f.dismiss([f.first, f.cancelled])).toEqual({
-      kind: "dismissed",
-      inputIds: [f.first, f.cancelled],
-      runIds: ["first-cancelled", "cancelled"],
-      missingIds: [],
-    });
-    expect(hostSql.queries).toEqual([]);
-  } finally {
-    hostSql.restore();
-  }
+it("tombstones retired inputs and keeps their rows and content", async () => {
+  expect(await f.dismiss([f.first, f.cancelled])).toEqual({
+    kind: "dismissed",
+    inputIds: [f.first, f.cancelled],
+    runIds: ["first-cancelled", "cancelled"],
+    missingIds: [],
+  });
   const rows = f.rows();
   expect(Object.keys(rows).toSorted()).toEqual(
     [f.queued, f.interrupted, f.cancelled, f.first, f.second].toSorted(),

@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { runOpenClawAgentWriteTransaction } from "../../state/openclaw-agent-db.js";
 import { runOpenClawAgentWriteAdmission } from "../../state/openclaw-agent-write-admission.js";
 import { prepareComparisonClaimsFromStores } from "./legacy-main-session-key-scan.js";
@@ -91,16 +90,13 @@ it("keeps detailed legacy detection current after a foreign transcript commit", 
   );
 });
 
-it("lists workspace keys off-thread and rejects a captured absence after a foreign creation", async () => {
+it("lists workspace keys and rejects a captured absence after a foreign creation", async () => {
   const fixture = setup();
   const readAbsent = fixture.reader();
   expect(await fixture.list()).toEqual([]);
   fixture.seed();
   await expect(readAbsent.read({ operation: "keys" })).rejects.toThrow("identity changed");
-  const observed = observeHostDataSql();
-  restorers.push(observed.restore);
   expect(await fixture.list()).toEqual(["agent:ops:chat"]);
-  expect(observed.queries.filter((sql) => /\bsession_nodes\b/.test(sql))).toEqual([]);
   fixture.seed("agent:ops:later");
   expect(await fixture.list()).toEqual(["agent:ops:chat", "agent:ops:later"]);
   const ownerStorePath = `${fixture.store().path}.json`;

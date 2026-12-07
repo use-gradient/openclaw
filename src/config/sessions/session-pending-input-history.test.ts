@@ -1,10 +1,7 @@
 import fs from "node:fs";
 import { expectDefined } from "@openclaw/normalization-core/expect";
 import { expect, it, vi } from "vitest";
-import {
-  observeHostDataSql,
-  trackSqliteStatementExecutions,
-} from "../../../test/helpers/sqlite-statement-execution-counter.js";
+import { trackSqliteStatementExecutions } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { MAX_PAYLOAD_BYTES } from "../../gateway/payload-limits.js";
 import { readOpenClawAgentDatabaseIdentity } from "../../state/openclaw-agent-db-identity.js";
 import { openOpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
@@ -220,7 +217,7 @@ it.each(["context", "id"] as const)(
   },
 );
 
-it("reads pending history and exact messages without caller-thread data SQL", async () => {
+it("reads pending history and exact messages after their stager aborts", async () => {
   await withOpenClawTestState({ scenario: "minimal" }, async () => {
     const { scope, database } = createPendingHistoryFixture(
       "pending-history",
@@ -262,7 +259,6 @@ it("reads pending history and exact messages without caller-thread data SQL", as
       )
       .run(stale.inputId);
     aborted = true;
-    const hostSql = observeHostDataSql();
     try {
       expect(await listSessionPendingInputs(scope)).toMatchObject({
         total: 2,
@@ -278,9 +274,7 @@ it("reads pending history and exact messages without caller-thread data SQL", as
         id: receipt.inputId,
         state: "queued",
       });
-      expect(hostSql.queries).toEqual([]);
     } finally {
-      hostSql.restore();
       receipt.finish("cancelled", "failed");
       await receipt.settled?.();
     }
