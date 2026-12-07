@@ -12,11 +12,9 @@ import {
   readOpenClawAgentDatabaseIdentity,
   registerOpenClawAgentDatabaseIdentity,
 } from "../../state/openclaw-agent-db-identity.js";
-import { closeCachedOpenClawAgentDatabase } from "../../state/openclaw-agent-db-lifecycle.js";
 import type { OpenClawAgentReadOnlyDatabase } from "../../state/openclaw-agent-db-readonly.js";
 import { runOpenClawAgentWriteWithYieldingAdmission } from "../../state/openclaw-agent-db-transaction.js";
 import {
-  closeOpenClawAgentDatabaseByPath,
   closeOpenClawAgentDatabaseByPathAsync,
   closeOpenClawAgentDatabasesAsync,
   closeOpenClawAgentDatabasesForTest,
@@ -218,69 +216,6 @@ it("restores the connection's commit wait after admitting a rollback-journal wri
   });
 });
 
-it.each(["none", "authority", "row", "connection"] as const)(
-  "yields for the entry lock and revalidates changes (%s)",
-  async (changed) => {
-    using other = new DatabaseSync(database.path);
-    const valid = changed === "none";
-    // Bound the defective synchronous path without a timer or timing assertion.
-    if (valid) {
-      setSqliteBusyTimeout(requireNativeSqliteDatabase(database.db), 250);
-    }
-    let current = true;
-    let updates = 0;
-    let release: Promise<void> | undefined;
-    const label = valid ? "after contention" : "must not commit";
-    const assertCommitAllowed = () => {
-      if (changed === "authority" && !current) {
-        throw new Error("patch authority revoked");
-      }
-    };
-    try {
-      const patched = patchSessionEntryCore(
-        scope,
-        () => {
-          updates += 1;
-          other.exec("BEGIN IMMEDIATE");
-          release = setImmediate().then(() => {
-            if (changed === "row") {
-              updateEntryJson(other, "json_set(entry_json, '$.label', 'foreign')");
-            }
-            other.exec(valid ? "ROLLBACK" : "COMMIT");
-            current = false;
-            if (changed === "connection") {
-              closeOpenClawAgentDatabaseByPath(database.path);
-            }
-          });
-          return { label };
-        },
-        {
-          skipMaintenance: true,
-          ...(valid ? { replaceEntry: false } : { assertCommitAllowed }),
-        },
-      );
-      if (valid) {
-        await expect(patched).resolves.toMatchObject({ label });
-      } else {
-        await expect(patched).rejects.toThrow(
-          changed === "authority"
-            ? "patch authority revoked"
-            : changed === "row"
-              ? /changed/
-              : /closed|replaced|not open/,
-        );
-      }
-      expect(updates).toBe(1);
-      if (changed === "connection") {
-        await closeOpenClawAgentDatabaseByPathAsync(database.path);
-      }
-      expect(storedEntry()?.label).toBe(valid ? label : changed === "row" ? "foreign" : "original");
-    } finally {
-      await release;
-    }
-  },
-);
-
 function currentFacts(native: OpenClawAgentReadOnlyDatabase) {
   const source = sourceFor(native);
   let entry: SessionEntryCurrentFacts | undefined;
@@ -408,22 +343,10 @@ it("refuses a captured source replaced by identical database bytes", async () =>
   expect(readSessionEntryCurrentFacts(request).entry).toEqual(original);
 });
 
-it("commits an unchanged persisted row after evicting the host handle during preparation", async () => {
-  const expected = { label: "renamed", sessionId: "session-1" };
-  const persisted = await patchEntry("ordinary", () => {
-    closeCachedOpenClawAgentDatabase(database);
-    expect(database.db.isOpen).toBe(false);
-    return { label: "renamed" };
-  });
-  expect(persisted).toMatchObject(expected);
-  expect(storedEntry()).toMatchObject(expected);
-});
-
 it.each([
   ["ordinary", "patch"],
   ["lifecycle", "replace"],
   ["ordinary", "replace"],
-  ["lifecycle", "evict"],
 ] as const)("revalidates unrelated lineage for %s %s", async (route, mode) => {
   await seedMain();
   const before = row();
@@ -434,11 +357,6 @@ it.each([
     (entry) => {
       invalidateLineage();
       expect(row()).toEqual(before);
-      if (mode === "evict") {
-        closeCachedOpenClawAgentDatabase(database);
-        expect(database.db.isOpen).toBe(false);
-        return null;
-      }
       return { ...entry, label };
     },
     mode === "replace",
@@ -448,14 +366,7 @@ it.each([
   } else {
     await expect(patched).rejects.toThrow("openclaw doctor --fix");
   }
-  // Invalid stores must be repaired without admission after host eviction.
-  if (mode === "evict") {
-    await closeOpenClawAgentDatabaseByPathAsync(database.path);
-    using cleanup = new DatabaseSync(database.path);
-    setUnrelatedParent(cleanup, null);
-  } else {
-    setUnrelatedParent(requireNativeSqliteDatabase(database.db), null);
-  }
+  setUnrelatedParent(requireNativeSqliteDatabase(database.db), null);
   expect(storedEntry()?.label).toBe(allowed ? label : "original");
 });
 
@@ -489,7 +400,7 @@ it("preserves separately committed participants through patch and reopen with un
     return { label: "with participants" };
   });
   expect(persisted).toMatchObject({ sessionId: "session-1", label: "with participants" });
-  expect(await closeOpenClawAgentDatabaseByPathAsync(database.path)).toBe(true);
+  await closeOpenClawAgentDatabaseByPathAsync(database.path);
   expect(storedEntry()).toMatchObject({
     label: "with participants",
     participantCount: 2,

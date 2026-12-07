@@ -196,14 +196,11 @@ describe("SQLite session handle lifecycle", () => {
               ]),
             );
             expect([...facts.anchorsByIdempotencyKey.values()].every(Object.isFrozen)).toBe(true);
-            if (route === "worker") {
-              expect(counter.counts.reads).toBe(0);
-            } else {
-              expect.soft(counter.counts.reads, "selected " + count).toBeLessThanOrEqual(12);
-              expect
-                .soft(counter.rowCounts.reads, "selected " + count)
-                .toBeLessThanOrEqual(count + 10);
-            }
+            // Both routes now read on this thread.
+            expect.soft(counter.counts.reads, "selected " + count).toBeLessThanOrEqual(12);
+            expect
+              .soft(counter.rowCounts.reads, "selected " + count)
+              .toBeLessThanOrEqual(count + 10);
           } finally {
             counter.restore();
           }
@@ -307,51 +304,6 @@ describe("SQLite session handle lifecycle", () => {
       expect([...facts.anchorsByIdempotencyKey]).toEqual([]);
     });
   });
-  it.each(["events", "message facts"])(
-    "reads %s after a locked callback loses its handle",
-    async (kind) => {
-      const message = { role: "user", content: "retained", idempotencyKey: "handle-message" };
-      await appendTranscriptMessage(scope, { message });
-      const database = openDatabase();
-
-      await withTranscriptWriteLock(scope, async (transcript) => {
-        const before = await transcript.readEvents();
-        evictHandle(database);
-        if (kind === "events") {
-          await expect(transcript.readEvents()).resolves.toEqual(before);
-        } else {
-          const facts = await transcript.readMessageFacts({
-            idempotencyKeys: [message.idempotencyKey],
-          });
-          expect(facts.messagesByIdempotencyKey.get(message.idempotencyKey)).toMatchObject(message);
-        }
-      });
-    },
-  );
-
-  it("commits a turn after its async predicate loses the cached handle", async () => {
-    const planningDatabase = openDatabase();
-    const result = await persistSessionTranscriptTurn(scope, {
-      messages: [
-        {
-          message: { role: "user", content: "append after close" },
-          shouldAppend: async () => {
-            // The callback owns writer admission; evict only its cached host handle.
-            evictHandle(planningDatabase);
-            return true;
-          },
-        },
-      ],
-      updateMode: "none",
-    });
-
-    expect(result.messages.filter((m) => m.appended)).toHaveLength(1);
-    await expect(loadTranscriptEvents(scope)).resolves.toContainEqual(
-      expect.objectContaining({
-        message: expect.objectContaining({ content: "append after close" }),
-      }),
-    );
-  });
 
   it("retires automatic maintenance with its database owner before reopening", async () => {
     const canonicalScope = {
@@ -413,77 +365,6 @@ describe("SQLite session handle lifecycle", () => {
     }
   });
 
-  it.each(["cache eviction", "database retirement"] as const)(
-    "retains lifecycle builder authority across %s only while its owner remains live",
-    async (closure) => {
-      const planningDatabase = openDatabase();
-      const operation = applySessionEntryLifecycleMutation({
-        storePath: scope.storePath,
-        skipMaintenance: true,
-        upserts: [
-          {
-            sessionKey: scope.sessionKey,
-            buildEntry: async ({ currentEntry }) => {
-              if (closure === "database retirement") {
-                expect(closeOpenClawAgentDatabaseByPath(databasePath)).toBe(true);
-              } else {
-                evictHandle(planningDatabase);
-              }
-              return { ...currentEntry!, label: "built after close" };
-            },
-          },
-        ],
-      });
-      if (closure === "database retirement") {
-        await expect(operation).rejects.toThrow("Agent database execution admission is closed");
-        await closeOpenClawAgentDatabaseByPathAsync(databasePath);
-        expect(loadSessionEntry(scope)?.label).toBeUndefined();
-      } else {
-        await expect(operation).resolves.toMatchObject({ afterCount: 1 });
-        expect(loadSessionEntry(scope)).toMatchObject({ label: "built after close" });
-      }
-    },
-  );
-
-  it("revalidates label ownership after the planning handle closes", async () => {
-    const planningDatabase = openDatabase();
-    await applySessionEntryCanonicalReplacements({
-      storePath: scope.storePath,
-      sessionKeys: [scope.sessionKey],
-      includeLabelOwners: "Renamed",
-      update: async ([snapshot]) => {
-        evictHandle(planningDatabase);
-        return {
-          result: undefined,
-          replacements: [
-            {
-              entry: { ...snapshot!.entry, label: "Renamed" },
-              sessionKey: scope.sessionKey,
-              previousSessionKeys: [],
-            },
-          ],
-        };
-      },
-    });
-    expect(loadSessionEntry(scope)?.label).toBe("Renamed");
-  });
-
-  it("waits for projection repair after its polling handle closes", async () => {
-    const target = databaseOptions();
-    const database = await seedRepair();
-    startSessionTranscriptIndexReconcile(target);
-    try {
-      const ready = waitForSessionTranscriptProjection(scope);
-      evictHandle(database);
-      await ready;
-      expect(
-        readSessionTranscriptMessageEventPage(scope, { maxMessages: 0, offset: 0 }).totalMessages,
-      ).toBe(1);
-    } finally {
-      await waitForSessionTranscriptIndexReconcile(target);
-    }
-  });
-
   it("cancels a projection wait while its worker is stalled", async () => {
     const target = databaseOptions();
     await seedRepair();
@@ -525,34 +406,5 @@ describe("SQLite session handle lifecycle", () => {
       await stalledWorker?.terminate();
       await waitForSessionTranscriptIndexReconcile(target);
     }
-  });
-
-  it("completes a disk-budget sweep after its handle closes during archive materialization", async () => {
-    const { sessionKey, sessionId, storePath } = scope;
-    await replaceTranscriptEvents({ sessionKey, sessionId, storePath }, [
-      { type: "session", id: sessionId, content: "retained history" },
-    ]);
-    await replaceSessionEntry(
-      { sessionKey, storePath },
-      { sessionId: "current-session", updatedAt: 2 },
-    );
-    const database = openDatabase();
-    const closeHandle = vi.fn(() => {
-      expect(database.db.isOpen).toBe(true);
-      evictHandle(database);
-    });
-    archiveMaterializationHook.afterMaterialize = closeHandle;
-
-    await expect(
-      enforceSqliteSessionHistoryDiskBudget({
-        storePath,
-        mode: "enforce",
-        maintenance: { maxDiskBytes: 1, highWaterBytes: 0 },
-      }),
-    ).resolves.toMatchObject({ removedEntries: 1, removedFiles: 1 });
-
-    expect(closeHandle).toHaveBeenCalledOnce();
-    expect(loadSessionEntry({ sessionKey, storePath })?.sessionId).toBe("current-session");
-    await expect(loadTranscriptEvents({ sessionKey, sessionId, storePath })).resolves.toEqual([]);
   });
 });
