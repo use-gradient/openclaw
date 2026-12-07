@@ -54,18 +54,8 @@ import { createDeclarationInputCapture } from "./scripts/lib/tsdown-declaration-
 import { tsdownPackageOutputRoot } from "./scripts/lib/tsdown-output-roots.mts";
 import { cacheTsdownRuntimeConfigs } from "./scripts/lib/tsdown-runtime-cache.mts";
 import { rootRuntimeProcessDeclarationEntries } from "./scripts/lib/vitest-worker-declarations.mts";
-import {
-  createWorkerDeployBuildPlugin,
-  shouldBuildWorkerDeployBundle,
-  WORKER_DEPLOY_OPTIONAL_NATIVE_MODULE_ID,
-} from "./scripts/lib/worker-deploy-build-plugin.mts";
 import { buildPackageDistEntriesFromExports } from "./scripts/lib/workspace-package-entries.mts";
-import {
-  runtimeProcessDeployManifest,
-  runtimeProcessHelperManifest,
-  runtimeProcessWorkerDependencies,
-} from "./src/infra/runtime-process-manifest.ts";
-import { WORKER_BUNDLE_WINDOWS_SECURITY_HELPER_PATH } from "./src/shared/worker-bundle-hash.ts";
+import { runtimeProcessHelperManifest } from "./src/infra/runtime-process-manifest.ts";
 
 type OutputOptions = Exclude<NonNullable<UserConfig["outputOptions"]>, Function>;
 type InputOptionsFactory = Extract<NonNullable<UserConfig["inputOptions"]>, Function>;
@@ -95,14 +85,8 @@ const repoRoot = resolveRepoRoot(import.meta.url);
 const env = {
   NODE_ENV: "production",
 };
-const workerDeployVersion = (
-  JSON.parse(fs.readFileSync("package.json", "utf8")) as { version: string }
-).version;
 const OUTPUT_SOURCE_MAPS = process.env.OUTPUT_SOURCE_MAPS === "1";
 const RUN_NODE_SKIP_DTS_BUILD = process.env.OPENCLAW_RUN_NODE_SKIP_DTS_BUILD === "1";
-const workerDeployEntries = shouldBuildWorkerDeployBundle()
-  ? Object.entries(runtimeProcessDeployManifest)
-  : [];
 const TSDOWN_DECLARATIONS = !RUN_NODE_SKIP_DTS_BUILD;
 const TSDOWN_PACKAGE_DECLARATIONS = TSDOWN_DECLARATIONS
   ? { tsconfig: "tsconfig.packages.json" }
@@ -338,62 +322,6 @@ function nodeBuildConfig(
   };
 }
 
-function workerDeployBuildConfig(
-  entry: Record<string, string>,
-  split: OutputOptions["codeSplitting"] = false,
-): UserConfig {
-  return {
-    name: TSDOWN_UNIFIED_CONFIG_GROUP,
-    entry,
-    outDir: "dist",
-    platform: "node",
-    dts: false,
-    env,
-    define: {
-      WORKER_DEPLOY_BUILD: "true",
-      SEALED_RUNTIME_BUILD: "true",
-      WORKER_DEPLOY_VERSION: JSON.stringify(workerDeployVersion),
-    },
-    alias: {
-      // Template portrait review runs on the Gateway, not in the portable worker.
-      "@resvg/resvg-js": WORKER_DEPLOY_OPTIONAL_NATIVE_MODULE_ID,
-      bufferutil: WORKER_DEPLOY_OPTIONAL_NATIVE_MODULE_ID,
-      "chromium-bidi/lib/cjs/bidiMapper/BidiMapper": WORKER_DEPLOY_OPTIONAL_NATIVE_MODULE_ID,
-      "chromium-bidi/lib/cjs/cdp/CdpConnection": WORKER_DEPLOY_OPTIONAL_NATIVE_MODULE_ID,
-      "electron/index.js": WORKER_DEPLOY_OPTIONAL_NATIVE_MODULE_ID,
-      fsevents: WORKER_DEPLOY_OPTIONAL_NATIVE_MODULE_ID,
-      kerberos: WORKER_DEPLOY_OPTIONAL_NATIVE_MODULE_ID,
-      "utf-8-validate": WORKER_DEPLOY_OPTIONAL_NATIVE_MODULE_ID,
-    },
-    deps: {
-      // Rolldown's Node target owns builtin resolution, independently of the build host.
-      alwaysBundle: () => true,
-      onlyBundle: false,
-    },
-    fixedExtension: false,
-    minify: { codegen: true, compress: true, mangle: { keepNames: true } },
-    outExtensions: () => ({ js: ".mjs", dts: ".d.ts" }),
-    outputOptions: {
-      codeSplitting: split,
-      strictExecutionOrder: true,
-      chunkFileNames: "worker/worker-chunk-[hash].mjs",
-      assetFileNames: "worker/[name][extname]",
-    },
-    plugins: [
-      createStateSchemaInlinePlugin(),
-      createPublicSessionLocalesPlugin(),
-      createSqliteSchemaAssetsPlugin(undefined, undefined, { workerChunks: true }),
-      createWorkerDeployBuildPlugin(),
-    ],
-    shims: true,
-    sourcemap: OUTPUT_SOURCE_MAPS,
-    inputOptions: (options) => ({
-      ...(buildInputOptions(options, { bundleAllDependencies: true }) ?? options),
-      ...(split ? { preserveEntrySignatures: "allow-extension" as const } : {}),
-    }),
-  };
-}
-
 function workerHelperBuildConfig(
   entry: Record<string, string>,
   define?: UserConfig["define"],
@@ -591,7 +519,6 @@ function buildCoreDistEntries(pluginIds: readonly string[]): Record<string, stri
       "src/config/sessions/session-transcript-reconcile.ts",
     ...createRootRuntimeProcessBuildEntries(pluginIds),
     ...rootRuntimeProcessDeclarationEntries,
-    "acp/control-plane/manager": "src/acp/control-plane/manager.ts",
     "cli/gateway-lifecycle.runtime": "src/cli/gateway-cli/lifecycle.runtime.ts",
     "provider-dispatcher.runtime": "src/auto-reply/reply/provider-dispatcher.runtime.ts",
     "server-close.runtime": "src/gateway/server-close.runtime.ts",
@@ -1072,49 +999,6 @@ const configs: UserConfig[] = [
     },
     false,
   ),
-  ...workerDeployEntries.map(([name, entry]) =>
-    workerDeployBuildConfig(
-      {
-        ["worker/" + name]: entry.source,
-        ...(name === "worker"
-          ? Object.fromEntries(
-              Object.entries(runtimeProcessWorkerDependencies).map(([key, source]) => [
-                "worker/" + key,
-                // Bare node_modules paths can resolve against an enclosing checkout.
-                path.resolve(repoRoot, source),
-              ]),
-            )
-          : {}),
-      },
-      name === "openclaw-state-read.worker"
-        ? {
-            // Keep lazy owners separate without capturing their shared dependencies.
-            groups: [
-              {
-                name: "state-read-handlers",
-                test: /(?:^|[\\/])src[\\/]state[\\/]openclaw-state-read-handlers\.ts$/u,
-                includeDependenciesRecursively: false,
-              },
-              {
-                name: "state-read-subagent-store",
-                test: /(?:^|[\\/])src[\\/]agents[\\/]subagents[\\/]registry[\\/]subagent-registry\.store\.worker\.ts$/u,
-                includeDependenciesRecursively: false,
-              },
-              {
-                name: "state-read-subagent-restore",
-                test: /(?:^|[\\/])src[\\/]agents[\\/]subagents[\\/]registry[\\/]subagent-registry\.store\.restore\.worker\.ts$/u,
-                includeDependenciesRecursively: false,
-              },
-              {
-                name: "state-read-transcript-export",
-                test: /(?:^|[\\/])src[\\/]transcripts[\\/]store-export\.worker\.ts$/u,
-                includeDependenciesRecursively: false,
-              },
-            ],
-          }
-        : entry.split,
-    ),
-  ),
   ...createManagedHandoffBuildConfigs().map((config) =>
     Object.assign(config, { name: TSDOWN_UNIFIED_CONFIG_GROUP, env }),
   ),
@@ -1183,10 +1067,7 @@ const configs: UserConfig[] = [
     if (name === "github-exec-launcher") {
       // Credential reads need fs-safe's relocated metadata/helper, but no runtime state schemas.
       helperConfig.plugins = [
-        createFsSafeWindowsHelperAssetPlugin(
-          process.cwd(),
-          `worker/${WORKER_BUNDLE_WINDOWS_SECURITY_HELPER_PATH}`,
-        ),
+        createFsSafeWindowsHelperAssetPlugin(process.cwd(), "worker/windows-security-helper.exe"),
       ];
     }
     return helperConfig;

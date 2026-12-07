@@ -35,8 +35,6 @@ export const vitestWorkerDeclarationEntries = {
   "media/native-process-runtime.test-support": "src/media/native-process-runtime.test-support.ts",
   "daemon/service-process-env-runtime.test-support":
     "src/daemon/service-process-env-runtime.test-support.ts",
-  "shared/worker-bundle-archive-runtime.test-support":
-    "src/shared/worker-bundle-archive-runtime.test-support.ts",
   "templates/project-runtime.test-support": "src/templates/project-runtime.test-support.ts",
   "test-helpers/temp-dir-runtime.test-support": "src/test-helpers/temp-dir-runtime.test-support.ts",
   "infra/outbound/delivery-queue-process-runtime.test-support":

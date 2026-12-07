@@ -23,18 +23,6 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     daemonRuntimeProbe: runtimeProcessEntrypoint("infra/daemon-runtime-probe.entry"),
     pluginToolsServe: runtimeProcessEntrypoint("mcp/plugin-tools-serve"),
     openclawToolsServe: runtimeProcessEntrypoint("mcp/openclaw-tools-serve"),
-    repositoryPublicationRestore: loaderFreeEntrypoint(
-      "gateway/repository-publication-restore.generated.worker",
-    ),
-    nodeWorkspacePublicationSnapshot: loaderFreeEntrypoint(
-      "node-host/node-worker-publication-snapshot.generated.worker",
-    ),
-    nodeWorkspaceManifest: loaderFreeEntrypoint(
-      "node-host/node-worker-workspace-manifest.generated.worker",
-    ),
-    nodeWorkspaceGitHistory: loaderFreeEntrypoint(
-      "node-host/node-worker-workspace-git-history.generated.worker",
-    ),
     doctorDatabaseEngineInspection: runtimeProcessEntrypoint(
       "commands/doctor-database-engine-inspection.worker",
     ),
@@ -56,15 +44,6 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     packageLocalOverrides: runtimeProcessEntrypoint("infra/package-local-overrides.worker"),
     directoryWatchHost: runtimeProcessEntrypoint("infra/directory-watch-host.worker"),
     directoryWatchParent: runtimeProcessEntrypoint("infra/directory-watch-parent.worker"),
-    workspaceQuiescenceAcquire: loaderFreeEntrypoint(
-      "gateway/worker-environments/workspace-quiescence-acquire.generated.worker",
-    ),
-    workspaceQuiescenceRenew: loaderFreeEntrypoint(
-      "gateway/worker-environments/workspace-quiescence-renew.generated.worker",
-    ),
-    workspaceQuiescenceRelease: loaderFreeEntrypoint(
-      "gateway/worker-environments/workspace-quiescence-release.generated.worker",
-    ),
     packageActivationRecovery: runtimeProcessEntrypoint(
       "infra/package-update-activation-sealed",
       "package-update-activation-recovery",
@@ -86,9 +65,6 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     cronStreamMatcher: runtimeProcessEntrypoint("gateway/cron-stream-matcher.worker"),
     controlUiFile: runtimeProcessEntrypoint("gateway/control-ui-file.worker"),
     publicSessionCard: runtimeProcessEntrypoint("gateway/control-ui-public-session-card.worker"),
-    nodeBootstrapArtifact: runtimeProcessEntrypoint(
-      "gateway/worker-environments/node-bootstrap-artifact.worker",
-    ),
     nativeHookRelayClient: runtimeProcessEntrypoint(
       "agents/harness/native-hook-relay-client.worker",
     ),
@@ -114,16 +90,14 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
       "plugins/plugin-generation-preparation.worker",
     ),
     agentDatabaseExecution: runtimeProcessEntrypoint("state/openclaw-agent-execution.worker"),
-    // dist/worker is the sealed portable-deploy graph and is excluded from npm.
-    // Local workspace subprocesses must remain directly launchable after installation.
     workspaceMemory: runtimeProcessEntrypoint(
-      "worker/memory-worker-entry",
+      "agents/workspace-memory-worker-entry",
       "agents/workspace-memory.worker",
     ),
     localAgentAvatar: runtimeProcessEntrypoint("agents/identity-avatar-file.worker"),
     identityFile: runtimeProcessEntrypoint("agents/identity-file.worker"),
     workspaceSkills: runtimeProcessEntrypoint(
-      "worker/skills-worker-entry",
+      "agents/workspace-skills-worker-entry",
       "agents/workspace-skills.worker",
     ),
     skillsDiscovery: runtimeProcessEntrypoint("skills/runtime/discovery.worker"),
@@ -178,9 +152,6 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     ),
     sessionTranscript: runtimeProcessEntrypoint("config/sessions/session-transcript.worker"),
     usageOverview: runtimeProcessEntrypoint("infra/session-cost-usage-overview-report.worker"),
-    workerTranscriptCommit: runtimeProcessEntrypoint(
-      "gateway/worker-environments/transcript-commit.worker",
-    ),
     sessionManagerMetadata: runtimeProcessEntrypoint(
       "agents/sessions/session-manager-metadata.worker",
     ),
@@ -296,49 +267,7 @@ export function createPluginRuntimeProcessEntrypoint<
   return { ...pluginRuntimeProcessManifest[name], currentModuleUrl };
 }
 
-// Sealed deployment entries have different bootstrap wrappers, but the same target owner.
-export const runtimeProcessDeployManifest = {
-  worker: { source: "src/worker/worker-deploy-entry.ts", split: true },
-  "code-mode-node.worker": { source: "src/agents/code-mode-node.worker.ts", split: false },
-  "client-credential.worker": {
-    source: "src/worker/worker-deploy-client-credentials.ts",
-    split: false,
-  },
-  "file-log.worker": { source: "src/worker/worker-deploy-file-log.ts", split: false },
-  "file-tool-planning.worker": {
-    source: "src/worker/worker-deploy-file-tool-planning.ts",
-    split: false,
-  },
-  "file-tool-read.worker": { source: "src/worker/worker-deploy-file-tool-read.ts", split: false },
-  "gateway-state-owner-heartbeat.worker": {
-    source: "src/infra/gateway-state-owner-heartbeat.worker.ts",
-    split: false,
-  },
-  "image-processor.worker": { source: "src/worker/worker-deploy-image-processor.ts", split: false },
-  "session-transcript.worker": {
-    source: "src/worker/worker-deploy-session-transcript.ts",
-    split: true,
-  },
-  "sqlite-store.worker": { source: "src/worker/worker-deploy-sqlite-store.ts", split: false },
-  "sqlite-source-revision.worker": {
-    source: "src/worker/worker-deploy-sqlite-source-revision.ts",
-    split: false,
-  },
-  "openclaw-state-read.worker": { source: "src/worker/worker-deploy-state-read.ts", split: true },
-  "worker-native-lifecycle.worker": {
-    source: "src/infra/worker-native-lifecycle.worker.ts",
-    split: false,
-  },
-} as const;
-
-export function runtimeProcessDeployEntryFileName<
-  Name extends keyof typeof runtimeProcessDeployManifest,
->(name: Name): `${Name}.mjs` {
-  return `${name}.mjs`;
-}
-
 export const runtimeProcessHelperManifest = {
-  "workspace-rsync-receiver": { source: "src/worker/workspace-rsync-receiver.ts", sealed: false },
   "github-exec-launcher": { source: "src/agents/github-exec-launcher.ts", sealed: false },
   "service-child-relay": { source: "src/process/supervisor/service-child-relay.ts", sealed: true },
   "service-child-group-anchor": {
@@ -349,26 +278,6 @@ export const runtimeProcessHelperManifest = {
 
 // Each sealed bootstrap selects only the sibling entries it owns.
 export const runtimeProcessSealedManifest = {
-  worker: {
-    ownerSource: "src/worker/worker-deploy-runtime.ts",
-    entries: [
-      ["clientCredentials", "client-credential.worker"],
-      ["codeModeNode", "code-mode-node.worker"],
-      ["stateRead", "openclaw-state-read.worker"],
-      ["workerNativeLifecycle", "worker-native-lifecycle.worker"],
-      ["fileLog", "file-log.worker"],
-      ["fileToolPlanning", "file-tool-planning.worker"],
-      ["fileToolRead", "file-tool-read.worker"],
-      ["gatewayStateOwnerHeartbeat", "gateway-state-owner-heartbeat.worker"],
-      ["githubExec", "github-exec-launcher"],
-      ["imageProcessor", "image-processor.worker"],
-      ["serviceChildRelay", "service-child-relay"],
-      ["sessionTranscript", "session-transcript.worker"],
-      ["sqliteSourceRevision", "sqlite-source-revision.worker"],
-      ["sqliteStore", "sqlite-store.worker"],
-      ["sharedStateStore", "sqlite-store.worker"],
-    ],
-  },
   serviceChildRelay: {
     ownerSource: "src/process/supervisor/service-child-relay.ts",
     entries: [
@@ -383,7 +292,6 @@ export const runtimeProcessSealedManifest = {
     entries: readonly (readonly [
       keyof ReturnType<typeof createRuntimeProcessEntrypoints>,
       (
-        | keyof typeof runtimeProcessDeployManifest
         | keyof typeof runtimeProcessHelperManifest
         | keyof ReturnType<typeof createRuntimeProcessEntrypoints>
       ),
@@ -437,13 +345,6 @@ const standaloneModulePaths = [
   "tooling/managed-windows-job-launcher.js",
 ] as const;
 
-// These dependency entries are emitted by the portable worker build. Only the
-// filesystem watcher is itself a Worker; the highlighter is a lazy module.
-export const runtimeProcessWorkerDependencies = {
-  "worker-chunk-highlight": "node_modules/highlight.js/lib/index.js",
-  "worker-chunk-fs-safe-watch-io": "node_modules/@openclaw/fs-safe/dist/watch-io-worker.js",
-} as const;
-
 /** The selected artifact is a projection of declarations, never filename discovery. */
 export function createStandaloneRuntimeProcessEntrypoints(
   currentModuleUrl: string,
@@ -452,11 +353,7 @@ export function createStandaloneRuntimeProcessEntrypoints(
   const plugins = Object.entries(pluginRuntimeProcessManifest).filter(([, entry]) =>
     pluginDirectories.includes(entry.plugin),
   );
-  const deploy = [
-    ...Object.keys(runtimeProcessDeployManifest),
-    ...Object.keys(runtimeProcessHelperManifest),
-    "worker-chunk-fs-safe-watch-io",
-  ];
+  const deploy = Object.keys(runtimeProcessHelperManifest);
   return {
     ...createRuntimeProcessEntrypoints(currentModuleUrl),
     // Namespace projections share a packaged path; root descriptors retain their full types.
@@ -492,11 +389,6 @@ export const runtimeProcessScriptEntrypoints = {
     sourceBinding: "FS_SAFE_NPM_CLI_PRELOAD_DATA_URL",
     kind: "data-url",
   },
-  repositoryPublicationRestoreRemote: {
-    sourceModule: "src/gateway/github-repository-publication-restore.ts",
-    sourceBinding: "RESTORE_PUBLICATION_INDEX_JS",
-    kind: "source",
-  },
   nodeRuntimeProbe: {
     buildSource: "src/infra/node-runtime-probe.entry.ts",
     sourceModule: "src/infra/node-runtime-probe.generated.mjs",
@@ -527,10 +419,5 @@ export const runtimeProcessScriptEntrypoints = {
     sourceBinding: "HANDOFF_SCRIPT",
     kind: "file",
     fileName: "handoff.cjs",
-  },
-  workspaceQuiescence: {
-    sourceModule: "src/gateway/worker-environments/workspace-quiescence-scripts.ts",
-    export: "workspaceQuiescenceArgv",
-    kind: "argv",
   },
 } as const;

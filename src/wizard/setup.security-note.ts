@@ -1,5 +1,4 @@
 import chalk from "chalk";
-import { formatCliCommand } from "../cli/command-format.js";
 import { t } from "./i18n/index.js";
 
 export function getSecurityNoteTitle(): string {
@@ -26,10 +25,6 @@ export function getSecurityNoteMessage(): string {
     `- ${t("wizard.security.baselineDmSessions")}`,
     `- ${t("wizard.security.baselineSecrets")}`,
     `- ${t("wizard.security.baselineStrongModel")}`,
-    "",
-    chalk.bold(t("wizard.security.runRegularly")),
-    formatCliCommand("openclaw security audit --deep"),
-    formatCliCommand("openclaw security audit --fix"),
     "",
     `${t("wizard.security.learnMore")} https://docs.openclaw.ai/gateway/security`,
   ].join("\n");
