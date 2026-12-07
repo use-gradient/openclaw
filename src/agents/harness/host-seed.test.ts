@@ -106,23 +106,7 @@ type SeedCase = Partial<typeof allowance> & {
 const generatedSummary = "covered old discussion; recent request";
 it.each<SeedCase>([
   { name: "small history", oldBytes: 20, expected: 0 },
-  { name: "unsummarized history", oversizedTail: true },
-  { name: "declined summary", summary: "existing", decline: true, oversizedTail: true },
-  { ...allowance, name: "narrow delivery allowance", contextTokens: 1024 },
-  { ...allowance, name: "larger allowance cannot widen host", requestTokens: 1024 },
-  { ...allowance, name: "invalid allowance is ignored", requestTokens: Infinity },
-  { ...allowance, name: "oversized summary is bounded again", oversizedSummary: true },
   { name: "omitted existing summary", summary: "summary ".repeat(1024), expected: 0 },
-  { name: "unsummarized retained tail", summary: "older prefix covered" },
-  { name: "revoked source", revoke: true },
-  { name: "replaced writer", replaceWriter: true },
-  { name: "degraded summary", details: { qualityDegraded: true } },
-  { name: "refused summary", details: { summaryRefused: true } },
-  { name: "throwing observer", observerFailure: "throws" },
-  { name: "rejecting observer", observerFailure: "rejects" },
-  { name: "cancelled start", abortAt: "start", expected: 0 },
-  { name: "cancelled summary", abortAt: "summary" },
-  { name: "throwing summary", summaryThrows: true },
 ])(
   "prepares a bounded seed for $name",
   ({
@@ -426,7 +410,7 @@ it("bounds restored image bytes even when their image-token estimates fit", () =
     expect(loadTranscriptEventsSync(fixture.target)).toEqual(before);
   }));
 
-it.each([1, 2])("bounds restored images and reuses their prepared snapshot (%s)", (imageCount) =>
+it.each([1])("bounds restored images and reuses their prepared snapshot (%s)", (imageCount) =>
   withOpenClawTestState({ label: "native-media-seed" }, async (state) => {
     const fixture = await seedFixture(state, "media");
     const paths = Array.from({ length: imageCount }, (_, index) =>

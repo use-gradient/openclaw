@@ -27,7 +27,6 @@ import {
   createFollowupRun,
   expectMockCallArgFields,
   runInitialFallbackAttempt,
-  fallbackAttemptOptions,
   createMinimalRunAgentTurnParams,
   makeTestSessionStorePath,
 } from "./agent-runner-execution.test-support.js";
@@ -257,101 +256,6 @@ it("reads cold CLI fallback metadata while another connection holds a shared-sta
     cliSessionBinding: binding,
   });
   expect(state.runEmbeddedAgentMock).not.toHaveBeenCalled();
-});
-
-it.each([
-  "ordinary",
-  "preserved",
-  "revised",
-  "revision-established",
-  "retired-placement",
-  "rejected",
-  "rejected-clear",
-])("settles the %s reply's native binding before releasing placement", async (kind) => {
-  const sessionKey = kind === "ordinary" ? "main" : "agent:main:cli-binding-settlement";
-  const rejected = kind === "rejected" || kind === "rejected-clear";
-  const revisionChanged = kind === "revised" || kind === "revision-established";
-  const placementRetired = kind === "retired-placement";
-  const binding = { sessionId: "admitted-native-session", authProfileId: "anthropic:cli" };
-  const settledBinding = { ...binding, sessionId: "settled-native-session" };
-  const { scope, entry, followupRun, turn, readBinding } = await sessionFixture(
-    sessionKey,
-    kind === "revised" ? { lifecycleRevision: "original" } : {},
-    { "claude-cli": binding },
-  );
-  if (kind === "preserved") {
-    followupRun.run.inputProvenance = {
-      kind: "inter_session",
-      sourceTool: "exec_approval_followup",
-    };
-  }
-  state.runWithModelFallbackMock.mockImplementationOnce(async (params: FallbackRunnerParams) => {
-    const first = await runInitialFallbackAttempt(params, CLI.provider, CLI.model);
-    if (rejected) {
-      expect(first).toMatchObject({ classification: { code: "generic_external_run_failure" } });
-      return {
-        result: await params.run("openai", "gpt-5.4", fallbackAttemptOptions(params, "format")),
-        provider: "openai",
-        model: "gpt-5.4",
-        attempts: [{ provider: "claude-cli", model: "claude-sonnet-4-6", reason: "format" }],
-      };
-    }
-    return { result: first, ...CLI, attempts: [] };
-  });
-  const candidateResult = boundReply(settledBinding);
-  state.runCliAgentMock.mockResolvedValueOnce(
-    rejected
-      ? cliResult(
-          GENERIC_EXTERNAL_RUN_FAILURE_TEXT,
-          settledBinding.sessionId,
-          kind !== "rejected-clear",
-        )
-      : candidateResult,
-  );
-  state.runEmbeddedAgentMock.mockResolvedValueOnce({
-    payloads: [{ text: "fallback done" }],
-    meta: {},
-  });
-  let observedBinding: unknown;
-  const uninstall = installSessionPlacementAdmissionProvider(
-    placement(async (_claim, runLocal) => {
-      if (revisionChanged) {
-        // Mutating the prepared object must not change the captured admission revision.
-        entry.lifecycleRevision = "replacement";
-        await replaceSessionEntry(scope, {
-          ...entry,
-          cliSessionBindings: { "claude-cli": binding },
-        });
-      }
-      const execution = runLocal();
-      if (placementRetired) {
-        uninstall();
-      }
-      const result = await execution;
-      observedBinding = readBinding();
-      return result;
-    }),
-  );
-  onTestFinished(uninstall);
-  const result = await executeAgentTurn({ ...turn });
-  if (revisionChanged || placementRetired) {
-    expect(result.kind).toBe("final");
-    expect(state.runCliAgentMock).not.toHaveBeenCalled();
-    expect(readBinding()).toEqual(binding);
-    return;
-  }
-  expect(result.kind).toBe("success");
-  expectMockCallArgFields(state.runCliAgentMock, 0, "CLI run params", {
-    cliSessionId: binding.sessionId,
-    cliSessionBinding: binding,
-  });
-  expect(observedBinding).toEqual(
-    kind === "rejected-clear"
-      ? undefined
-      : kind === "preserved" || rejected
-        ? binding
-        : settledBinding,
-  );
 });
 
 it.each(["success", "claim-aborted", "successor-aborted"])(

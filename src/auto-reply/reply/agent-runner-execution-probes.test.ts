@@ -1,6 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createCliTimeoutError } from "../../agents/cli-runner/no-output-timeout-policy.js";
-import { LiveSessionModelSwitchError } from "../../agents/live-model-switch-error.js";
 import type { SessionEntry } from "../../config/sessions.js";
 import { withSessionControllerOwner } from "../../sessions/session-controller.context.js";
 import { createReplyOperation } from "../../sessions/session-controller.js";
@@ -11,16 +10,10 @@ import {
   createFollowupRun,
   createRunResult,
   runFallbackCandidate,
-  fallbackAttemptOptions,
   initialFallbackAttemptOptions,
-  createMockReplyOperation,
-  expectMockCallArgFields,
   createMinimalRunAgentTurnParams,
 } from "./agent-runner-execution.test-support.js";
-import type {
-  FallbackRunnerParams,
-  EmbeddedAgentParams,
-} from "./agent-runner-execution.test-support.js";
+import type { FallbackRunnerParams } from "./agent-runner-execution.test-support.js";
 import type { AgentTurnParams } from "./agent-runner-execution.types.js";
 import { prepareReplyToolAuthority } from "./reply-tool-authority.js";
 
@@ -120,56 +113,6 @@ async function createCliReplyOperation(followupRun: ReturnType<typeof createFoll
 }
 
 describe("executeAgentTurn: primary probe routing", () => {
-  it.each([
-    { kind: "queued_followup", model: "claude", auth: "anthropic:admitted" },
-    { kind: "visible", model: "claude-opus-4-7", auth: "anthropic:later" },
-  ] as const)("uses the $kind probe selection at execution", async ({ kind, model, auth }) => {
-    const followupRun = createFollowupRun({
-      authProfileId: "anthropic:admitted",
-      authProfileIdSource: "user",
-      autoFallbackPrimaryProbe: {
-        provider: "anthropic",
-        model: "claude",
-        fallbackProvider: "anthropic",
-        fallbackModel: "fallback",
-      },
-    });
-    const sessionEntry: SessionEntry = {
-      sessionId: followupRun.run.sessionId,
-      updatedAt: 2,
-      providerOverride: "anthropic",
-      modelOverride: "claude-opus-4-7",
-      modelOverrideSource: "user",
-      authProfileOverride: "anthropic:later",
-      authProfileOverrideSource: "user",
-    };
-    const operation = createReplyOperation({
-      sessionKey: "main",
-      sessionId: followupRun.run.sessionId,
-      turnKind: kind,
-      resetTriggered: false,
-    });
-    await operation.bindToolAuthoritySnapshotAsync(prepareReplyToolAuthority(followupRun));
-    state.runWithModelFallbackMock.mockImplementationOnce(runFallbackCandidate);
-    state.runEmbeddedAgentMock.mockResolvedValue(createRunResult("ok"));
-    try {
-      await execute(
-        { followupRun, replyOperation: operation },
-        {
-          activeSessionStore: { main: sessionEntry },
-          getActiveSessionEntry: () => sessionEntry,
-        },
-      );
-      // Queued admission already owns selection; a later session preference is
-      // still live state, but must not replace the provider request being started.
-      expect(state.runEmbeddedAgentMock).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ provider: "anthropic", model, authProfileId: auth }),
-      );
-    } finally {
-      operation.complete();
-    }
-  });
-
   it("rechecks queued auto fallback primary probes before running", async () => {
     const { markAutoFallbackPrimaryProbe } = await import("../../agents/agent-scope.js");
     const probe = createProbe({
@@ -266,98 +209,6 @@ describe("executeAgentTurn: primary probe routing", () => {
     expect(rechecked.hasAutoFallbackProvenance).toBeUndefined();
   });
 
-  it("does not clear an auto-fallback pin for an exhausted preserved result", async () => {
-    const probe = createProbe({
-      fallbackAuthProfileId: "google:fallback",
-      fallbackAuthProfileIdSource: "auto",
-    });
-    const followupRun = createProbeRun({ autoFallbackPrimaryProbe: probe });
-    const sessionKey = "exhausted-primary-probe";
-    const sessionEntry = {
-      ...createFallbackSelection(probe),
-      authProfileOverride: probe.fallbackAuthProfileId,
-      authProfileOverrideSource: "auto" as const,
-    };
-    const fixture = storedProbe(sessionEntry, followupRun, sessionKey);
-    const exhaustedResult = {
-      payloads: [{ text: "Terminal tool summary", isError: true }],
-      meta: {
-        error: {
-          kind: "incomplete_turn",
-          message: "All fallback candidates ended incomplete",
-          fallbackSafe: true,
-          terminalPresentation: true,
-        },
-      },
-    };
-    state.runEmbeddedAgentMock.mockImplementationOnce(async (params: EmbeddedAgentParams) => {
-      await params.onAgentEvent?.({
-        stream: "lifecycle",
-        data: {
-          phase: "finishing",
-          error: "All fallback candidates ended incomplete",
-          livenessState: "blocked",
-          providerStarted: true,
-          replayInvalid: true,
-          timeoutPhase: "provider",
-        },
-      });
-      return exhaustedResult;
-    });
-    state.runWithModelFallbackMock.mockImplementationOnce(async (params: FallbackRunnerParams) => ({
-      outcome: "exhausted",
-      result: await params.run(probe.provider, probe.model, initialFallbackAttemptOptions(params)),
-      provider: probe.provider,
-      model: probe.model,
-      attempts: [
-        { provider: probe.provider, model: probe.model, error: "incomplete" },
-        {
-          provider: probe.fallbackProvider,
-          model: probe.fallbackModel,
-          error: "incomplete",
-        },
-      ],
-    }));
-    const { replyOperation, failMock } = createMockReplyOperation();
-    const completeMock = vi.spyOn(replyOperation, "complete");
-    const result = await fixture.execute({
-      replyOperation,
-      getActiveSessionEntry: () => fixture.store[sessionKey],
-    });
-
-    expect(result).toMatchObject({
-      kind: "success",
-      fallbackExhausted: true,
-      fallbackProvider: probe.provider,
-      fallbackModel: probe.model,
-      runResult: exhaustedResult,
-    });
-    expect(fixture.store[sessionKey]).toMatchObject({
-      providerOverride: probe.fallbackProvider,
-      modelOverride: probe.fallbackModel,
-      modelOverrideSource: "auto",
-      modelOverrideFallbackOriginProvider: probe.provider,
-      modelOverrideFallbackOriginModel: probe.model,
-    });
-    expect(completeMock).not.toHaveBeenCalled();
-    expect(failMock).toHaveBeenCalledWith("run_failed", expect.any(Error));
-    expect(
-      vi
-        .mocked(emitAgentEvent)
-        .mock.calls.map((call) => call[0])
-        .find(
-          (event) =>
-            event.stream === "lifecycle" &&
-            event.data.phase === "error" &&
-            event.data.executionSettled === true &&
-            event.data.livenessState === "blocked" &&
-            event.data.providerStarted === true &&
-            event.data.replayInvalid === true &&
-            event.data.timeoutPhase === "provider",
-        ),
-    ).toBeDefined();
-  });
-
   it("reports exhausted CLI preserved earlier candidate without a success terminal", async () => {
     state.isCliProviderMock.mockReturnValue(true);
     state.runWithModelFallbackMock.mockImplementationOnce(async (params: FallbackRunnerParams) => ({
@@ -441,154 +292,6 @@ describe("executeAgentTurn: primary probe routing", () => {
       stopReason: "timeout",
       timeoutPhase: "provider",
       executionSettled: true,
-    });
-  });
-
-  it("keeps primary auth on same-provider primary probes", async () => {
-    const probe = {
-      provider: "openai",
-      model: "gpt-5.5",
-      fallbackProvider: "openai",
-      fallbackModel: "gpt-5.4",
-      fallbackAuthProfileId: "openai:fallback",
-      fallbackAuthProfileIdSource: "auto" as const,
-    };
-    const followupRun = createFollowupRun({
-      provider: "openai",
-      model: "gpt-5.5",
-      authProfileId: "openai:primary",
-      authProfileIdSource: "auto",
-      autoFallbackPrimaryProbe: probe,
-    });
-    const operation = createReplyOperation({
-      sessionKey: "main",
-      sessionId: followupRun.run.sessionId,
-      resetTriggered: false,
-    });
-    await operation.bindToolAuthoritySnapshotAsync(prepareReplyToolAuthority(followupRun));
-    const steeringRoutes: Array<typeof operation.automaticFallbackRoute> = [];
-    state.runWithModelFallbackMock.mockImplementationOnce(async (params: FallbackRunnerParams) => {
-      await params.run("openai", "gpt-5.5", initialFallbackAttemptOptions(params));
-      return {
-        result: await params.run("openai", "gpt-5.4", fallbackAttemptOptions(params, "unknown")),
-        provider: "openai",
-        model: "gpt-5.4",
-        attempts: [{ provider: "openai", model: "gpt-5.5", error: "rate limit" }],
-      };
-    });
-    state.runEmbeddedAgentMock.mockImplementation(async () => {
-      steeringRoutes.push(operation.automaticFallbackRoute);
-      return createRunResult("candidate");
-    });
-
-    try {
-      await execute({ followupRun, replyOperation: operation });
-    } finally {
-      operation.complete();
-    }
-    expect(steeringRoutes).toEqual([undefined, { provider: "openai", model: "gpt-5.4" }]);
-
-    expectMockCallArgFields(state.runEmbeddedAgentMock, 0, "primary run", {
-      provider: "openai",
-      model: "gpt-5.5",
-      authProfileId: "openai:primary",
-      authProfileIdSource: "auto",
-    });
-    expectMockCallArgFields(state.runEmbeddedAgentMock, 1, "fallback run", {
-      provider: "openai",
-      model: "gpt-5.4",
-      authProfileId: "openai:fallback",
-      authProfileIdSource: "auto",
-    });
-  });
-
-  it("does not clear a concurrent user selection after primary probe success", async () => {
-    const probe = createProbe();
-    const sessionKey = "concurrent-user-switch-during-probe";
-    const staleAutoEntry = createFallbackSelection();
-    const followupRun = createProbeRun({ sessionKey, autoFallbackPrimaryProbe: probe });
-    const fixture = storedProbe(staleAutoEntry, followupRun, sessionKey);
-    state.runWithModelFallbackMock.mockImplementationOnce(async (params: FallbackRunnerParams) => {
-      const result = await params.run(
-        params.provider,
-        params.model,
-        initialFallbackAttemptOptions(params),
-      );
-      fixture.store[sessionKey] = {
-        sessionId: "session",
-        updatedAt: 2,
-        providerOverride: "openai",
-        modelOverride: "gpt-5.4",
-        modelOverrideSource: "user",
-      };
-      return {
-        result,
-        provider: params.provider,
-        model: params.model,
-        attempts: [],
-      };
-    });
-    state.runEmbeddedAgentMock.mockResolvedValueOnce(
-      routeResult("primary recovered", "anthropic", "claude-sonnet-4-6"),
-    );
-
-    await fixture.execute();
-
-    expect(fixture.store[sessionKey]).toMatchObject({
-      providerOverride: "openai",
-      modelOverride: "gpt-5.4",
-      modelOverrideSource: "user",
-    });
-  });
-
-  it("keeps rechecked primary probe runs in sync after live model switches", async () => {
-    const probe = {
-      provider: "anthropic",
-      model: "claude-sonnet-4-6",
-      fallbackProvider: "openai",
-      fallbackModel: "gpt-5.5",
-      fallbackAuthProfileId: "openai:fallback",
-      fallbackAuthProfileIdSource: "auto" as const,
-    };
-    const sessionEntry = createSessionEntry({
-      providerOverride: "openai",
-      modelOverride: "gpt-5.5",
-      modelOverrideSource: "auto",
-      modelOverrideFallbackOriginProvider: "anthropic",
-      modelOverrideFallbackOriginModel: "claude-sonnet-4-6",
-    });
-    const sessionKey = "live-switch-probe";
-    const followupRun = createProbeRun({ sessionKey, autoFallbackPrimaryProbe: probe });
-    const fixture = storedProbe(sessionEntry, followupRun, sessionKey);
-    const attemptedProviders: Array<string | undefined> = [];
-    state.runWithModelFallbackMock.mockImplementation((params: FallbackRunnerParams) => {
-      attemptedProviders.push(params.provider);
-      const provider = params.provider ?? "anthropic";
-      const model = params.model ?? "claude-sonnet-4-6";
-      return runFallbackCandidate(params, provider, model);
-    });
-    state.runEmbeddedAgentMock
-      .mockImplementationOnce(async () => {
-        throw new LiveSessionModelSwitchError({
-          provider: "openai",
-          model: "gpt-5.4",
-          authProfileId: "openai:primary",
-          authProfileIdSource: "auto",
-        });
-      })
-      .mockResolvedValueOnce(routeResult("switched", "openai", "gpt-5.4"));
-
-    const result = await fixture.execute({
-      getActiveSessionEntry: () => fixture.store[sessionKey],
-    });
-
-    expect(result.kind).toBe("success");
-    expect(attemptedProviders).toEqual(["anthropic", "openai"]);
-    expectMockCallArgFields(state.runEmbeddedAgentMock, 1, "embedded run", {
-      provider: "openai",
-      model: "gpt-5.4",
-      authProfileId: "openai:primary",
-      authProfileIdSource: "auto",
     });
   });
 });

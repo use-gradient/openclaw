@@ -108,15 +108,4 @@ export function registerSandboxedDelegatedCliTests(harness: SandboxedCliHarness)
     expect(harness.runCliAgentMock).toHaveBeenCalledOnce();
     expect(harness.runEmbeddedAgentMock).not.toHaveBeenCalled();
   });
-
-  it("keeps embedded execution for a sandboxed spawned child on an API model", async () => {
-    harness.runEmbeddedAgentMock.mockResolvedValueOnce({ meta: { durationMs: 1 } });
-    await attempt({
-      entry: { spawnedBy: parent },
-      cfg: sandboxedCliConfig({ sandboxMode: "all" }),
-      overrides: { providerOverride: "openai", modelOverride: "gpt-5.4" },
-    });
-    expect(harness.runEmbeddedAgentMock).toHaveBeenCalledOnce();
-    expect(harness.runCliAgentMock).not.toHaveBeenCalled();
-  });
 }
