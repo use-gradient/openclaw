@@ -133,11 +133,6 @@ export async function runMemoryOriginRead<Kind extends MemoryOriginReadInput["ki
   );
 }
 
-export async function prewarmMemorySearchWorker(): Promise<void> {
-  ensureSqliteLibrarySelected();
-  await retrieval.run({ kind: "prewarm" }, {});
-}
-
 export async function runMemoryIndexState(target: MemoryReadTarget, signal?: AbortSignal) {
   const result = await runRetrieval({ ...target, kind: "index-state" }, { signal }, "index state");
   return result.state;

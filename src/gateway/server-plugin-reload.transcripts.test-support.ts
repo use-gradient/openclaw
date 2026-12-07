@@ -49,7 +49,6 @@ export async function startTranscriptReloadFixtureSidecars(
   installGatewayStartupModuleMocks(
     {
       logGatewayStartup: () => {},
-      warmSystemCa: idle,
     },
     startupModuleRestorers,
   );

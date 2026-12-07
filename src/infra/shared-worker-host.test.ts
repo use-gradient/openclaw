@@ -240,7 +240,7 @@ it("charges hosted endpoints once while reserving dedicated same-kind slots", as
   const host = createWorkerTaskHost();
   const owners = [{}, {}];
   const budgets = [];
-  const urls = ["sessionTranscript", "pluginModelCatalogRead"] as const;
+  const urls = ["sessionTranscript", "sqliteStore"] as const;
   for (const [index, name] of urls.entries()) {
     const url = resolveRuntimeProcessEntrypointUrl(name);
     const owner = owners[index]!;

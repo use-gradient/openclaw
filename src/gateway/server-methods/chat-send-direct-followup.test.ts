@@ -268,15 +268,6 @@ it.for(["completed", "failed", "cancelled"] as const)(
       expect(info).toHaveBeenCalledWith(
         expect.stringMatching(/slow chat send .*stage=queued .*replyInitialization=\d+ms/),
       );
-      expect(fixture.context.broadcastToConnIds).toHaveBeenCalledWith(
-        "chat.send_timing",
-        expect.objectContaining({
-          runId: fixture.params.idempotencyKey,
-          phase: "agent-run-started",
-        }),
-        new Set([initialConnId]),
-        { dropIfSlow: true },
-      );
       expect((await listSessionPendingInputs(fixture.scope)).items).toEqual([]);
     } finally {
       now.mockRestore();

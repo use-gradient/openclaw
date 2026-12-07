@@ -65,7 +65,6 @@ export function resolveAgentRuntimeCronScope(method: string): typeof CRON_SCOPE 
     case "cron.get":
     case "cron.list":
     case "cron.runs":
-    case "cron.history":
     case "cron.scratch.get":
     case "cron.scratch.set":
       return CRON_SCOPE;

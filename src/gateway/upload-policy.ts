@@ -56,9 +56,6 @@ export function isGatewayUploadRequest(method: string, params: unknown): boolean
   switch (method) {
     case "terminal.upload":
     case "users.setAvatar":
-    case "skills.upload.begin":
-    case "skills.upload.chunk":
-    case "skills.upload.commit":
     case "skills.library.upload":
       return true;
   }
@@ -72,7 +69,6 @@ export function isGatewayUploadRequest(method: string, params: unknown): boolean
     case "agent":
     case "sessions.create":
     case "sessions.send":
-    case "sessions.steer":
     case "sessions.companion.ask":
       return hasAttachments(params);
     case "node.invoke":

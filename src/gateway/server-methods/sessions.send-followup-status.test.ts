@@ -33,10 +33,8 @@ import { sessionMessagingHandlers } from "./sessions-messaging.js";
 
 let context: GatewayRequestContext;
 
-async function send(
-  params: Record<string, unknown>,
-  method: "sessions.send" | "sessions.steer" = "sessions.send",
-) {
+async function send(params: Record<string, unknown>) {
+  const method = "sessions.send";
   const respond = vi.fn<RespondFn>();
   const handler = expectDefined(sessionMessagingHandlers[method], method);
   await handler({
@@ -91,36 +89,5 @@ describe("sessions.send follow-up status", () => {
       code: ErrorCodes.INVALID_REQUEST,
       message: 'Agent "deleted-agent" no longer exists in configuration',
     });
-  });
-
-  it("steers the selected global agent with committed receipt and interrupt facts", async () => {
-    const cfg = { agents: { entries: { main: {}, work: {} } } };
-    context.getRuntimeConfig = () => cfg;
-    loadSession("global", "sess-work-global", "/tmp/work/sessions.json", cfg);
-    const payload = {
-      runId: "run-work",
-      status: "started",
-      messageSeq: 4,
-      interruptedActiveRun: true,
-    };
-    respondWith(payload);
-    const params = {
-      agentId: "work",
-      message: "@Bob follow-up",
-      mentions: [{ profileId: "bob", start: 0, end: 4 }],
-      idempotencyKey: "run-work",
-    };
-    const respond = await send({ key: "global", ...structuredClone(params) }, "sessions.steer");
-    expect(mocks.load).toHaveBeenCalledWith("global", { agentId: "work" });
-    expect(mocks.send).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        params: expect.objectContaining({
-          sessionKey: "global",
-          ...params,
-          queueMode: "interrupt",
-        }),
-      }),
-    );
-    expect(respond).toHaveBeenCalledWith(true, payload, undefined, undefined);
   });
 });

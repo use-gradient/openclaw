@@ -2,7 +2,6 @@
 import { randomUUID } from "node:crypto";
 import { resolveGlobalMap } from "../shared/global-singleton.js";
 import { removeRemoteNodeInfo } from "../skills/runtime/remote.js";
-import { clearNodePendingWork } from "./node-pending-work.js";
 import type { NodeRegistry } from "./node-registry.js";
 import { invalidateNodeWakeState } from "./node-wake-state.js";
 import {
@@ -181,7 +180,6 @@ export function clearRemovedNodeRuntimeState(params: {
   };
 }) {
   pendingNodeActionsById.delete(params.nodeId);
-  clearNodePendingWork(params.nodeId);
   invalidateNodeWakeState(params.nodeId);
   params.context.nodeRegistry.updateSurface(params.nodeId, {
     caps: [],

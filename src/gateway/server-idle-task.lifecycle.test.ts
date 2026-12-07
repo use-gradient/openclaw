@@ -17,11 +17,8 @@ import {
   createGatewaySchedulerClock,
   createTestGatewayScheduler,
 } from "../test-utils/gateway-scheduler-clock.js";
-import * as historyPrewarm from "./server-history-prewarm.js";
 import { scheduleGatewayIdleTask } from "./server-idle-task.js";
-import * as lazyCoreHandlers from "./server-methods/lazy-core-handlers.js";
 import { createGatewaySidecarStopOwner } from "./server-sidecar-owners.js";
-import { scheduleGatewayHandlerPrewarm } from "./server-startup-handler-prewarm.js";
 import { createGatewaySessionFactsBackfillScheduler } from "./server-startup-session-migration.js";
 
 let clock: ReturnType<typeof createGatewaySchedulerClock>;
@@ -29,9 +26,6 @@ let scheduler: GatewayScheduler;
 beforeEach(() => {
   clock = createGatewaySchedulerClock();
   scheduler = createTestGatewayScheduler(clock.clock);
-  vi.spyOn(lazyCoreHandlers, "prepareGatewayRequestHandler").mockImplementation(
-    async (handler) => handler,
-  );
 });
 
 afterEach(async () => {
@@ -51,15 +45,6 @@ function scheduleIdle(run: () => Promise<void>, log = { warn: vi.fn() }, retryDe
     run,
     log,
     errorMessage: "idle task failed",
-  });
-}
-
-function scheduleHandler(load: () => Promise<void>, log: { warn: (message: string) => void }) {
-  vi.spyOn(historyPrewarm, "prewarmGatewaySessionHistory").mockImplementation(load);
-  return scheduleGatewayHandlerPrewarm({
-    scheduler,
-    getConfig: () => ({}),
-    log,
   });
 }
 
@@ -144,49 +129,42 @@ it.each(["complete", "shutdown"] as const)(
   },
 );
 
-it.each(["idle", "handler"] as const)(
-  "joins started %s work before the Gateway sidecar owner closes",
-  async (kind) => {
-    const released = createDeferred();
-    const started = createDeferred();
-    const events: string[] = [];
-    const run = async () => {
-      events.push("started");
-      started.resolve();
-      await released.promise;
-      events.push("finished");
-    };
-    const log = { warn: vi.fn() };
-    const handle = kind === "idle" ? scheduleIdle(run, log) : scheduleHandler(run, log);
-    const owner = createGatewaySidecarStopOwner();
-    owner.publish(handle);
-    let stopping: Promise<void> | undefined;
-    try {
-      await Promise.resolve();
-      void clock.advanceBy(0);
-      await started.promise;
-      expect([...events]).toEqual(["started"]);
-      owner.beginClose();
-      stopping = owner.stop().then(() => {
-        events.push("closed");
-      });
-      await clock.advanceBy(0);
-      expect([...events]).toEqual(["started"]);
-    } finally {
-      owner.beginClose();
-      stopping ??= owner.stop();
-      released.resolve();
-      await stopping;
-    }
-    expect(events).toEqual(["started", "finished", "closed"]);
-    if (kind === "handler") {
-      expect(historyPrewarm.prewarmGatewaySessionHistory).toHaveBeenCalledOnce();
-      expect(lazyCoreHandlers.prepareGatewayRequestHandler).not.toHaveBeenCalled();
-    }
-    expect(log.warn).not.toHaveBeenCalled();
-    expect(getActiveGatewayRootWorkCount()).toBe(0);
-  },
-);
+it("joins started idle work before the Gateway sidecar owner closes", async () => {
+  const released = createDeferred();
+  const started = createDeferred();
+  const events: string[] = [];
+  const run = async () => {
+    events.push("started");
+    started.resolve();
+    await released.promise;
+    events.push("finished");
+  };
+  const log = { warn: vi.fn() };
+  const handle = scheduleIdle(run, log);
+  const owner = createGatewaySidecarStopOwner();
+  owner.publish(handle);
+  let stopping: Promise<void> | undefined;
+  try {
+    await Promise.resolve();
+    void clock.advanceBy(0);
+    await started.promise;
+    expect([...events]).toEqual(["started"]);
+    owner.beginClose();
+    stopping = owner.stop().then(() => {
+      events.push("closed");
+    });
+    await clock.advanceBy(0);
+    expect([...events]).toEqual(["started"]);
+  } finally {
+    owner.beginClose();
+    stopping ??= owner.stop();
+    released.resolve();
+    await stopping;
+  }
+  expect(events).toEqual(["started", "finished", "closed"]);
+  expect(log.warn).not.toHaveBeenCalled();
+  expect(getActiveGatewayRootWorkCount()).toBe(0);
+});
 
 it.each(["suspension", "restart signal"] as const)(
   "stops idle work without reopening the %s fence",
@@ -211,31 +189,3 @@ it.each(["suspension", "restart signal"] as const)(
     expect(run).not.toHaveBeenCalled();
   },
 );
-
-it("joins the outgoing handler when shutdown begins in its warning callback", async () => {
-  const events: string[] = [];
-  let rootsAfterStop: number | undefined;
-  let stopping: Promise<void> | undefined;
-  const warn = vi.fn(() => {
-    events.push("warning");
-    stopping = Promise.resolve(sidecar.stop()).then(() => {
-      rootsAfterStop = getActiveGatewayRootWorkCount();
-      events.push("closed");
-    });
-  });
-  const sidecar = scheduleHandler(
-    async () => {
-      events.push("started");
-      throw new Error("cold load failed");
-    },
-    { warn },
-  );
-  await Promise.resolve();
-  await clock.advanceBy(0);
-  await stopping;
-  expect(warn).toHaveBeenCalledOnce();
-  expect(events).toEqual(["started", "warning", "closed"]);
-  expect(rootsAfterStop).toBe(0);
-  expect(historyPrewarm.prewarmGatewaySessionHistory).toHaveBeenCalledOnce();
-  expect(lazyCoreHandlers.prepareGatewayRequestHandler).not.toHaveBeenCalled();
-});

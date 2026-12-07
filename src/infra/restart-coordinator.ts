@@ -11,7 +11,7 @@ export type SafeGatewayRestartRequestResult = {
   restart: ScheduledRestart;
 };
 
-export function createSafeGatewayRestartPreflight() {
+function createSafeGatewayRestartPreflight() {
   const snapshot = createGatewayActiveWorkSnapshot();
   const counts = {
     queueSize: snapshot.counts.queueSize,

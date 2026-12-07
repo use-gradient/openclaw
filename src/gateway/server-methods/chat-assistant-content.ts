@@ -338,28 +338,6 @@ export function hasAssistantDisplayMediaContent(
   return Boolean(content?.some((block) => block?.type !== "text"));
 }
 
-export function hasVisibleAssistantFinalMessage(
-  message: Record<string, unknown> | undefined,
-): boolean {
-  if (!message) {
-    return false;
-  }
-  if (typeof message.text === "string" && message.text.trim()) {
-    return true;
-  }
-  const content = Array.isArray(message.content) ? message.content : [];
-  return content.some((block) => {
-    if (!block || typeof block !== "object") {
-      return false;
-    }
-    const record = block as Record<string, unknown>;
-    if (record.type === "text") {
-      return typeof record.text === "string" && record.text.trim().length > 0;
-    }
-    return true;
-  });
-}
-
 export function hasManagedOutgoingAssistantContent(
   content: readonly AssistantDisplayContentBlock[] | undefined,
 ): boolean {

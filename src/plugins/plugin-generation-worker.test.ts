@@ -1,19 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { setTimeout as nextTimer } from "node:timers/promises";
-import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { afterEach, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import { NativeWorker } from "../infra/worker-native-handle.js";
-import {
-  captureRetainedNativeWorkerSource,
-  closeDefaultRetainedNativeWorkerSource,
-} from "../infra/worker-native-lifecycle.js";
-import { createDeferredCore } from "../shared/deferred.js";
+import { closeDefaultRetainedNativeWorkerSource } from "../infra/worker-native-lifecycle.js";
 import { withArtifactPreservingStateReads } from "../state/openclaw-state-db-readonly.js";
 import { closeOpenClawStateDatabaseByPathAsync } from "../state/openclaw-state-db.js";
 import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths.js";
-import { observeMainThreadFs } from "../test-utils/main-thread-fs-spies.test-support.js";
 import {
   withOpenClawTestState,
   type OpenClawTestState,
@@ -23,16 +15,10 @@ import { resolvePluginInstallRoots, withPluginInstallRoots } from "./install-roo
 import { writePersistedInstalledPluginIndex } from "./installed-plugin-index-store-write.js";
 import { readPersistedInstalledPluginIndex } from "./installed-plugin-index-store.js";
 import { createPluginCache, retirePluginCache, withPluginCache } from "./plugin-cache.js";
-import * as captureResource from "./plugin-capture-native-resource.client.js";
 import { createFixture } from "./plugin-generation-artifact.admission.test-support.js";
-import { capturePluginGenerationArtifact } from "./plugin-generation-artifact.js";
 import { expectBytes } from "./plugin-generation-capture.test-support.js";
-import { withPluginGenerationSourceCustody } from "./plugin-generation-source-lookup.js";
-import type { GenerationWorkerInput } from "./plugin-generation-worker-contract.js";
 import { preparePluginGenerationArtifact } from "./plugin-generation-worker.js";
 import { isPluginSourceAcquisitionError } from "./plugin-instance-error.js";
-import { bindPluginInstanceModuleLoader } from "./plugin-instance-module-loader.js";
-import { PluginInstance } from "./plugin-instance.js";
 import {
   nativeAdmissionStateFor,
   preparePluginNativeAdmissions,
@@ -60,8 +46,6 @@ async function withPrepared<T>(
     await artifact.disposeAsync();
   }
 }
-const workersActive = () =>
-  captureRetainedNativeWorkerSource({ runtimeGeneration: undefined }).hasActiveWorkers;
 const expectSource = (
   source: { resolve(filename: string): string },
   filename: string,
@@ -69,16 +53,6 @@ const expectSource = (
 ) => expect(fs.readFileSync(source.resolve(filename), "utf8")).toContain(text);
 const withStorage = <T>(stateDir: string, run: () => T) =>
   withPluginSourceCaptureStorage({ stateDir, placement: "temporary" }, run);
-const withInstalledCapture = <T>(
-  root: string,
-  cache: ReturnType<typeof createPluginCache>,
-  run: () => T,
-) =>
-  withPluginCache(cache, () =>
-    withPluginInstallRoots({ ...resolvePluginInstallRoots(), stateDir: root }, () =>
-      withStorage(root, run),
-    ),
-  );
 
 function sourceFixture(version?: string) {
   const root = fs.realpathSync(temp.make("plugin-generation-worker-"));
@@ -91,105 +65,8 @@ function sourceFixture(version?: string) {
   return { root, source, entry };
 }
 
-it("binds and loads an asynchronously prepared dependency graph without synchronous worker waits", async () => {
-  const { root, source, entry } = sourceFixture();
-  writeTree(source, {
-    "package.json": { name: "fixture", type: "commonjs", dependencies: { dependency: "1.0.0" } },
-    "index.js": 'module.exports = { value: require("dependency") };',
-    "node_modules/dependency/package.json": { name: "dependency", main: "index.js" },
-    "node_modules/dependency/index.js": 'module.exports = require("./leaf.js");',
-    "node_modules/dependency/leaf.js": "module.exports = 42;",
-  });
-  await withArtifactPreservingStateReads(() =>
-    withStorage(root, async () => {
-      using observedFs = observeMainThreadFs();
-      const prepared = await preparePluginGenerationArtifact({ rootDir: source, source: entry });
-      const instance = new PluginInstance("prepared-fixture");
-      const wait = vi.spyOn(Atomics, "wait");
-      try {
-        bindPluginInstanceModuleLoader({
-          instance,
-          origin: "config",
-          rootDir: source,
-          source: entry,
-          preparedArtifact: prepared,
-        });
-        expect(instance.loadModule(entry)).toMatchObject({ value: 42 });
-        expect(wait).not.toHaveBeenCalled();
-      } finally {
-        wait.mockRestore();
-        await instance.dispose();
-        await prepared.artifact.disposeAsync();
-      }
-      expect(
-        observedFs
-          .stacks()
-          .filter(
-            ({ api, stack }) =>
-              api === "readFileSync" && stack.includes("plugin-package-metadata-capture"),
-          ),
-      ).toEqual([]);
-    }),
-  );
-});
-
-it("retains optional malformed metadata through asynchronous preparation without reopening it", async () => {
-  const { root, source, entry } = sourceFixture();
-  writeTree(source, {
-    "package.json": {
-      name: "fixture",
-      type: "commonjs",
-      imports: {
-        "#selected": { "module-sync": "invalid-dependency", default: "valid-dependency" },
-      },
-    },
-    "index.js": 'exports.value = 42; exports.read = () => require("#selected").value;',
-    "node_modules/invalid-dependency/package.json": "invalid JSON",
-    "node_modules/invalid-dependency/index.js": "exports.value = 42;",
-    "node_modules/valid-dependency/package.json": { main: "index.js" },
-    "node_modules/valid-dependency/index.js": "exports.value = 42;",
-  });
-  await withArtifactPreservingStateReads(() =>
-    withStorage(root, async () => {
-      using observedFs = observeMainThreadFs();
-      const prepared = await preparePluginGenerationArtifact({
-        rootDir: source,
-        source: entry,
-        standalone: true,
-      });
-      const instance = new PluginInstance("prepared-optional-metadata");
-      try {
-        bindPluginInstanceModuleLoader({
-          instance,
-          origin: "config",
-          rootDir: source,
-          source: entry,
-          standalone: true,
-          preparedArtifact: prepared,
-        });
-        const plugin = instance.loadModule(entry) as { value: number; read(): unknown };
-        expect(plugin.value).toBe(42);
-        expect(() => plugin.read()).toThrow(
-          expect.objectContaining({ code: "ERR_INVALID_PACKAGE_CONFIG" }),
-        );
-      } finally {
-        await instance.dispose();
-        await prepared.artifact.disposeAsync();
-      }
-      expect(
-        observedFs
-          .stacks()
-          .filter(
-            ({ api, stack }) =>
-              api === "readFileSync" && stack.includes("plugin-package-metadata-capture"),
-          ),
-      ).toEqual([]);
-    }),
-  );
-});
-
-it("transports source acquisition classification and errno after worker cleanup", async () => {
-  const root = temp.make("plugin-worker-unavailable-");
+it("keeps source acquisition classification and errno", async () => {
+  const root = temp.make("plugin-preparation-unavailable-");
   const missing = path.join(root, "missing");
   await withStorage(root, async () => {
     let failure: unknown;
@@ -203,7 +80,6 @@ it("transports source acquisition classification and errno after worker cleanup"
     }
     expect(failure).toMatchObject({ name: "Error", code: "ENOENT" });
     expect(isPluginSourceAcquisitionError(failure)).toBe(true);
-    expect(workersActive()).toBe(false);
   });
 });
 
@@ -225,7 +101,6 @@ it.each(["missing", "directory"] as const)(
       }
       expect(failure).toBeInstanceOf(Error);
       expect(isPluginSourceAcquisitionError(failure)).toBe(true);
-      expect(workersActive()).toBe(false);
     });
   },
 );
@@ -259,7 +134,7 @@ it("maps first-demand source locally after asynchronous preparation", async () =
   );
 });
 
-async function withWorkerFixture(
+async function withFixture(
   label: string,
   run: (context: {
     state: OpenClawTestState;
@@ -283,56 +158,10 @@ async function withWorkerFixture(
   });
 }
 
-it("scopes worker admission metadata while reusing native captures from another plugin", async () => {
-  await withWorkerFixture("worker-admission-scope", async ({ state, fixture, cache }) => {
-    const neighbor = createFixture(state.path("installed-neighbor"), false);
-    const posts = vi.spyOn(NativeWorker.prototype, "postMessage");
-    preparePluginNativeAdmissions(fixture.index, cache);
-    preparePluginNativeAdmissions(neighbor.index, cache);
-    const shared = capturePluginGenerationArtifact(neighbor.root);
-    try {
-      const sharedNative = fs.realpathSync(shared.resolve(neighbor.filename));
-      for (const warm of [false, true]) {
-        posts.mockClear();
-        await withPrepared(prepare(fixture), async (artifact) => {
-          const task = posts.mock.calls
-            .map(([value]) => (isRecord(value) ? value.input : undefined))
-            .find((input) => isRecord(input) && input.operation === "capture");
-          expect(task).toBeDefined();
-          // The observed task is the real capture packet, before structured cloning.
-          const { admission } = task as Extract<GenerationWorkerInput, { operation: "capture" }>;
-          expect([...admission.owners.keys()]).toEqual([fixture.root]);
-          expect(admission.owners.get(fixture.root)).toEqual({
-            pluginId: "fixture",
-            rootDir: fixture.root,
-            source: fixture.entry,
-            setupSource: undefined,
-            installRecordHash: undefined,
-          });
-          expect([...admission.receipts.keys()]).toEqual(warm ? [`${fixture.root}\0`] : []);
-          expect(nativeAdmissionStateFor().receipts.size).toBe(2);
-          expectBytes(artifact.resolve(fixture.filename), fixture.bytes);
-          const captured = artifact.captureResolvedModule(neighbor.filename)!;
-          const sharedStat = fs.statSync(sharedNative, { bigint: true });
-          expect(fs.statSync(captured, { bigint: true })).toMatchObject({
-            dev: sharedStat.dev,
-            ino: sharedStat.ino,
-          });
-          expectBytes(captured, neighbor.bytes);
-        });
-        expect(workersActive()).toBe(false);
-        expect(nativeAdmissionStateFor().roots.size).toBeGreaterThan(0);
-      }
-    } finally {
-      await shared.disposeAsync();
-    }
-  });
-});
-
 it.each(["content", "source-path"] as const)(
-  "keeps one native namespace while worker receipts replace %s",
+  "keeps one native namespace while receipts replace %s",
   async (change) => {
-    await withWorkerFixture("worker-namespace-retention", async ({ fixture }) => {
+    await withFixture("namespace-retention", async ({ fixture }) => {
       let filename = fixture.filename;
       for (const edit of [1, 2, 3]) {
         if (change === "source-path") {
@@ -349,244 +178,11 @@ it.each(["content", "source-path"] as const)(
   },
 );
 
-it.each(["sync", "async"] as const)(
-  "keeps a native-only %s recovery fork after its worker and admission cache retire",
-  async (mode) => {
-    await withWorkerFixture("worker-native-fork", async ({ fixture, cache }) => {
-      preparePluginNativeAdmissions(fixture.index, cache);
-      const { prepared, rootCalls } = await (async () => {
-        using observedFs = observeMainThreadFs();
-        const capture = await prepare(fixture);
-        return {
-          prepared: capture,
-          rootCalls: observedFs
-            .stacks()
-            .filter(({ stack }) => stack.includes("plugin-source-capture-directory")),
-        };
-      })();
-      const captured = fs.realpathSync(prepared.artifact.resolve(fixture.filename));
-      const recovery =
-        mode === "async"
-          ? await prepared.artifact.captureRecoverySourceAsync!()
-          : prepared.artifact.captureRecoverySource();
-      const native = recovery.native!.fork();
-      try {
-        await recovery.disposeAsync();
-        await prepared.artifact.disposeAsync();
-        expect(workersActive()).toBe(false);
-        await retirePluginCache(cache);
-        expectBytes(captured, fixture.bytes);
-        const child = native.fork();
-        await child.disposeAsync();
-        expectBytes(captured, fixture.bytes);
-      } finally {
-        await native.disposeAsync();
-        await recovery.disposeAsync();
-        await prepared.artifact.disposeAsync();
-      }
-      expect(fs.existsSync(captured)).toBe(false);
-      expect(rootCalls).toEqual([]);
-    });
-  },
-);
-
-it.each([false, true])(
-  "hands off operation bytes while a sibling owns the preparation worker (seeded: %s)",
-  async (seeded) => {
-    await withWorkerFixture("worker-operation-handoff", async ({ fixture, cache }) => {
-      const posts = vi.spyOn(NativeWorker.prototype, "postMessage");
-      preparePluginNativeAdmissions(fixture.index, cache);
-      const entry = path.join(fixture.root, "native-operation-api.js");
-      fs.writeFileSync(entry, "import './fixture.so'; export { default } from './index.js';");
-      const sibling = await prepare(fixture);
-      try {
-        const worker = posts.mock.contexts.find(
-          (owner): owner is NativeWorker =>
-            owner instanceof NativeWorker &&
-            owner.sourcePath?.includes("plugin-generation-preparation") === true,
-        )!;
-        expect(worker).toBeDefined();
-        const capture = () =>
-          preparePluginGenerationArtifact({
-            rootDir: fixture.root,
-            source: [entry],
-            standalone: true,
-            independentOperationSource: true,
-          });
-        let directory: string | undefined;
-        await withPrepared(
-          seeded ? withPluginGenerationSourceCustody(capture) : capture(),
-          async (artifact) => {
-            directory = artifact.boundaryRoot;
-            expect(
-              new Set(
-                posts.mock.contexts.filter(
-                  (owner) =>
-                    owner instanceof NativeWorker && owner.sourcePath === worker.sourcePath,
-                ),
-              ),
-            ).toEqual(new Set([worker]));
-            expect(worker.executionStopped).toBe(false);
-            expectSource(sibling.artifact, fixture.entry);
-            await sibling.artifact.disposeAsync();
-            expect(worker.executionStopped).toBe(true);
-            fs.unlinkSync(fixture.filename);
-            expectBytes(artifact.resolve(fixture.filename), fixture.bytes);
-            expectSource(artifact, entry, "index.js");
-            const absentAtCapture = path.join(fixture.root, "unadmitted.so");
-            fs.writeFileSync(absentAtCapture, "outside the captured graph");
-            expect(() => artifact.resolve(absentAtCapture)).toThrow(
-              "outside its captured source package",
-            );
-          },
-        );
-        expect(fs.existsSync(directory!)).toBe(false);
-      } finally {
-        await sibling.artifact.disposeAsync();
-      }
-    });
-  },
-);
-
-function instrumentRecoveryOwner(
-  instrument: (owner: Awaited<ReturnType<typeof captureResource.createPluginCaptureOwner>>) => void,
-) {
-  const createOwner = captureResource.createPluginCaptureOwner;
-  vi.spyOn(captureResource, "createPluginCaptureOwner").mockImplementation(async (...args) => {
-    const owner = await createOwner(...args);
-    if (!args[1]) {
-      instrument(owner);
-    }
-    return owner;
-  });
-}
-
-it("joins a pending broker release when operation binding starts synchronous disposal", async () => {
-  const { root, source, entry } = sourceFixture();
-  const requested = createDeferredCore();
-  const allowRelease = createDeferredCore();
-  instrumentRecoveryOwner((owner) => {
-    const release = owner.releaseSource;
-    owner.releaseSource = async (id) => {
-      requested.resolve();
-      await allowRelease.promise;
-      await release(id);
-    };
-  });
-  await withArtifactPreservingStateReads(() =>
-    withStorage(root, async () => {
-      const { artifact } = await preparePluginGenerationArtifact({
-        rootDir: source,
-        source: entry,
-        standalone: true,
-        independentOperationSource: true,
-      });
-      try {
-        artifact.dispose();
-        await requested.promise;
-        let settled = false;
-        const joined = artifact.disposeAsync().then(() => {
-          settled = true;
-        });
-        await nextTimer(0);
-        expect(settled).toBe(false);
-        allowRelease.resolve();
-        await joined;
-        expect(fs.existsSync(artifact.boundaryRoot)).toBe(false);
-      } finally {
-        allowRelease.resolve();
-        await artifact.disposeAsync();
-      }
-    }),
-  );
-});
-
-it("joins both physical owners when the operation source handoff fails", async () => {
-  const { root, source, entry } = sourceFixture();
-  const failure = new Error("fixture recovery reply failed");
-  let copied: string | undefined;
-  instrumentRecoveryOwner((owner) => {
-    const copyRecovery = owner.copyRecovery.bind(owner);
-    owner.copyRecovery = async (...input) => {
-      const destination = await copyRecovery(...input);
-      copied = destination.root.directory;
-      throw failure;
-    };
-  });
-  await withArtifactPreservingStateReads(() =>
-    withStorage(root, async () => {
-      await expect(
-        preparePluginGenerationArtifact({
-          rootDir: source,
-          source: entry,
-          standalone: true,
-          independentOperationSource: true,
-        }),
-      ).rejects.toBe(failure);
-      expect(copied).toBeDefined();
-      expect(fs.existsSync(copied!)).toBe(false);
-      expect(workersActive()).toBe(false);
-    }),
-  );
-});
-
-it("keeps a prepared child's native bytes after its source custody retires", async () => {
-  await withWorkerFixture("worker-child-native-custody", async ({ fixture, cache }) => {
-    const companion = path.join(fixture.root, "companion.txt");
-    fs.writeFileSync(companion, "retained native companion");
-    preparePluginNativeAdmissions(fixture.index, cache);
-    let prepared: Awaited<ReturnType<typeof prepare>> | undefined;
-    let captured = "";
-    try {
-      await withPluginGenerationSourceCustody(async () => {
-        prepared = await prepare(fixture);
-      });
-      expect(workersActive()).toBe(true);
-      captured = fs.realpathSync(prepared!.artifact.resolve(fixture.filename));
-      const capturedCompanion = prepared!.artifact.resolve(companion);
-      expectBytes(captured, fixture.bytes);
-      expect(fs.readFileSync(capturedCompanion, "utf8")).toBe("retained native companion");
-      expectSource(prepared!.artifact, fixture.entry);
-    } finally {
-      await prepared?.artifact.disposeAsync();
-      await retirePluginCache(cache);
-    }
-    expect(workersActive()).toBe(false);
-    expect(fs.existsSync(captured)).toBe(false);
-  });
-});
-
-it("releases host preparation custody after unexpected worker exit with an outstanding artifact", async () => {
-  await withWorkerFixture("worker-native-exit", async ({ fixture, cache }) => {
-    const posts = vi.spyOn(NativeWorker.prototype, "postMessage");
-    try {
-      preparePluginNativeAdmissions(fixture.index, cache);
-      const prepared = await prepare(fixture);
-      const captured = fs.realpathSync(prepared.artifact.resolve(fixture.filename));
-      const capture = posts.mock.calls.findIndex(
-        ([value]) =>
-          isRecord(value) && isRecord(value.input) && value.input.operation === "capture",
-      );
-      expect(capture).toBeGreaterThanOrEqual(0);
-      const worker = posts.mock.contexts[capture] as NativeWorker;
-      await worker.terminate();
-      prepared.artifact.dispose();
-      await prepared.artifact.disposeAsync();
-      expectBytes(captured, fixture.bytes);
-      await retirePluginCache(cache);
-      // Pool retirement releases preparation custody asynchronously after confirmed exit.
-      await vi.waitFor(() => expect(fs.existsSync(captured)).toBe(false));
-    } finally {
-      await closeDefaultRetainedNativeWorkerSource();
-    }
-  });
-});
-
 it.each(["deferred", "superseded", "terminal"] as const)(
-  "hands %s lazy-capture publication to the host before retiring its worker",
+  "defers %s lazy-capture publication to admission settlement",
   async (mode) => {
-    await withWorkerFixture(
-      "worker-lazy-admission",
+    await withFixture(
+      "lazy-admission",
       async ({ state, fixture, cache }) => {
         const neighbor = createFixture(state.path("dependency"), false);
         const accepted: PluginSourceAdmissionReceipt[] = [];
@@ -605,8 +201,8 @@ it.each(["deferred", "superseded", "terminal"] as const)(
             writable = mode === "superseded";
             let captured: string;
             try {
-              // Synchronous lookup hands off the latest receipt without waiting on
-              // its write. Terminal disposal must not strand a retry in the worker.
+              // Synchronous lookup queues the latest receipt without waiting on its
+              // write. Terminal disposal must not strand the retry.
               captured = fs.realpathSync(
                 prepared.artifact.captureResolvedModule(neighbor.filename)!,
               );
@@ -617,7 +213,6 @@ it.each(["deferred", "superseded", "terminal"] as const)(
               }
               await prepared.artifact.disposeAsync();
             }
-            expect(workersActive()).toBe(false);
             if (mode !== "superseded") {
               expect(accepted).toEqual([]);
             }
@@ -636,79 +231,6 @@ it.each(["deferred", "superseded", "terminal"] as const)(
     );
   },
 );
-
-it("joins retained capture workers before terminal native-source shutdown", async () => {
-  const { root, source, entry } = sourceFixture();
-  await withArtifactPreservingStateReads(() =>
-    withStorage(root, async () => {
-      const prepared = await preparePluginGenerationArtifact({ rootDir: source, source: entry });
-      const recovery = prepared.artifact.captureRecoverySource();
-      const nativeSource = captureRetainedNativeWorkerSource({ runtimeGeneration: undefined });
-      expect(nativeSource.hasActiveWorkers).toBe(true);
-      expectSource(prepared.artifact, entry, "42");
-      await closeDefaultRetainedNativeWorkerSource();
-      expect(nativeSource.hasActiveWorkers).toBe(false);
-      expect(fs.existsSync(prepared.artifact.boundaryRoot)).toBe(false);
-      await prepared.artifact.disposeAsync();
-      // Recovery has independent local custody, not the retired preparation session.
-      expectSource(recovery, entry, "42");
-      await recovery.disposeAsync();
-      expect(fs.existsSync(recovery.sourceCapture.directory)).toBe(false);
-      prepared.artifact.dispose();
-      expect(() => prepared.artifact.prepareModule(entry)).toThrow(
-        "Plugin preparation worker has closed",
-      );
-    }),
-  );
-});
-
-it("finishes a capture after more than two minutes without retiring its worker", async () => {
-  const root = fs.realpathSync(temp.make("plugin-generation-worker-long-capture-"));
-  const fixture = createFixture(path.join(root, "installed"), false);
-  const cache = createPluginCache();
-  const { promise: gate, resolve: releasePublication } = createDeferredCore();
-  const { promise: started, resolve: publicationStarted } = createDeferredCore();
-  // Socket startup uses real timers; keep plugin preparation cold under the fake task clock.
-  const transport = await captureRetainedNativeWorkerSource({
-    runtimeGeneration: undefined,
-  }).captureIndependentResource(
-    new URL(
-      `data:text/javascript,${encodeURIComponent(
-        "export function createNativeWorkerResource() { return { async close() {} }; }",
-      )}`,
-    ),
-  );
-  await transport.close();
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-  try {
-    await withInstalledCapture(root, cache, async () => {
-      preparePluginNativeAdmissions(fixture.index, cache);
-      const preparing = withPluginSourceAdmissionPublisher(
-        async () => {
-          publicationStarted();
-          await gate;
-          return false;
-        },
-        () => prepare(fixture),
-      );
-      // Observe rejection while the publication gate is held, then assert the result below.
-      void preparing.catch(() => {});
-      await started;
-      // Advance the real pool's task timer without sleeping for two minutes.
-      try {
-        await vi.advanceTimersByTimeAsync(120_001);
-        releasePublication();
-        await withPrepared(preparing, (artifact) => expectSource(artifact, fixture.entry));
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-  } finally {
-    vi.useRealTimers();
-    releasePublication();
-    await retirePluginCache(cache);
-  }
-});
 
 it("publishes native admission to pinned install roots while capture storage is redirected", async () => {
   await withOpenClawTestState({ label: "worker-pinned-admission" }, async (state) => {
@@ -772,8 +294,8 @@ it.each(["capture", "captureAsync", "custody", "fork"] as const)(
             ];
           })();
         }
-        // Host-local recovery must not acquire a new worker RPC deadline. Advance
-        // the clock beyond either transport budget without sleeping.
+        // Recovery copies carry no deadline. Advance the clock past any old
+        // budget without sleeping.
         const parentRecovery = operation === "fork" ? artifact.captureRecoverySource() : undefined;
         const now = performance.now();
         const clock = vi
@@ -808,85 +330,3 @@ it.each(["capture", "captureAsync", "custody", "fork"] as const)(
     );
   },
 );
-
-it("shares one worker while a sibling capture waits on host publication", async () => {
-  const root = fs.realpathSync(temp.make("plugin-generation-worker-sibling-"));
-  const fixture = createFixture(path.join(root, "installed"), false);
-  const cache = createPluginCache();
-  const siblingCache = createPluginCache();
-  const { promise: gate, resolve: releasePublication } = createDeferredCore();
-  const { promise: started, resolve: publicationStarted } = createDeferredCore();
-  const posts = vi.spyOn(NativeWorker.prototype, "postMessage");
-  try {
-    await withInstalledCapture(root, cache, async () => {
-      preparePluginNativeAdmissions(fixture.index, cache);
-      preparePluginNativeAdmissions(fixture.index, siblingCache);
-      const first = await withPluginSourceAdmissionPublisher(
-        async () => false,
-        () => prepare(fixture),
-      );
-      const firstDirectory = path.dirname(first.artifact.boundaryRoot);
-      const preparing = withPluginSourceAdmissionPublisher(
-        async () => {
-          publicationStarted();
-          await gate;
-          return false;
-        },
-        () => withPluginCache(siblingCache, () => prepare(fixture)),
-      );
-      try {
-        // Resolve synchronously before the sibling's result continuation can run.
-        // The shared transport must service and release its preceding capture.
-        const now = performance.now();
-        const clock = vi.spyOn(performance, "now").mockReturnValue(now + 30_001);
-        clock.mockReturnValueOnce(now);
-        try {
-          first.artifact.prepareModule(first.artifact.resolve(fixture.entry));
-        } finally {
-          clock.mockRestore();
-        }
-        await Promise.race([
-          started,
-          preparing.then(() => {
-            throw new Error("Sibling capture completed without entering publication");
-          }),
-        ]);
-        // Registration may schedule a lazy import while another plugin is preparing.
-        await nextTimer(0);
-        expectSource(first.artifact, fixture.entry);
-        const captureWorkers = posts.mock.calls.flatMap(([value], index) =>
-          isRecord(value) && isRecord(value.input) && value.input.operation === "capture"
-            ? [posts.mock.contexts[index]]
-            : [],
-        );
-        expect(captureWorkers).toHaveLength(2);
-        expect(new Set(captureWorkers).size).toBe(1);
-        await expect(
-          preparePluginGenerationArtifact({
-            rootDir: path.join(root, "missing"),
-            source: fixture.entry,
-          }),
-        ).rejects.toThrow();
-      } finally {
-        releasePublication();
-        const second = await preparing;
-        expect(path.dirname(second.artifact.boundaryRoot)).not.toBe(firstDirectory);
-        const secondDirectory = path.dirname(second.artifact.boundaryRoot);
-        const recovery = first.artifact.captureRecoverySource();
-        await first.artifact.disposeAsync();
-        await second.artifact.disposeAsync();
-        expectSource(recovery, fixture.entry);
-        await recovery.disposeAsync();
-        // Admission keeps native bytes, but source workers retire with their last artifact.
-        expect(fs.existsSync(firstDirectory)).toBe(false);
-        expect(fs.existsSync(secondDirectory)).toBe(false);
-        await retirePluginCache(cache);
-        await retirePluginCache(siblingCache);
-      }
-    });
-  } finally {
-    releasePublication();
-    await retirePluginCache(cache);
-    await retirePluginCache(siblingCache);
-  }
-});

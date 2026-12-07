@@ -382,18 +382,7 @@ it("finishes an admitted OAuth callback after its initiating socket disconnects"
   expect(await listCanonicalUserChannelIdentities(owner(alice))).toHaveLength(1);
 });
 
-it("keeps administrative attestation privileged and rejects claimed profile IDs and unknown accounts", async () => {
-  const denied = await rpc(
-    alice,
-    {
-      profileId: owner(bob),
-      identity: { channelId: "discord", accountId: "default", senderId: "123456789012345678" },
-    },
-    "users.linkChannelIdentity",
-  );
-  expect(denied[0]).toBe(false);
-  expect(denied[2]).toMatchObject({ message: "missing scope: operator.admin" });
-  expect(await listCanonicalUserChannelIdentities(owner(bob))).toEqual([]);
+it("rejects claimed profile IDs and unknown accounts", async () => {
   for (const extra of [{ profileId: owner(bob) }, { accountId: "unknown" }]) {
     expect(
       (

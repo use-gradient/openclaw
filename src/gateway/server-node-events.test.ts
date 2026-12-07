@@ -1025,14 +1025,8 @@ describe("agent request events", () => {
       expect(clearNodePresenceActivity.mock.calls).toEqual(
         reason === "cleared" ? [[identity]] : [],
       );
-      const timestamps =
-        reason === "updated" ? activity : { lastActiveAtMs: null, presenceUpdatedAtMs: null };
-      const notification = [
-        "node.presence",
-        { nodeId: "mac-node", ...timestamps },
-        { dropIfSlow: true },
-      ];
-      expect(broadcast.mock.calls).toEqual(allowed ? [notification] : []);
+      // No client consumes node.presence, so activity updates are not broadcast.
+      expect(broadcast).not.toHaveBeenCalled();
       expect(enqueue).not.toHaveBeenCalled();
     },
   );

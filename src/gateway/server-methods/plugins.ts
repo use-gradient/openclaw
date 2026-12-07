@@ -44,7 +44,6 @@ import { getPluginRegistryForContext } from "../../plugins/runtime/gateway-reque
 import { buildPluginSdkDeprecationNotices } from "../../plugins/sdk-deprecation-notices.js";
 import { listPluginServiceHealthFailures } from "../../plugins/service-health.js";
 import { validatePluginSkillPath } from "../../skills/loading/plugin-skill-bundle.js";
-import { catalogHandlers } from "./catalog.js";
 import { pluginCredentialHandlers } from "./plugins.credentials.js";
 import { respondError } from "./response.js";
 import type { GatewayRequestHandlers } from "./types.js";
@@ -68,7 +67,6 @@ function pluginCatalogError(subject: "discovery is" | "categories are" | "detail
 }
 
 export const pluginsHandlers: GatewayRequestHandlers = {
-  ...catalogHandlers,
   ...pluginCredentialHandlers,
   "plugins.skills.read": defineValidatedGatewayHandler(
     "plugins.skills.read",

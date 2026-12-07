@@ -20,17 +20,6 @@ type ChatBroadcastContext = Pick<
 > &
   Partial<Pick<GatewayRequestContext, "getRuntimeConfig" | "chatRunState">>;
 
-type SideResultPayload = {
-  kind: "btw";
-  runId: string;
-  sessionKey: string;
-  agentId?: string;
-  question: string;
-  text: string;
-  isError?: boolean;
-  ts: number;
-};
-
 function nextChatSeq(context: { agentRunSeq: Map<string, number> }, runId: string): number {
   const next = (context.agentRunSeq.get(runId) ?? 0) + 1;
   context.agentRunSeq.set(runId, next);
@@ -249,26 +238,6 @@ export function isBtwReplyPayload(payload: ReplyPayload | undefined): payload is
     payload.btw.question.trim().length > 0 &&
     typeof payload.text === "string" &&
     payload.text.trim().length > 0
-  );
-}
-
-export function broadcastSideResult(params: {
-  context: ChatBroadcastContext;
-  payload: SideResultPayload;
-}): void {
-  const seq = nextChatSeq(params.context, params.payload.runId);
-  const payloadAgentId = parseAgentSessionKey(params.payload.sessionKey)
-    ? undefined
-    : params.payload.agentId;
-  const payload = {
-    ...params.payload,
-    ...(payloadAgentId ? { agentId: payloadAgentId } : {}),
-    seq,
-  };
-  broadcastChatPayload(
-    { context: params.context, sessionKey: params.payload.sessionKey, agentId: payloadAgentId },
-    "chat.side_result",
-    payload,
   );
 }
 

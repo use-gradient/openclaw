@@ -83,11 +83,10 @@ type ArtifactCustody =
 // Without an artifact reference, an OpenClaw process can hold a runtime only as
 // the updater that created it, and `update`, its wizard, Doctor's git update,
 // and update workers all run it in-process. The Gateway, its spawn broker, the
-// directory watch helper, the Windows job anchor that supervises its child, and
+// Windows job anchor that supervises its child, and
 // the node host and its macOS worker never do; their titles erase script paths.
 const gatewayWorkerEntrypoints = [
   runtimeProcessEntrypoints.spawnBroker,
-  runtimeProcessEntrypoints.directoryWatchHost,
   runtimeProcessEntrypoints.serviceChildWindowsJobAnchor,
 ].flatMap((entry) => [
   path.posix.normalize(`src/infra/${entry.sourceWorkerName}.ts`),

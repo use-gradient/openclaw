@@ -537,18 +537,8 @@ test.each([true, false])(
     const runtime = createRuntime({ broadcast }, hasGeneration ? "generation-a" : null);
     const { client, frames } = registerNode(runtime, "conn-node-a", runtime.pairing.generation);
     const send = vi.spyOn(runtime.nodeRegistry, "sendEventRawForPairingGeneration");
-    const routing = {
-      version: 1 as const,
-      defaultTarget: { mode: "current" as const },
-      routes: [],
-      updatedAtMs: 1,
-    };
-
     runtime.broadcastVoiceWakeChanged(["openclaw"]);
-    if (hasGeneration) {
-      runtime.broadcastVoiceWakeRoutingChanged(routing);
-    }
-    await vi.waitFor(() => expect(frames).toHaveLength(hasGeneration ? 2 : 1));
+    await vi.waitFor(() => expect(frames).toHaveLength(1));
 
     if (hasGeneration) {
       runtime.pairing.generation = "generation-b";
@@ -557,8 +547,7 @@ test.each([true, false])(
     }
     runtime.broadcastVoiceWakeChanged(["retired"]);
     if (hasGeneration) {
-      runtime.broadcastVoiceWakeRoutingChanged({ ...routing, updatedAtMs: 2 });
-      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(4));
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     } else {
       await vi.waitFor(() => expect(client.invalidated).toBe(true));
       expect(send).not.toHaveBeenCalled();
@@ -566,11 +555,8 @@ test.each([true, false])(
 
     expect(frames.map((frame) => JSON.parse(frame))).toEqual([
       { type: "event", event: "voicewake.changed", payload: { triggers: ["openclaw"] } },
-      ...(hasGeneration
-        ? [{ type: "event", event: "voicewake.routing.changed", payload: { config: routing } }]
-        : []),
     ]);
-    expect(broadcast).toHaveBeenCalledTimes(hasGeneration ? 4 : 2);
+    expect(broadcast).toHaveBeenCalledTimes(2);
   },
 );
 

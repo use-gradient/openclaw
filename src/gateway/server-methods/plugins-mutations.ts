@@ -1,6 +1,5 @@
 import {
   validatePluginsInstallParams,
-  validatePluginsRefreshParams,
   validatePluginsReloadParams,
   validatePluginsSetEnabledParams,
   validatePluginsUninstallParams,
@@ -20,7 +19,6 @@ import {
 import { ManagedPluginLifecycleError } from "../../plugins/management-lifecycle-error.js";
 import {
   installManagedPlugin,
-  refreshManagedPlugins,
   reloadManagedPlugin,
   setManagedPluginEnabled,
 } from "../../plugins/management-mutations.js";
@@ -133,11 +131,6 @@ function lifecycleHandler<T>(
 }
 
 export const pluginMutationHandlers: GatewayRequestHandlers = {
-  "plugins.refresh": lifecycleHandler(
-    "plugins.refresh",
-    validatePluginsRefreshParams,
-    (_params, lifecycle) => refreshManagedPlugins(lifecycle),
-  ),
   "plugins.reload": lifecycleHandler(
     "plugins.reload",
     validatePluginsReloadParams,

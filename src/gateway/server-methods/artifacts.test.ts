@@ -96,7 +96,7 @@ function createResponder() {
 
 const artifactConfig = { agents: { entries: { main: {} } } };
 
-type ArtifactMethod = "artifacts.list" | "artifacts.get" | "artifacts.download";
+type ArtifactMethod = "artifacts.list" | "artifacts.download";
 type ArtifactHandlerOptions = {
   id?: string;
   context?: unknown;
@@ -130,10 +130,6 @@ async function listArtifacts(
   options: ArtifactHandlerOptions = {},
 ) {
   return await invokeArtifactHandler("artifacts.list", params, options);
-}
-
-async function getArtifact(params: Record<string, unknown>, options: ArtifactHandlerOptions = {}) {
-  return await invokeArtifactHandler("artifacts.get", params, options);
 }
 
 async function downloadArtifact(
@@ -184,7 +180,6 @@ describe("artifacts RPC handlers", () => {
     });
     expect(expired).not.toHaveProperty("localPath");
     const selected = { ...query, artifactId: initial.id };
-    expect(expectOkPayload((await getArtifact(selected)).calls)).toEqual({ artifact: expired });
     expect((await downloadArtifact(selected)).calls[0]).toMatchObject({
       ok: false,
       error: {
@@ -233,7 +228,7 @@ describe("artifacts RPC handlers", () => {
       title: "data-url.bin",
     },
     { data: "", sizeBytes: 0, title: "untyped.bin" },
-  ])("lists, gets, and downloads the zero-byte $title artifact", async (block) => {
+  ])("lists and downloads the zero-byte $title artifact", async (block) => {
     mockedMessages([{ role: "assistant", content: [block], __openclaw: { seq: 2 } }]);
     const artifact = expectFirstArtifact(
       (await listArtifacts({ sessionKey: "agent:main:main" })).calls,
@@ -242,10 +237,6 @@ describe("artifacts RPC handlers", () => {
     const expected = { id: artifactId, sizeBytes: 0, download: { mode: "bytes" } };
     expect(artifact).toMatchObject(expected);
     expect(artifact).not.toHaveProperty("data");
-    const get = await getArtifact({ sessionKey: "agent:main:main", artifactId });
-    const getPayload = expectOkPayload(get.calls) as { artifact?: Record<string, unknown> };
-    expect(getPayload.artifact).toMatchObject(expected);
-    expect(getPayload.artifact).not.toHaveProperty("data");
     const download = await downloadArtifact({ sessionKey: "agent:main:main", artifactId });
     const payload = expectOkPayload(download.calls) as { artifact?: Record<string, unknown> };
     expectFields(payload, { encoding: "base64", data: "" });
@@ -334,7 +325,7 @@ describe("artifacts RPC handlers", () => {
     const missingScope = await listArtifacts({}, { id: "5" });
     expectFields(expectErrorDetails(missingScope.calls), { type: "artifact_query_unsupported" });
 
-    const notFound = await getArtifact(
+    const notFound = await downloadArtifact(
       { sessionKey: "agent:main:main", artifactId: "artifact_missing" },
       { id: "6" },
     );

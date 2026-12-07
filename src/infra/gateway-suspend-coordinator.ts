@@ -358,37 +358,6 @@ type HandoffRefusal = {
   };
 };
 
-/** Late final writes share the original 30-second drain budget, never its cleanup grace. */
-export async function requestGatewaySuspendHandoff(
-  params: Parameters<typeof armGatewaySuspendHandoff>[0] & { assertCurrent: () => void },
-): Promise<ReturnType<typeof armGatewaySuspendHandoff>> {
-  params.assertCurrent();
-  const initial = armGatewaySuspendHandoff(params);
-  if (initial.ok || !initial.error.details?.terminalPersistence) {
-    return initial;
-  }
-  const held = COORDINATOR_STATE.current;
-  if (!held?.drain) {
-    return initial;
-  }
-  while (
-    COORDINATOR_STATE.current === held &&
-    params.owner.isCurrent() &&
-    (held.inspect?.getTerminalPersistence?.() ?? 0) > 0
-  ) {
-    const remainingMs =
-      Math.min(held.expiresAtMs - held.nowMs(), held.deadlineAtMs - performance.now()) - 15_000;
-    if (remainingMs <= 0) {
-      break;
-    }
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, Math.min(250, remainingMs));
-    });
-  }
-  params.assertCurrent();
-  return armGatewaySuspendHandoff(params);
-}
-
 function handoffRefusal(
   held: HeldGatewaySuspension,
   owner: GatewaySuspendHandoffOwner,

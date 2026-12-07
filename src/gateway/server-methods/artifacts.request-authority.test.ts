@@ -62,7 +62,7 @@ afterEach(() => {
   resetGatewayWorkAdmission();
 });
 
-const methods = ["artifacts.list", "artifacts.get", "artifacts.download"] as const;
+const methods = ["artifacts.list", "artifacts.download"] as const;
 type Method = (typeof methods)[number];
 const changes = ["request canceled", "opaque guard refused", "reconnected"] as const;
 type Change = (typeof changes)[number];

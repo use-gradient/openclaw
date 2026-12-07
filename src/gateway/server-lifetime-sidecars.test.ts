@@ -316,54 +316,6 @@ describe("gateway lifetime sidecars", () => {
     }
   });
 
-  test("owns and joins GitHub publication recovery when worker placement is unavailable", async () => {
-    const { clock, scheduler, owner, attach } = sidecarFixture();
-    const entered = createDeferred();
-    const release = createDeferred();
-    const reconcileGitHubPublications = vi
-      .fn(async () => {})
-      .mockImplementationOnce(async () => {})
-      .mockImplementationOnce(() => {
-        entered.resolve();
-        return release.promise;
-      });
-    const checkpoint = new MessageChannel();
-    const warn = vi.fn();
-    vi.spyOn(secretStore, "getSecretStoreExpiryDeadline").mockReturnValue(null);
-    vi.spyOn(secretStore, "purgeExpiredSecretStoreEntries").mockResolvedValue(0);
-
-    await attach({ logWarning: warn, reconcileGitHubPublications });
-    let scheduled: void | Promise<void> = undefined;
-    let stopping: Promise<void> | undefined;
-    try {
-      await clock.wake();
-      expect(reconcileGitHubPublications).toHaveBeenCalledOnce();
-
-      scheduled = clock.advanceBy(60_000);
-      await entered.promise;
-      await clock.advanceBy(3 * 60_000);
-      expect(reconcileGitHubPublications).toHaveBeenCalledTimes(2);
-      const stopped = vi.fn();
-      stopping = owner.stop().then(stopped);
-      await nextTurn(checkpoint);
-      expect(stopped).not.toHaveBeenCalled();
-      release.reject(new Error("synthetic publication recovery failure"));
-      await Promise.all([scheduled, stopping]);
-      expect(stopped).toHaveBeenCalledOnce();
-      expect(warn).toHaveBeenCalledWith("GitHub publication recovery failed; will retry.");
-
-      await clock.advanceBy(60_000);
-      expect(reconcileGitHubPublications).toHaveBeenCalledTimes(2);
-    } finally {
-      checkpoint.port1.close();
-      checkpoint.port2.close();
-      release.resolve();
-      await Promise.allSettled([scheduled, stopping]);
-      await owner.stop();
-      await scheduler.stop();
-    }
-  });
-
   test("attaches and retires authorization lifecycles with the Gateway", async () => {
     const { owner, attach } = sidecarFixture();
     const context: Pick<

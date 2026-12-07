@@ -21,12 +21,7 @@ import { AsyncWorkScope, getAsyncWorkSignal } from "../shared/async-work-scope.j
 import { canSelectQuestion } from "./question-access.js";
 import type { GatewayRequestContext, GatewayRequestOptions } from "./server-methods/types.js";
 
-const SUSPEND_CONTROL_METHODS = new Set([
-  "gateway.suspend.prepare",
-  "gateway.suspend.status",
-  "gateway.suspend.resume",
-  "gateway.suspend.handoff",
-]);
+const SUSPEND_CONTROL_METHODS = new Set(["gateway.suspend.prepare", "gateway.suspend.resume"]);
 
 export function isGatewayRootlessRequestAllowed(method: string): boolean {
   return (

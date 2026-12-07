@@ -5,7 +5,6 @@ import {
   type DiagnosticEventPayload,
 } from "../../infra/diagnostic-events.js";
 import { createDeferredCore } from "../../shared/deferred.js";
-import { drainNodePendingWork, enqueueNodePendingWork } from "../node-pending-work.js";
 import { captureNodeWakeLifecycle, releaseNodeWakeLifecycle } from "../node-wake-state.js";
 import { getNodeWakeStateSnapshot, seedNodeWakeState } from "../node-wake-state.test-support.js";
 import { registerGatewayPolicyResponse } from "../server/ws-policy-close.js";

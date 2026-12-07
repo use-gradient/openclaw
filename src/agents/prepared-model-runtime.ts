@@ -490,7 +490,6 @@ const modelRuntimeRecovery = createPreparedModelRuntimeRecovery({
   captureLifetime: captureModelRuntimeLifetime,
   publish: refreshPreparedModelRuntimeSnapshots,
 });
-export const recoverPreparedModelRuntimeCatalogWorker = modelRuntimeRecovery.recoverCatalog;
 export const ensureGatewayPreparedModelRuntimeReady = modelRuntimeRecovery.ensureReady;
 const remoteCatalogPublication = configuredRefresh.createRemoteCatalogPublication({
   ...preparedModelRuntimeLeaseContext,

@@ -11,7 +11,6 @@ import {
 } from "../infra/device-pairing-node.js";
 import { getPairedDevice, listDevicePairing } from "../infra/device-pairing.js";
 import { NODE_MCP_TOOLS_CALL_COMMAND } from "../infra/node-commands.js";
-import { resolveNodeIdFromNodeList } from "../shared/node-resolve.js";
 import {
   GATEWAY_CLIENT_MODES,
   GATEWAY_CLIENT_NAMES,
@@ -290,12 +289,7 @@ describe("gateway node pairing authorization", () => {
       return ws;
     }
 
-    async function approveRenameAndReject(
-      ws: WebSocket,
-      nodeId: string,
-      requestId: string,
-      displayName: string,
-    ) {
+    async function approveAndReject(ws: WebSocket, nodeId: string, requestId: string) {
       const approved = await rpcReq(ws, "node.pair.approve", { requestId });
       expect(approved).toMatchObject({
         ok: true,
@@ -304,8 +298,6 @@ describe("gateway node pairing authorization", () => {
       await expect(findPairedNode(nodeId)).resolves.toMatchObject({
         commands: [NODE_MCP_TOOLS_CALL_COMMAND],
       });
-      expect((await rpcReq(ws, "node.rename", { nodeId, displayName })).ok).toBe(true);
-      await expect(findPairedNode(nodeId)).resolves.toMatchObject({ displayName });
       const next = await requestMacNode({
         nodeId,
         commands: [],
@@ -318,18 +310,11 @@ describe("gateway node pairing authorization", () => {
       );
     }
 
-    test("denies non-admin cross-device list, approve, reject, and rename", async () => {
+    test("denies non-admin cross-device list, approve, and reject", async () => {
       const approveVictimId = "node-cross-device-approve-victim";
       const approveRequest = await requestVictimNodeSurface(approveVictimId);
       const rejectVictimId = "node-cross-device-reject-victim";
       const rejectRequest = await requestVictimNodeSurface(rejectVictimId);
-      const renameVictimId = "node-cross-device-rename-victim";
-      const renameRequest = await requestVictimNodeSurface(renameVictimId);
-      requireApprovedPairing(
-        await approveNodePairing(renameRequest.request.requestId, {
-          callerScopes: pairingScopes,
-        }),
-      );
 
       const ws = await openDeviceTokenSession({
         name: "node-cross-device-attacker",
@@ -355,15 +340,6 @@ describe("gateway node pairing authorization", () => {
         expect((await listNodePairing()).pending).toContainEqual(
           expect.objectContaining({ nodeId: rejectVictimId }),
         );
-        expect(
-          await rpcReq(ws, "node.rename", {
-            nodeId: renameVictimId,
-            displayName: "attacker rename",
-          }),
-        ).toMatchObject({ ok: false, error: { message: "node rename denied" } });
-        await expect(findPairedNode(renameVictimId)).resolves.not.toMatchObject({
-          displayName: "attacker rename",
-        });
       } finally {
         ws.close();
       }
@@ -399,72 +375,13 @@ describe("gateway node pairing authorization", () => {
         } else {
           expect(listed.payload?.pending).toContainEqual(expect.objectContaining({ nodeId }));
         }
-        await approveRenameAndReject(
+        await approveAndReject(
           ws,
           nodeId,
           mode === "shared" ? `  ${request.requestId}  ` : request.requestId,
-          `${mode} renamed`,
         );
       } finally {
         ws.close();
-      }
-    });
-
-    test("projects an operator rename immediately and after the node reconnects", async () => {
-      const pairedNode = await pairNode("node-rename-projection");
-      await approveSurface(
-        {
-          nodeId: pairedNode.identity.deviceId,
-          displayName: "Approval Name",
-          commands: [],
-        },
-        ["operator.pairing"],
-      );
-
-      const controlWs = await openTrackedWs(getStarted().port);
-      let nodeClient: Awaited<ReturnType<typeof connectGatewayClient>> | undefined;
-      try {
-        await connectOk(controlWs, { token: "secret" });
-        nodeClient = await connectNodeClient(getStarted().port, pairedNode.identity, {
-          displayName: "Live Name",
-        });
-
-        const renamed = await rpcReq(controlWs, "node.rename", {
-          nodeId: pairedNode.identity.deviceId,
-          displayName: "Operator Name",
-        });
-        expect(renamed.ok).toBe(true);
-
-        const readNodes = async () => {
-          const listed = await listNodes(controlWs);
-          expect(listed.ok, JSON.stringify(listed.error)).toBe(true);
-          return listed.payload?.nodes ?? [];
-        };
-        const readConnectedNode = async () =>
-          (await readNodes()).find((entry) => entry.nodeId === pairedNode.identity.deviceId);
-        const expected = { displayName: "Operator Name", connected: true };
-        expect(await readConnectedNode()).toMatchObject(expected);
-        const listedNodes = await readNodes();
-        expect(resolveNodeIdFromNodeList(listedNodes, "Operator Name")).toBe(
-          pairedNode.identity.deviceId,
-        );
-        expect(() => resolveNodeIdFromNodeList(listedNodes, "Live Name")).toThrow(
-          "unknown node: Live Name",
-        );
-        const described = await rpcReq<NodeDiagnostics>(controlWs, "node.describe", {
-          nodeId: pairedNode.identity.deviceId,
-        });
-        expect(described.payload).toMatchObject(expected);
-
-        await nodeClient.stopAndWait();
-        nodeClient = undefined;
-        nodeClient = await connectNodeClient(getStarted().port, pairedNode.identity, {
-          displayName: "Replacement Live Name",
-        });
-        expect(await readConnectedNode()).toMatchObject(expected);
-      } finally {
-        await nodeClient?.stopAndWait();
-        controlWs.close();
       }
     });
   });

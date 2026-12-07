@@ -36,7 +36,6 @@ import { sqliteWorkerPreloadEnv } from "../infra/sqlite-worker-preload.test-supp
 import * as workerCpu from "../infra/worker-cpu.js";
 import * as logging from "../logging/subsystem.js";
 import { runExec } from "../process/exec.js";
-import * as spawnBroker from "../process/spawn-broker/context.js";
 import {
   activateSecretsRuntimeSnapshotWithSource,
   getActiveSecretsRuntimeSnapshot,
@@ -188,12 +187,6 @@ it.for([
   async ({ outcome, agentId }, { signal }) => {
     const checkHostJournalReads = outcome === "recover";
     let recoverySource: OpenClawConfig | undefined;
-    const nativeBroker = process.platform === "linux" && !process.versions.bun;
-    const brokerExpected =
-      nativeBroker ||
-      (process.platform !== "win32" &&
-        !process.versions.bun &&
-        ["recover", "shutdown", "shutdown-preparation"].includes(outcome));
     testState.agentsConfig = { ownership: "explicit", entries: { main: {}, worker: {} } };
     testState.agentConfig = { systemAgent: { agentId: "main" } };
     const recoverySecret = "synthetic-startup-recovery-secret";
@@ -294,8 +287,6 @@ it.for([
     const dispatched = createDeferredCore();
     let sessionPrepared = false;
     let preparationParent: number | undefined;
-    let brokerPid: number | undefined;
-    let inspectionAliveAtBrokerClose: boolean | undefined;
     const nativeWorkers = new Map<number, Worker>();
     const createWorker = workerCpu.createCpuTrackedWorker;
     vi.spyOn(workerCpu, "createCpuTrackedWorker").mockImplementation((...args) => {
@@ -318,26 +309,6 @@ it.for([
         return false;
       }
     };
-    const startBroker = spawnBroker.startGatewaySpawnBroker;
-    vi.spyOn(spawnBroker, "startGatewaySpawnBroker").mockImplementation(async (options) => {
-      const broker = await startBroker(options);
-      brokerPid = broker?.pid;
-      if (broker && (outcome === "shutdown" || outcome === "shutdown-preparation")) {
-        const close = broker.close.bind(broker);
-        vi.spyOn(broker, "close").mockImplementation(async () => {
-          try {
-            const marker = outcome === "shutdown" ? enteredPath : pause!.preparationEnteredPath;
-            // Failed preparation may never create its marker; preserve the primary error.
-            if (fs.existsSync(marker)) {
-              inspectionAliveAtBrokerClose = inspectionAlive(marker);
-            }
-          } finally {
-            await close();
-          }
-        });
-      }
-      return broker;
-    });
     if (outcome === "recover" || outcome === "superseded") {
       const session = await import("./server-startup-session-migration.js");
       const prepare = session.prepareGatewayStartupSessions;
@@ -383,7 +354,6 @@ it.for([
     let server: Awaited<ReturnType<typeof startTestGatewayServer>> | undefined;
     let inspectionSettled: Promise<unknown> | undefined;
     let waitForHealthyAgent = (): Promise<void> | undefined => undefined;
-    let suppliedBroker: Awaited<ReturnType<typeof spawnBroker.startGatewaySpawnBroker>>;
     let unadoptedPortClaim: TestPortClaim | undefined;
     let chatClient: Awaited<ReturnType<typeof connectWebchatClient>> | undefined;
     try {
@@ -409,21 +379,10 @@ it.for([
         inspectionSettled = admission.pendingPreparation;
         waitForHealthyAgent = () =>
           admission.waitForAgentPreparation(healthyAgentId, { env, signal });
-        // Other Unix hosts exercise the broker context without pretending their OS is Linux.
-        if (brokerExpected && !nativeBroker) {
-          suppliedBroker = await spawnBroker.startGatewaySpawnBroker({
-            onReady: () => {},
-            onStartupFailure: (message) => {
-              throw new Error(message);
-            },
-          });
-        }
-        return spawnBroker.runWithSpawnBroker(suppliedBroker, () => {
-          unadoptedPortClaim = undefined;
-          return startTestGatewayServer(portClaim, {
-            bind: "loopback",
-            auth: { mode: "none" },
-          });
+        unadoptedPortClaim = undefined;
+        return startTestGatewayServer(portClaim, {
+          bind: "loopback",
+          auth: { mode: "none" },
         });
       }).then((started) => {
         server = started;
@@ -440,9 +399,6 @@ it.for([
       }
       server = await startup;
       await server.startupSettled;
-      if (brokerExpected) {
-        expect(brokerPid).toBeTypeOf("number");
-      }
       expect((await probeGateway(port, "/healthz")).status).toBe(200);
       if (outcome === "corrupt") {
         // Gateway startup can settle before background integrity inspection does.
@@ -539,11 +495,6 @@ it.for([
         expect(fs.existsSync(preparationEnteredPath)).toBe(true);
         expect(fs.existsSync(pause!.preparationReleasePath)).toBe(false);
         await withinTest(server.close(), AbortSignal.timeout(5_000));
-        await suppliedBroker?.close();
-        if (brokerExpected) {
-          expect(inspectionAliveAtBrokerClose).toBe(false);
-          expect(() => process.kill(brokerPid!, 0)).toThrow();
-        }
         expect(fs.existsSync(pause!.preparationReleasePath)).toBe(false);
         expect(inspectionAlive(preparationEnteredPath)).toBe(false);
         expect(fs.readFileSync(agentPath).equals(agentBytes), agentPath).toBe(true);
@@ -613,7 +564,7 @@ it.for([
           ]),
           signal,
         );
-        expect(preparationParent).toBe(brokerExpected ? brokerPid : process.pid);
+        expect(preparationParent).toBe(process.pid);
         expect(refusal()).toMatchObject({
           code: "agent-database-inspection-pending",
         });
@@ -649,11 +600,6 @@ it.for([
         }
       } else if (outcome === "shutdown") {
         await server.close();
-        await suppliedBroker?.close();
-        if (brokerExpected) {
-          expect(inspectionAliveAtBrokerClose).toBe(false);
-          expect(() => process.kill(brokerPid!, 0)).toThrow();
-        }
         expect(fs.existsSync(releasePath)).toBe(false);
         const pid = Number(fs.readFileSync(enteredPath, "utf8"));
         expect(() => process.kill(pid, 0)).toThrow();
@@ -673,11 +619,7 @@ it.for([
           }
           await server?.close();
         } finally {
-          try {
-            await suppliedBroker?.close();
-          } finally {
-            await unadoptedPortClaim?.release();
-          }
+          await unadoptedPortClaim?.release();
         }
       })();
       await pendingFixtureCleanup;

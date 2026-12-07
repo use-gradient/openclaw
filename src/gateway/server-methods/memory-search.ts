@@ -260,14 +260,6 @@ async function searchMemory(options: GatewayRequestHandlerOptions, assertCurrent
 
 /** Operator-scoped search over the active agent memory index. */
 export const memorySearchHandlers: GatewayRequestHandlers = {
-  "memory.get": async (options) => {
-    const { memoryProviderHandlers } = await import("./memory-provider.js");
-    await memoryProviderHandlers["memory.get"](options);
-  },
-  "memory.status": async (options) => {
-    const { memoryProviderHandlers } = await import("./memory-provider.js");
-    await memoryProviderHandlers["memory.status"](options);
-  },
   "memory.search": (options) => searchMemory(options),
   "memory.search.owner": async (options) => {
     const expectedOwnerId = options.params?.expectedOwnerId;

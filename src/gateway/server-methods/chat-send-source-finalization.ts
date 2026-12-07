@@ -15,7 +15,6 @@ import {
   extractAssistantDisplayText,
   hasAssistantDisplayMediaContent,
   hasManagedOutgoingAssistantContent,
-  hasVisibleAssistantFinalMessage,
   stripManagedOutgoingAssistantContentBlocks,
   type AssistantDisplayContentBlock,
 } from "./chat-assistant-content.js";
@@ -66,9 +65,7 @@ type ChatSendAgentReplyFinalization =
   | { kind: "delivered"; hasSourceReplyTranscriptMirror: boolean }
   | { kind: "dropped"; reason: "no-visible-content" };
 
-export function createChatSendLateReplyFinalizer(
-  params: Omit<ChatSendReplyFinalizationParams, "emitFirstAssistantServerTiming">,
-) {
+export function createChatSendLateReplyFinalizer(params: ChatSendReplyFinalizationParams) {
   const sourceIsCurrent = params.terminalEntry
     ? captureChatAbortRegistrationGuard([
         { runId: params.session.clientRunId, entry: params.terminalEntry },
@@ -107,7 +104,6 @@ export function createChatSendLateReplyFinalizer(
           const noticeResult = await finalizeChatSendAgentReplyPayloads({
             ...params,
             terminalEntry: broadcastParams.terminalEntry,
-            emitFirstAssistantServerTiming: () => {},
             inputs: queueNotices.map((payload) => ({ kind: "raw", payload })),
             isCurrent,
             session: { ...session, clientRunId: runId },
@@ -132,7 +128,6 @@ export function createChatSendLateReplyFinalizer(
       const result = await finalizeChatSendAgentReplyPayloads({
         ...params,
         terminalEntry: broadcastParams.terminalEntry,
-        emitFirstAssistantServerTiming: () => {},
         inputs: payloads.map((payload) => ({ kind: "raw", payload })),
         isCurrent,
         session: { ...session, clientRunId: runId },
@@ -259,7 +254,7 @@ async function finalizeChatSendAgentReplyPayloads(
     isCurrent?: () => boolean;
   },
 ): Promise<ChatSendAgentReplyFinalization> {
-  const { context, emitFirstAssistantServerTiming, session } = params;
+  const { context, session } = params;
   const { agentId, backingSessionId, clientRunId, sessionKey, sessionLoadOptions } = session;
   let hasRuntimeOwnedReply = false;
   const inputs = params.inputs.flatMap((input) => {
@@ -477,9 +472,6 @@ async function finalizeChatSendAgentReplyPayloads(
     if (!params.suppressFinal) {
       if (!authorizeDelivery("broadcast")) {
         return { kind: "dropped", reason: "no-visible-content" };
-      }
-      if (hasVisibleAssistantFinalMessage(message)) {
-        emitFirstAssistantServerTiming();
       }
       if (params.publishMessage) {
         authorityTransferred = params.publishMessage(message, deliveryAuthorized, release);

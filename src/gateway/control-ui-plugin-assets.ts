@@ -54,7 +54,6 @@ type BrowserPluginState = {
   build?: BrowserBuild;
   revisions: Map<string, BrowserBuild>;
   diagnostic?: PluginControlUiDiagnostic;
-  activations: WeakMap<object, PluginControlUiActivation>;
   initialized: boolean;
 };
 
@@ -72,7 +71,6 @@ function pluginState(record: PluginRecord): BrowserPluginState {
   if (!state) {
     state = {
       revisions: new Map(),
-      activations: new WeakMap(),
       initialized: false,
     };
     browserPluginStates.set(record, state);
@@ -333,7 +331,7 @@ export function listControlUiPluginCatalog(): Promise<PluginsControlUiCatalog> {
 
 /** A receipt is an observation by one live browser connection, never activation authority. */
 export function reportControlUiPluginActivation(
-  client: object,
+  _client: object,
   report: PluginControlUiActivation,
 ): boolean {
   const registry = getActiveBrowserRegistry();
@@ -349,26 +347,7 @@ export function reportControlUiPluginActivation(
   ) {
     return false;
   }
-  state.activations.set(client, { ...report });
   return true;
-}
-
-export function listControlUiPluginActivations(
-  client: object,
-  pluginId?: string,
-): PluginControlUiActivation[] {
-  const registry = getActiveBrowserRegistry();
-  return (registry ? browserOwners(registry) : []).flatMap((record) => {
-    const state = browserPluginStates.get(record);
-    const report = state?.activations.get(client);
-    return report &&
-      (!pluginId || pluginId === record.id) &&
-      isControlUiPluginAllowed(record) &&
-      state?.build &&
-      state.build.module.revision === report.revision
-      ? [report]
-      : [];
-  });
 }
 
 /** Authorized content-addressed snapshots stay in the private browser cache across grant renewal. */

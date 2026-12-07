@@ -9,17 +9,11 @@ import {
   type HostedWorkerEndpoint,
   type HostedWorkerStart,
 } from "./shared-worker-host-endpoint.js";
-import type {
-  SharedWorkerHostKind,
-  SharedWorkerHostReply,
-  SharedWorkerHostRequest,
-} from "./shared-worker-host.types.js";
+import type { SharedWorkerHostReply, SharedWorkerHostRequest } from "./shared-worker-host.types.js";
 import { serveWorkerMemorySamples } from "./worker-memory.js";
 
 // Static specifiers let the bundler place every hosted module in this host's shared graph.
-const hostedModules: Record<SharedWorkerHostKind, () => Promise<unknown>> = {
-  "plugin-model-catalog-read": () => import("../agents/plugin-model-catalog-read.worker.js"),
-};
+const hostedModules: Partial<Record<string, () => Promise<unknown>>> = {};
 
 if (!parentPort || !isRecord(workerData) || !(workerData.control instanceof MessagePort)) {
   throw new Error("Shared worker host requires its control port");
@@ -40,7 +34,11 @@ const endpoints = new Map<number, HostedWorkerEndpoint>();
 const reply = (message: SharedWorkerHostReply) => control.postMessage(message, []);
 
 async function startEndpoint(request: Extract<SharedWorkerHostRequest, { type: "attach" }>) {
-  const loaded = await hostedModules[request.kind]();
+  const load = hostedModules[request.kind as string];
+  if (!load) {
+    throw new Error(`Shared worker host has no module ${String(request.kind)}`);
+  }
+  const loaded = await load();
   const start = isRecord(loaded) ? loaded.startHostedWorker : undefined;
   if (typeof start !== "function") {
     throw new Error(`Hosted module ${request.kind} does not export its endpoint start`);

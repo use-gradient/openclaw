@@ -3,7 +3,6 @@ import { promisify } from "node:util";
 import { afterEach, expect, it } from "vitest";
 import { createTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { drainGlobalSingletonLifecycleState } from "../shared/global-singleton.js";
-import { drainAgentDatabaseResources } from "../state/openclaw-agent-db-resources.js";
 import { resolveTestNodeExecPath } from "../test-utils/node-process.js";
 import { runClientCredentialOperationAsync } from "./client-credential-async.js";
 import { resolveClientCredentialStorePath } from "./client-credential-paths.js";
@@ -110,8 +109,8 @@ it.each([
     expect(observed.after).toEqual(observed.before);
   }
   if (operation === "damage") {
-    // The identity remains readable; drainage must force full schema admission.
-    await drainAgentDatabaseResources({ path: databasePath }, async () => {});
+    // The identity remains readable under cached admission; a fresh process admits the full schema.
+    await drainGlobalSingletonLifecycleState();
   }
   if (error) {
     await expect(read()).rejects.toThrow(error);

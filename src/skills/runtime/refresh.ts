@@ -1,15 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isDeepStrictEqual } from "node:util";
-import { getFsSafeNativeConfig } from "@openclaw/fs-safe/config";
 import { getAgentWorkspaceAccess } from "../../agents/workspace-access.js";
 import { getRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { throwSettledAggregate } from "../../infra/error-graph-internal.js";
 import { observeOwnedDirectory } from "../../infra/owned-directory-observation.js";
 import { isPathInside } from "../../infra/path-guards.js";
-import { runtimeProcessEntrypoints } from "../../infra/runtime-process-entrypoints.js";
-import { resolveRuntimeWorkerUrl } from "../../infra/runtime-worker-url.js";
-import { WorkerTaskPool } from "../../infra/worker-task-pool.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import type { PluginMetadataSnapshot } from "../../plugins/plugin-metadata-snapshot.types.js";
 import { resolveGlobalSingleton } from "../../shared/global-singleton.js";
@@ -17,7 +13,10 @@ import { getOrCreatePromise } from "../../shared/lazy-promise.js";
 import type { readWorkspaceSkillStatusFacts } from "../discovery/status-files.js";
 import type { Skill } from "../loading/skill-contract.js";
 import { resolveSkillDiscoveryLimits } from "../loading/skill-root-discovery.js";
-import type { SkillSnapshotProjectionInput } from "../loading/skill-snapshot-projection.js";
+import {
+  buildSkillSnapshotProjection,
+  type SkillSnapshotProjectionInput,
+} from "../loading/skill-snapshot-projection.js";
 import {
   splitSkillSourcePlan,
   type WorkspaceSkillSourcePlanOptions,
@@ -28,20 +27,16 @@ import type {
   WorkspaceSkillSources,
 } from "../loading/workspace-skill-sources.types.js";
 import { SKILLS_DISCOVERY_KEY, type SkillSnapshot } from "../types.js";
-import { createSkillsFilesystemOperations } from "./discovery-filesystem.js";
 import {
   captureSkillsDiscoveryEnvironment,
-  type SkillsDiscoveryEnvironment,
-  type SkillsDiscoveryInput,
+  captureSkillsSourcePlanInput,
+  prepareResourceRootIdentity,
+  resolveSkillsSourcePlan,
+  scanSkillSources,
   type SkillsDiscoveryResult,
-  type SkillsDiscoveryOutput,
   type SkillsDiscoverySourceSelection,
   type SkillsSourcePlanInput,
-} from "./discovery-worker-contract.js";
-import {
-  captureSkillsSourcePlanInput,
-  type SkillsWatcherParams,
-} from "./discovery-worker-input.js";
+} from "./discovery.js";
 import {
   closeRemoteSkillsWatchers,
   disposeRemoteSkillsWatcher,
@@ -54,6 +49,15 @@ import {
   resetSkillsRefreshStateForTest,
 } from "./refresh-state.js";
 import { prepareSkillReadIndex } from "./skill-read-index.js";
+export {
+  prepareSandboxFsContext,
+  prepareSandboxFsPath,
+  prepareSandboxMounts,
+  prepareSandboxMountSources,
+  prepareSkillResourceRoot,
+  runSkillLibraryFilesystemTask,
+  syncSkillsFilesystem,
+} from "./discovery-filesystem.js";
 export { registerSkillsChangeListener } from "./refresh-state.js";
 
 const log = createSubsystemLogger("gateway/skills");
@@ -63,7 +67,6 @@ const MAX_SOURCES = 128;
 type Source = {
   selection: SkillsDiscoverySourceSelection;
   workspaceDir: string;
-  environment: SkillsDiscoveryEnvironment;
   watch: boolean;
   dirty: boolean;
   sources?: WorkspaceSkillSources;
@@ -78,7 +81,6 @@ type DiscoveryState = {
   catalog: Map<string, Skill>;
   sources: Map<string, Source>;
   plans: Map<string, Promise<{ plan: WorkspaceSkillSourcePlan; input: SkillsSourcePlanInput }>>;
-  pool?: WorkerTaskPool<SkillsDiscoveryInput, SkillsDiscoveryOutput>;
   refreshTimer?: ReturnType<typeof setTimeout>;
   pending?: Promise<void>;
   closing?: Promise<void>;
@@ -120,30 +122,15 @@ function shareCatalogSkill(skill: Skill): Skill {
   return skill;
 }
 
-function pool() {
-  return (state.pool ??= runInDiscoveryContext(
-    () =>
-      new WorkerTaskPool({
-        workerUrl: resolveRuntimeWorkerUrl(runtimeProcessEntrypoints.skillsDiscovery),
-        workerClass: "singleton",
-      }),
-  ));
-}
-
-export const {
-  prepareSkillResourceRoot,
-  prepareSandboxMounts,
-  prepareSandboxMountSources,
-  runSkillLibraryFilesystemTask,
-  syncSkillsFilesystem,
-  prepareSandboxFsContext,
-  prepareSandboxFsPath,
-} = createSkillsFilesystemOperations(async () => {
-  if (state.closing) {
-    await state.closing;
-  }
-  return pool();
-});
+export type SkillsWatcherParams = {
+  workspaceDir: string;
+  executionWorkspaceDir?: string;
+  executionWorkspaceFileHost?: "gateway";
+  config?: OpenClawConfig;
+  agentId?: string;
+  pluginMetadataSnapshot?: PluginMetadataSnapshot;
+  sourcePlan?: WorkspaceSkillSourcePlan;
+};
 
 function observeSource(source: Source) {
   // A read retains its selection, but passive observation follows the active config.
@@ -215,23 +202,9 @@ function scanDirtySources(): Promise<void> {
       }
       let results: SkillsDiscoveryResult[];
       try {
-        const response = await pool().run(
-          {
-            kind: "scan",
-            nativeMode: getFsSafeNativeConfig().mode,
-            requests: selected.map(([key, source]) => ({
-              key,
-              environment: source.environment,
-              selection: source.selection,
-            })),
-            path: process.env.PATH,
-          },
-          { timeoutMs: 120_000 },
+        results = await scanSkillSources(
+          selected.map(([key, source]) => ({ key, selection: source.selection })),
         );
-        if (response.kind !== "scan") {
-          throw new Error("Unexpected Skills discovery response");
-        }
-        results = response.results;
       } catch (error) {
         for (const [key, source] of selected) {
           if (state.sources.get(key) !== source) {
@@ -337,7 +310,6 @@ async function registerSource(selection: SkillsDiscoverySourceSelection, watch?:
         selection.kind === "planned"
           ? selection.plan.input.workspaceDir
           : selection.request.sourcePlan.workspaceDir,
-      environment,
       watch: watch !== false,
       dirty: true,
       observations: new Map(),
@@ -389,7 +361,7 @@ export async function prepareLocalSkillSources(
   );
 }
 
-/** Compose roots on the same worker, reusing facts until its next completed scan. */
+/** Compose roots once, reusing the plan until the next completed scan replaces it. */
 export async function prepareSkillSourcePlan(
   workspaceDir: string,
   options: WorkspaceSkillSourcePlanOptions = {},
@@ -406,14 +378,7 @@ export async function prepareSkillSourcePlan(
       if (state.plans.size >= MAX_SOURCES) {
         state.plans.delete(state.plans.keys().next().value!);
       }
-      return pool()
-        .run({ kind: "plan", input }, { timeoutMs: 120_000 })
-        .then((result) => {
-          if (result.kind !== "plan") {
-            throw new Error("Unexpected Skills source plan response");
-          }
-          return { plan: result.plan, input };
-        });
+      return (async () => ({ plan: resolveSkillsSourcePlan(input), input }))();
     },
     { cacheRejections: false },
   );
@@ -422,48 +387,35 @@ export async function prepareSkillSourcePlan(
 export async function projectSkillSnapshot(
   input: SkillSnapshotProjectionInput,
 ): Promise<SkillSnapshot> {
-  const nativeMode = getFsSafeNativeConfig().mode;
   if (state.closing) {
     await state.closing;
   }
-  const result = await pool().run(
-    {
-      kind: "project",
-      input,
-      environment: captureSkillsDiscoveryEnvironment(),
-      nativeMode,
-    },
-    { timeoutMs: 120_000 },
+  const { resolvedSkills, discoverySkills, ...snapshot } = buildSkillSnapshotProjection(input);
+  const discoverable = new Set(discoverySkills);
+  const shared = new Map(
+    await Promise.all(
+      input.eligible.map(async ({ skill }) => {
+        const resourceRootIdentity = discoverable.has(skill)
+          ? await prepareResourceRootIdentity(skill)
+          : undefined;
+        return [skill, shareCatalogSkill({ ...skill, resourceRootIdentity })] as const;
+      }),
+    ),
   );
-  if (result.kind !== "project") {
-    throw new Error("Unexpected Skills projection response");
-  }
-  const skills = input.eligible.map(({ skill }, index) =>
-    shareCatalogSkill({ ...skill, resourceRootIdentity: result.resourceRoots[index] }),
-  );
-  const snapshot = {
-    ...result.snapshot,
-    resolvedSkills: result.resolvedIndices.map((index) => skills[index]!),
-    discoverySkills: result.discoveryIndices.map((index) => skills[index]!),
+  const projected = {
+    ...snapshot,
+    resolvedSkills: resolvedSkills!.map((skill) => shared.get(skill)!),
+    discoverySkills: discoverySkills!.map((skill) => shared.get(skill)!),
   };
-  prepareSkillReadIndex(snapshot);
-  return snapshot;
+  prepareSkillReadIndex(projected);
+  return projected;
 }
 
 export async function prepareSkillStatusFacts(
   input: Parameters<typeof readWorkspaceSkillStatusFacts>[0],
 ) {
-  if (state.closing) {
-    await state.closing;
-  }
-  const result = await pool().run(
-    { kind: "status", input, environment: captureSkillsDiscoveryEnvironment() },
-    { timeoutMs: 120_000 },
-  );
-  if (result.kind !== "status") {
-    throw new Error("Unexpected Skills status response");
-  }
-  return result.facts;
+  const statusFiles = await import("../discovery/status-files.js");
+  return statusFiles.readWorkspaceSkillStatusFacts(input);
 }
 
 async function registerSkillsWatcher(params: SkillsWatcherParams) {
@@ -478,7 +430,7 @@ async function registerSkillsWatcher(params: SkillsWatcherParams) {
   ]);
   if (!access?.loadSkills && !params.sourcePlan) {
     await disposeRemoteSkillsWatcher(watcherKey);
-    // Local discovery selects roots and reads them in one worker pass.
+    // Local discovery selects roots and reads them in one pass.
     return registerSource(
       {
         kind: "planned",
@@ -532,7 +484,7 @@ export async function ensureSkillsWatcher(params: SkillsWatcherParams): Promise<
   await publishRegisteredSource(await registerSkillsWatcher(params));
 }
 
-/** Explicit actions await a completed worker publication. */
+/** Explicit actions await a completed scan publication. */
 export async function refreshSkillsDiscovery(
   params: {
     workspaceDir?: string;
@@ -581,39 +533,27 @@ export async function refreshSkillsDiscovery(
   });
 }
 
-async function resetSkillsDiscoverySources(
-  retireWorker: boolean,
-  resetState = false,
-): Promise<void> {
+async function resetSkillsDiscoverySources(shutdown: boolean, resetState = false): Promise<void> {
   if (state.closing) {
     await state.closing;
-    // A concurrent shutdown must still retire the worker a source reset retained.
-    if (!retireWorker || !state.pool) {
+    // A concurrent reset already replaced every source; a shutdown still clears the catalog.
+    if (!shutdown) {
       return;
     }
   }
   clearTimeout(state.refreshTimer);
   state.refreshTimer = undefined;
-  // Config changes replace plans and subscriptions, not the healthy discovery worker.
-  // Its requests already carry their own environment and freshly selected source plan.
-  const activePool = retireWorker ? state.pool : undefined;
-  if (retireWorker) {
-    state.pool = undefined;
-  }
+  // Config changes replace plans and subscriptions; the shared catalog survives them.
   for (const source of state.sources.values()) {
     closeSource(source);
-    source.retiredBy = retireWorker ? "shutdown" : "refresh";
+    source.retiredBy = shutdown ? "shutdown" : "refresh";
   }
   state.sources.clear();
   state.plans.clear();
-  if (retireWorker) {
+  if (shutdown) {
     state.catalog.clear();
   }
-  state.closing = Promise.allSettled([
-    state.pending?.catch(() => {}),
-    activePool?.close(),
-    closeRemoteSkillsWatchers(),
-  ])
+  state.closing = Promise.allSettled([state.pending?.catch(() => {}), closeRemoteSkillsWatchers()])
     .then((results) => {
       if (resetState) {
         resetSkillsRefreshStateForTest();

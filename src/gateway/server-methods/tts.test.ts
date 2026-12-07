@@ -8,9 +8,7 @@ import { expectGatewayErrorResponse } from "./gateway-response.test-helpers.js";
 import { ttsHandlers } from "./tts.js";
 
 const mocks = vi.hoisted(() => ({
-  updateTtsPrefsAsync: vi.fn(async () => {}),
   getRuntimeConfig: vi.fn(() => ({})),
-  getSpeechProvider: vi.fn(),
   isTtsProviderConfiguredAsync: vi.fn(
     (_config: unknown, _provider: string | { id: string }) => true,
   ),
@@ -24,7 +22,6 @@ const mocks = vi.hoisted(() => ({
   ),
   resolveTtsSettingsSnapshot: vi.fn(),
   resolveTtsProviderOrder: vi.fn(() => ["openai"]),
-  resolveExplicitTtsOverridesAsync: vi.fn(() => ({})),
   resolveTtsConfig: vi.fn(() => ({ maxTextLength: 4096 })),
   synthesizeSpeech: vi.fn(async (): Promise<TtsSynthesisResult> => ({
     success: true,
@@ -33,12 +30,6 @@ const mocks = vi.hoisted(() => ({
     outputFormat: "mp3",
     fileExtension: ".mp3",
   })),
-  textToSpeech: vi.fn(),
-}));
-
-vi.mock("../../tts/tts-settings-write-worker.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../tts/tts-settings-write-worker.js")>()),
-  updateTtsPrefsAsync: mocks.updateTtsPrefsAsync,
 }));
 
 vi.mock("../../config/config.js", () => ({
@@ -48,7 +39,7 @@ vi.mock("../../config/config.js", () => ({
 
 vi.mock("../../tts/provider-registry.js", () => ({
   canonicalizeSpeechProviderId: vi.fn(),
-  getSpeechProvider: mocks.getSpeechProvider,
+  getSpeechProvider: vi.fn(),
   listSpeechProviders: mocks.listSpeechProviders,
 }));
 
@@ -66,12 +57,9 @@ vi.mock("../../tts/tts-settings.js", async (importOriginal) => ({
 vi.mock("../../tts/tts.js", () => ({
   isTtsProviderConfiguredAsync: mocks.isTtsProviderConfiguredAsync,
   listTtsPersonas: vi.fn(() => []),
-  resolveExplicitTtsOverridesAsync: mocks.resolveExplicitTtsOverridesAsync,
   resolveTtsConfig: mocks.resolveTtsConfig,
-  resolveTtsPrefsPathAsync: vi.fn(async () => "/tmp/tts.json"),
   resolveTtsProviderOrder: mocks.resolveTtsProviderOrder,
   synthesizeSpeech: mocks.synthesizeSpeech,
-  textToSpeech: mocks.textToSpeech as typeof import("../../tts/tts.js").textToSpeech,
 }));
 
 async function callTts(method: string, params: Record<string, unknown> = {}) {
@@ -114,10 +102,6 @@ function makeProvider(id: string, label: string, configured: boolean, autoSelect
   };
 }
 
-function providerView(id: string, name: string, configured: boolean) {
-  return { id, name, configured, models: [`${id}-speech-model`], voices: [`${id}-voice`] };
-}
-
 function expectProviderResponse(respond: ReturnType<typeof vi.fn>, payload: object) {
   expect(respond).toHaveBeenCalledWith(true, expect.objectContaining(payload));
 }
@@ -129,26 +113,6 @@ describe("ttsHandlers", () => {
       mock.mockReset();
     }
     mocks.resolveTtsSettingsSnapshot.mockReturnValue(settings());
-  });
-
-  it("lists provider capabilities and selects the configured automatic provider", async () => {
-    const providers = [
-      makeProvider("openai", "OpenAI", false, 1),
-      makeProvider("google", "Google", true, 2),
-    ];
-    mocks.listSpeechProviders.mockReturnValue(providers);
-    mocks.isTtsProviderConfiguredAsync.mockImplementation((_config, provider) => {
-      const providerId = typeof provider === "string" ? provider : provider.id;
-      return providerId === "google";
-    });
-    mocks.resolveTtsProviderOrder.mockReturnValue(["google", "openai"]);
-    mocks.resolveTtsSettingsSnapshot.mockReturnValue(settings(""));
-
-    const respond = await callTts("tts.providers");
-    expect(respond).toHaveBeenCalledWith(true, {
-      active: "google",
-      providers: [providerView("openai", "OpenAI", false), providerView("google", "Google", true)],
-    });
   });
 
   it("probes configured fallbacks missing from the prepared inventory", async () => {
@@ -174,20 +138,6 @@ describe("ttsHandlers", () => {
         { id: "google", label: "Google", configured: false },
       ],
     });
-  });
-
-  it("returns INVALID_REQUEST when TTS override validation fails", async () => {
-    mocks.resolveExplicitTtsOverridesAsync.mockImplementation(() => {
-      throw new Error('Unknown TTS provider "bad".');
-    });
-
-    const respond = await callTts("tts.convert", { text: "hello", provider: "bad" });
-
-    expectGatewayErrorResponse(respond, {
-      code: ErrorCodes.INVALID_REQUEST,
-      message: 'Error: Unknown TTS provider "bad".',
-    });
-    expect(mocks.textToSpeech).not.toHaveBeenCalled();
   });
 
   it("tts.speak returns the synthesized clip inline with provider metadata", async () => {

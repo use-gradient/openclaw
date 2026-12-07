@@ -23,7 +23,6 @@ import {
 } from "./session-mutation-guards.js";
 import { sessionCreateHandlers } from "./sessions-create.js";
 import { isAgentMainSessionKey, requireSessionKey } from "./sessions-shared.js";
-import { sessionSteerActiveHandlers } from "./sessions-steer-active.js";
 import type { GatewayRequestHandlerOptions, GatewayRequestHandlers, RespondFn } from "./types.js";
 import { assertValidParams } from "./validation.js";
 
@@ -101,12 +100,10 @@ async function createAgentMainSessionForSend(
   };
 }
 
-async function handleSessionSend(
-  method: "sessions.send" | "sessions.steer",
-  options: GatewayRequestHandlerOptions,
-) {
-  const queueMode = method === "sessions.steer" ? "interrupt" : undefined;
-  if (!assertValidParams(options.params, validateSessionsSendParams, method, options.respond)) {
+async function handleSessionSend(options: GatewayRequestHandlerOptions) {
+  if (
+    !assertValidParams(options.params, validateSessionsSendParams, "sessions.send", options.respond)
+  ) {
     return;
   }
   const p = options.params;
@@ -156,7 +153,6 @@ async function handleSessionSend(
           attachments: p.attachments,
           timeoutMs: p.timeoutMs,
           idempotencyKey,
-          ...(queueMode ? { queueMode } : {}),
         },
         respond: dispatchRespond,
       },
@@ -189,8 +185,8 @@ async function handleSessionSend(
       return;
     }
   }
-  if (!entry?.sessionId && queueMode !== "interrupt" && isAgentMainSessionKey(cfg, canonicalKey)) {
-    // Sending to an empty agent main session should create it; steering still requires an active row.
+  if (!entry?.sessionId && isAgentMainSessionKey(cfg, canonicalKey)) {
+    // Sending to an empty agent main session should create it.
     const created = await createAgentMainSessionForSend(options, canonicalKey);
     if (!created.ok) {
       respond(false, undefined, created.error);
@@ -221,7 +217,5 @@ async function handleSessionSend(
 }
 
 export const sessionMessagingHandlers: GatewayRequestHandlers = {
-  ...sessionSteerActiveHandlers,
-  "sessions.send": (options) => handleSessionSend("sessions.send", options),
-  "sessions.steer": (options) => handleSessionSend("sessions.steer", options),
+  "sessions.send": handleSessionSend,
 };

@@ -5,7 +5,7 @@ import {
   getNodeSqliteKysely,
   iterateSqliteQuerySync,
 } from "../../infra/kysely-sync.js";
-import { type EngineConnection } from "../../infra/sql-connection.js";
+import type { EngineConnection } from "../../infra/sql-connection.js";
 import { normalizeSqliteNumber } from "../../infra/sqlite-number.js";
 import type { DB } from "../../state/openclaw-state-db.generated.js";
 import {
@@ -14,9 +14,10 @@ import {
   parseCronRunDetailJson,
 } from "../run-history-detail.js";
 import { cronRunHistoryMatchesQuery } from "../run-history.js";
-import type { CronRunHistoryCandidates } from "./read-only.types.js";
 import { normalizeCronRunTimestamps } from "./run-history.kernel.js";
 import type { CronRunRecord } from "./run-history.types.js";
+
+export type CronRunHistoryCandidates = { records: CronRunRecord[]; queryMatches?: string[] };
 
 const SELECTION_KEYS = [
   "kind",

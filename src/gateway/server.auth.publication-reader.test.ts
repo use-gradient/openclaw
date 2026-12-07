@@ -187,7 +187,7 @@ describe.each([PUBLICATION_READ_SCOPE, PUBLICATION_STEER_SCOPE])(
             expect(hello?.snapshot.presence).toEqual([]);
             expect(await client.request(READ)).toEqual({ deviceId: device.identity.deviceId });
             await expect(
-              client.request("sessions.steerTarget", { sessionKey: "agent:main:main" }),
+              client.request("sessions.send", { key: "agent:main:main", message: "hello" }),
             ).rejects.toThrow(/denied/);
           } finally {
             await disconnectGatewayClient(client);
@@ -231,8 +231,6 @@ describe.each([PUBLICATION_READ_SCOPE, PUBLICATION_STEER_SCOPE])(
       "sessions.setInvolvement",
       "sessions.list",
       "sessions.send",
-      "sessions.steerActive",
-      "sessions.steerTarget",
       OTHER,
       "device.scopes.requestUpgrade",
       "device.scopes.waitUpgrade",

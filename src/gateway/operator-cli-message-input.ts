@@ -8,7 +8,7 @@ export function assertGatewayCliMessageContext(method: string, params?: unknown)
   if (!agentExec && !subagentExec) {
     return;
   }
-  const sessionMessage = ["sessions.send", "sessions.steer", "chat.send"].includes(method);
+  const sessionMessage = ["sessions.send", "chat.send"].includes(method);
   if (subagentExec && sessionMessage) {
     throw new Error(
       "Subagent session messages must use the task completion path. Return your result or blocker in the child turn; do not use the CLI to contact other sessions.",

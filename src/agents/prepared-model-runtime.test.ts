@@ -776,6 +776,14 @@ describe("remote catalog publication boundaries", () => {
 
   it("delivers the first reply when catalog adoption retires its captured dispatch publication", async () => {
     await setup({ allowGatewaySubagentBinding: true });
+    // Startup defers inventory to the first client read.
+    const startup = readSnapshot({
+      config,
+      agentId: "default",
+      agentDir: fixture.state.agentDir("default"),
+    });
+    expect(startup?.loadFullModelCatalog).toBeDefined();
+    await startup!.loadFullModelCatalog!({ wait: true });
     const { preparing, commit, pricingSpy } = holdPricing();
     const adoption = applyRemoteModelCatalogUpdate(() => config);
     await preparing.promise;

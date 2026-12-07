@@ -947,12 +947,6 @@ describe("plugin suspension admission", () => {
     const suspensionId = (prepared.payload as { suspensionId: string }).suspensionId;
 
     await expect(
-      invokeSuspension("gateway.suspend.status", { suspensionId }),
-    ).resolves.toMatchObject({
-      ok: true,
-      payload: { status: "ready" },
-    });
-    await expect(
       invokeSuspension("gateway.suspend.resume", { suspensionId }),
     ).resolves.toMatchObject({
       ok: true,

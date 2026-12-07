@@ -16,7 +16,6 @@ import { bindPluginMetadataSnapshotCache, createPluginCache } from "../plugins/p
 import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";
 import { createEmptyPluginRegistry } from "../plugins/registry-empty.js";
 import { createCurrentOpenClawAgentDatabaseFixtures } from "../state/openclaw-agent-db.test-support.js";
-import { observeMainThreadSql } from "../test-utils/main-thread-sql-spies.test-support.js";
 import type { AgentCredentialMap } from "./agent-auth-credentials.js";
 import * as ambientAuth from "./agent-auth-discovery.js";
 import * as modelDiscovery from "./agent-model-discovery.js";
@@ -29,7 +28,7 @@ import { ensureOpenClawModelsJson } from "./models-config.js";
 import * as modelsPlan from "./models-config.plan.js";
 import * as implicitCatalog from "./models-config.providers.implicit.js";
 import * as catalogAuth from "./plugin-model-catalog-auth.js";
-import * as catalogReads from "./plugin-model-catalog-read.js";
+import * as catalogReads from "./plugin-model-catalog-execution.js";
 import {
   encodePluginModelCatalogRelativePath,
   PLUGIN_MODEL_CATALOG_GENERATED_BY,
@@ -259,48 +258,41 @@ describe("prepared catalog source composition", () => {
     },
   );
 
-  it("prepares persisted catalog sources, fingerprints, and queued plans without caller-thread SQLite", async () => {
+  it("prepares persisted catalog sources, fingerprints, and queued plans", async () => {
     const { facts, generation, catalogs, modelsJsonContents } = persistedFixture();
     const planner = vi
       .spyOn(modelsPlan, "planOpenClawModelsJson")
       .mockResolvedValue({ action: "skip" });
     vi.spyOn(catalogAuth, "capturePluginModelCatalogAuth").mockResolvedValue([]);
-    const sql = observeMainThreadSql({ includeClose: true });
     resetModelsJsonReadyCacheForTest();
-    try {
-      sql.calibrate();
-      const batch = await prepareBatch({ facts, generation });
-      expect(
-        batch.catalogs.get(facts.input)?.templateModelRegistry.find(providerId, "persisted-only"),
-      ).toMatchObject({ id: "persisted-only", provider: providerId });
-      const source = await prepareAgentCatalogSource(facts, generation, "static");
-      expect(source).toMatchObject({ modelsJsonContents, pluginCatalogs: catalogs });
-      planner.mockResolvedValueOnce({
-        action: "noop",
-        pluginCatalogWrites: {
-          [encodePluginModelCatalogRelativePath(pluginId)]: catalogs[0]!.contents,
-        },
-      });
-      const writableSource = await prepareAgentCatalogSource(
-        { ...facts, input: { ...facts.input, readOnly: false } },
-        generation,
-        "static",
-      );
-      expect(writableSource).toMatchObject({ modelsJsonContents, pluginCatalogs: catalogs });
-      const options = {
-        env: facts.env,
-        pluginMetadataSnapshot: generation.pluginMetadataSnapshot,
-      };
-      await expect(
-        ensureOpenClawModelsJson(facts.input.config, facts.input.agentDir, options),
-      ).resolves.toEqual({});
-      await expect(
-        planOpenClawModelsJsonSourceWithInput(facts.input.config, facts.input.agentDir, options),
-      ).resolves.toMatchObject({ modelsJsonContents, pluginCatalogs: catalogs });
-      sql.expectIdle();
-    } finally {
-      sql.restore();
-    }
+    const batch = await prepareBatch({ facts, generation });
+    expect(
+      batch.catalogs.get(facts.input)?.templateModelRegistry.find(providerId, "persisted-only"),
+    ).toMatchObject({ id: "persisted-only", provider: providerId });
+    const source = await prepareAgentCatalogSource(facts, generation, "static");
+    expect(source).toMatchObject({ modelsJsonContents, pluginCatalogs: catalogs });
+    planner.mockResolvedValueOnce({
+      action: "noop",
+      pluginCatalogWrites: {
+        [encodePluginModelCatalogRelativePath(pluginId)]: catalogs[0]!.contents,
+      },
+    });
+    const writableSource = await prepareAgentCatalogSource(
+      { ...facts, input: { ...facts.input, readOnly: false } },
+      generation,
+      "static",
+    );
+    expect(writableSource).toMatchObject({ modelsJsonContents, pluginCatalogs: catalogs });
+    const options = {
+      env: facts.env,
+      pluginMetadataSnapshot: generation.pluginMetadataSnapshot,
+    };
+    await expect(
+      ensureOpenClawModelsJson(facts.input.config, facts.input.agentDir, options),
+    ).resolves.toEqual({});
+    await expect(
+      planOpenClawModelsJsonSourceWithInput(facts.input.config, facts.input.agentDir, options),
+    ).resolves.toMatchObject({ modelsJsonContents, pluginCatalogs: catalogs });
   });
 
   it.for(["retired", "rejected"] as const)(
@@ -311,7 +303,7 @@ describe("prepared catalog source composition", () => {
       const reply = createDeferred<typeof catalogs>();
       const failure = new Error(`catalog preparation ${outcome}`);
       const workerRead = vi
-        .spyOn(catalogReads, "readPluginModelCatalogsInWorker")
+        .spyOn(catalogReads, "loadPersistedPluginModelCatalogs")
         .mockImplementationOnce(async () => {
           started.resolve();
           return await reply.promise;

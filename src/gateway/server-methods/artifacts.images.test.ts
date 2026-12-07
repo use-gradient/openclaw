@@ -64,7 +64,7 @@ async function configuredState(state: OpenClawTestState, source: OpenClawConfig)
 }
 
 async function invoke(
-  method: "chat.history" | "artifacts.list" | "artifacts.get" | "artifacts.download",
+  method: "chat.history" | "artifacts.list" | "artifacts.download",
   params: Record<string, unknown>,
   client: GatewayClient | null = null,
   context: GatewayRequestContext = createDirectChatContext(),
@@ -499,7 +499,7 @@ describe("persisted chat image artifact recovery", () => {
   const transcriptScope = sessionScope("computer-images");
 
   function transcriptRpc(
-    method: "chat.history" | "artifacts.get" | "artifacts.download",
+    method: "chat.history" | "artifacts.download",
     params: Record<string, unknown>,
     client: GatewayClient | null = null,
     context?: GatewayRequestContext,
@@ -631,10 +631,6 @@ describe("persisted chat image artifact recovery", () => {
         details: message.details,
       });
       for (const [index, artifactId] of ids.entries()) {
-        expect(await transcriptRpc("artifacts.get", { artifactId })).toMatchObject({
-          ok: true,
-          payload: { artifact: { id: artifactId, type: "image", download: { mode: "bytes" } } },
-        });
         await expectDownload(artifactId, expectDefined(images[index], "image bytes"));
         expectArtifactError(
           await download(artifactId, { messageRole: "assistant" }),

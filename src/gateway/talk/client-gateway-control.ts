@@ -40,7 +40,6 @@ import type {
 import { createTalkRealtimeRunControlOwner, createTalkRunCancel } from "./realtime-run-control.js";
 import { resolveOwnedActiveTalkRunTarget } from "./run-ownership.js";
 import { registerTalkConnectionCleanup } from "./session-registry.js";
-import type { PreparedTalkSessionTarget } from "./session-target.types.js";
 
 const owners = new Map<string, GatewayControlOwner>();
 const pendingOwners = new Set<GatewayControlOwner>();
@@ -639,29 +638,6 @@ export function assertTalkClientVoiceConsultSupported(voiceSessionId: string): v
   if (owners.get(voiceSessionId)?.brain === "none") {
     throw new Error("This operation requires an agent-backed Talk session");
   }
-}
-
-export function sendTalkClientGatewayControlSpeech(params: {
-  voiceSessionId: string;
-  sessionTarget: PreparedTalkSessionTarget;
-  connId?: string;
-  text: string;
-}): void {
-  const owner = owners.get(params.voiceSessionId);
-  if (!owner) {
-    throw new Error("Gateway-controlled voice session is not active");
-  }
-  const target = params.sessionTarget;
-  if (
-    owner.connId !== params.connId ||
-    owner.sessionTarget.sessionKey !== target.sessionKey ||
-    owner.sessionTarget.canonicalKey !== target.canonicalKey ||
-    owner.sessionTarget.agentId !== target.agentId ||
-    owner.sessionTarget.storePath !== target.storePath
-  ) {
-    throw new Error("Gateway-controlled voice session is not owned by this client");
-  }
-  owner.sendSpeech(params.text);
 }
 
 export async function closeTalkClientGatewayControlSession(params: {

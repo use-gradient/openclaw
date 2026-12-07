@@ -7,12 +7,6 @@ import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 const configOwners = ["src/config/io.runtime.ts", "src/config/zod-schema.ts"];
 it.each(
   Object.entries({
-    "src/agents/prepared-model-catalog.worker.ts": [
-      ...configOwners,
-      "src/agents/ai-transport-runtime-host.ts",
-      "src/agents/sessions/auth-storage.core.ts",
-      "packages/ai/src/transports.ts",
-    ],
     "src/agents/prepared-model-runtime.full-catalog.ts": configOwners,
     "src/agents/prepared-model-runtime.scoped-catalog.ts": configOwners,
     "src/agents/models-config.providers.discovery-auth.runtime.ts": configOwners,

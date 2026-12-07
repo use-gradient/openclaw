@@ -17,12 +17,8 @@ import { getSqliteRuntimeCapabilities } from "./bun-sqlite-library.js";
 import { getDatabaseEngineSelection } from "./database-engine/context.js";
 import { getGatewayResourceProfile } from "./gateway-resource-profile.js";
 import { resolveNodeCompileCacheEnv } from "./node-compile-cache-env.js";
-import { runtimeProcessEntrypoints } from "./runtime-process-entrypoints.js";
 import { resolveRuntimeProcessEntrypointUrl } from "./runtime-process-url.js";
-import {
-  resolveRuntimeWorkerThreadExecArgv,
-  resolveRuntimeWorkerUrl,
-} from "./runtime-worker-url.js";
+import { resolveRuntimeWorkerThreadExecArgv } from "./runtime-worker-url.js";
 import type {
   SharedWorkerHostKind,
   SharedWorkerHostReply,
@@ -36,10 +32,6 @@ import {
   captureRetainedNativeWorkerSource,
   createRetainedNativeWorker,
 } from "./worker-native-lifecycle.js";
-
-const hostedEntrypoints = {
-  "plugin-model-catalog-read": runtimeProcessEntrypoints.pluginModelCatalogRead,
-} satisfies Record<SharedWorkerHostKind, unknown>;
 
 // An idle endpoint that cannot acknowledge its stop has no other termination boundary.
 const ENDPOINT_STOP_DEADLINE_MS = 10_000;
@@ -60,14 +52,8 @@ const state = resolveGlobalSingleton(
   (): { host?: SharedWorkerHost; nextEndpointId: number } => ({ nextEndpointId: 0 }),
 );
 
-function hostedKind(url: URL): SharedWorkerHostKind | undefined {
-  for (const [kind, entrypoint] of Object.entries(hostedEntrypoints)) {
-    // Retained update generations and sealed copies keep their own isolates.
-    if (resolveRuntimeWorkerUrl(entrypoint).href === url.href) {
-      // SAFETY: Keys come from the typed hostedEntrypoints table above.
-      return kind as SharedWorkerHostKind;
-    }
-  }
+// ponytail: no module is hosted any more (see SharedWorkerHostKind), so no URL selects the host.
+function hostedKind(_url: URL): SharedWorkerHostKind | undefined {
   return undefined;
 }
 

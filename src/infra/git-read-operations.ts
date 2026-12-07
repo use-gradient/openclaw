@@ -8,7 +8,6 @@ export type GitReadOptions = {
   refresh?: boolean;
   /** Return the recorded picker facts while discovery finishes independently. */
   snapshot?: boolean;
-  onRefresh?: () => void;
   signal?: AbortSignal;
   diffTiming?: DiffReadTiming;
   /** Bound cold diff waits; share completed cold results for one second. */

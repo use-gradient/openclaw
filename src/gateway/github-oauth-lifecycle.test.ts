@@ -271,56 +271,6 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-it("offers only receipt observation after native configuration is authoritatively absent", async () => {
-  const buildListing = (config = currentConfig) =>
-    createOpenClawTools({
-      config,
-      githubPublicationAvailable: true,
-      githubPublicationConfigurationAware: true,
-      requesterAgentIdOverride: "main",
-      senderIsOwner: false,
-    });
-  vi.stubEnv("GH_TOKEN", undefined);
-  vi.stubEnv("GITHUB_TOKEN", undefined);
-  const native = vi
-    .spyOn(processExec, "runCommandBuffered")
-    .mockImplementation(async (argv) =>
-      commandResult(argv[2] === "status" ? '{"hosts":{}}' : "", argv[2] === "status" ? 0 : 1),
-    );
-  const lifecycle = createLifecycle();
-  lifecycle.start();
-  await time.wake();
-  const tools = buildListing();
-  expect(tools.find((tool) => tool.name === "github_publish")?.parameters).toMatchObject({
-    properties: { action: { enum: ["readiness"] } },
-    required: ["action"],
-  });
-  expect(tools.some((tool) => tool.name === "github_identity_status")).toBe(true);
-  const configuredCases: OpenClawConfig[] = [
-    { tools: { github: identity(OLD_PROFILE) } },
-    { agents: { entries: { main: { tools: { github: identity(OLD_PROFILE) } } } } },
-    { agents: { entries: { main: {}, publisher: { tools: { github: identity(OLD_PROFILE) } } } } },
-  ];
-  for (const config of configuredCases) {
-    // Missing/unhealthy profile files do not turn configured identities into absence.
-    const configured = buildListing(config);
-    expect(configured.find((tool) => tool.name === "github_publish")?.parameters).toMatchObject({
-      properties: { action: { enum: expect.arrayContaining(["publish"]) } },
-    });
-  }
-  expect(native.mock.calls.map(([argv]) => argv.slice(0, 3).join(" "))).toEqual([
-    "gh auth token",
-    "gh auth status",
-  ]);
-  native.mockResolvedValue(commandResult("", 1));
-  await time.advanceBy(60_000);
-  const unknown = buildListing();
-  expect(unknown.find((tool) => tool.name === "github_publish")?.parameters).toMatchObject({
-    properties: { action: { enum: expect.arrayContaining(["publish"]) } },
-  });
-  expect(native).toHaveBeenCalledTimes(4);
-});
-
 describe("GitHub OAuth authorization lifecycle", () => {
   it("rejects a missing GitHub CLI before requesting a device code", async () => {
     mocks.assertCli.mockImplementationOnce(() => {

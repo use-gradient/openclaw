@@ -63,25 +63,6 @@ import {
 import { QuestionManager } from "../question-manager.js";
 import { createSecretsHandlers, createSecretStoreWriteService } from "./secrets.js";
 
-async function invokeSecretsReload(params: {
-  handlers: ReturnType<typeof createSecretsHandlers>;
-  respond: ReturnType<typeof vi.fn>;
-}) {
-  await expectDefined(
-    params.handlers["secrets.reload"],
-    'params.handlers["secrets.reload"] test invariant',
-  )({
-    req: { type: "req", id: "1", method: "secrets.reload" },
-    params: {},
-    client: null,
-    isWebchatConnect: () => false,
-    respond: params.respond as unknown as Parameters<
-      ReturnType<typeof createSecretsHandlers>["secrets.reload"]
-    >[0]["respond"],
-    context: {} as never,
-  });
-}
-
 async function invokeSecretsResolve(params: {
   handlers: ReturnType<typeof createSecretsHandlers>;
   respond: ReturnType<typeof vi.fn>;
@@ -272,36 +253,11 @@ describe("secrets handlers", () => {
         inactiveRefPaths: [],
       }));
     return createSecretsHandlers({
-      reloadSecrets,
       storeWriteService: createSecretStoreWriteService({ reloadSecrets, log: overrides?.log }),
       resolveSecrets,
       log: overrides?.log,
     });
   }
-
-  it("responds with warning count on successful reload", async () => {
-    const handlers = createHandlers({
-      reloadSecrets: vi.fn().mockResolvedValue({ warningCount: 2 }),
-    });
-    const respond = vi.fn();
-    await invokeSecretsReload({ handlers, respond });
-    expect(respond).toHaveBeenCalledWith(true, { ok: true, warningCount: 2 });
-  });
-
-  it("returns unavailable when reload fails", async () => {
-    const warn = vi.fn();
-    const handlers = createHandlers({
-      reloadSecrets: vi.fn().mockRejectedValue(new Error("disk full")),
-      log: { warn },
-    });
-    const respond = vi.fn();
-    await invokeSecretsReload({ handlers, respond });
-    expectRespondError(respond, {
-      code: "UNAVAILABLE",
-      message: "secrets.reload failed",
-    });
-    expectWarnMessageWith(warn, "disk full");
-  });
 
   it("resolves requested command secret assignments from the active snapshot", async () => {
     const resolveSecrets = vi.fn().mockResolvedValue({
@@ -558,7 +514,7 @@ describe("secrets handlers", () => {
     expectRespondError(respond, {
       code: "UNAVAILABLE",
       message:
-        "Secret store entry was saved, but post-write runtime refresh failed. Resolve provider errors and retry secrets.reload.",
+        "Secret store entry was saved, but post-write runtime refresh failed. Resolve provider errors and save the entry again.",
     });
   });
 });

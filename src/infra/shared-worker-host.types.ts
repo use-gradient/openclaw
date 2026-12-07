@@ -1,7 +1,9 @@
 import type { MessagePort } from "node:worker_threads";
 
 /** Core modules the lean profile runs as logical endpoints of one shared host isolate. */
-export type SharedWorkerHostKind = "plugin-model-catalog-read";
+// ponytail: storage and model-catalog workers now run in-process, so no module is hosted
+// any more; the shared host and its task-host wiring are dead code left for a later delete.
+export type SharedWorkerHostKind = never;
 
 export type SharedWorkerHostRequest =
   | {

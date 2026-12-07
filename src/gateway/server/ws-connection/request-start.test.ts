@@ -22,14 +22,12 @@ const independentReads = [
   "cron.list",
   "push.web.vapidPublicKey",
   "sessions.github.options",
-  "workboard.cards.list",
   "github.preview",
   "sessions.describe",
   "users.list",
   "agents.list",
   "agent.identity.get",
   "plugins.controlUi.list",
-  "workboard.boards.list",
 ];
 function requestStart(
   bytes = 1,
@@ -194,19 +192,17 @@ describe("Gateway request start fairness", () => {
     const mutation = start("chat.send", "blocked");
     const resume = start("gateway.suspend.resume", "blocked");
     const ordinary = start("chat.send", "ordinary");
-    const status = start("gateway.suspend.status", "blocked");
+    const status = start("update.status", "blocked");
     const update = start("update.status", "operator");
-    const handoff = start("gateway.suspend.handoff", "operator");
     await nextTurn();
     expect(events).toEqual([
-      "blocked:gateway.suspend.status",
+      "blocked:update.status",
       "operator:update.status",
-      "operator:gateway.suspend.handoff",
       "ordinary:chat.send",
     ]);
     held[0]!.resolve();
-    await Promise.all([parked, mutation, resume, status, update, handoff, ordinary]);
-    expect(events.slice(4)).toEqual([
+    await Promise.all([parked, mutation, resume, status, update, ordinary]);
+    expect(events.slice(3)).toEqual([
       "blocked:sessions.subscribe",
       "blocked:chat.send",
       "blocked:gateway.suspend.resume",

@@ -151,9 +151,7 @@ export function scheduleGatewayRequestStart(
     const lifecycle =
       frameBytes <= MAX_CONTROL_FRAME_BYTES &&
       (request.method === "gateway.suspend.prepare" ||
-        request.method === "gateway.suspend.status" ||
         request.method === "gateway.suspend.resume" ||
-        request.method === "gateway.suspend.handoff" ||
         request.method === "gateway.restart.request" ||
         request.method === "update.status" ||
         request.method === "update.run");
@@ -172,10 +170,7 @@ export function scheduleGatewayRequestStart(
       request.method === "cron.list" ||
       request.method === "push.web.vapidPublicKey" ||
       request.method === "sessions.github.options" ||
-      request.method === "workboard.cards.list" ||
-      request.method === "workboard.boards.list" ||
       request.method === "github.preview" ||
-      request.method === "gateway.suspend.status" ||
       request.method === "update.status";
     const control =
       lifecycle ||

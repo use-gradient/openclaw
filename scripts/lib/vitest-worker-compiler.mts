@@ -198,7 +198,6 @@ async function compileVitestWorkerArtifacts(
   const commonPlugins = createInputPlugins("");
   const sourceHostWorkerEntries = new Set(
     [
-      runtimeProcessEntrypoints.preparedModelCatalog,
       runtimeProcessEntrypoints.sharedStateStore,
       runtimeProcessEntrypoints.doctorDatabaseEngineInspection,
       runtimeProcessEntrypoints.databaseBackup,

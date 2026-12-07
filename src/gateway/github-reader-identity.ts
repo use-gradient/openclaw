@@ -1,5 +1,8 @@
 import { resolveConfiguredGitHubHost } from "../agents/github-host.js";
-import { readNativeGitHubConfiguration } from "../agents/github-read-identity.js";
+import {
+  readNativeGitHubConfiguration,
+  refreshNativeGitHubConfiguration,
+} from "../agents/github-read-identity.js";
 import {
   GitHubIdentityError,
   prepareGitHubReadIdentity,
@@ -30,15 +33,18 @@ export async function prepareGitHubReaderIdentity(
   const managed = configuredIdentity() !== undefined;
   // Without a managed selection, the agent's shared account is the detected
   // GitHub CLI login. Service and environment credentials keep their existing
-  // optional-auth path, and the lifecycle's periodic native sample keeps
+  // optional-auth path. The first read samples gh once; the cached fact keeps
   // signed-out hosts from probing gh on every read.
-  const native =
+  const nativeCandidate =
     !managed &&
     resolveConfiguredGitHubHost(config) === "github.com" &&
     config.gateway?.controlUi?.github?.token === undefined &&
     !process.env.GH_TOKEN?.trim() &&
-    !process.env.GITHUB_TOKEN?.trim() &&
-    readNativeGitHubConfiguration("github.com") === "configured";
+    !process.env.GITHUB_TOKEN?.trim();
+  if (nativeCandidate && readNativeGitHubConfiguration("github.com") === "unknown") {
+    await refreshNativeGitHubConfiguration();
+  }
+  const native = nativeCandidate && readNativeGitHubConfiguration("github.com") === "configured";
   assertActive();
   let identity: ControlUiGitHubPreviewIdentity | undefined;
   if (managed || native) {

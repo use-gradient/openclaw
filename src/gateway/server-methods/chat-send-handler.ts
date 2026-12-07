@@ -31,14 +31,6 @@ async function handleChatSendWithOptions(
   );
 }
 
-/** Only sessions.steerActive supplies this source-authenticated operation. */
-export async function handleActiveSteerChat(
-  options: GatewayRequestHandlerOptions,
-  activeSteer: NonNullable<ChatSendInternalOptions["activeSteer"]>,
-): Promise<void> {
-  await handleChatSendWithOptions(options, undefined, undefined, { activeSteer });
-}
-
 export async function handleChatSend(
   options: GatewayRequestHandlerOptions,
   onAdmissionOwned?: () => Promise<boolean>,

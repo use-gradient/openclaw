@@ -193,7 +193,6 @@ async function createLocalGatewayRequestContext(
       );
     },
     broadcastVoiceWakeChanged: () => {},
-    broadcastVoiceWakeRoutingChanged: () => {},
     unavailableGatewayMethods: new Set(),
   };
   let projection: SessionRowProjection | undefined;

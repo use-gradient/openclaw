@@ -42,10 +42,6 @@ vi.mock("../infra/gateway-lock.js", async (importOriginal) => {
     },
   };
 });
-vi.mock("../process/spawn-broker/context.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../process/spawn-broker/context.js")>()),
-  startGatewaySpawnBroker: async () => undefined,
-}));
 vi.mock("../state/openclaw-state-lease-heartbeat.js", () => ({
   startOpenClawStateLeaseHeartbeat: () => ({ ready: Promise.resolve(), stop: async () => {} }),
 }));

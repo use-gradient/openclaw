@@ -20,7 +20,7 @@ import { readCronRunHistoryCandidates, readCronRunHistoryRecords } from "./store
 import {
   readCronRunHistoryCandidatesInDatabase,
   readCronRunHistoryRecordsInDatabase,
-} from "./store/run-history-read.worker.js";
+} from "./store/run-history-read.js";
 import { recordCronRun, maintainCronRunHistory } from "./store/run-history.js";
 import {
   applyCronRunHistoryMaintenanceInDatabase,

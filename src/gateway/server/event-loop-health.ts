@@ -18,7 +18,6 @@ import type { GatewayScheduler } from "../../infra/gateway-scheduler.js";
 import { createMainThreadStallMonitor } from "../../infra/main-thread-stall.js";
 import { getTrackedWorkerCpuSources } from "../../infra/worker-cpu.js";
 import { roundDiagnosticMetric as roundMetric } from "../../logging/diagnostic-metric.js";
-import { createStallFlightRecorder } from "../../logging/diagnostic-stall-flight-recorder.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 
 const EVENT_LOOP_MONITOR_RESOLUTION_MS = 20;
@@ -202,7 +201,6 @@ export function createGatewayEventLoopHealthMonitor(deps: {
   const nowMs = performance.now.bind(performance);
   const readCpuUsage = process.cpuUsage.bind(process);
   const readEventLoopUtilization = performance.eventLoopUtilization.bind(performance);
-  const flightRecorder = createStallFlightRecorder((message) => log.warn(message));
   const stalls = createMainThreadStallMonitor(nowMs);
   let histogram: ELDHistogram | null = null;
   let histogramEnabled = true;
@@ -381,12 +379,8 @@ export function createGatewayEventLoopHealthMonitor(deps: {
         taskMs: now - sampleDueAt,
       });
     }
-    let longestStall: (typeof attributed.stalls)[number] | undefined;
     const reportedAtMs = Math.round(performance.timeOrigin + nowMs());
     for (const stall of attributed.stalls) {
-      if (!longestStall || stall.elapsedMs > longestStall.elapsedMs) {
-        longestStall = stall;
-      }
       const task =
         stall.task === "unattributed"
           ? "task=unattributed"
@@ -394,11 +388,6 @@ export function createGatewayEventLoopHealthMonitor(deps: {
       log.warn(
         `main-thread stall: elapsedMs=${Math.round(stall.elapsedMs)} ${task} stallStartMs=${Math.round(performance.timeOrigin + stall.startedAt)} stallEndMs=${Math.round(performance.timeOrigin + stall.endedAt)} reportedAtMs=${reportedAtMs}`,
       );
-    }
-    // Several callbacks may finish before reporting; profile only the longest captured interval.
-    const profile = flightRecorder.sample(longestStall);
-    if (profile) {
-      log.warn(`main-thread stall profile: ${profile}`);
     }
     const intervalMs = Math.max(1, now - lastWallAt);
     const omitted = attributed.dropped + attributed.unattributedDropped;
@@ -549,7 +538,6 @@ export function createGatewayEventLoopHealthMonitor(deps: {
     reset,
     stop: () => {
       unsubscribeInterest();
-      flightRecorder.stop();
       stalls.stop();
       samplingJob?.cancel();
       histogram?.disable();

@@ -234,7 +234,6 @@ it("activates presets without breaking device-token reconnect, and reloads a mem
     const self = await administrator.client.request<{ profile: { id: string } }>("users.self", {});
     expect(self.profile.id).not.toBe(GATEWAY_OWNER_PROFILE_ID);
     const profileActions = [
-      ["users.listChannelIdentities", { profileId: self.profile.id }],
       ["users.background.remove", { expectedAssetId: null, expectedPreference: null }],
       ["users.channelIdentity", { action: "status", channelId: "slack" }],
       ["users.personalFile.get", { agentId: "main" }],

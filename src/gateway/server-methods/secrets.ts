@@ -8,8 +8,6 @@ import {
   validateSecretsResolveParams,
   validateSecretsResolveResult,
   validateSecretsStoreDeleteParams,
-  validateSecretsStoreImportParams,
-  validateSecretsStoreAllowedHostsParams,
   validateSecretsStoreListParams,
   validateSecretsStoreListResult,
   validateSecretsStoreMutationResult,
@@ -28,8 +26,6 @@ import {
   purgeExpiredSecretStoreEntries,
   SecretStoreValidationError,
   writeSecretStoreEntry,
-  writeSecretStoreEntries,
-  updateSecretStoreAllowedHosts,
 } from "../../secrets/store/secret-store.js";
 import { isKnownCoreSecretTargetId, isKnownSecretTargetId } from "../../secrets/target-registry.js";
 import { holdGatewayPolicyResponse } from "../server/ws-policy-close.js";
@@ -171,7 +167,6 @@ function invalidSecretsResolveField(
 }
 
 export function createSecretsHandlers(params: {
-  reloadSecrets: SecretStoreReload;
   storeWriteService: SecretStoreWriteService;
   resolveSecrets: (
     params: SecretsResolveParams,
@@ -179,7 +174,7 @@ export function createSecretsHandlers(params: {
   log?: SecretStoreLogger;
 }): GatewayRequestHandlers {
   const mutateStore = <TParams extends { expectedOwnerId?: string }>(
-    action: "set" | "delete" | "import" | "allowedHosts",
+    action: "set" | "delete",
     names: string[],
     options: Omit<GatewayRequestHandlerOptions, "params"> & { params: TParams },
     mutate: (
@@ -247,23 +242,13 @@ export function createSecretsHandlers(params: {
           !committed
             ? `${method} failed`
             : action !== "delete"
-              ? "Secret store entry was saved, but post-write runtime refresh failed. Resolve provider errors and retry secrets.reload."
-              : "Secret store entry was deleted, but the active runtime could not refresh. Update the config reference or restore the entry, then retry secrets.reload.",
+              ? "Secret store entry was saved, but post-write runtime refresh failed. Resolve provider errors and save the entry again."
+              : "Secret store entry was deleted, but the active runtime could not refresh. Update the config reference or restore the entry.",
         );
       }
     })();
   };
   return {
-    "secrets.reload": async ({ respond }) => {
-      try {
-        holdGatewayPolicyResponse(respond);
-        const result = await params.reloadSecrets();
-        respond(true, { ok: true, warningCount: result.warningCount });
-      } catch (error) {
-        params.log?.warn?.(`secrets.reload failed: ${errorMessage(error)}`);
-        respondError(respond, ErrorCodes.UNAVAILABLE, "secrets.reload failed");
-      }
-    },
     "secrets.resolve": async ({ params: requestParams, respond }) => {
       if (!validateSecretsResolveParams(requestParams)) {
         const field = invalidSecretsResolveField(validateSecretsResolveParams.errors);
@@ -381,42 +366,6 @@ export function createSecretsHandlers(params: {
             updatedBy: params.storeWriteService.resolveUpdatedBy(client),
             assertCurrent,
           }),
-        ),
-    ),
-    "secrets.store.import": defineValidatedGatewayHandler(
-      "secrets.store.import",
-      validateSecretsStoreImportParams,
-      (options) =>
-        mutateStore(
-          "import",
-          options.params.entries.map((entry) => entry.name),
-          options,
-          (requestParams, assertCurrent, client) =>
-            writeSecretStoreEntries({
-              scope: teamScope,
-              entries: requestParams.entries,
-              inheritExistingKind: requestParams.inheritExistingKind,
-              updatedBy: params.storeWriteService.resolveUpdatedBy(client),
-              assertCurrent,
-            }),
-        ),
-    ),
-    "secrets.store.allowedHosts": defineValidatedGatewayHandler(
-      "secrets.store.allowedHosts",
-      validateSecretsStoreAllowedHostsParams,
-      (options) =>
-        mutateStore(
-          "allowedHosts",
-          [options.params.name],
-          options,
-          (requestParams, assertCurrent, client) =>
-            updateSecretStoreAllowedHosts({
-              scope: teamScope,
-              name: requestParams.name,
-              allowedHosts: requestParams.allowedHosts,
-              updatedBy: params.storeWriteService.resolveUpdatedBy(client),
-              assertCurrent,
-            }),
         ),
     ),
     "secrets.store.delete": defineValidatedGatewayHandler(

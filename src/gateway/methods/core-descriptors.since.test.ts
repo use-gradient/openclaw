@@ -11,20 +11,19 @@ const TRAIN_2026_7_METHODS = `
   terminal.open terminal.input terminal.resize terminal.close terminal.attach terminal.list terminal.upload
   worktrees.list worktrees.branches worktrees.create worktrees.remove worktrees.restore worktrees.gc
   agents.workspace.list agents.workspace.get
-  audit.list audit.activity.list audit.run.inspect
+  audit.run.inspect
   tts.speak
-  environments.list environments.status environments.create environments.destroy
+  environments.list environments.status environments.destroy
   sessions.dispatch sessions.reclaim sessions.viewers.set
   sessions.catalog.list sessions.catalog.read sessions.catalog.continue sessions.catalog.archive
   approval.get approval.resolve approval.history
   migrations.memory.plan migrations.memory.apply openclaw.chat.history
-  gateway.suspend.prepare gateway.suspend.status gateway.suspend.resume
+  gateway.suspend.prepare gateway.suspend.resume
   ui.command device.pair.rename sessions.observer.visibility
   sessions.companion.ask sessions.companion.state sessions.companion.reset
   channels.pairing.list channels.pairing.approve channels.pairing.dismiss
   controlUi.sessionPullRequests.subscribe
   cron.scratch.get cron.scratch.set memory.search
-  skills.proposals.evaluate skills.proposals.events.list hooks.status
 `
   .trim()
   .split(/\s+/);
@@ -38,8 +37,7 @@ const TRAIN_2026_8_METHODS = `
   sessions.github.publish sessions.github.options sessions.github.status sessions.github.confirm
   users.github.status users.github.authorize.start users.github.authorize.poll
   users.github.authorize.cancel users.github.disconnect
-  worker.desktop.observe worker.desktop.launch
-  projects.list projects.register projects.remove projects.add projects.searchRemote
+  projects.list projects.register projects.add projects.searchRemote
   secrets.store.list secrets.store.set secrets.store.delete
   users.authConnect.answer users.authConnect.cancel users.authConnect.status
   users.authConnect.start users.authConnect.catalog
@@ -85,12 +83,10 @@ describe("core gateway method release trains", () => {
       "plugins.controlUi.list",
       "plugins.controlUi.reload",
       "plugins.controlUi.report",
-      "plugins.controlUi.status",
       "update.runs.get",
       "update.runs.list",
       "update.report",
       "plugins.reload",
-      "gateway.suspend.handoff",
     ]) {
       expect(methods.find((candidate) => candidate.name === method)?.since).toBe("2026.9");
     }

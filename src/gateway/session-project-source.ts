@@ -150,7 +150,6 @@ export async function resolveSessionProjectCheckoutOptions(params: {
   resolveSandboxRequired: () => boolean;
   assertCurrent: () => void;
   signal?: AbortSignal;
-  onRefresh?: () => void;
 }): Promise<{ current: boolean; worktree: boolean; refreshing?: boolean }> {
   params.assertCurrent();
   const project = await resolveProjectRegistry(params.cfg, params.projectId);
@@ -185,7 +184,7 @@ export async function resolveSessionProjectCheckoutOptions(params: {
             type: "repository.branches",
             input: { repoRoot: root, includeRepositoryStatus: true },
           },
-          { snapshot: true, signal: params.signal, onRefresh: params.onRefresh },
+          { snapshot: true, signal: params.signal },
         )
       : undefined;
   params.assertCurrent();

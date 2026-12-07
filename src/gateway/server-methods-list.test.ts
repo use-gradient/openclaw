@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { authorizeOperatorScopesForMethod } from "./method-scopes.js";
 import {
   createCoreGatewayMethodDescriptors,
   STARTUP_UNAVAILABLE_GATEWAY_METHODS,
@@ -13,18 +12,11 @@ const descriptor = (name: string) => descriptors.find((entry) => entry.name === 
 
 it.each([
   ["skills.categories", "operator.read", { since: "2026.11" }],
-  ["projects.rename", "operator.admin", { since: "2026.11" }],
-  ["toolUsage.status", "operator.admin", { since: "2026.11" }],
   ["openclaw.setup.options", "operator.admin", { since: "2026.11" }],
   ["models.authProfileRename", "operator.admin", { since: "2026.12", controlPlaneWrite: true }],
-  [
-    "toolUsage.import toolUsage.reset",
-    "operator.admin",
-    { since: "2026.11", controlPlaneWrite: true },
-  ],
   ["agents.avatar.generate", "operator.admin", { since: "2026.10", controlPlaneWrite: true }],
   [
-    "models.authSetApiKey plugins.reload plugins.refresh cron.add cron.update cron.remove cron.run",
+    "models.authSetApiKey plugins.reload cron.add cron.update cron.remove cron.run",
     "operator.admin",
     { controlPlaneWrite: true },
   ],
@@ -32,20 +24,11 @@ it.each([
   ["projects.searchRemote", "operator.write", {}],
   ["node.runnerInventory.update", "node", { advertise: false }],
   ["mcp.events.list", "operator.read", { since: "2026.10" }],
-  ["sessions.groups.create", "operator.write", { since: "2026.10" }],
-  ["gateway.restart.preflight", "operator.read", { since: "<=2026.7" }],
   [
-    "environments.create environments.destroy environments.prepare",
+    "environments.destroy environments.prepare",
     "operator.admin",
     { startup: "unavailable-until-sidecars", controlPlaneWrite: true },
   ],
-  ["environments.session.status", "operator.read", { since: "2026.9" }],
-  [
-    "environments.session.create environments.session.destroy",
-    "operator.admin",
-    { since: "2026.9", controlPlaneWrite: true },
-  ],
-  ["environments.session.exec", "operator.admin", { since: "2026.9" }],
 ] as const)("applies discovery and authority policy to %s", (names, scope, policy) => {
   const methods = listGatewayMethods();
   for (const name of names.split(" ")) {
@@ -61,16 +44,7 @@ it.each([
 });
 
 it("keeps read-only methods outside the control-plane write budget", () => {
-  for (const name of [
-    "gateway.restart.preflight",
-    "cron.get",
-    "cron.list",
-    "cron.status",
-    "cron.runs",
-    "cron.history",
-    "environments.session.status",
-    "environments.session.exec",
-  ]) {
+  for (const name of ["cron.get", "cron.list", "cron.status", "cron.runs"]) {
     expect(descriptor(name)?.controlPlaneWrite).toBeUndefined();
   }
 });
@@ -100,19 +74,3 @@ it.each([
   expect(listGatewayMethods()).toContain(name);
   expect(coreGatewayHandlers[name]).toBeTypeOf("function");
 });
-
-it.each(["toolUsage.status", "toolUsage.import", "toolUsage.reset"])(
-  "requires admin authority for %s, including inspection",
-  (method) => {
-    expect(authorizeOperatorScopesForMethod(method, ["operator.admin"]).allowed).toBe(true);
-    expect(
-      authorizeOperatorScopesForMethod(method, ["operator.read", "operator.write"]).allowed,
-    ).toBe(false);
-    expect(
-      authorizeOperatorScopesForMethod(method, [
-        "operator.sessions.read",
-        "operator.sessions.write",
-      ]).allowed,
-    ).toBe(false);
-  },
-);

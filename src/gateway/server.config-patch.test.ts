@@ -13,7 +13,6 @@ import {
   installSharedConfigWriteGatewayHooks,
   requireClient,
   requireConfigObject,
-  resetTempDir,
   restoreConfigFileForTest,
   rpcReq,
   sendConfigApply,
@@ -25,11 +24,6 @@ import { withTestTimeout } from "../../test/helpers/promise.js";
 import { getRuntimeConfig } from "../config/config.js";
 import { REDACTED_SENTINEL } from "../config/redact-snapshot.js";
 import { applyLoggingConfig } from "../logging/logger.js";
-import {
-  activateSecretsRuntimeSnapshot,
-  getActiveSecretsRuntimeSnapshot,
-  prepareSecretsRuntimeSnapshot,
-} from "../secrets/runtime.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import { deleteTestEnvValue, withEnvAsync } from "../test-utils/env.js";
 import { invalidateConfigGetResponseCache } from "./config-get-response.js";
@@ -61,105 +55,6 @@ vi.mock("./config-reload.js", async (importOriginal) => {
 });
 
 const CONFIG_SECRETREF_RPC_TIMEOUT_MS = 20_000;
-
-describe("gateway config methods", () => {
-  installConfigWriteGatewayHooks();
-
-  it("reloads owners independently and reports a changed unresolved owner as cold", async () => {
-    const original = await getCurrentConfigObject();
-    const secretFile = path.join(await resetTempDir("owner-reload"), "secrets.json");
-    await writeJsonFile(secretFile, { first: "first-old", second: "second-old" });
-    await fs.chmod(secretFile, 0o600);
-    const ref = (id: string) => ({ source: "file", provider: "reload-proof", id });
-    const providerConfig = {
-      secrets: {
-        providers: {
-          "reload-proof": { source: "file", path: secretFile, mode: "json" },
-        },
-      },
-      models: {
-        providers: {
-          "reload-first": {
-            apiKey: ref("/first"),
-            baseUrl: "https://first.example.invalid/v1",
-            models: [],
-          },
-          "reload-second": {
-            apiKey: ref("/second"),
-            baseUrl: "https://second.example.invalid/v1",
-            models: [],
-          },
-        },
-      },
-    };
-
-    try {
-      const seed = await rpcReq<{ degradedSecretOwners?: unknown[] }>(
-        requireClient(),
-        "config.patch",
-        {
-          raw: JSON.stringify(providerConfig),
-          baseHash: original.hash,
-        },
-        CONFIG_SECRETREF_RPC_TIMEOUT_MS,
-      );
-      expect(seed.ok, seed.error?.message).toBe(true);
-      expect(seed.payload?.degradedSecretOwners).toBeUndefined();
-
-      await writeJsonFile(secretFile, { second: "second-new" });
-      await fs.chmod(secretFile, 0o600);
-      const reload = await rpcReq<{ warningCount?: number }>(
-        requireClient(),
-        "secrets.reload",
-        {},
-        CONFIG_SECRETREF_RPC_TIMEOUT_MS,
-      );
-      expect(reload.ok).toBe(true);
-      const stale = getActiveSecretsRuntimeSnapshot();
-      expect(stale?.config.models?.providers?.["reload-first"]?.apiKey).toBe("first-old");
-      expect(stale?.config.models?.providers?.["reload-second"]?.apiKey).toBe("second-new");
-      expect(stale?.degradedOwners).toMatchObject([
-        { ownerKind: "provider", ownerId: "reload-first", degradationState: "stale" },
-      ]);
-
-      const beforeCold = await getCurrentConfigObject();
-      const cold = await rpcReq<{
-        degradedSecretOwners?: Array<{ ownerId?: string; state?: string }>;
-      }>(
-        requireClient(),
-        "config.patch",
-        {
-          raw: JSON.stringify({
-            models: {
-              providers: {
-                "reload-first": { apiKey: ref("/changed") },
-              },
-            },
-          }),
-          baseHash: beforeCold.hash,
-        },
-        CONFIG_SECRETREF_RPC_TIMEOUT_MS,
-      );
-      expect(cold.ok).toBe(true);
-      expect(cold.payload?.degradedSecretOwners).toEqual([
-        expect.objectContaining({ ownerId: "reload-first", state: "cold" }),
-      ]);
-      const coldSnapshot = getActiveSecretsRuntimeSnapshot();
-      expect(coldSnapshot?.config.models?.providers?.["reload-first"]?.apiKey).toEqual(
-        ref("/changed"),
-      );
-      expect(coldSnapshot?.config.models?.providers?.["reload-second"]?.apiKey).toBe("second-new");
-    } finally {
-      await restoreConfigFileForTest(original);
-      activateSecretsRuntimeSnapshot(
-        await prepareSecretsRuntimeSnapshot({
-          config: original.config,
-          includeAuthStoreRefs: true,
-        }),
-      );
-    }
-  });
-});
 
 describe("gateway config methods", () => {
   installSharedConfigWriteGatewayHooks({

@@ -135,7 +135,7 @@ export type ClientCredentialCustody = {
   created: boolean;
   needsMetadataUpgrade: boolean;
   transaction<T>(operation: () => T): T;
-  run(operation: ClientCredentialOperation, beforeCommit?: () => void): ClientCredentialResult;
+  run(operation: ClientCredentialOperation): ClientCredentialResult;
   close(): void;
   [Symbol.dispose](): void;
 };
@@ -395,23 +395,16 @@ function* openClientCredentialCustodySteps(
       created,
       needsMetadataUpgrade,
       transaction,
-      run(operation, beforeCommit) {
+      run(operation) {
         if (closed) {
           throw new Error("Client credential custody is closed.");
         }
         if (readOnly && isClientCredentialMutation(operation)) {
           throw new Error("Client credential custody is read-only.");
         }
-        const run = () => {
-          const result = performClientCredentialOperation(
-            database,
-            operation,
-            resolveStateDir(env),
-          );
-          beforeCommit?.();
-          return result;
-        };
-        return transaction(run);
+        return transaction(() =>
+          performClientCredentialOperation(database, operation, resolveStateDir(env)),
+        );
       },
       close: physicalClose,
       [Symbol.dispose]: physicalClose,
@@ -442,7 +435,7 @@ export function isClientCredentialMutation(operation: ClientCredentialOperation)
 export function runClientCredentialOperation(
   env: NodeJS.ProcessEnv,
   operation: ClientCredentialOperation,
-  options: { beforeCommit?: () => void; readOnly?: boolean; inspect?: boolean } = {},
+  options: { readOnly?: boolean; inspect?: boolean } = {},
 ): ClientCredentialResult {
   if ((options.readOnly || options.inspect) && isClientCredentialMutation(operation)) {
     throw new Error("Client credential custody is read-only.");
@@ -458,7 +451,6 @@ export function runClientCredentialOperation(
       },
       (database) => {
         result = performClientCredentialOperation(database, operation, resolveStateDir(env));
-        options.beforeCommit?.();
       },
     );
     return owner ? result : missingClientCredentialResult(env, operation);
@@ -466,20 +458,17 @@ export function runClientCredentialOperation(
     // SQLITE_READONLY_ROLLBACK means a crashed writer left a hot journal. A live
     // writer's journal can coexist with a shared read and needs no recovery.
     if (options.inspect && sqliteExtendedResultCode(error) === 776) {
-      return runClientCredentialOperation(env, operation, {
-        beforeCommit: options.beforeCommit,
-        readOnly: true,
-      });
+      return runClientCredentialOperation(env, operation, { readOnly: true });
     }
     throw error;
   }
 }
 
-/** Doctor retains this native owner while awaiting attribution; runtime uses its worker adapter. */
+/** Doctor retains this native owner while awaiting attribution; runtime uses client-credential-async. */
 export async function runClientCredentialOperationForDoctor(
   env: NodeJS.ProcessEnv,
   operation: ClientCredentialOperation,
-  options: { beforeCommit?: () => void; readOnly?: boolean } = {},
+  options: { readOnly?: boolean } = {},
 ): Promise<ClientCredentialResult> {
   if (options.readOnly && isClientCredentialMutation(operation)) {
     throw new Error("Client credential custody is read-only.");
@@ -493,7 +482,6 @@ export async function runClientCredentialOperationForDoctor(
     },
     (database) => {
       result = performClientCredentialOperation(database, operation, resolveStateDir(env));
-      options.beforeCommit?.();
     },
   );
   return owner ? result : missingClientCredentialResult(env, operation);

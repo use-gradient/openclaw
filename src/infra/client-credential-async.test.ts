@@ -1,16 +1,13 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
-import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
-import { withinTest } from "../../test/helpers/promise.js";
+import { afterEach, expect, it } from "vitest";
 import { createHotSqliteRollbackJournal } from "../../test/helpers/sqlite-hot-journal.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { prepareStartupClientCredentials } from "../commands/startup-client-credentials.js";
-import { drainGlobalSingletonLifecycleState } from "../shared/global-singleton.js";
 import { captureOpenClawStateWorkerContext } from "../state/openclaw-state-worker-context.js";
 import { withEnvAsync } from "../test-utils/env.js";
 import { resolveTestNodeExecPath } from "../test-utils/node-process.js";
@@ -28,8 +25,6 @@ import {
 import type { ExecApprovalsSnapshot } from "./exec-approvals-core.js";
 import { attachExecApprovalsSocket } from "./exec-approvals-socket.js";
 import { openNodeSqliteDatabase } from "./node-sqlite.js";
-import { resolveRuntimeProcessEntrypointUrl } from "./runtime-process-url.js";
-import * as workerCpu from "./worker-cpu.js";
 
 const dirs = useAutoCleanupTempDirTracker(afterEach);
 const mac = it.runIf(process.platform === "darwin");
@@ -52,7 +47,8 @@ function fixture() {
   return { root, env: { HOME: root, OPENCLAW_STATE_DIR: root } };
 }
 
-async function holdStore(env: NodeJS.ProcessEnv): Promise<ChildProcess> {
+/** Hold the store exclusively until released, or on its own for `releaseAfterMs`. */
+async function holdStore(env: NodeJS.ProcessEnv, releaseAfterMs?: number): Promise<ChildProcess> {
   const child = spawn(
     resolveTestNodeExecPath(),
     [
@@ -62,10 +58,13 @@ async function holdStore(env: NodeJS.ProcessEnv): Promise<ChildProcess> {
     import { DatabaseSync } from 'node:sqlite';
     const db = new DatabaseSync(process.argv[1]);
     db.exec('PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT');
+    const release = () => { db.close(); process.exit(0); };
     process.stdout.write('ready');
-    process.stdin.once('data', () => { db.close(); process.exit(0); });
+    process.stdin.once('data', release);
+    if (process.argv[2]) setTimeout(release, Number(process.argv[2]));
   `,
       resolveClientCredentialStorePath(env),
+      ...(releaseAfterMs === undefined ? [] : [String(releaseAfterMs)]),
     ],
     { stdio: ["pipe", "pipe", "pipe"] },
   );
@@ -221,19 +220,16 @@ it("waits for a short-lived offline owner when no app endpoint exists", async ()
   const { env } = fixture();
   const identity = storedDeviceIdentityToRow("primary", generateStoredDeviceIdentity());
   await runClientCredentialOperationAsync(env, { kind: "identity.create", identity });
-  const child = await holdStore(env);
-  let released: Promise<void> | undefined;
-  const timer = setTimeout(() => {
-    released = releaseStore(child);
-  }, 500);
+  // The holder releases on its own: a synchronous busy wait blocks this thread's timers.
+  const child = await holdStore(env, 500);
+  const exited = once(child, "exit");
   try {
     expect(await runClientCredentialOperationAsync(env, identityRead)).toEqual({
       kind: "identity",
       identity,
     });
   } finally {
-    clearTimeout(timer);
-    await (released ?? releaseStore(child));
+    await exited;
   }
 });
 
@@ -370,49 +366,4 @@ mac("rejects unsafe app credentials before dispatch", async () => {
   await expect(requestClientCredentialsFromApp(env, { kind: "socket.read" })).rejects.toThrow(
     "unsafe",
   );
-});
-
-it("retires the idle credential worker under pressure and preserves identity after recreation", async ({
-  signal,
-}) => {
-  await drainGlobalSingletonLifecycleState();
-  const created = vi.spyOn(workerCpu, "createCpuTrackedWorker");
-  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
-  const entry = String(resolveRuntimeProcessEntrypointUrl("clientCredentials"));
-  const observedWorkers = () =>
-    created.mock.calls.flatMap(([url], index) => {
-      const result = created.mock.results[index];
-      return String(url) === entry && result?.type === "return" ? [result.value] : [];
-    });
-  const { env } = fixture();
-  const identity = storedDeviceIdentityToRow("primary", generateStoredDeviceIdentity(123), 456);
-  try {
-    expect(
-      await runClientCredentialOperationAsync(env, { kind: "identity.create", identity }),
-    ).toEqual({ kind: "identity", identity });
-    expect(await runClientCredentialOperationAsync(env, identityRead)).toEqual({
-      kind: "identity",
-      identity,
-    });
-    expect(observedWorkers()).toHaveLength(1);
-    const worker = observedWorkers()[0];
-    if (!worker) {
-      throw new Error("Expected the real credential worker");
-    }
-    const exited = once(worker, "exit");
-    clock.mockReturnValue(1_000);
-    channel("openclaw.memory.critical").publish(undefined);
-    await withinTest(exited, signal);
-    expect(worker.threadId).toBe(-1);
-    expect(await runClientCredentialOperationAsync(env, identityRead)).toEqual({
-      kind: "identity",
-      identity,
-    });
-    expect(observedWorkers()).toHaveLength(2);
-    expect(observedWorkers()[1]).not.toBe(worker);
-  } finally {
-    await drainGlobalSingletonLifecycleState();
-    clock.mockRestore();
-    created.mockRestore();
-  }
 });

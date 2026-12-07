@@ -21,7 +21,6 @@ type Source = {
   key: string;
   path: string;
   watcher: DirectoryWatch;
-  admitted: boolean;
   directories: readonly Directory[];
 };
 
@@ -169,7 +168,6 @@ function attach(directory: Directory, candidate = directory.watchRoot) {
         if (!source || source.watcher !== watcher) {
           return;
         }
-        source.admitted = true;
         // Attach/detach replace this snapshot, including during reentrant delivery.
         const affected = source.directories;
         const renamedRoot = event === "rename" && (!filename || filename === candidateName);
@@ -192,8 +190,7 @@ function attach(directory: Directory, candidate = directory.watchRoot) {
         // Child-file renames do not retire the directory or its queued events.
         if (event === "rename") {
           // An absent directory waits on its nearest ancestor. Only the next segment
-          // toward it can move that attach point; closing a native watch for other
-          // children (SQLite sidecars) can block the main thread for seconds on macOS.
+          // toward it can move that attach point; other children (SQLite sidecars) cannot.
           let readmit: Directory[] | undefined;
           for (const entry of affected) {
             if (
@@ -225,7 +222,6 @@ function attach(directory: Directory, candidate = directory.watchRoot) {
     key: sourceKey,
     path: candidate,
     watcher,
-    admitted: false,
     directories: [directory],
   };
   sources.set(sourceKey, source);
@@ -234,7 +230,8 @@ function attach(directory: Directory, candidate = directory.watchRoot) {
     for (const entry of source.directories) {
       detach(entry);
       const parent = path.dirname(candidate);
-      if (pathUnavailable && !source.admitted && parent !== candidate) {
+      // A directory that cannot be watched waits on its parent; other failures repair later.
+      if (pathUnavailable && parent !== candidate) {
         attach(entry, parent);
         continue;
       }

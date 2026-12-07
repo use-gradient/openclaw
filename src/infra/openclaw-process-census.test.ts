@@ -161,7 +161,7 @@ type CustodyCase = [argv: string[], facts: Partial<Omit<Process, "argv" | "ppid"
 const custodyCases: CustodyCase[] = [
   [["node", "/vendor/worker.js"], { uid: 0, cwd: "/tmp/openclaw-plugin-build-abc123/package" }],
   [["node", "/vendor/renamed.js"], { uid: 0, environment: "OPENCLAW_SERVICE_MARKER=openclaw\0" }],
-  [["node", "/app/src/agents/prepared-model-catalog.worker.ts"], {}],
+  [["node", "/app/src/infra/sqlite-store.worker.ts"], {}],
   [["/tmp/openclaw-plugin-build-abc123/node_modules/vendor/codex"], {}],
 ];
 it.each(custodyCases)("classifies artifact custody of %j with %j", (argv, facts) => {
@@ -216,7 +216,6 @@ it("releases runtimes from non-updater processes without artifact evidence", () 
   processRow(peer, ["openclaw-gateway"], { cwd: "/" });
   processRow(peer + 1, ["node", "/app/dist/index.js", "gateway", "--port", "18789"]);
   processRow(peer + 2, ["node", "/app/dist/process/spawn-broker/worker.js"]);
-  processRow(peer + 3, ["node", "/app/dist/infra/directory-watch-host.worker.js", `${peer + 1}`]);
   const nodeLauncher = peer + 20;
   const updateLauncher = peer + 21;
   const parented = [
@@ -240,21 +239,18 @@ it("releases runtimes from non-updater processes without artifact evidence", () 
     ["node", "/app/dist/index.js", "update", "--yes"],
     ["node", "/app/openclaw.mjs", "--update", "gateway"],
     ["node", "/app/dist/index.js", "doctor"],
-    ["node", "/app/dist/infra/update-migrated-finalize.worker.js"],
     // Resolved artifact evidence survives a later OpenClaw preload.
     ["node", "--import", "/app/dist/version.js", alias],
     ["openclaw-gateway", `${runtime}/dist/worker.js`],
     // A preload alias is not resolved before the Gateway entrypoint is identified.
     ["node", "--import", alias, "/app/dist/index.js", "gateway"],
-    // A watch helper launched from the runtime still holds it.
-    ["node", `${runtime}/dist/infra/directory-watch-host.worker.js`, `${peer + 1}`],
   ];
   const holders = updaters.map((argv, index) => {
     processRow(peer + 4 + index, argv, { cwd: "/" });
     return peer + 4 + index;
   });
   expectPids([...launched, ...holders], undefined, runtime);
-  expectPids([peer, peer + 1, peer + 2, peer + 3, ...parented.map(([pid]) => pid), ...holders]);
+  expectPids([peer, peer + 1, peer + 2, ...parented.map(([pid]) => pid), ...holders]);
 });
 
 it("holds a runtime whose creating updater exited only through paths into it", () => {

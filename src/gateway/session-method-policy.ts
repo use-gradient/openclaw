@@ -15,7 +15,6 @@ type SessionTargetPolicy = {
 };
 
 const SESSION_TARGET_POLICY_BY_METHOD = new Map<string, SessionTargetPolicy>([
-  ["worktrees.recoverFile", { fields: ["sessionKey"], required: true }],
   ["skills.library.activate", { fields: ["sessionKey"], required: true }],
   ["agent", { fields: ["sessionKey"], runStart: true }],
   ["board.event", { fields: ["sessionKey"], required: true }],
@@ -69,9 +68,6 @@ const SESSION_TARGET_POLICY_BY_METHOD = new Map<string, SessionTargetPolicy>([
   ["sessions.reset", { fields: ["key"], required: true }],
   ["sessions.rewind", { fields: ["sessionKey"], required: true }],
   ["sessions.send", { fields: ["key"], required: true, runStart: true, mayCreate: true }],
-  ["sessions.steer", { fields: ["key"], required: true, runStart: true }],
-  ["sessions.steerTarget", { fields: ["sessionKey"], required: true }],
-  ["sessions.steerActive", { fields: ["sessionKey"], required: true }],
   ["sessions.branches.switch", { fields: ["sessionKey"], required: true }],
   ["talk.voice.set", { fields: ["sessionKey"] }],
   ["tools.invoke", { fields: ["sessionKey"], runStart: true }],
@@ -83,7 +79,6 @@ const SESSION_TARGET_POLICY_BY_METHOD = new Map<string, SessionTargetPolicy>([
     "talk.client.create",
     { fields: ["sessionKey"], profileIndependent: true, runStart: true, mayCreate: true },
   ],
-  ["talk.client.say", { fields: ["sessionKey"], required: true, profileIndependent: true }],
   ["talk.client.steer", { fields: ["sessionKey"], required: true, profileIndependent: true }],
   [
     "talk.client.toolCall",

@@ -12,12 +12,10 @@ import { gatewayConnect } from "../server/client-fixtures.test-support.js";
 import { restartHandlers } from "./restart.js";
 
 const scheduleSafeGatewayRestart = vi.hoisted(() => vi.fn());
-const createSafeGatewayRestartPreflight = vi.hoisted(() => vi.fn());
 const requestGatewayRestartWithSignalAdmission = vi.hoisted(() => vi.fn());
 const readActiveGatewayLockIdentity = vi.hoisted(() => vi.fn());
 
 vi.mock("../../infra/restart-coordinator.js", () => ({
-  createSafeGatewayRestartPreflight: () => createSafeGatewayRestartPreflight(),
   scheduleSafeGatewayRestart: (opts: unknown) => scheduleSafeGatewayRestart(opts),
 }));
 
@@ -94,7 +92,6 @@ describe("gateway restart handlers", () => {
   beforeEach(() => {
     resetGatewayWorkAdmission();
     scheduleSafeGatewayRestart.mockClear();
-    createSafeGatewayRestartPreflight.mockReset();
     requestGatewayRestartWithSignalAdmission.mockReset();
     requestGatewayRestartWithSignalAdmission.mockReturnValue({ status: "emitted" });
     readActiveGatewayLockIdentity.mockReset();
@@ -111,21 +108,6 @@ describe("gateway restart handlers", () => {
         throw new Error("requester revoked");
       }),
     ).rejects.toThrow("requester revoked");
-    expectNoRestart();
-  });
-
-  it("keeps the deprecated read-only preflight response shape", async () => {
-    const preflight = {
-      safe: false,
-      counts: { queueSize: 1, totalActive: 1 },
-      blockers: [{ kind: "queue", count: 1, message: "1 queued or active operation(s)" }],
-      summary: "restart deferred: 1 queued or active operation(s)",
-    };
-    createSafeGatewayRestartPreflight.mockReturnValueOnce(preflight);
-
-    const respond = await invokeHandler("gateway.restart.preflight", {});
-
-    expect(respond).toHaveBeenCalledWith(true, preflight);
     expectNoRestart();
   });
 

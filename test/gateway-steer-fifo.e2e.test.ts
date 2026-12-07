@@ -494,30 +494,9 @@ async function sendHeldTurn(fixture: GatewayFixture, directSteer = false) {
 }
 
 async function queueSteer(fixture: GatewayFixture, marker = "QUEUED_STEER_A") {
-  const baseline = await fixture.diagnosticsClient.request<{ lastSeq?: number }>(
-    "diagnostics.stability",
-    {
-      type: "message.queued",
-      limit: 1,
-    },
-  );
   const result = await sendChat(fixture, marker, `run-${marker.toLowerCase()}`);
   expect(result.status).toBe("started");
   await vi.waitFor(async () => {
-    const snapshot = await fixture.diagnosticsClient.request<{
-      events?: Array<{
-        queueDepth?: number;
-        source?: string;
-        type?: string;
-      }>;
-    }>("diagnostics.stability", {
-      type: "message.queued",
-      sinceSeq: baseline.lastSeq ?? 0,
-      limit: 20,
-    });
-    expect(snapshot.events ?? []).toContainEqual(
-      expect.objectContaining({ type: "message.queued", source: "followup-queue-steer" }),
-    );
     if (fixture.steeringAdmission) {
       // Parking precedes async authority preparation; release tools only after runtime admission.
       expect(await readTrace(fixture.steeringAdmission.receiptPath)).toContain(marker);
@@ -560,18 +539,12 @@ async function waitForRunTerminal(fixture: GatewayFixture, runId: string): Promi
   );
 }
 
-async function waitForSessionIdle(fixture: GatewayFixture, sinceSeq: number): Promise<void> {
+async function waitForSessionIdle(fixture: GatewayFixture): Promise<void> {
   await vi.waitFor(async () => {
-    const snapshot = await fixture.diagnosticsClient.request<{
-      events?: Array<{ outcome?: string; queueDepth?: number; type?: string }>;
-    }>("diagnostics.stability", {
-      type: "session.state",
-      sinceSeq,
-      limit: 20,
-    });
-    expect(snapshot.events).toContainEqual(
-      expect.objectContaining({ type: "session.state", outcome: "idle", queueDepth: 0 }),
-    );
+    const history = await fixture.diagnosticsClient.request<{
+      sessionInfo?: { hasActiveRun?: boolean };
+    }>("chat.history", { sessionKey: fixture.sessionKey, limit: 1 });
+    expect(history.sessionInfo?.hasActiveRun).toBe(false);
   }, WAIT_OPTS);
   await setImmediate();
 }
@@ -712,10 +685,6 @@ describe("Gateway steer FIFO", () => {
       if (!tool) {
         await queueOrdinaryFollowup(fixture);
       }
-      const idleBaseline = await fixture.diagnosticsClient.request<{ lastSeq?: number }>(
-        "diagnostics.stability",
-        { type: "session.state", limit: 1 },
-      );
       fixture.modelServer.releaseFirst(responseKind);
       const count = tool ? 2 : 3;
       await vi.waitFor(() => expect(fixture.modelServer.requests).toHaveLength(count), WAIT_OPTS);
@@ -727,7 +696,7 @@ describe("Gateway steer FIFO", () => {
         );
       }
       await waitForRunTerminal(fixture, first.runId);
-      await waitForSessionIdle(fixture, idleBaseline.lastSeq ?? 0);
+      await waitForSessionIdle(fixture);
       if (tool) {
         expect(fixture.modelServer.requests).toHaveLength(2);
       } else {
@@ -821,11 +790,6 @@ describe("Gateway steer FIFO", () => {
           status: "running",
         });
         expect(modelServer.requests).toHaveLength(1);
-        const idleBaseline = await client.request<{ lastSeq?: number }>("diagnostics.stability", {
-          type: "session.state",
-          limit: 1,
-        });
-
         // No response bytes are released until the steer cancellation is acknowledged.
         modelServer.releaseFirst("tool");
         await vi.waitFor(async () => {
@@ -865,7 +829,7 @@ describe("Gateway steer FIFO", () => {
         modelServer.releaseSecond();
         await waitForRunTerminal(fixture, firstRunId);
         await vi.waitFor(() => expect(fixture.chatFinalRunIds).toContain(firstRunId), WAIT_OPTS);
-        await waitForSessionIdle(fixture, idleBaseline.lastSeq ?? 0);
+        await waitForSessionIdle(fixture);
         // Runtime terminal/idle events can precede reply accounting and dispatch cleanup.
         expect(
           await client.request("agent.wait", { runId: firstRunId, timeoutMs: WAIT_OPTS.timeout }),

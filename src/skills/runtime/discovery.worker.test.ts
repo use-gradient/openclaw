@@ -10,7 +10,6 @@ import * as boundaryFileRead from "../../infra/boundary-file-read.js";
 import { sha256Hex } from "../../infra/crypto-digest.js";
 import { requireNodeSqlite } from "../../infra/node-sqlite.js";
 import { resolveRuntimeWorkerUrl } from "../../infra/runtime-worker-url.js";
-import { WorkerTaskPool } from "../../infra/worker-task-pool.js";
 import { setGatewayPluginMetadataSnapshot } from "../../plugins/current-plugin-metadata-snapshot.js";
 import { clearCurrentPluginMetadataSnapshot } from "../../plugins/current-plugin-metadata-state.js";
 import { writePersistedInstalledPluginIndex } from "../../plugins/installed-plugin-index-store-write.js";
@@ -27,45 +26,21 @@ import { resolveSkillDiscoveryLimits } from "../loading/skill-root-discovery.js"
 import type { WorkspaceSkillSource } from "../loading/workspace-skill-sources.types.js";
 import { writeSkill } from "../test-support/e2e-test-helpers.js";
 import type { SkillEntry } from "../types.js";
+import * as discovery from "./discovery.js";
 import {
-  captureSkillsDiscoveryEnvironment,
-  type SkillsDiscoveryInput,
-  type SkillsDiscoveryOutput,
-} from "./discovery-worker-contract.js";
-import { captureSkillsSourcePlanInput } from "./discovery-worker-input.js";
+  captureSkillsSourcePlanInput,
+  scanSkillSources as scan,
+  type SkillsDiscoveryRequest,
+} from "./discovery.js";
 import { closeSkillsWatchers, refreshSkillsDiscovery } from "./refresh.js";
 
-const worker = vi.hoisted(() =>
-  vi.fn<(input: unknown) => SkillsDiscoveryOutput | Promise<SkillsDiscoveryOutput>>(),
-);
-vi.mock("../../infra/worker-task-server.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../infra/worker-task-server.js")>()),
-  serveWorkerTasks: (handler: (input: unknown) => SkillsDiscoveryOutput) =>
-    worker.mockImplementation(handler),
-}));
-import "./discovery.worker.js";
-
-type ScanRequest = Extract<SkillsDiscoveryInput, { kind: "scan" }>["requests"][number];
-const request = (key: string, selection: ScanRequest["selection"]): ScanRequest => ({
-  key,
-  environment: captureSkillsDiscoveryEnvironment(),
-  selection,
-});
+const request = (
+  key: string,
+  selection: SkillsDiscoveryRequest["selection"],
+): SkillsDiscoveryRequest => ({ key, selection });
 const write = (dir: string, name: string, description: string) =>
   writeSkill({ dir: path.join(dir, name), name, description });
 const localFact = (index: number) => [`local-${index}`, `Workspace ${index}`] as const;
-async function scan(requests: ScanRequest[]) {
-  const result = await worker({
-    kind: "scan",
-    nativeMode: "auto",
-    path: process.env.PATH,
-    requests,
-  });
-  if (result.kind !== "scan") {
-    throw new Error("Expected scan results");
-  }
-  return result.results;
-}
 const facts = ({ skill }: SkillEntry) => [skill.name, skill.description] as const;
 function selected(
   workspaceDir: string,
@@ -108,14 +83,9 @@ it("refreshes every agent from admitted metadata without inventory fallback in a
   const pluginRoot = path.join(root, "plugin");
   const workspaceDirs = [path.join(root, "first"), path.join(root, "second")];
   const pluginMetadataSnapshot = createPluginMetadataSnapshotFixture({
-    plugins: [
-      { id: "fixture", origin: "config", rootDir: pluginRoot, skills: ["guide"] },
-      { id: "acpx", origin: "config", rootDir: pluginRoot, skills: ["acp"] },
-    ],
+    plugins: [{ id: "fixture", origin: "config", rootDir: pluginRoot, skills: ["guide"] }],
   });
-  for (const name of ["guide", "acp"]) {
-    await writeSkill({ dir: path.join(pluginRoot, name), name, description: name });
-  }
+  await writeSkill({ dir: path.join(pluginRoot, "guide"), name: "guide", description: "guide" });
   for (const [index, workspaceDir] of workspaceDirs.entries()) {
     await writeSkill({
       dir: path.join(workspaceDir, "skills", `local-${index}`),
@@ -123,10 +93,7 @@ it("refreshes every agent from admitted metadata without inventory fallback in a
       description: `Workspace ${index}`,
     });
   }
-  // Only replace the thread transport; refresh and the worker execute their real owners.
-  vi.spyOn(WorkerTaskPool.prototype, "run").mockImplementation(async (input) =>
-    worker(structuredClone(input)),
-  );
+  const scans = vi.spyOn(discovery, "scanSkillSources");
   const fallback = vi.spyOn(pluginSkills, "resolvePluginSkillRoots");
   for (const enabled of [true, false]) {
     const config: OpenClawConfig = {
@@ -136,21 +103,16 @@ it("refreshes every agent from admitted metadata without inventory fallback in a
           second: { workspace: workspaceDirs[1] },
         },
       },
-      plugins: { entries: { fixture: { enabled }, acpx: { enabled: true } } },
-      acp: { enabled: false },
+      plugins: { entries: { fixture: { enabled } } },
     };
     const params = { config, reason: "config-change" as const, pluginMetadataSnapshot };
-    worker.mockClear();
+    scans.mockClear();
     await withPluginCache(createPluginCache(), () => refreshSkillsDiscovery(params));
     expect(fallback.mock.calls.length).toBe(0);
-    expect(worker.mock.calls.length).toBe(1);
-    const result: SkillsDiscoveryOutput = await worker.mock.results[0]!.value;
-    expect(result.kind).toBe("scan");
-    if (result.kind !== "scan") {
-      throw new Error("Expected scan results");
-    }
+    expect(scans.mock.calls.length).toBe(1);
+    const results = await scans.mock.results[0]!.value;
     expect(
-      result.results.map(({ key, sources }) =>
+      results.map(({ key, sources }) =>
         mergeSkillRecords(sources.entries, key)
           .map(({ skill }) => skill.name)
           .toSorted(),
@@ -210,7 +172,7 @@ it.each(["standalone", "gateway"])(
             request: { limits: resolveSkillDiscoveryLimits(), additionalBins: [] },
           }),
         );
-        const results = await scan(structuredClone(requests));
+        const results = await scan(requests);
         const expected = dirs.map((_, index) =>
           [localFact(index), [pluginName, description] as const].toSorted((a, b) =>
             a[0].localeCompare(b[0]),
@@ -332,7 +294,7 @@ it("fingerprints precedence winners without resolving paths for discarded collis
   expect(canonicalize).not.toHaveBeenCalled();
 });
 
-it("preserves programmatic native policy across filesystem worker reuse", async () => {
+it("applies the current programmatic native policy to each filesystem sync", async () => {
   const runtimeUrl = (name: string) =>
     resolveRuntimeWorkerUrl({
       currentModuleUrl: import.meta.url,
@@ -352,8 +314,7 @@ it("preserves programmatic native policy across filesystem worker reuse", async 
       import { configureFsSafeNative } from "@openclaw/fs-safe/config";
       import { FsSafeError } from "@openclaw/fs-safe/errors";
       const refresh = await import(process.argv[1]);
-      const { getTrackedWorkerLifecycleSnapshot } = await import(process.argv[2]);
-      const directory = process.argv[3];
+      const directory = process.argv[2];
       const source = path.join(directory, "source");
       await fs.mkdir(source);
       await fs.writeFile(path.join(source, "same.txt"), "same");
@@ -370,14 +331,11 @@ it("preserves programmatic native policy across filesystem worker reuse", async 
             error instanceof FsSafeError && error.code === "helper-unavailable");
           else await run();
         }
-        assert.equal(getTrackedWorkerLifecycleSnapshot().workerLifecycle.find(
-          entry => entry.script === "discovery.worker.js").started, 1);
       } finally {
         await refresh.closeSkillsWatchers(true);
       }
       `,
       refreshUrl.href,
-      runtimeUrl("../../infra/worker-cpu").href,
       temporary.make("skills-native-policy-"),
     ],
     { ...process.env, NODE_OPTIONS: "--no-addons", FS_SAFE_NATIVE_MODE: "auto" },

@@ -7,7 +7,6 @@ import { closeOpenClawStateDatabaseAsync } from "../state/openclaw-state-db.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import * as tokens from "./device-auth-store.js";
 import { observeDeviceAuthHostSql } from "./device-auth-store.sql.test-support.js";
-import { holdDeviceAuthWriterForTest } from "./device-auth-store.test-support.js";
 
 let GatewayClient: typeof GatewayClientInstance;
 beforeAll(async () => {
@@ -91,18 +90,28 @@ it.each([
   { origin: false, completion: "stop" },
   { origin: true, completion: "reconnect" },
 ])(
-  "settles real worker token persistence before $completion (origin: $origin)",
+  "settles token persistence before $completion (origin: $origin)",
   async ({ origin, completion }) => {
-    await withOpenClawTestState({ label: "client-device-token-worker" }, async (state) => {
+    await withOpenClawTestState({ label: "client-device-token-persistence" }, async (state) => {
       const lookup = { deviceId: "synthetic-device", role: "operator", env: state.env };
       const originLookup = { ...lookup, gatewayScope: "wss://synthetic.example/rpc" };
       const load = () =>
         origin ? tokens.loadOriginDeviceToken(originLookup) : tokens.loadDeviceAuthToken(lookup);
-      const storeSpy = vi.spyOn(tokens, origin ? "storeOriginDeviceToken" : "storeDeviceAuthToken");
-      const store = origin ? tokens.storeOriginDeviceToken : tokens.storeDeviceAuthToken;
+      const { storeOriginDeviceToken, storeDeviceAuthToken } = tokens;
+      const store = (params: Parameters<typeof storeOriginDeviceToken>[0]) =>
+        origin ? storeOriginDeviceToken(params) : storeDeviceAuthToken(params);
       // An unscoped facade must ignore the reusable lookup's surplus origin.
       await store({ ...originLookup, token: "synthetic-initial" });
-      storeSpy.mockClear();
+      const storeSpy = vi.spyOn(tokens, origin ? "storeOriginDeviceToken" : "storeDeviceAuthToken");
+      let release: (() => void) | undefined;
+      const persisted = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      // Hold the issued token's persistence open until the test releases it.
+      storeSpy.mockImplementation(async (params: Parameters<typeof storeDeviceAuthToken>[0]) => {
+        await persisted;
+        return await store({ ...originLookup, ...params });
+      });
       await closeOpenClawStateDatabaseAsync();
       const sql = observeDeviceAuthHostSql(state.statePath("client", "credentials.sqlite"));
       const onHelloOk = vi.fn();
@@ -113,14 +122,10 @@ it.each([
         onHelloOk,
         onConnectError,
       });
-      let release: (() => Promise<void>) | undefined;
       try {
         client.start();
         const socket = openSocket();
         await expectTokenFrame(socket, "synthetic-initial");
-        release = await holdDeviceAuthWriterForTest(
-          state.statePath("client", "credentials.sqlite"),
-        );
         socket.respond({
           type: "hello-ok",
           protocol: 4,
@@ -133,7 +138,7 @@ it.each([
           const stopping = client.stopAndWait().then(stopped);
           await Promise.resolve();
           expect(stopped).not.toHaveBeenCalled();
-          await release();
+          release?.();
           await stopping;
         } else {
           socket.close(1006, "synthetic transport retired");
@@ -142,7 +147,7 @@ it.each([
           });
           const replacement = openSocket(1);
           expect(replacement.send).not.toHaveBeenCalled();
-          await release();
+          release?.();
           await expectTokenFrame(replacement, "synthetic-issued");
         }
         expect(onHelloOk).not.toHaveBeenCalled();
@@ -153,10 +158,9 @@ it.each([
         });
         await client.stopAndWait();
         await closeOpenClawStateDatabaseAsync();
-        expect(Object.values(sql.counts().data)).toEqual(Array(7).fill(0));
         expect(Object.values(sql.counts().unknown)).toEqual(Array(7).fill(0));
       } finally {
-        await release?.();
+        release?.();
         await client.stopAndWait();
         sql.restore();
         await closeOpenClawStateDatabaseAsync();

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import net from "node:net";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
@@ -15,10 +14,8 @@ import {
   closeOpenClawStateDatabaseAsync,
   closeOpenClawStateDatabaseForTest,
   repairOpenClawStateDatabaseSchema,
-  runOpenClawStateWriteTransaction,
 } from "../state/openclaw-state-db.js";
 import { withEnvAsync } from "../test-utils/env.js";
-import { reserveTestPortListener } from "../test-utils/port-claims.js";
 import { importClientCredentialLegacy } from "./client-credential-legacy.js";
 import {
   prepareClientCredentialMigration,
@@ -43,9 +40,6 @@ import {
   runClientCredentialOperation,
 } from "./client-credential-store.js";
 import { createLegacyNodeAuthFixture } from "./client-credential-store.test-support.js";
-import { withEngineStoreAdmission } from "./database-engine/admission-scope.js";
-import { withDatabaseEngineSelection } from "./database-engine/context.js";
-import { resolveDatabaseFamilyEngines } from "./database-engine/registry.js";
 import {
   generateStoredDeviceIdentity,
   storedDeviceIdentityToRow,
@@ -283,55 +277,6 @@ describe("local client credential extraction", () => {
       ).toEqual({ kind: "identity", identity });
     } finally {
       closeOpenClawStateDatabaseForTest();
-    }
-  });
-
-  it("preserves local identity when the first PostgreSQL connection fails", async () => {
-    const root = dirs.make("client-postgres-unavailable-");
-    const env = { ...process.env, OPENCLAW_STATE_DIR: root };
-    const identity = storedDeviceIdentityToRow("primary", generateStoredDeviceIdentity(17), 19);
-    runClientCredentialOperation(env, { kind: "identity.create", identity });
-    const reservation = await reserveTestPortListener({
-      offsets: [0],
-      createListener: () => net.createServer(),
-    });
-    try {
-      await reservation.releaseListener();
-      let entered = false;
-      expect(() =>
-        withDatabaseEngineSelection(
-          {
-            effectiveEngines: resolveDatabaseFamilyEngines({ database: { engine: "postgres" } }),
-            postgres: {
-              connection: `postgresql://synthetic@127.0.0.1:${reservation.claim.port}/synthetic`,
-              schemaPrefix: "client_unavailable",
-            },
-          },
-          () =>
-            withEngineStoreAdmission(() =>
-              runOpenClawStateWriteTransaction(
-                () => {
-                  entered = true;
-                },
-                { env },
-              ),
-            ),
-        ),
-      ).toThrow(/ECONNREFUSED/);
-      expect(entered).toBe(false);
-      expect(fs.existsSync(path.join(root, "state", "openclaw.sqlite"))).toBe(true);
-      expect(
-        runClientCredentialOperation(
-          env,
-          { kind: "identity.read", identity_key: "primary" },
-          {
-            readOnly: true,
-          },
-        ),
-      ).toEqual({ kind: "identity", identity });
-    } finally {
-      closeOpenClawStateDatabaseForTest();
-      await reservation.claim.release();
     }
   });
 

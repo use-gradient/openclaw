@@ -119,7 +119,6 @@ describe("session sharing sandbox requirements", () => {
           "send",
           "sessions.dispatch",
           "sessions.send",
-          "sessions.steer",
           "talk.client.create",
           "talk.client.toolCall",
           "talk.session.create",

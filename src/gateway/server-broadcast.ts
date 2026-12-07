@@ -56,7 +56,6 @@ const log = createSubsystemLogger("gateway/broadcast");
 const SESSION_SUBSCRIPTION_EVENTS = new Set([
   "agent",
   "chat",
-  "chat.side_result",
   "session.observer",
   "session.narration",
   // Mirrors the raw agent tool event (full args/result snapshots) onto

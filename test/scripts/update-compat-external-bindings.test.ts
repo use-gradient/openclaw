@@ -118,7 +118,6 @@ it.each([
   { file: "package-update-activation-recovery.mjs", independent: true },
   { file: "infra/shared-worker-host-value-abcdefgh.mjs", independent: true },
   { file: "infra/sqlite-readonly-value-abcdefgh.mjs", independent: true },
-  { file: "plugins/plugin-generation-preparation.worker.js", independent: true },
   { file: "plugins/plugin-preparation-value-abcdefgh.mjs", independent: true },
   { file: "process/spawn-broker/worker.js", independent: true },
   { file: "plugins/runtime-value-abcdefgh.mjs", independent: false },

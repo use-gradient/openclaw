@@ -712,13 +712,6 @@ async function handlePreparedNodeEvent(
         if (cleared === null || cleared === undefined) {
           return { ok: true, event: evt.event, handled: false, reason: "stale_connection" };
         }
-        if (cleared) {
-          ctx.broadcast(
-            "node.presence",
-            { nodeId, lastActiveAtMs: null, presenceUpdatedAtMs: null },
-            { dropIfSlow: true },
-          );
-        }
         return {
           ok: true,
           event: evt.event,
@@ -737,7 +730,6 @@ async function handlePreparedNodeEvent(
       if (!updated) {
         return { ok: true, event: evt.event, handled: false, reason: "stale_connection" };
       }
-      ctx.broadcast("node.presence", { nodeId, ...updated }, { dropIfSlow: true });
       return { ok: true, event: evt.event, handled: true, reason: "updated" };
     }
     case NODE_PRESENCE_ALIVE_EVENT: {

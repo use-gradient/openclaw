@@ -1,4 +1,3 @@
-import path from "node:path";
 import {
   ErrorCodes,
   GatewayErrorDetailCodes,
@@ -8,8 +7,6 @@ import {
   validateProjectsListParams,
   validateProjectsCheckoutOptionsParams,
   validateProjectsRegisterParams,
-  validateProjectsRemoveParams,
-  validateProjectsRenameParams,
   validateProjectsSearchRemoteParams,
 } from "../../../packages/gateway-protocol/src/index.js";
 import {
@@ -17,30 +14,15 @@ import {
   resolveConfiguredGitHubHost,
 } from "../../agents/github-host.js";
 import { readCachedNativeGitHubToken } from "../../agents/github-read-identity.js";
-import { readRegistryWorktrees } from "../../agents/worktrees/registry-read.js";
-import {
-  captureWorktreeRegistryAuthority,
-  captureWorktreeRunEndContext,
-} from "../../agents/worktrees/run-end-lifecycle.js";
-import type { ManagedWorktreeRecord } from "../../agents/worktrees/types.js";
-import { loadCombinedSessionStoreForGatewayCoreAsync } from "../../config/sessions/combined-store-gateway-read.js";
 import type { SessionEntry } from "../../config/sessions/types.js";
 import { formatErrorMessage } from "../../infra/errors.js";
-import { isPathInside } from "../../infra/path-guards.js";
 import { ProjectCloneError } from "../../projects/project-clone-runtime.js";
-import {
-  materializeProjectClone,
-  removeClonedProjectCheckout,
-} from "../../projects/project-clone.js";
+import { materializeProjectClone } from "../../projects/project-clone.js";
 import { parseProjectGitUrl } from "../../projects/project-git-url.js";
 import {
   listProjectRegistry,
-  listWorkspaceProjects,
   ProjectCheckoutError,
   registerProjectRegistry,
-  removeProjectRegistry,
-  renameProjectRegistry,
-  resolveProjectRegistry,
 } from "../../projects/project-registry.js";
 import { isTrustedSecretSurfaceUnavailableError } from "../../secrets/runtime-degraded-state.js";
 import {
@@ -88,59 +70,6 @@ function projectCheckoutError(error: unknown) {
     error instanceof ProjectCheckoutError ? ErrorCodes.INVALID_REQUEST : ErrorCodes.UNAVAILABLE,
     formatErrorMessage(error),
   );
-}
-
-function findSessionCheckoutReference(
-  repoRoot: string,
-  entries: Iterable<readonly [string, SessionEntry]>,
-): string | undefined {
-  const normalizedRoot = path.resolve(repoRoot);
-  for (const [key, entry] of entries) {
-    if (entry.archivedAt) {
-      continue;
-    }
-    const sessionRoot = entry.worktree?.repoRoot;
-    const cwd = entry.spawnedCwd;
-    if (
-      (sessionRoot && path.resolve(sessionRoot) === normalizedRoot) ||
-      (cwd && isPathInside(normalizedRoot, cwd))
-    ) {
-      return key;
-    }
-  }
-  return undefined;
-}
-
-async function findProjectCheckoutReference(
-  cfg: Parameters<typeof listProjectRegistry>[0],
-  repoRoot: string,
-  worktrees: readonly ManagedWorktreeRecord[],
-): Promise<string | undefined> {
-  const normalizedRoot = path.resolve(repoRoot);
-  const workspaceReference = listWorkspaceProjects(cfg).find(
-    (candidate) => path.resolve(candidate.repoRoot) === normalizedRoot,
-  );
-  const worktreeReference = worktrees.find(
-    (worktree) => !worktree.removedAt && path.resolve(worktree.repoRoot) === normalizedRoot,
-  );
-  const sessionReference = findSessionCheckoutReference(
-    normalizedRoot,
-    Object.entries(
-      (
-        await loadCombinedSessionStoreForGatewayCoreAsync(cfg, {
-          projection: "list",
-          includeIncognito: false,
-        })
-      ).store,
-    ),
-  );
-  return workspaceReference
-    ? `agent workspace ${workspaceReference.displayName}`
-    : worktreeReference
-      ? `managed worktree ${worktreeReference.name}`
-      : sessionReference
-        ? `session ${sessionReference}`
-        : undefined;
 }
 
 export const projectsHandlers: GatewayRequestHandlers = {
@@ -350,20 +279,6 @@ export const projectsHandlers: GatewayRequestHandlers = {
           resolveCreatorSandbox(cfg, resolveOperatorSessionCreation(client)) === "required",
         assertCurrent,
         signal,
-        onRefresh: () => {
-          if (
-            client?.connId &&
-            hasCurrentClientAuthority?.() !== false &&
-            context.getRuntimeConfig() === cfg &&
-            client.authenticatedUserProfile?.profileId === profileId
-          ) {
-            context.broadcastToConnIds(
-              "projects.checkoutOptions.changed",
-              { projectId: params.projectId, agentId: params.agentId },
-              new Set([client.connId]),
-            );
-          }
-        },
       });
       assertCurrent();
       const currentDenial = authorizeGatewaySessionCreation({
@@ -406,27 +321,6 @@ export const projectsHandlers: GatewayRequestHandlers = {
         ),
         undefined,
       );
-    },
-    projectCheckoutError,
-  ),
-  "projects.rename": defineValidatedGatewayHandler(
-    "projects.rename",
-    validateProjectsRenameParams,
-    async ({ params, respond, context }) => {
-      const unknownProject = errorShape(
-        ErrorCodes.INVALID_REQUEST,
-        `unknown project id: ${params.projectId}`,
-      );
-      const project = await resolveProjectRegistry(context.getRuntimeConfig(), params.projectId);
-      const renamed =
-        project && project.source !== "workspace"
-          ? await renameProjectRegistry(project, params.name.trim())
-          : undefined;
-      if (!renamed) {
-        respond(false, undefined, unknownProject);
-        return;
-      }
-      respond(true, sanitizeProjectRecord(renamed), undefined);
     },
     projectCheckoutError,
   ),
@@ -501,91 +395,4 @@ export const projectsHandlers: GatewayRequestHandlers = {
       return errorShape(ErrorCodes.UNAVAILABLE, message, details);
     },
   ),
-  "projects.remove": async ({ params, respond, context }) => {
-    if (!assertValidParams(params, validateProjectsRemoveParams, "projects.remove", respond)) {
-      return;
-    }
-    const worktreeContext = captureWorktreeRunEndContext(process.env);
-    const respondUnknownProject = () => {
-      respond(
-        false,
-        undefined,
-        errorShape(ErrorCodes.INVALID_REQUEST, `unknown project id: ${params.id}`),
-      );
-    };
-    const project = await resolveProjectRegistry(context.getRuntimeConfig(), params.id);
-    if (!project || project.source === "workspace") {
-      respondUnknownProject();
-      return;
-    }
-    let removed: boolean;
-    if (params.deleteCheckout) {
-      if (project.source !== "cloned") {
-        respond(
-          false,
-          undefined,
-          errorShape(
-            ErrorCodes.INVALID_REQUEST,
-            "Only projects cloned by the Gateway can delete their checkout.",
-          ),
-        );
-        return;
-      }
-      try {
-        const assertWorktreesCurrent = captureWorktreeRegistryAuthority(worktreeContext, [
-          { id: "*", fields: ["identity", "removal"] },
-        ]);
-        const worktrees = await readRegistryWorktrees(process.env, {}, worktreeContext);
-        worktreeContext.admission.assertCurrent();
-        assertWorktreesCurrent();
-        const remove = () => {
-          const assertCurrent = () => {
-            worktreeContext.admission.assertCurrent();
-            assertWorktreesCurrent();
-            const reference = findSessionCheckoutReference(
-              project.repoRoot,
-              readMemoryProjectStores(() => worktreeContext.admission.assertCurrent()).flatMap(
-                (store) =>
-                  store.entries.map(({ sessionKey, entry }) => [sessionKey, entry] as const),
-              ),
-            );
-            if (reference) {
-              throw new ProjectCheckoutError(
-                `Project checkout is still referenced by session ${reference}. Remove that reference before deleting the checkout.`,
-              );
-            }
-          };
-          return removeClonedProjectCheckout(
-            project,
-            async () => {
-              assertCurrent();
-              const reference = await findProjectCheckoutReference(
-                context.getRuntimeConfig(),
-                project.repoRoot,
-                worktrees,
-              );
-              assertCurrent();
-              if (reference) {
-                throw new ProjectCheckoutError(
-                  `Project checkout is still referenced by ${reference}. Remove that reference before deleting the checkout.`,
-                );
-              }
-            },
-            { assertCurrent },
-          );
-        };
-        removed = await remove();
-      } catch (error) {
-        respond(false, undefined, projectCheckoutError(error));
-        return;
-      }
-    } else {
-      removed = await removeProjectRegistry(project);
-    }
-    if (!removed) {
-      respondUnknownProject();
-      return;
-    }
-    respond(true, { removed: true }, undefined);
-  },
 };
