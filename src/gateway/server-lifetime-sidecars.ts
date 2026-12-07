@@ -29,7 +29,6 @@ export async function attachInitialGatewayLifetimeSidecars(params: {
   flushPendingSessionsChangedEvents: (context?: object) => Promise<void>;
   minimalTestGateway: boolean;
   logWarning: (message: string) => void;
-  reconcileGitHubPublications?: () => Promise<void>;
   publishSidecars: GatewaySidecarStopOwner["publish"];
 }): Promise<void> {
   // Kernel preparation precedes HTTP/internal dispatch. Incognito has no restart inventory.
@@ -141,21 +140,6 @@ export async function attachInitialGatewayLifetimeSidecars(params: {
     );
     params.publishSidecars({ name: "secret-expiry", stop: expiryScheduler.stop });
     scheduleExpiry(expiryScheduler.now());
-  }
-  const reconcileGitHubPublications = params.reconcileGitHubPublications;
-  if (reconcileGitHubPublications) {
-    params.publishSidecars({
-      name: "github-publication-recovery",
-      ...params.scheduler.schedule({
-        id: "maintenance:github-publication",
-        atMs: params.scheduler.now(),
-        everyMs: 60_000,
-        run: () =>
-          reconcileGitHubPublications().catch(() =>
-            params.logWarning("GitHub publication recovery failed; will retry."),
-          ),
-      }),
-    });
   }
   attachSessionChangeEventLifetime(params.gatewayRequestContext, () =>
     params.publishSidecars({
