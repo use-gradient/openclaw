@@ -10,7 +10,6 @@ import { createRuntimeImportGraph } from "./runtime-import-closure.mts";
 import { resolveSqliteSchemaAssetInputs } from "./sqlite-schema-assets.mts";
 import { STATE_SCHEMA_GENERATOR_INPUTS } from "./state-schema-inline-plugin.mts";
 import { resolveTsxImport } from "./tsx-cli-shim.mjs";
-import { resolveWorkerDeployGeneratorInputs } from "./worker-deploy-build-plugin.mts";
 
 const sourceFilePattern = /\.(?:[cm]?[jt]sx?)$/u;
 const builtins = new Set([...builtinModules, ...builtinModules.map((name) => `node:${name}`)]);
@@ -237,7 +236,6 @@ export function resolveTsdownDeclarationGeneratorInputs(
       .map(([, file]) => file),
     ...STATE_SCHEMA_GENERATOR_INPUTS,
     ...resolveSqliteSchemaAssetInputs(root),
-    ...resolveWorkerDeployGeneratorInputs(root),
     fs.realpathSync(path.resolve(root, "node_modules/tree-sitter-bash/LICENSE")),
     fs.realpathSync(path.resolve(root, "node_modules/highlight.js/LICENSE")),
   ];

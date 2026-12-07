@@ -4,10 +4,8 @@ import { isEmbeddedStandaloneModule, resolveStandaloneSidecarRoot } from "../../
 import { createRuntimeProcessScriptFile } from "../../runtime-process-scripts.generated.mjs";
 import { runtimeProcessEntrypoints } from "./runtime-process-entrypoints.js";
 import {
-  runtimeProcessDeployEntryFileName,
   runtimeProcessExternalPackageEntrypoints,
   runtimeProcessScriptEntrypoints,
-  type runtimeProcessDeployManifest,
   runtimeProcessSealedManifest,
   createRuntimeProcessEntrypoints,
 } from "./runtime-process-manifest.js";
@@ -56,13 +54,6 @@ export function resolveExternalPackageRuntimeEntrypointUrl(
 
 export function resolveRuntimeProcessEntrypointUrl(name: RuntimeProcessEntrypointName): URL {
   return sealedEntrypoints.get(name) ?? resolveRuntimeWorkerUrl(runtimeProcessEntrypoints[name]);
-}
-
-export function resolveRuntimeDeployEntrypointUrl(
-  name: keyof typeof runtimeProcessDeployManifest,
-  directory: string,
-): URL {
-  return pathToFileURL(path.join(directory, runtimeProcessDeployEntryFileName(name)));
 }
 
 export function resolveRuntimeScriptEntrypointUrl(

@@ -363,7 +363,6 @@ export async function noteSecurityWarnings(cfg: OpenClawConfig) {
   const findings = await collectSecurityWarnings(cfg);
   if (findings.length > 0) {
     const lines = findings.flatMap(renderSecurityFindingLines);
-    lines.push(`- Run: ${formatCliCommand("openclaw security audit --deep")}`);
     note(lines.join("\n"), "Security");
   }
   return findings;

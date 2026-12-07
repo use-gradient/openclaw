@@ -10,7 +10,6 @@ import "../test-utils/prepare-compiled-subprocesses.js";
 import { withTempDir } from "../test-utils/temp-dir.js";
 import {
   resolveExternalPackageRuntimeEntrypointUrl as external,
-  resolveRuntimeDeployEntrypointUrl as deploy,
   resolveRuntimeScriptEntrypointUrl as script,
 } from "./runtime-process-url.js";
 import {
@@ -259,14 +258,6 @@ describe("resolveRuntimeProcessEntrypointUrl", () => {
       );
       expect(resolveRuntimeProcessEntrypointUrl("serviceChildGroupAnchor")).toEqual(anchor);
       expect(resolveRuntimeProcessEntrypointUrl("githubExec")).toEqual(originalGithub);
-      registerSealedRuntimeProcessEntrypoints("worker", "file:///worker/worker.mjs");
-      expect(resolveRuntimeProcessEntrypointUrl("githubExec")).toEqual(
-        new URL("file:///worker/github-exec-launcher.mjs"),
-      );
-      expect(resolveRuntimeProcessEntrypointUrl("sharedStateStore")).toEqual(
-        resolveRuntimeProcessEntrypointUrl("sqliteStore"),
-      );
-      expect(resolveRuntimeProcessEntrypointUrl("serviceChildGroupAnchor")).toEqual(anchor);
     } finally {
       vi.resetModules();
     }
@@ -279,8 +270,6 @@ it.each([
   ["scripts/preinstall-package-manager-warning.mjs", external.bind(null, "preinstall")],
   ["scripts/postinstall-bundled-plugins.mjs", external.bind(null, "postinstall")],
   ["handoff.cjs", script.bind(null, "managedUpdateHandoff")],
-  ["worker.mjs", deploy.bind(null, "worker")],
-  ["image-processor.worker.mjs", deploy.bind(null, "image-processor.worker")],
 ] as const)("resolves %s beneath the selected runtime root", (file, resolve) => {
   const directory = path.resolve("runtime directory #1 with spaces");
   expect(resolve(directory)).toEqual(pathToFileURL(path.join(directory, file)));
