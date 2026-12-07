@@ -1,16 +1,16 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { PermissionCheck } from "@openclaw/fs-safe/permissions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import type { PermissionCheck } from "./audit-fs.js";
 import { validateInstallPolicyStatic } from "./install-policy.js";
 
 const auditMocks = vi.hoisted(() => ({
   inspectPathPermissions: vi.fn(),
 }));
 
-vi.mock("./audit-fs.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./audit-fs.js")>();
+vi.mock("@openclaw/fs-safe/permissions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@openclaw/fs-safe/permissions")>();
   return {
     ...actual,
     inspectPathPermissions: auditMocks.inspectPathPermissions,

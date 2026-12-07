@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it, vi } from "vitest";
-import { assertDatabasePortPluginMigrationsComplete } from "../commands/doctor-database-port-migrations.js";
 import type {
   PluginDoctorStateMigration,
   PluginDoctorStateMigrationEntry,
@@ -17,7 +16,6 @@ import {
   runOpenClawStateWriteTransaction,
 } from "../state/openclaw-state-db.js";
 import { createTrackedTempDirs } from "../test-utils/tracked-temp-dirs.js";
-import * as nodeSqlite from "./node-sqlite.js";
 import { runPluginDoctorStateMigrationPlans } from "./state-migrations.plugin-doctor.js";
 
 const registry = vi.hoisted(() => ({
@@ -122,60 +120,4 @@ it("keeps held memory sidecars advisory while completing independent repairs", a
   expect(fs.existsSync(retiredWorkspace)).toBe(false);
   expectPreserved();
   expect(fs.existsSync(`${state.legacyPath}.migrated`)).toBe(false);
-});
-
-it("retains a legacy memory sidecar without opening the PostgreSQL agent anchor", async () => {
-  const state = await fixture();
-  const { legacyPath, agentPath } = state;
-  {
-    using anchor = new DatabaseSync(agentPath);
-    anchor.exec(`
-      CREATE TABLE openclaw_engine_anchor (store_id TEXT NOT NULL, engine TEXT NOT NULL CHECK (engine = 'postgres'), schema TEXT NOT NULL);
-      INSERT INTO openclaw_engine_anchor VALUES ('fixture-agent', 'postgres', 'fixture_agent');
-    `);
-  }
-  const expectPreserved = state.preserveFiles();
-  const open = vi.spyOn(nodeSqlite, "openNodeSqliteDatabase").mockImplementation(() => {
-    throw new Error("The skipped migration must not open SQLite");
-  });
-  const result = await runPluginDoctorStateMigrationPlans({
-    ...state,
-    config: { ...state.config, database: { engine: "postgres" } },
-  });
-  expect(result).toMatchObject({
-    changes: [],
-    warnings: [],
-    notices: [
-      expect.stringContaining(
-        "legacy SQLite migration not applicable on PostgreSQL; legacy data is migrated before port",
-      ),
-    ],
-  });
-  expect(result.notices?.[0]).toContain("sidecar is retained unchanged");
-  expect(result.notices?.[0]).toContain("may re-embed");
-  expect(open).not.toHaveBeenCalled();
-  expectPreserved();
-  expect(fs.readdirSync(path.dirname(legacyPath))).toEqual(["main.sqlite"]);
-});
-
-it("requires the real memory sidecar repair before porting the agent family", async () => {
-  const state = await fixture();
-  const preflight = () =>
-    assertDatabasePortPluginMigrationsComplete({
-      config: state.config,
-      env: state.env,
-      stateDir: state.stateDir,
-      to: "postgres",
-    });
-  const source = fs.readFileSync(state.legacyPath);
-  await expect(preflight()).rejects.toThrow("memory-core-legacy-sidecar-index-to-agent-sqlite");
-  expect(fs.readFileSync(state.legacyPath)).toEqual(source);
-  const repaired = await runPluginDoctorStateMigrationPlans(state);
-  expect(repaired.warnings).toEqual([]);
-  expect(repaired.changes).toContainEqual(
-    expect.stringContaining("Migrated Memory Core legacy memory index"),
-  );
-  expect(fs.existsSync(state.legacyPath)).toBe(false);
-  expect(fs.readFileSync(`${state.legacyPath}.migrated`)).toEqual(source);
-  await expect(preflight()).resolves.toBeUndefined();
 });

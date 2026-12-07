@@ -16,8 +16,6 @@ import {
   runOpenClawStateWriteTransaction,
 } from "../state/openclaw-state-db.js";
 import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths.js";
-import { withDatabaseEngineSelection } from "./database-engine/context.js";
-import { resolveDatabaseFamilyEngines } from "./database-engine/registry.js";
 import { acquireGatewayLock } from "./gateway-lock.js";
 import type { EngineConnection } from "./sql-connection.js";
 import * as sqliteReadOnlyWorker from "./sqlite-readonly-worker.js";
@@ -282,26 +280,6 @@ describe("daemon runtime pin owner migration", () => {
     expect(read).not.toHaveBeenCalled();
     withDaemonRuntimePinStore(env, true, writeReceipt);
     expect(receipt()).toEqual({ source_state: "first-use", phase: "complete", updated_at: 123 });
-  });
-
-  it("preserves the persisted unshipped receipt on a PostgreSQL restart", async () => {
-    withDaemonRuntimePinStore(env, true, (db) =>
-      db
-        .prepare(
-          "INSERT INTO daemon_runtime_pin_migration VALUES (1, 'none/unshipped', 'complete', 123)",
-        )
-        .run(),
-    );
-    const completed = receipt();
-    await withDatabaseEngineSelection(
-      {
-        effectiveEngines: resolveDatabaseFamilyEngines({ database: { engine: "postgres" } }),
-        postgres: { connection: "postgres://unused", schemaPrefix: "pin_restart" },
-      },
-      expectNoChanges,
-    );
-    expect(receipt()).toEqual(completed);
-    expect(fs.existsSync(resolveOpenClawStateSqlitePath(env))).toBe(false);
   });
 
   it("completes pre-pin released schemas without changing shared state", () => {

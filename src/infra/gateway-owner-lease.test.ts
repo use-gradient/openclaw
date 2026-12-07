@@ -845,7 +845,7 @@ describe("Gateway owner lease", () => {
       async renew() {
         throw new Error("heartbeat startup failed");
       },
-      close: () => undefined,
+      close: async () => undefined,
       stop: async () => {
         throw new Error("heartbeat cleanup retained native custody");
       },
