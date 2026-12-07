@@ -1,3 +1,4 @@
+import { WorkerTaskError } from "@openclaw/worker-runtime";
 import type {
   WorkerTaskChannel,
   WorkerTaskControl,
@@ -19,13 +20,34 @@ export function startInProcessTask<Input, Output>(
   input: WorkerTaskInput<Input>,
   options: Pick<
     OwnedWorkerTaskOptions<Input>,
-    "signal" | "onRequest" | "onRequestSync" | "onNotification"
+    "signal" | "onRequest" | "onRequestSync" | "onNotification" | "timeoutMs"
   > = {},
 ): InProcessTask<Output> {
   const controller = new AbortController();
   const signal = options.signal
     ? AbortSignal.any([options.signal, controller.signal])
     : controller.signal;
+  // A task keeps the pool's deadline: past it, the task aborts and rejects as a timeout.
+  const { timeoutMs } = options;
+  const deadline = timeoutMs === undefined ? undefined : performance.now() + timeoutMs;
+  let expire: ((error: WorkerTaskError) => void) | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    expire = reject;
+  });
+  void expired.catch(() => undefined);
+  const timeOut = () => {
+    const error = new WorkerTaskError(`In-process task timed out after ${timeoutMs}ms`, "timeout");
+    controller.abort(error);
+    expire?.(error);
+  };
+  const assertBeforeDeadline = () => {
+    if (deadline !== undefined && performance.now() >= deadline) {
+      timeOut();
+    }
+    signal.throwIfAborted();
+  };
+  const timer = timeoutMs === undefined ? undefined : setTimeout(timeOut, timeoutMs);
+  timer?.unref();
   const context = { signal, yieldSignal: new AbortController().signal };
   const channel: WorkerTaskChannel = {
     consumeInput: () => {},
@@ -40,6 +62,7 @@ export function startInProcessTask<Input, Output>(
       if (!response) {
         throw new Error("In-process task has no host request handler");
       }
+      assertBeforeDeadline();
       response.onConsumed?.();
       return { input: response.input, consumed: () => {} };
     },
@@ -49,13 +72,18 @@ export function startInProcessTask<Input, Output>(
     runNativeSection: async (operation) => await operation(),
     throwIfCancelled: () => signal.throwIfAborted(),
   };
-  const result = (async () => {
+  const run = (async () => {
     signal.throwIfAborted();
     const value =
       typeof input === "function" ? await (input as () => Input | Promise<Input>)() : input;
     signal.throwIfAborted();
-    return await handler(value, channel, control);
+    const output = await handler(value, channel, control);
+    assertBeforeDeadline();
+    return output;
   })();
+  const result = (deadline === undefined ? run : Promise.race([run, expired])).finally(() =>
+    clearTimeout(timer),
+  );
   return {
     result,
     close: async () => {
