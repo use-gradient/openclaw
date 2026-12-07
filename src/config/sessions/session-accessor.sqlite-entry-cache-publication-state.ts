@@ -113,6 +113,10 @@ export function stageSessionSharingPublication(
   sessionKey: string,
   change?: Extract<SessionRowFacts, { kind: "member" | "owner" }>,
 ) {
+  if (inSqliteStoreBackend()) {
+    // Host readers learn about backend writes from the operation's receipts.
+    return () => {};
+  }
   const reads = [...(retainedSharingReads(database, sessionKey) ?? [])];
   const token = {};
   const release = () => {

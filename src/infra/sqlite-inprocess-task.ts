@@ -67,3 +67,109 @@ export function startInProcessTask<Input, Output>(
     },
   };
 }
+
+function settledOperation(promise: Promise<void>) {
+  let outcome:
+    | { status: "pending" }
+    | { status: "fulfilled"; value: void }
+    | { status: "rejected"; error: unknown } = { status: "pending" };
+  promise.then(
+    () => {
+      outcome = { status: "fulfilled", value: undefined };
+    },
+    (error: unknown) => {
+      outcome = { status: "rejected", error };
+    },
+  );
+  void promise.catch(() => undefined);
+  return { result: promise, read: () => outcome, service: () => {} };
+}
+
+/**
+ * A worker-task-pool-shaped owner that runs its handler on this thread. Existing lanes keep
+ * their admission and resource bookkeeping; no isolate is ever created.
+ */
+export function createInProcessTaskPool<Input, Output>(
+  handler: WorkerTaskHandler<Output, Input>,
+  options: {
+    closeResource?: (key?: string) => void | Promise<void>;
+    releaseRetainedResources?: () => void | Promise<void>;
+    validateResult?: (value: Output) => void;
+  } = {},
+) {
+  let closed = false;
+  let active = 0;
+  const start = (
+    input: WorkerTaskInput<Input>,
+    taskOptions: Parameters<typeof startInProcessTask<Input, Output>>[2] = {},
+  ): InProcessTask<Output> => {
+    if (closed) {
+      const error = new Error("In-process task pool is closed");
+      return { result: Promise.reject(error), close: async () => {} };
+    }
+    active += 1;
+    const task = startInProcessTask(handler, input, taskOptions);
+    const result = task.result.then((value) => {
+      options.validateResult?.(value);
+      return value;
+    });
+    void result
+      .finally(() => {
+        active -= 1;
+      })
+      .catch(() => undefined);
+    return { result, close: task.close };
+  };
+  const release = () => Promise.resolve(options.releaseRetainedResources?.());
+  return {
+    run: (input: WorkerTaskInput<Input>, taskOptions?: OwnedWorkerTaskOptions<Input>) =>
+      start(input, taskOptions).result,
+    runTask: (input: WorkerTaskInput<Input>, taskOptions?: OwnedWorkerTaskOptions<Input>) =>
+      start(input, taskOptions),
+    startTask: (input: WorkerTaskInput<Input>, taskOptions?: OwnedWorkerTaskOptions<Input>) => {
+      const task = start(input, taskOptions);
+      let outcome:
+        | { status: "pending" }
+        | { status: "fulfilled"; value: Output }
+        | { status: "rejected"; error: unknown } = { status: "pending" };
+      task.result.then(
+        (value) => {
+          outcome = { status: "fulfilled", value };
+        },
+        (error: unknown) => {
+          outcome = { status: "rejected", error };
+        },
+      );
+      void task.result.catch(() => undefined);
+      return {
+        result: task.result,
+        read: () => outcome,
+        service: () => {},
+        release: () => settledOperation(task.close()),
+      };
+    },
+    closeResources: (key?: string) => Promise.resolve(options.closeResource?.(key)),
+    startCloseResources: (key?: string) =>
+      settledOperation(Promise.resolve(options.closeResource?.(key))),
+    rotate: release,
+    startRotate: () => settledOperation(release()),
+    getSnapshot: () => ({
+      maxWorkers: 1,
+      workers: 0,
+      workersCreated: 0,
+      activeTasks: active,
+      pendingTasks: 0,
+    }),
+    get isClosed() {
+      return closed;
+    },
+    close: async () => {
+      closed = true;
+      await release();
+    },
+  };
+}
+
+export type InProcessTaskPool<Input, Output> = ReturnType<
+  typeof createInProcessTaskPool<Input, Output>
+>;

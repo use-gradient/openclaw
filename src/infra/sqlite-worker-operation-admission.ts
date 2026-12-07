@@ -110,7 +110,9 @@ export function createSqliteWorkerOperationAdmission(
     }
   };
   const host: SqliteWorkerAdmissionHost = {
-    decide(request) {
+    decide(original, transferList = []) {
+      // Facts crossed a copy boundary between threads; keep host and backend objects apart.
+      const request = structuredClone(original, { transfer: [...transferList] });
       started = true;
       if (closed) {
         recordFailure(
