@@ -1,5 +1,4 @@
 import { collectSynchronousErrors } from "../infra/error-graph-internal.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import {
   createSqliteLifecycleAggregateError,
   throwSqliteLifecycleErrors,
@@ -116,7 +115,10 @@ function closeAgentDatabaseExecution({
     (cleanup) => cleanup(),
   );
   throwSqliteLifecycleErrors(errors, "Agent database cleanup failed");
-  if (identity && (checkpoint || (database && isPostgresSqlConnection(database.db)))) {
+  // The backend's native custody ended here even when the shared handle stays open for
+  // other borrowers (or was already closed by another owner); the cached handle keeps and
+  // releases its own lease.
+  if (identity) {
     return {
       identity: {
         key: `file:${identity.physicalIdentity}`,

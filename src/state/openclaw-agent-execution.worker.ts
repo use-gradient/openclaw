@@ -232,14 +232,6 @@ function openAgentDatabaseBackend(
     OpenClawAgentDatabase
   > {
     let validation: OpenClawAgentDatabaseValidation | undefined;
-    if (database && (!database.db.isOpen || getOpenClawAgentDatabaseIfOpen(options) !== database)) {
-      // The backend borrows the Gateway's one cached handle; another owner (a maintenance
-      // scope ending, a by-path close) may have closed it between commands. Reopen it through the
-      // admitted promotion path below, which still requires the same physical file.
-      releaseBorrow?.();
-      releaseBorrow = undefined;
-      database = undefined;
-    }
     if (!database) {
       // Promotion needs the current command's source authority before any durable open work.
       admitOpen();
