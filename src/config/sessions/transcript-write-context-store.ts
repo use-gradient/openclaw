@@ -3,6 +3,7 @@ import type {
   ThinkingLevelChangeEntry,
 } from "../../agents/sessions/session-manager-types.js";
 import type { RunToolUsageRecorder } from "../../agents/tool-usage-recorder.js";
+import { registerSqliteStoreHostOnlyContext } from "../../infra/sqlite-store-thread.js";
 import { AsyncContext } from "../../shared/async-context.js";
 import type { OpenClawAgentDatabaseOptions } from "../../state/openclaw-agent-db-contract.js";
 import type {
@@ -81,6 +82,9 @@ export type TranscriptSourcePublication = {
 export const ownedTranscriptWriteContext = new AsyncContext<
   OwnedSessionTranscriptWriteContext & { sourcePublication?: TranscriptSourcePublication }
 >(Symbol("ownedTranscriptWriteContext"));
+// The caller's writer claim reaches a store backend only through its command's fenced scope;
+// the host checks its live claim at admission and commit, as it did across the worker boundary.
+registerSqliteStoreHostOnlyContext(ownedTranscriptWriteContext);
 
 /** Runs detached work without retaining an attempt-owned transcript context. */
 export function runWithoutOwnedSessionTranscriptWrites<T>(run: () => T): T {

@@ -1,4 +1,3 @@
-import type { AsyncLocalStorage } from "node:async_hooks";
 import { isMainThread as nodeIsMainThread } from "node:worker_threads";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 
@@ -10,16 +9,19 @@ import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 // eslint-disable-next-line import/no-mutable-exports -- live binding is the point.
 export let isMainThread = nodeIsMainThread;
 
+/** AsyncLocalStorage or an AsyncContext field: anything that can run code without its value. */
+type HostOnlyContext = { exit<R>(run: () => R): R };
+
 const hostOnlyContexts = resolveGlobalSingleton(
   Symbol.for("openclaw.sqliteStoreHostOnlyContexts"),
-  () => new Set<AsyncLocalStorage<unknown>>(),
+  () => new Set<HostOnlyContext>(),
 );
 
 /**
  * Host-side async-local state a store worker never saw (it ran in another isolate). Backends
  * now share the caller's async context, so they run outside these stores.
  */
-export function registerSqliteStoreHostOnlyContext(storage: AsyncLocalStorage<unknown>): void {
+export function registerSqliteStoreHostOnlyContext(storage: HostOnlyContext): void {
   hostOnlyContexts.add(storage);
 }
 
