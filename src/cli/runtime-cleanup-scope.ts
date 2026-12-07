@@ -1,11 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import "../plugins/plugin-source-capture-context.js";
-import { isMainThread } from "node:worker_threads";
 import type { AgentHarness } from "../agents/harness/types.js";
 import { PREPARED_MODEL_RUNTIME_LIFETIMES_KEY } from "../agents/prepared-model-runtime.types.js";
 import type { GatewayScheduler } from "../infra/gateway-scheduler.js";
 import { NATIVE_WORKER_LIFETIMES_KEY } from "../infra/worker-native-lifecycle.types.js";
-import { prepareFileLogWriter } from "../logging/logger-file-transport.js";
 import { createLegacyPluginSdkReplyDispatch } from "../plugins/legacy-sdk-reply-dispatch.js";
 import { LegacyPluginSdkResourceHost } from "../plugins/legacy-sdk-resource-host.js";
 import type { PluginRegistry } from "../plugins/registry-types.js";
@@ -93,9 +91,7 @@ export async function withCliCommandCleanup<T>(
   // Registered owner callbacks survive package replacement without loading dormant runtimes.
   const { prepareCliResourceCleanup, runCliDisposerAfterPending } =
     await import("./runtime-cleanup.js");
-  // The first file log can be the interruption diagnostic. Bind its writer,
-  // not its worker pool, while the executable still has its original files.
-  await Promise.all([prepareCliResourceCleanup(), isMainThread && prepareFileLogWriter()]);
+  await prepareCliResourceCleanup();
   const pluginResources = new CliPluginInvocationResources();
   const releaseSignals = installCliSignalExitHandlers();
   pluginResources.adopt({ release: async () => releaseSignals() });
