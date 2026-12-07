@@ -222,18 +222,6 @@ export type PluginRuntimeCore = {
                 pluginExtensions?: RuntimeSessionPluginExtensions;
                 /** Registry-injected owner; plugin callers cannot select another owner. */
                 pluginOwnerId?: string;
-              }
-            | {
-                acpBackendId: string;
-                color?: string;
-                acpSessionBinding: {
-                  acpAgentId: string;
-                  agentSessionId: string;
-                };
-                modelSelectionLocked?: true;
-                pluginExtensions?: RuntimeSessionPluginExtensions;
-                /** Registry-injected owner; plugin callers cannot select another owner. */
-                pluginOwnerId?: string;
               };
         } & (
           | {

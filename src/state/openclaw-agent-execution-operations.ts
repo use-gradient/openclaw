@@ -344,16 +344,6 @@ async function loadSessionColdOperations() {
   } satisfies Handlers;
 }
 
-async function loadAgentAcpOperations() {
-  const kernel = await import("../acp/runtime/session-meta-entry.worker.js");
-  return {
-    "session.entry.acp": (
-      input: Parameters<typeof kernel.mutateAcpSessionEntryInWorker>[2],
-      { open, options, admit },
-    ) => kernel.mutateAcpSessionEntryInWorker(open(), options, input, admit),
-  } satisfies Handlers;
-}
-
 async function loadAgentProviderReviewOperations() {
   const kernel = await import("../config/sessions/provider-review-store.worker.js");
   return {
@@ -565,7 +555,6 @@ export function createAgentWorkerOperationLoaders(
     "session.transcript.anchors.read": loadAgentTranscriptReadOperations,
     "session.transcript.coldMetadata.read": loadAgentTranscriptReadOperations,
     "session.entries.replace": loadAgentReplacementOperations,
-    "session.entry.acp": loadAgentAcpOperations,
     "session.providerReview.compare": loadAgentProviderReviewOperations,
     "session.reaction.set": loadAgentReactionOperations,
     "conversation.delivery.begin": loadConversationDeliveryOperations,

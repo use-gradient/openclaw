@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it as baseIt, vi } from "vitest";
 // Register shared mocks before imports bind their production exports.
 import "./agent-command.test-mocks.js";
 import "./agent-command-attempt.test-mocks.js";
-import { testing as acpManagerTesting } from "../acp/control-plane/manager.js";
 import { executionIdentity } from "../agents/agent-command-execution-identity.js";
 import { createHostWorkspaceWriteTool } from "../agents/agent-tools.read.js";
 import * as authProfileStoreModule from "../agents/auth-profiles/store-runtime.js";
@@ -425,7 +424,6 @@ beforeEach(() => {
   installThinkingTestProviders();
   clearSessionStoreCacheForTest();
   resetAgentEventsForTest();
-  acpManagerTesting.resetAcpSessionManagerForTests();
   runtimeSnapshotModule.clearRuntimeConfigSnapshot();
   vi.mocked(runEmbeddedAgent).mockResolvedValue(createDefaultAgentResult());
   vi.mocked(loadManifestModelCatalog).mockReturnValue([]);
@@ -1187,46 +1185,6 @@ describe("agentCommand", () => {
   });
 
   registerAgentThinkingTests({ withTempHome, mockConfig, getLastEmbeddedCall, runtime });
-
-  it("bypasses ACP sessions for one-shot model runs", async ({ home, store }) => {
-    const sessionKey = "agent:main:main";
-    mockConfig(home, store, { models: {} });
-    await seedSession(store, sessionKey, { sessionId: "acp-backed-session" });
-    const runTurn = vi.fn();
-    acpManagerTesting.setAcpSessionManagerForTests({
-      resolveSessionAsync: vi.fn(async () => ({
-        kind: "ready",
-        sessionKey,
-        meta: {
-          backend: "acpx",
-          agent: "codex",
-          runtimeSessionName: "runtime-1",
-          mode: "persistent",
-          state: "idle",
-          lastActivityAt: Date.now(),
-        },
-      })),
-      runTurn,
-    });
-
-    await runCommand({
-      message: "Reply with exactly OPENCLAW-MODEL-OK",
-      sessionKey,
-      model: "openrouter/auto",
-      modelRun: true,
-      promptMode: "none",
-    });
-
-    expect(runTurn).not.toHaveBeenCalled();
-    expect(getLastEmbeddedCall()).toMatchObject({
-      provider: "openrouter",
-      model: "openrouter/auto",
-      prompt: "Reply with exactly OPENCLAW-MODEL-OK",
-      modelRun: true,
-      promptMode: "none",
-      disableTools: true,
-    });
-  });
 
   registerAgentReplyPolicyTests({ withTempHome, mockConfig, runtime });
   registerAgentStoredOverrideTests({

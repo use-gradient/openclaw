@@ -3,7 +3,6 @@ import {
   ErrorCodes,
   validateToolsEffectiveParams,
 } from "../../../packages/gateway-protocol/src/index.js";
-import { readAcpSessionMetaForEntryAsync } from "../../acp/runtime/session-meta-readonly.js";
 import {
   buildBundleMcpToolsFromCatalog,
   peekSessionMcpRuntime,
@@ -527,13 +526,7 @@ async function resolveTrustedToolsEffectiveContext(
   const githubPublicationAvailable =
     !params.localEmbedded &&
     agentRuntime !== undefined &&
-    agentHarnessExposesOpenClawTools(agentRuntime) &&
-    !(await readAcpSessionMetaForEntryAsync({
-      cfg: loaded.cfg,
-      sessionKey: canonicalKey,
-      agentId: sessionAgentId,
-      entry: loaded.entry,
-    }))
+    agentHarnessExposesOpenClawTools(agentRuntime)
       ? true
       : undefined;
   const workspaceDir =
@@ -591,7 +584,6 @@ async function resolveTrustedToolsEffectiveContext(
         agentId: context.agentId,
         sessionKey: canonicalKey,
         sessionEntry: loaded.entry,
-        context: params.context,
       }),
       agentId: context.agentId,
       modelProvider: context.modelProvider,

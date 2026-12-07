@@ -1,12 +1,11 @@
 import { performance } from "node:perf_hooks";
 import { expect, vi } from "vitest";
 import { awaitGateBeforeSettlement } from "../../test/helpers/promise.js";
-import { seedCanonicalAcpSessionMeta } from "../acp/runtime/session-meta-fixture.test-support.js";
 import { setRuntimeConfigSnapshot } from "../config/runtime-snapshot.js";
 import { replaceSessionEntrySync } from "../config/sessions/session-accessor.js";
 import type { SessionRowDatabaseFacts } from "../config/sessions/session-row-facts.types.js";
 import { addSessionMember } from "../config/sessions/session-sharing-store.native.js";
-import type { InternalSessionEntry, SessionAcpMeta } from "../config/sessions/types.js";
+import type { InternalSessionEntry } from "../config/sessions/types.js";
 import { sessionChanges } from "../sessions/session-row-changes.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import { closeOpenClawAgentDatabaseByPathAsync } from "../state/openclaw-agent-db-lifecycle.js";
@@ -37,8 +36,6 @@ export async function withAcceptedSuffix(
     archived?: boolean;
     membership?: boolean;
     replacement?: boolean;
-    acpMeta?: SessionAcpMeta | null;
-    legacyAcp?: true;
   } = {},
 ) {
   await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
@@ -46,10 +43,7 @@ export async function withAcceptedSuffix(
       agents: { entries: { main: {} }, defaults: { utilityModel: "unit-test/small" } },
     };
     setRuntimeConfigSnapshot(cfg);
-    const keys = [
-      "agent:main:accepted-a",
-      options.acpMeta === undefined ? "agent:main:accepted-b" : "agent:main:acp:accepted-b",
-    ];
+    const keys = ["agent:main:accepted-a", "agent:main:accepted-b"];
     const query = { agentId: "main", key: keys[1]! };
     const scope = { agentId: query.agentId, sessionKey: query.key };
     const [profileOwner, viewer] = options.membership
@@ -61,9 +55,6 @@ export async function withAcceptedSuffix(
       label: `initial-${index}`,
     }));
     const suffixEntry = entries[1]!;
-    if (options.acpMeta !== undefined) {
-      suffixEntry.lifecycleRevision = "accepted-lifecycle";
-    }
     if (options.archived) {
       suffixEntry.archivedAt = 1;
     }
@@ -73,15 +64,6 @@ export async function withAcceptedSuffix(
     }
     for (const [index, sessionKey] of keys.entries()) {
       rowFixture.seedRow(sessionKey, entries[index]!);
-    }
-    if (options.acpMeta) {
-      seedCanonicalAcpSessionMeta({
-        sessionKey: keys[1]!,
-        sessionId: suffixEntry.sessionId,
-        lifecycleRevision: options.legacyAcp ? undefined : "accepted-lifecycle",
-        meta: options.acpMeta,
-        now: () => 1,
-      });
     }
     if (profileOwner && viewer) {
       addSessionMember(scope, { identityId: viewer.id, addedBy: profileOwner.id, addedAt: 1 });
@@ -167,7 +149,7 @@ export async function withAcceptedSuffix(
         sessionId: suffixEntry.sessionId,
       })[0]!;
       expect(suffix.pendingDatabaseFacts?.entry.label).toBe("accepted-1");
-      expect(suffix.pendingDatabaseFacts?.acpMeta).toEqual(options.acpMeta ?? null);
+      expect(suffix.pendingDatabaseFacts?.acpMeta).toBeNull();
       expect(suffix.materialized).toBe(previous.materialized);
       expect(suffix.materializedSequence).toBe(previous.materializedSequence);
       expect(ready(suffix)).toBe(false);

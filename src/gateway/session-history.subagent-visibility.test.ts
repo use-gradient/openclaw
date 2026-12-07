@@ -1,6 +1,5 @@
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { upsertAcpSessionMeta } from "../acp/runtime/session-meta.js";
 import { setRuntimeConfigSnapshot } from "../config/config.js";
 import {
   appendTranscriptMessage,
@@ -366,94 +365,6 @@ describe("subagent coordination history", () => {
           expect(read).toThrow(/state database read admission changed/u);
         },
       );
-    },
-  );
-
-  it.each(["parentSessionKey", "spawnedBy"] as const)(
-    "reads ACP %s lineage from bound shared state and rejects stale bindings",
-    async (parentField) => {
-      const acpChild = "agent:main:acp:parent-owned";
-      const staleChild = "agent:main:acp:stale-parent-owned";
-      const interactivePeer = "agent:main:acp:interactive-peer";
-      const keys = [acpChild, staleChild, interactivePeer];
-      const messages = keys.flatMap<[string, Record<string, unknown>]>((key, index) => [
-        [
-          `acp-input-${index}`,
-          {
-            ...childInput(`acp-run-${index}`),
-            provenance: {
-              kind: "inter_session",
-              sourceTool: "sessions_send",
-              sourceSessionKey: key,
-            },
-          },
-        ],
-        [`acp-answer-${index}`, response(`acp-run-${index}`, "ACP coordination response")],
-      ]);
-      await withHistory(messages, async ({ scope, entry }) => {
-        const stateDatabasePath = path.join(
-          path.dirname(scope.storePath),
-          "history-acp-state.sqlite",
-        );
-        const cfg = { session: { store: scope.storePath }, agents: { entries: { main: {} } } };
-        for (const [index, key] of keys.entries()) {
-          const source = { ...scope, sessionKey: key, sessionId: `acp-session-${index}` };
-          await replaceSessionEntry(source, {
-            sessionId: source.sessionId,
-            lifecycleRevision: `acp-revision-${index}`,
-            updatedAt: 1,
-            spawnDepth: 0,
-            ...(key === interactivePeer ? {} : { [parentField]: scope.sessionKey }),
-          });
-          await upsertAcpSessionMeta({
-            sessionKey: key,
-            agentId: "main",
-            cfg,
-            databasePath: stateDatabasePath,
-            mutate: () => ({
-              backend: "acpx",
-              agent: "codex",
-              runtimeSessionName: key,
-              mode: "persistent",
-              state: "idle",
-              lastActivityAt: 2,
-            }),
-            now: () => 2,
-          });
-          const persisted = loadSessionEntryReadOnly(source);
-          if (!persisted) {
-            throw new Error("Expected persisted ACP source session");
-          }
-          expect(persisted).not.toHaveProperty("acp");
-          if (key === staleChild) {
-            await replaceSessionEntry(source, {
-              ...persisted,
-              sessionId: "successor-acp-session",
-              lifecycleRevision: "successor-acp-revision",
-            });
-          }
-        }
-        const stateContext = captureOpenClawStateWorkerContext({ path: stateDatabasePath });
-        const readers = createReadonlySessionHistoryReader({
-          transcript: { ...scope, sessionFile: scope.sessionKey },
-          database: { agentId: scope.agentId, path: scope.storePath },
-          entryValidationKey: scope.sessionKey,
-          stateDatabase: {
-            path: stateContext.admission.databasePath,
-            environment: stateContext.environment,
-          },
-        });
-        const snapshot = await readSessionHistorySnapshotKernel(
-          { target: { ...scope, sessionEntry: entry } },
-          { readers, readOnly: true },
-        );
-        expect(snapshot.history.messages.map(readChatHistoryMessageId)).toEqual([
-          "acp-input-1",
-          "acp-answer-1",
-          "acp-input-2",
-          "acp-answer-2",
-        ]);
-      });
     },
   );
 

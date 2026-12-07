@@ -1,4 +1,3 @@
-import { isAcpRuntimeSpawnAvailable } from "../../../acp/runtime/availability.js";
 import { resolveControlUiLinkLocation } from "../../../config/control-ui-link-base.js";
 import { observeDiagnosticsTimelinePhases } from "../../../infra/diagnostics-timeline.js";
 import { listRegisteredPluginAgentPromptGuidance } from "../../../plugins/command-registry-state.js";
@@ -456,10 +455,6 @@ export async function prepareEmbeddedAttemptSystemPrompt(params: {
       ...resolveSessionPromptDelivery(promptDeliveryFacts),
       silentReplyPromptMode: attempt.silentReplyPromptMode,
       proactiveSubagentOrchestration: params.setup.proactiveSubagentOrchestration,
-      acpEnabled: isAcpRuntimeSpawnAvailable({
-        config: attempt.config,
-        sandboxed: sandboxInfo?.enabled === true,
-      }),
       promptSurface,
       nativeCommandGuidanceLines: listRegisteredPluginAgentPromptGuidance({
         surface: promptSurface,

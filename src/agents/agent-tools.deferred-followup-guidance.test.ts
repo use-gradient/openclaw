@@ -115,49 +115,6 @@ it("names authorized conversation lookup", () => {
   );
 });
 
-it.each([false, true])(
-  "gates spawn follow-ups while preserving configured visibility: %s",
-  (full) => {
-    const source = full
-      ? createSessionsSpawnTool({ config: { tools: { swarm: true } } })
-      : tool(
-          "sessions_spawn",
-          describeSessionsSpawnTool({
-            acpAvailable: false,
-            threadAvailable: true,
-            sessionToolsVisibility: "self",
-            swarmEnabled: true,
-          }),
-        );
-    const siblings = [
-      tool("agents_list"),
-      tool("sessions_history"),
-      ...(full ? [createAgentsWaitTool({}), tool("subagents")] : []),
-    ];
-    const text = expectDefined(
-      applyToolAvailabilityDescriptions([source, ...siblings])[0],
-      "spawn",
-    ).description;
-    expectGuidance(text, ["configured agent (see agents_list);", "sessions_history"]);
-    if (full) {
-      expectGuidance(text, [
-        "Collectors send no completion notification",
-        "`groupId` groups a batch; await with agents_wait.",
-        "(all: all sessions, cross-agent per tools.agentToAgent)",
-        "Check spawns via `subagents`/`sessions_history`.",
-        "use `subagents` to inspect execution and delivery status",
-        "respect intentional cancellation and never loop-poll.",
-      ]);
-    } else {
-      expectGuidance(
-        text,
-        ["persistent/thread-bound", "(self: current session only)"],
-        ["agents_wait", "`subagents`", 'runtime="acp"', "When diagnosing a missing result"],
-      );
-    }
-  },
-);
-
 it("adds node file-listing guidance without changing the argument description", () => {
   const nodes = createNodesTool();
   const without = describeFirst(nodes);

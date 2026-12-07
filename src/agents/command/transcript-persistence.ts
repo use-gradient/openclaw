@@ -10,19 +10,12 @@ import type { SessionEntry } from "../../config/sessions/types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import type { StopReason } from "../../llm/types.js";
 import { normalizeInputProvenance, type InputProvenance } from "../../sessions/input-provenance.js";
-import type {
-  PersistedUserTurnMessage,
-  UserTurnInput,
-} from "../../sessions/user-turn-input.types.js";
+import type { PersistedUserTurnMessage } from "../../sessions/user-turn-input.types.js";
 import {
   buildPersistedUserTurnMessage,
   preparePersistedUserTurnMessageForTranscriptWrite,
   type UserTurnTranscriptRecorder,
 } from "../../sessions/user-turn-transcript.js";
-import {
-  classifyAgentRunTerminalOutcome,
-  type AgentRunTerminalOutcome,
-} from "../agent-run-terminal-outcome.js";
 import { resolveCliTranscriptUsage, type CliTranscriptUsage } from "../cli-transcript-usage.js";
 import type { EmbeddedAgentRunResult } from "../embedded-agent.js";
 import { runAgentHarnessBeforeMessageWriteHook } from "../harness/hook-helpers.js";
@@ -247,30 +240,6 @@ export function resolveCliTranscriptReplyText(result: EmbeddedAgentRunResult): s
     .map((payload) => payload.text?.trim() ?? "")
     .filter(Boolean)
     .join("\n\n");
-}
-
-export async function persistAcpTurnTranscript(
-  params: TextTurnTranscriptContext & {
-    prepareAssistantTranscriptMessage?: PrepareAssistantTranscriptMessage;
-    userInput?: UserTurnInput;
-    userTurnTranscriptRecorder?: UserTurnTranscriptRecorder;
-    assistantIdempotencyKey?: string;
-    expectedSessionId?: string;
-    finalText: string;
-    terminalOutcome: AgentRunTerminalOutcome;
-  },
-): Promise<PersistTextTurnTranscriptResult> {
-  const outcome = classifyAgentRunTerminalOutcome(params.terminalOutcome);
-  return await persistTextTurnTranscript({
-    ...params,
-    ...(params.userInput ? { userMessage: buildPersistedUserTurnMessage(params.userInput) } : {}),
-    assistant: {
-      api: "openai-responses",
-      provider: "openclaw",
-      model: "acp-runtime",
-      stopReason: outcome === "success" ? "stop" : outcome === "failure" ? "error" : "aborted",
-    },
-  });
 }
 
 export async function persistCliTurnTranscript(

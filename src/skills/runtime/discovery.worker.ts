@@ -67,7 +67,6 @@ function resolveInputPlan(input: SkillsSourcePlanInput, cache: PluginCache = cre
             workspaceDir: input.workspaceDir,
             config: options?.config,
             pluginSkillsDir: options?.pluginSkillsDir,
-            acpRuntimeAvailable: input.acpRuntimeAvailable,
           });
     return resolveWorkspaceSkillSourcePlan(input.workspaceDir, {
       ...options,

@@ -2,7 +2,6 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { createDeferred } from "../../test/helpers/promise.js";
 import { cleanupTempDirs, makeTempDir } from "../../test/helpers/temp-dir.js";
-import { AcpRuntimeError } from "../acp/runtime/errors.js";
 import {
   listSessionPendingInputs,
   loadSessionEntry,
@@ -197,27 +196,4 @@ test("agent returns a wire error when durable user-turn admission fails", async 
     },
   });
   expect(vi.mocked(agentCommandMock)).not.toHaveBeenCalled();
-});
-
-test("agent final response surfaces redacted ACP runtime cause details", async () => {
-  const token = "sk-abcdefghijklmnopqrstuvwxyz123456";
-  vi.mocked(agentCommandMock).mockRejectedValueOnce(
-    new AcpRuntimeError("ACP_TURN_FAILED", "Internal error", {
-      cause: new Error(`upstream rejected token=${token}`),
-    }),
-  );
-
-  const finalP = agentResponse("ag-acp-error-detail");
-  await sendAgentWsRequest("ag-acp-error-detail", {
-    message: "hi",
-    idempotencyKey: "idem-agent-acp-error-detail",
-  });
-  const final = await finalP;
-  const errorMessage = (final.error as { message?: string } | undefined)?.message ?? "";
-  expect(final).toMatchObject({ ok: false, payload: { status: "error" } });
-  expect(errorMessage).toMatch(/ACP_TURN_FAILED/);
-  expect(errorMessage).toMatch(/Internal error/);
-  expect(errorMessage).toMatch(/upstream rejected/);
-  expect(errorMessage).not.toContain("AcpRuntimeError");
-  expect(JSON.stringify(final)).not.toContain(token);
 });

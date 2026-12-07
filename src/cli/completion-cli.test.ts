@@ -5,7 +5,6 @@ import path from "node:path";
 import { Command, Option } from "commander";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import { registerAcpCli } from "./acp-cli.js";
 import { getCompletionScript, registerCompletionCli } from "./completion-cli.js";
 import {
   createAliasedCompletionProgram,
@@ -219,7 +218,6 @@ _openclaw_root_completion
     }
     const program = new Command().name("openclaw");
     registerCompletionCli(program);
-    registerAcpCli(program);
     const proof = program.command("proof").alias("p");
     proof.command("foo-bar").alias("hyphen-alias").option("--hyphen-only");
     proof.command("foo_bar").option("--underscore-only");

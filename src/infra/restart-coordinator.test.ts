@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import * as acpTurns from "../acp/control-plane/active-turns.js";
 import * as backgroundExec from "../agents/bash-process-registry.js";
 import * as mediaRuns from "../agents/media-generation-activity.js";
 import * as replies from "../auto-reply/reply/dispatcher-registry.js";
@@ -24,7 +23,6 @@ const scheduleGatewayRestart = vi.hoisted(() => vi.fn());
 vi.mock("./restart.js", () => ({ scheduleGatewayRestart }));
 
 // The snapshot captures these counter functions when its module loads.
-vi.mock("../acp/control-plane/active-turns.js", { spy: true });
 vi.mock("../agents/bash-process-registry.js", { spy: true });
 vi.mock("../agents/media-generation-activity.js", { spy: true });
 vi.mock("../auto-reply/reply/dispatcher-registry.js", { spy: true });
@@ -50,7 +48,6 @@ beforeEach(() => {
   vi.mocked(sessionRuns.getActiveSessionRunCount).mockReturnValue(0);
   vi.mocked(backgroundExec.getActiveBackgroundExecSessionCount).mockReturnValue(0);
   vi.mocked(agentRuns.getActiveAgentRunContextCount).mockReturnValue(0);
-  vi.mocked(acpTurns.getActiveAcpTurnCount).mockReturnValue(0);
   vi.mocked(mediaRuns.getActiveMediaGenerationRunCount).mockReturnValue(0);
   vi.spyOn(cronJobs, "getActiveCronJobCount").mockReturnValue(0);
   vi.spyOn(cronTasks, "getSuspensionVisibleCronTaskRunCount").mockReturnValue(0);

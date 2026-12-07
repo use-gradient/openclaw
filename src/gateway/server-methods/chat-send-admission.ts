@@ -45,11 +45,7 @@ import {
   prepareAdmittedChatSendDispatch,
   releaseChatSendCallerAuthority,
 } from "./chat-send-admission-cleanup.js";
-import {
-  prepareChatSendAdmissionContext,
-  prepareChatSendAcpMetadata,
-  prepareChatSendAcpRefresh,
-} from "./chat-send-admission-context.js";
+import { prepareChatSendAdmissionContext } from "./chat-send-admission-context.js";
 import {
   createChatSessionRoutingAssertion,
   respondChatSendAdmissionError,
@@ -58,8 +54,6 @@ import {
 import {
   isLocalChatInputAdmission,
   resolveRuntimeGoalAdmission,
-  withGoalChatPlacement,
-  type PreparedGoalChatPlacement,
 } from "./chat-send-goal-admission.js";
 import { prepareGoalChatSendRetry } from "./chat-send-goal-retry.js";
 import { prepareChatSendInterruptAdmission } from "./chat-send-interrupt-admission.js";
@@ -83,7 +77,6 @@ import {
   assertChatSendWorkAdmissionCurrent,
   createChatSendWorkAdmission,
   consumeChatSendAdmissionRetry,
-  observeChatSendWork,
   prepareChatSendAdmissionRetry,
   respondChatSendWorkAdmissionFailure,
   withCurrentChatSendRetry,
@@ -194,7 +187,7 @@ export async function admitChatSend(params: ChatSendAdmissionParams) {
   let localGoalAdmission = false;
   let localInputAdmission = false;
   let commitInitialInput = false;
-  let runtimeGoal: "local" | "worker" | undefined;
+  let runtimeGoal: "local" | undefined;
   let initialSessionEntry: InternalSessionEntry | undefined;
   let admittedSessionEntry: InternalSessionEntry | undefined;
   let admittedSessionSettings: ReturnType<typeof captureAdmittedChatSendSessionSettings>;
@@ -240,7 +233,6 @@ export async function admitChatSend(params: ChatSendAdmissionParams) {
     admittedRunAbort.entry?.input.policy.mode === "interrupt" && !request.humanAddressed
       ? captureSessionControllerInterruptBefore(admittedRunAbort.entry.input)
       : undefined;
-  const placementService = context.workerSessionPlacementService;
   const isPendingReservationCurrent = () => {
     if (context.chatRunState.hasAbortMarker(clientRunId)) {
       return false;
@@ -278,26 +270,9 @@ export async function admitChatSend(params: ChatSendAdmissionParams) {
     }
     return true;
   };
-  const commitChatWorkAdmission = async (
-    initialAcp: Awaited<ReturnType<typeof prepareChatSendAcpMetadata>> | null,
-    preparedPlacement?: PreparedGoalChatPlacement,
-  ): Promise<void> => {
-    let acp = initialAcp;
-    if (context.workerSessionPlacementService !== placementService) {
-      throw new Error("Worker placement owner changed during chat admission; retry.");
-    }
-    if (placementService && preparedPlacement?.sessionId !== admittedSessionId) {
-      using placementPhase = diagnostics?.scope("detail.admission.placement_prepare");
-      return await withGoalChatPlacement(placementService, admittedSessionId, (prepared) => {
-        placementPhase?.finish();
-        return commitChatWorkAdmission(acp, prepared);
-      });
-    }
-    let refreshPlacement = false;
-    for (;;) {
-      let pendingPlacementRead: (() => Promise<void>) | undefined;
-      let pendingAcpRead: (() => ReturnType<typeof prepareChatSendAcpMetadata>) | undefined;
-      using currentPhase = diagnostics?.scope("detail.admission.current_session");
+  const commitChatWorkAdmission = async (): Promise<void> => {
+    {
+      using _currentPhase = diagnostics?.scope("detail.admission.current_session");
       await withCurrentChatSendRetry(params, pendingAttemptId, (latestSession, comparison) => {
         retryComparison = comparison;
         params.assertCurrent?.();
@@ -340,10 +315,6 @@ export async function admitChatSend(params: ChatSendAdmissionParams) {
         if (backingSessionId && latestSessionId !== backingSessionId) {
           throw new Error(`Session "${sessionKey}" changed while starting work. Retry.`);
         }
-        pendingAcpRead = prepareChatSendAcpRefresh(params, acp, latestSession);
-        if (pendingAcpRead) {
-          return;
-        }
         const archivedError = resolveSessionWorkStartError(sessionKey, latestEntry, {
           allowPendingWorkspace: true,
           providerReviewAcknowledgment: request.providerReviewAcknowledgment,
@@ -372,26 +343,9 @@ export async function admitChatSend(params: ChatSendAdmissionParams) {
           assertInitialSkillSelection = prepared.assertSkillSelection;
           admittedSessionId = initialSessionEntry.sessionId;
         }
-        if (context.workerSessionPlacementService !== placementService) {
-          throw new Error("Worker placement owner changed during chat admission; retry.");
-        }
-        const placementChanged = preparedPlacement?.sessionId !== admittedSessionId;
-        if (placementService && placementChanged) {
-          // Local input needs placement facts outside this synchronous reader.
-          refreshPlacement = true;
-          return;
-        }
-        const preparedRead = preparedPlacement?.facts.prepareRead();
-        if (preparedRead) {
-          pendingPlacementRead = observeChatSendWork(preparedRead);
-          return;
-        }
-        const placement = preparedPlacement?.facts.current();
-        const acpMeta = acp?.meta ?? null;
-        runtimeGoal = resolveRuntimeGoalAdmission(params, latestSession, placement, acpMeta);
+        runtimeGoal = resolveRuntimeGoalAdmission(params, latestSession);
         const localInput =
-          !runtimeGoal &&
-          isLocalChatInputAdmission(params, latestSession, initialSessionEntry, placement, acpMeta);
+          !runtimeGoal && isLocalChatInputAdmission(params, latestSession, initialSessionEntry);
         const idleForInput =
           (localInput || params.sessionCreate === true) &&
           expectedActiveReplyOperation === undefined &&
@@ -416,19 +370,7 @@ export async function admitChatSend(params: ChatSendAdmissionParams) {
         }
         throw error;
       });
-      if (pendingAcpRead) {
-        currentPhase?.finish();
-        acp = await pendingAcpRead();
-        continue;
-      }
-      if (!pendingPlacementRead) {
-        break;
-      }
-      // End row consumption before joining the native writer; retain FIFO and recheck authority.
-      currentPhase?.mark("detail.admission.placement_refresh");
-      await pendingPlacementRead();
     }
-    return refreshPlacement ? commitChatWorkAdmission(acp) : undefined;
   };
 
   let capturedOperator: Awaited<ReturnType<typeof prepareChatSendInterruptAdmission>>["operator"];
@@ -448,7 +390,6 @@ export async function admitChatSend(params: ChatSendAdmissionParams) {
     });
     capturedOperator = preparedInterrupt.operator;
     releaseCapturedOperator = capturedOperator.release;
-    const acp = await prepareChatSendAcpMetadata(params);
     admissionPhase?.mark("detail.admission.lifecycle_prepare");
     gatewayWorkAdmission = await beginSessionEffect({
       agentId,
@@ -464,7 +405,7 @@ export async function admitChatSend(params: ChatSendAdmissionParams) {
       revalidateAllowed: async () => {
         admissionPhase?.finish();
         using _ = diagnostics?.scope("detail.admission.revalidate");
-        return await commitChatWorkAdmission(acp);
+        return await commitChatWorkAdmission();
       },
       onInterrupt: (reason) => {
         admittedRunAbort.controller.abort(reason);

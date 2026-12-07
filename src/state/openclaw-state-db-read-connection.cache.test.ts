@@ -3,11 +3,6 @@ import path from "node:path";
 import { constants } from "node:sqlite";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import {
-  buildAcpDatabaseSessionKey,
-  deleteAcpSessionMetaRows,
-  upsertAcpSessionMetaRow,
-} from "../acp/runtime/session-meta-keys.js";
 import * as executionIdentityContext from "../audit/execution-identity-context.js";
 import * as sqlite from "../infra/node-sqlite.js";
 import { SQLITE_IDLE_HANDLE_TTL_MS } from "../infra/sqlite-handle-lifecycle.js";
@@ -123,52 +118,6 @@ function seed(pathname: string, value: number, wal = false) {
     value,
   );
 }
-
-function acpFixture() {
-  const state = fixture();
-  const peer = sqlite.openNodeSqliteDatabase(state.pathname);
-  peer.exec(
-    extractSqliteTableSchema(OPENCLAW_STATE_SCHEMA_SQL, "acp_sessions", {
-      endMarker: "CREATE TABLE IF NOT EXISTS acp_replay_sessions",
-      includeEndMarker: false,
-    }),
-  );
-  const key = buildAcpDatabaseSessionKey("agent:main:acp:admission", "main");
-  const command = { type: "acpSessions.metadata" as const, entries: [{ keys: [key] }] };
-  const insert = (sessionKey: string, runtimeName: string) =>
-    upsertAcpSessionMetaRow(peer, {
-      session_key: sessionKey,
-      backend: "fixture",
-      agent: "main",
-      runtime_session_name: runtimeName,
-      mode: "persistent",
-      state: "idle",
-      last_activity_at: 1,
-      updated_at: 1,
-    });
-  return { ...state, peer, key, command, insert, [Symbol.dispose]: () => peer.close() };
-}
-
-it("refreshes committed ACP changes without changing rows after unrelated writes", async () => {
-  using state = acpFixture();
-  const { peer, key, command, workerRead, insert } = state;
-  const read = () => workerRead(command);
-  expect(await read()).toMatchObject({ ok: true, rows: [null] });
-  const check = async (runtimeName: string | null) => {
-    expect(await read()).toMatchObject({
-      ok: true,
-      rows: [runtimeName === null ? null : { runtime_session_name: runtimeName }],
-    });
-  };
-  insert(key, "inserted");
-  await check("inserted");
-  peer.prepare("UPDATE config_machine_state SET updated_at_ms=2").run();
-  await check("inserted");
-  insert(key, "updated");
-  await check("updated");
-  deleteAcpSessionMetaRows(peer, [key]);
-  await check(null);
-});
 
 it("keeps ACP authorizer refusal through batched admission", async () => {
   using state = acpFixture();

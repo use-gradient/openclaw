@@ -15,13 +15,6 @@ import type { Row } from "./session-row-projection-record.js";
 import { readSessionReactionsAsync } from "./session-transcript-readers.js";
 
 const shared = vi.hoisted(() => ({ beforeAcp: undefined as (() => Promise<void>) | undefined }));
-vi.mock("../acp/runtime/session-meta-read.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../acp/runtime/session-meta-read.js")>()),
-  prepareAcpSessionEntryRead: async () => {
-    await shared.beforeAcp?.();
-    return { session: undefined, assertCurrent() {}, release() {} };
-  },
-}));
 vi.mock("../agents/harness/session-runtime-ownership.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../agents/harness/session-runtime-ownership.js")>()),
   readSessionRuntimeOwnershipAsync: async () => null,

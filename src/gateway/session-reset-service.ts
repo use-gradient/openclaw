@@ -8,9 +8,6 @@ import {
   type missingScopeErrorShape,
   type PreservedSessionWorktree,
 } from "../../packages/gateway-protocol/src/index.js";
-import { tryPrepareFreshManagerRuntimeSession } from "../acp/control-plane/manager.runtime-resume-state.js";
-import { getAcpRuntimeBackend } from "../acp/runtime/registry.js";
-import { rebindDurableAcpSessionMetaAfterReset } from "../acp/runtime/session-meta-reset.js";
 import { resolveAgentWorkspaceDir } from "../agents/agent-scope.js";
 import { clearAllCliSessions } from "../agents/cli-session.js";
 import { createAgentRunDirectAbortError } from "../agents/run-termination.js";
@@ -45,7 +42,6 @@ import {
 } from "../config/sessions/session-entry-provenance.js";
 import { withSessionEntryReadOnlyInWorker } from "../config/sessions/session-entry-read-runtime.js";
 import { createSessionResetBoundaryId } from "../config/sessions/session-reset-boundary-event.js";
-import type { SessionAcpMeta } from "../config/sessions/types.js";
 import { logVerbose } from "../globals.js";
 import { createInternalHookEvent, triggerInternalHook } from "../hooks/internal-hooks.js";
 import { getGlobalHookRunner } from "../plugins/hook-runner-global.js";
@@ -91,11 +87,6 @@ import {
 import { SessionMutationAuthorizationChangedError } from "./session-mutation-authorization-error.js";
 import { invalidSessionRequest, unavailableSessionRequest } from "./session-request-error.js";
 import {
-  buildPendingAcpMeta,
-  closeAcpRuntimeForSession,
-  closeChildAcpRuntimesForParent,
-} from "./session-reset-acp.js";
-import {
   createSessionResetEntryChecks,
   prepareSessionResetPermissionAuthorization,
   resolveSessionResetAuthorizationError,
@@ -107,11 +98,6 @@ import { resolveSessionResetTarget } from "./session-reset-target.js";
 import { readGatewayBeforeResetPluginHookMessages } from "./session-reset-transcript.js";
 import { buildResetWorkspaceFields } from "./session-reset-workspace.js";
 import { withGatewaySessionEntryReadOnly } from "./session-utils-read-lifetime.js";
-import {
-  readSessionWorkerPlacementAsync,
-  resolveSessionWorkerPlacementMutationError,
-  retireSessionWorkerPlacementBeforeMutation,
-} from "./worker-environments/session-placement-lifecycle.js";
 
 // Reset starts no model work, so a pending provider review does not block it; its new
 // lifecycle drops the review.
@@ -268,19 +254,7 @@ async function performPreparedGatewaySessionReset({
   if (isModelSelectionLocked(initialResetEntry)) {
     return invalidSessionRequest(MODEL_SELECTION_LOCKED_RESET_MESSAGE);
   }
-  const workerPlacementContext =
-    params.workerPlacementContext ??
-    (await import("./session-worker-placement-context.js")).resolveSessionWorkerPlacementContext();
   const resolveResetEntryStateError = (entry: SessionEntry | undefined, canonicalKey: string) => {
-    const placementError = resolveSessionWorkerPlacementMutationError({
-      action: "reset",
-      context: workerPlacementContext,
-      key: params.key,
-      sessionId: normalizeOptionalString(entry?.sessionId),
-    });
-    if (placementError) {
-      return errorShape(ErrorCodes.INVALID_REQUEST, placementError.message);
-    }
     // Reset drains pending preparation before replacing the session.
     const archivedSessionError = resolveSessionWorkStartError(canonicalKey, entry, RESET_WORK);
     if (archivedSessionError) {
@@ -363,10 +337,6 @@ async function performPreparedGatewaySessionReset({
         assertReadAuthorized();
         const { entry: currentEntry, canonicalKey: currentCanonicalKey } =
           await loadResetSession(assertReadAuthorized);
-        await readSessionWorkerPlacementAsync({
-          context: workerPlacementContext,
-          sessionId: normalizeOptionalString(currentEntry?.sessionId),
-        });
         assertReadAuthorized();
         // Check the locked generation before interrupting any work; a replaced
         // foreign row must not be reset or have its admitted run cancelled.
@@ -419,22 +389,12 @@ async function performPreparedGatewaySessionReset({
         // Drain first so a legitimate local turn can release its claim. Retire only
         // after every non-destructive guard is rechecked; a placement race must abort
         // before hooks, runtime cleanup, or session mutation begins.
-        const placementRetirementError = await retireSessionWorkerPlacementBeforeMutation({
-          action: "reset",
-          context: workerPlacementContext,
-          key: params.key,
-          sessionId: normalizeOptionalString(entry?.sessionId),
-          assertCurrent: assertReadAuthorized,
-        });
-        if (placementRetirementError) {
-          return invalidSessionRequest(placementRetirementError.message);
-        }
         if (entry?.worktree?.id) {
           const record = await readRegistryWorktree(worktreeContext, entry.worktree.id);
           params.assertCurrent?.();
           if (record && record.removedAt === undefined) {
             const { withSettledLocalWorkspace } =
-              await import("./worker-environments/local-workspace-projection.js");
+              await import("./workspace/local-workspace-projection.js");
             await withSettledLocalWorkspace(
               {
                 worktree: record,
@@ -454,15 +414,6 @@ async function performPreparedGatewaySessionReset({
         const agentId = target.agentId;
         const workspaceDir = resolveAgentWorkspaceDir(cfg, agentId);
         const resetPluginRegistry = getActivePluginRegistry();
-        const isResetLifecycleCurrent = () => {
-          try {
-            params.assertCurrent?.();
-            return true;
-          } catch {
-            return false;
-          }
-        };
-        let deferredAcpResetState: { sessionKey: string; meta: SessionAcpMeta } | undefined;
         const hookEvent = createInternalHookEvent("command", params.reason, target.canonicalKey, {
           agentId,
           sessionEntry: entry,
@@ -504,33 +455,12 @@ async function performPreparedGatewaySessionReset({
         if (runtimeCleanupError) {
           return { ok: false, error: runtimeCleanupError };
         }
-        const parentSessionKey = target.canonicalKey;
-        const parentAcpError = await closeAcpRuntimeForSession({
-          cfg,
-          sessionKey: parentSessionKey,
-          agentId: target.agentId,
-          fallbackSessionKeys: [canonicalKey, legacyKey, params.key],
-          reason: "session-reset",
-          deferResetState: true,
-          onDeferredResetState: (state) => {
-            deferredAcpResetState = state;
-          },
-        });
-        if (parentAcpError) {
-          return { ok: false, error: parentAcpError };
-        }
         await runPluginHostCleanup({
           cfg,
           registry: resetPluginRegistry,
           reason: "reset",
           sessionKey: target.canonicalKey,
           skipPersistentSessionState: true,
-        });
-        await closeChildAcpRuntimesForParent({
-          cfg,
-          parentKey: parentSessionKey,
-          parentAgentId: target.agentId,
-          reason: "session-reset",
         });
         if (entry?.sessionId) {
           await resetSessionAgentHarnesses({
@@ -859,25 +789,14 @@ async function performPreparedGatewaySessionReset({
             }
             return nextEntry;
           },
-          afterEntryMutation: async (mutation, committedSource) => {
+          afterEntryMutation: async (mutation) => {
             if (resetSkipped) {
               return;
             }
             lifecyclePreparationCommitted = true;
-            let committedAcpResetState: { sessionKey: string; meta: SessionAcpMeta } | undefined;
             // Record completion before synchronous publications can fail after the row commits.
             postCommitActions.push(
               async () => {
-                if (committedAcpResetState && isResetLifecycleCurrent()) {
-                  await tryPrepareFreshManagerRuntimeSession({
-                    deps: { getRuntimeBackend: getAcpRuntimeBackend },
-                    cfg,
-                    meta: committedAcpResetState.meta,
-                    sessionKey: committedAcpResetState.sessionKey,
-                    agentId,
-                    logPrefix: "sessions.session-reset",
-                  });
-                }
                 await emitGatewayBeforeResetPluginHook({
                   cfg,
                   key: params.key,
@@ -947,20 +866,6 @@ async function performPreparedGatewaySessionReset({
                 agentId,
                 entry: mutation.nextEntry,
               });
-            }
-            if (deferredAcpResetState) {
-              const meta = buildPendingAcpMeta(deferredAcpResetState.meta, Date.now());
-              // Bind the captured ACP shell to the committed canonical entry, including
-              // fallback/legacy metadata. Never recreate a consumed alias.
-              await rebindDurableAcpSessionMetaAfterReset({
-                sessionKey: target.canonicalKey,
-                agentId,
-                context: committedSource,
-                entry: mutation.nextEntry,
-                meta,
-                assertCurrent: assertCompletionAuthorized,
-              });
-              committedAcpResetState = { sessionKey: target.canonicalKey, meta };
             }
             params.onCommitted?.({
               key: target.canonicalKey,

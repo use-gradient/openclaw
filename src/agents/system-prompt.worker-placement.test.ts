@@ -48,17 +48,4 @@ describe("buildAgentSystemPrompt with worker-placed session tools", () => {
     expect(worker).toContain("`sessions_spawn` children are always visible sessions");
     expect(worker).not.toContain("hidden children");
   });
-
-  it("omits ACP spawn guidance on a worker", () => {
-    const { local, worker } = renderLocalAndWorker({
-      toolNames: ["sessions_spawn"],
-      acpEnabled: true,
-      runtimeInfo: { capabilities: ["threadbound-acp-spawn"] },
-    });
-    expect(local).toContain('`sessions_spawn(runtime:"acp")`');
-    expect(local).toContain("thread:true");
-    for (const acpOnly of ['runtime:"acp"', "thread:true", 'mode:"run"']) {
-      expect(worker).not.toContain(acpOnly);
-    }
-  });
 });

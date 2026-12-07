@@ -8,7 +8,6 @@ import { tempWorkspace } from "@openclaw/fs-safe/temp";
 import { MAX_IMAGE_BYTES } from "@openclaw/media-core/constants";
 import { extensionForMime } from "@openclaw/media-core/mime";
 import { normalizeOptionalLowercaseString } from "@openclaw/normalization-core/string-coerce";
-import { isAcpRuntimeSpawnAvailable } from "../../acp/runtime/availability.js";
 import type { SourceReplyDeliveryMode } from "../../auto-reply/get-reply-options.types.js";
 import type { ChatType } from "../../channels/chat-type.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
@@ -164,7 +163,6 @@ export function buildCliAgentSystemPrompt(params: {
     reasoningTagHint: false,
     docsPath: params.docsPath,
     sourcePath: params.sourcePath,
-    acpEnabled: isAcpRuntimeSpawnAvailable({ config: params.config }),
     promptSurface: "cli_backend",
     nativeCommandGuidanceLines: listRegisteredPluginAgentPromptGuidance({
       surface: "cli_backend",

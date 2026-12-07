@@ -11,7 +11,6 @@ import type {
 import { terminalText } from "../../packages/terminal-core/src/safe-text.js";
 import { getTerminalTableWidth, renderTable } from "../../packages/terminal-core/src/table.js";
 import { colorize, isRich, theme } from "../../packages/terminal-core/src/theme.js";
-import { readAcpSessionMetaForEntries } from "../acp/runtime/session-meta-readonly.js";
 import { resolveCurrentSessionAgentRuntimeMetadata } from "../agents/agent-runtime-metadata.js";
 import { resolveAgentWorkspaceDir } from "../agents/agent-scope-config.js";
 import { findModelInCatalog } from "../agents/model-catalog-lookup.js";
@@ -34,7 +33,6 @@ import { info } from "../globals.js";
 import { parseAgentSessionKey } from "../routing/session-key.js";
 import { type RuntimeEnv, writeRuntimeJson } from "../runtime.js";
 import { classifySessionKind, type SessionKind } from "../sessions/classify-session-kind.js";
-import { isAcpSessionKey } from "../sessions/session-key-utils.js";
 import { getAsyncWorkSignal } from "../shared/async-work-scope.js";
 import { sortAndLimitBy } from "../shared/sort-and-limit.js";
 import { resolveAgentRuntimeLabel } from "../status/agent-runtime-label.js";
@@ -217,20 +215,12 @@ export async function sessionsCommand(
   ).map(({ agentId: storeAgentId, entry, sessionKey }) => {
     const row = toSessionDisplayRow(sessionKey, entry);
     const agentId = parseAgentSessionKey(row.key)?.agentId ?? storeAgentId;
-    const acpSessionKey = resolveStoredSessionKeyForAgentStore({
+    const storeSessionKey = resolveStoredSessionKeyForAgentStore({
       cfg,
       agentId,
       sessionKey: row.key,
     });
-    return { acpSessionKey, agentId, entry, row };
-  });
-  const acpSessionMetadata = await readAcpSessionMetaForEntries({
-    cfg,
-    entries: sessionEntries.map(({ acpSessionKey, agentId, entry }) => ({
-      sessionKey: acpSessionKey,
-      agentId,
-      entry,
-    })),
+    return { storeSessionKey, agentId, entry, row };
   });
   const catalogs = new Map<string, Promise<ModelCatalogSnapshot | undefined>>();
   let catalogWarningShown = false;
@@ -252,22 +242,12 @@ export async function sessionsCommand(
         })
       : undefined;
   const rows = await Promise.all(
-    sessionEntries.map(async ({ acpSessionKey, agentId, entry, row }, index) => {
-      const acpMeta = acpSessionMetadata[index];
-      const acpRuntime = acpMeta != null;
-      // ACP rows need stored-key metadata before model/runtime resolution so
-      // bridge sessions and true ACP runtime sessions display differently.
-      let modelRef = resolveSessionDisplayModelRef(cfg, row, classifyCliProvider, agentId);
-      /** True ACP sessions use the child runtime's model, not the configured fallback. */
-      if (acpRuntime && isAcpSessionKey(acpSessionKey)) {
-        const acpAgentId = parseAgentSessionKey(acpSessionKey)?.agentId ?? "acp";
-        modelRef = { provider: "acpx", model: `${acpAgentId}-acp` };
-      }
+    sessionEntries.map(async ({ storeSessionKey, agentId, entry, row }) => {
+      const modelRef = resolveSessionDisplayModelRef(cfg, row, classifyCliProvider, agentId);
       if (!modelRef) {
         // No stored and no configured model leaves nothing model-derived to show.
         return Object.assign(row, {
           agentId,
-          acpRuntime,
           agentRuntime: undefined,
           contextTokens: undefined,
           displayModelRef: undefined,
@@ -282,9 +262,7 @@ export async function sessionsCommand(
         sessionEntry: entry,
         provider: modelRef.provider,
         model: modelRef.model,
-        sessionKey: acpSessionKey,
-        acpRuntime,
-        acpBackend: acpMeta?.backend,
+        sessionKey: storeSessionKey,
       });
       const catalogKey = `${agentId}\0${entry.spawnedWorkspaceDir ?? ""}\0${modelRef.provider}`;
       let pendingCatalog = catalogs.get(catalogKey);
@@ -345,7 +323,7 @@ export async function sessionsCommand(
         agentRuntime.id = resolveEffectiveAgentRuntime({
           cfg,
           agentScope: { kind: "prepared", agentId },
-          sessionKey: acpSessionKey,
+          sessionKey: storeSessionKey,
           sessionEntry: entry,
           provider: modelRef.provider,
           modelId: modelRef.model,
@@ -439,7 +417,6 @@ export async function sessionsCommand(
       }
       return Object.assign(row, {
         agentId,
-        acpRuntime,
         agentRuntime,
         contextTokens,
         displayModelRef: modelRef,

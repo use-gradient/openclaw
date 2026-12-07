@@ -356,12 +356,6 @@ export const cliCommandCatalog: readonly CliCommandCatalogEntry[] = [
     commandPath: [command],
     policy: { loadPlugins: "never", ensureCliPath: false, networkProxy: "bypass" },
   })),
-  { commandPath: ["acp"], policy: { networkProxy: "bypass" } },
-  {
-    commandPath: ["acp"],
-    exact: true,
-    policy: { ownsProtocolStdout: true },
-  },
   { commandPath: ["approvals"], policy: { networkProxy: "bypass" } },
   {
     commandPath: ["approvals", "pending"],
@@ -374,8 +368,6 @@ export const cliCommandCatalog: readonly CliCommandCatalogEntry[] = [
     policy: { configGuard: "skip", networkProxy: "bypass" },
   },
   { commandPath: ["backup"], policy: { configGuard: "skip", networkProxy: "bypass" } },
-  // Local TUI aliases run the embedded agent in this process, like `agent --local`.
-  { commandPath: ["chat"], policy: { networkProxy: "default" } },
   { commandPath: ["config"], policy: { networkProxy: "bypass" } },
   { commandPath: ["cron"], policy: { configGuard: "skip", networkProxy: "bypass" } },
   { commandPath: ["dashboard"], policy: { networkProxy: "bypass" } },
@@ -528,38 +520,7 @@ export const cliCommandCatalog: readonly CliCommandCatalogEntry[] = [
   { commandPath: ["secrets"], policy: { configGuard: "skip", networkProxy: "bypass" } },
   { commandPath: ["security"], policy: { networkProxy: "bypass" } },
   { commandPath: ["system"], policy: { networkProxy: "bypass" } },
-  { commandPath: ["resume"], policy: { networkProxy: "bypass" } },
-  { commandPath: ["terminal"], policy: { networkProxy: "default" } },
-  {
-    commandPath: ["tui"],
-    policy: { networkProxy: ({ argv }) => (hasFlag(argv, "--local") ? "default" : "bypass") },
-  },
   { commandPath: ["uninstall"], policy: { networkProxy: "bypass" } },
-  // Update commands retain their own config, state, and protocol admission boundaries.
-  ...["migrate", "restore", "finish", "publish-app"].map((action): CliCommandCatalogEntry => ({
-    commandPath: ["update", action],
-    exact: true,
-    policy: { ...PASSIVE_STARTUP_POLICY, hideBanner: true, ownsProtocolStdout: true },
-  })),
-  {
-    commandPath: ["update", "adopt-immutable"],
-    exact: true,
-    policy: { ...PASSIVE_STARTUP_POLICY, hideBanner: true },
-  },
-  {
-    commandPath: ["update", "cleanup"],
-    exact: true,
-    policy: { ...PASSIVE_STARTUP_POLICY, hideBanner: true },
-  },
-  {
-    commandPath: ["update"],
-    policy: { configGuard: "skip", hideBanner: true },
-  },
-  ...["admit", "preflight"].map((action): CliCommandCatalogEntry => ({
-    commandPath: ["update", action],
-    // Malformed internal argv must keep protocol stdout and read-only startup policy too.
-    policy: { ...PASSIVE_STARTUP_POLICY, hideBanner: true, ownsProtocolStdout: true },
-  })),
   {
     commandPath: ["config", "validate"],
     exact: true,

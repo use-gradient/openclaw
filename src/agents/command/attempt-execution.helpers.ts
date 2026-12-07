@@ -4,9 +4,7 @@ import readline from "node:readline";
 import { safeParseJsonRecord } from "@openclaw/normalization-core/json-coercion";
 import { asOptionalRecord, isRecord } from "@openclaw/normalization-core/record-coerce";
 import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
-import { stripMixedSilentReplyTokens } from "../../auto-reply/reply/mixed-silent-reply-tokens.js";
 import { messageToolOwnsVisibleReply } from "../../auto-reply/source-reply-delivery-mode.js";
-import { isSilentReplyText, SILENT_REPLY_TOKEN } from "../../auto-reply/tokens.js";
 import {
   isToolCallBlock,
   resolveToolUseId,
@@ -23,11 +21,6 @@ import {
   readClaudeCliFallbackSeed,
 } from "../../gateway/cli-session-history.claude.js";
 import { sleep } from "../../utils/sleep.js";
-import {
-  prepareAgentRunTerminalReply,
-  type PreparedAgentRunTerminalReply,
-} from "../agent-run-terminal-reply.js";
-import type { AgentRunTerminalReplySnapshot } from "../agent-run-terminal-reply.types.js";
 import type { ExecApprovalContinuationPromptRange } from "../bash-tools.exec-approval-output.js";
 import {
   isClaudeCliProvider,
@@ -390,53 +383,6 @@ export async function buildClaudeCliFallbackContextPrelude(params: {
     return "";
   }
   return sections.join("\n");
-}
-
-/** Withholds only a possible exact leading control line while ACP is producing output. */
-export function createAcpVisibleTextAccumulator() {
-  let visibleText = "";
-  let rawText = "";
-  let released = false;
-  let prepared: PreparedAgentRunTerminalReply | undefined;
-  const finalize = () => (prepared ??= prepareAgentRunTerminalReply({ rawText }));
-
-  return {
-    consume(chunk: string): { text: string; delta: string } | null {
-      if (!chunk) {
-        return null;
-      }
-      const delta =
-        rawText && chunk.startsWith(rawText) && chunk.length > rawText.length
-          ? chunk.slice(rawText.length)
-          : chunk;
-      rawText += delta;
-      if (!released) {
-        const candidate = rawText.trimStart().toUpperCase();
-        const stripped = stripMixedSilentReplyTokens(rawText);
-        if (SILENT_REPLY_TOKEN.startsWith(candidate) || isSilentReplyText(candidate)) {
-          // A literal newline ends the one permitted control line. Its suffix
-          // is ordinary text, even if it spells another control token.
-          if (stripped === null) {
-            return null;
-          }
-        }
-        released = true;
-        visibleText = stripped ?? rawText;
-        return visibleText ? { text: visibleText, delta: visibleText } : null;
-      }
-      visibleText += delta;
-      return { text: visibleText, delta };
-    },
-    finalize(): string {
-      return finalize().text;
-    },
-    finalizeRaw(): string {
-      return rawText;
-    },
-    finalizeReplySnapshot(): AgentRunTerminalReplySnapshot {
-      return finalize().terminalReply;
-    },
-  };
 }
 
 export function rebaseExecApprovalContinuationPromptRange(params: {

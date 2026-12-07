@@ -82,8 +82,3 @@ vi.mock("../agents/session-suspension.js", () => ({
   fenceSessionSuspensionWritesForGatewayShutdown:
     mocks.fenceSessionSuspensionWritesForGatewayShutdown,
 }));
-
-// mock-isolation: The shared Gateway fixture owns this unrelated shutdown effect.
-vi.mock("../acp/control-plane/manager.js", () => ({
-  disposeAcpSessionManager: mocks.disposeAcpSessionManager,
-}));

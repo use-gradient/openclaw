@@ -44,10 +44,8 @@ import {
 import {
   hasSessionCatalogContext,
   prepareChatMetadataModelProjection,
-  prepareSessionAcpMeta,
   sessionProjectionKey,
   resolveSessionCatalogProfiles,
-  resolveRequiredWorkerInferenceProfileId,
   readPreparedChatMetadata,
   type PreparedChatMetadataProjection,
 } from "./chat-metadata-session-projection.js";
@@ -566,9 +564,6 @@ export function createGatewayChatMetadataRuntime(params: {
           requesterProfileId: draft?.owner ?? readParams.requesterProfileId,
         }),
       );
-      const acpMeta = await withCurrentReadAuthority(authority, () =>
-        prepareSessionAcpMeta({ ...readParams, sessionEntry }, params.getConfig()),
-      );
       const runtimeOwnership = await withCurrentReadAuthority(authority, () =>
         readSessionRuntimeOwnershipAsync({
           ...readParams,
@@ -588,7 +583,6 @@ export function createGatewayChatMetadataRuntime(params: {
               requesterProfileId: draft?.owner ?? readParams.requesterProfileId,
             },
             params.getConfig(),
-            acpMeta,
             runtimeOwnership,
             readAccountSelection,
           ),
@@ -619,10 +613,6 @@ export function createGatewayChatMetadataRuntime(params: {
             metadata: {
               commands: agent.commands,
               swarmEnabled: agent.swarmEnabled,
-              requiredWorkerInferenceProfileId: resolveRequiredWorkerInferenceProfileId(
-                readParams,
-                params.getConfig(),
-              ),
             },
           }),
       ...catalogs,

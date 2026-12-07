@@ -178,12 +178,6 @@ vi.mock("./auth-profiles/store-runtime.js", async () => {
   };
 });
 
-vi.mock("../acp/control-plane/manager.js", () => ({
-  getAcpSessionManager: () => ({
-    resolveSessionAsync: async () => null,
-  }),
-}));
-
 vi.mock("../skills/runtime/remote.js", () => ({
   getRemoteSkillEligibility: () => ({ enabled: false, reason: "test" }),
 }));

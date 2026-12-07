@@ -1,7 +1,5 @@
 import { expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
-import { seedCanonicalAcpSessionMeta } from "../../acp/runtime/session-meta-fixture.test-support.js";
-import * as acpReads from "../../acp/runtime/session-meta-readonly.js";
 import type { EmbeddedAgentQueueHandle } from "../../agents/embedded-agent-runner/run-state.js";
 import {
   attachActiveEmbeddedRun,
@@ -23,10 +21,7 @@ import {
 import { resetDiagnosticStateForTest } from "../../logging/diagnostic.test-support.js";
 import { createReplyOperation } from "../../sessions/session-controller.operation.js";
 import { listActiveSessionRunKeys } from "../../sessions/session-controller.queries.js";
-import {
-  requestRpcSourceCancellation,
-  type RpcSourceRef,
-} from "../../sessions/session-controller.rpc-sources.js";
+import { type RpcSourceRef } from "../../sessions/session-controller.rpc-sources.js";
 import { rpcSourceTesting } from "../../sessions/session-lifecycle-admission.test-support.js";
 import {
   createGatewaySchedulerClock,
@@ -185,111 +180,48 @@ export function registerAgentPreDispatchFailureTests() {
     }
   });
 
-  it.each([{ acp: false }, { acp: true }, { acp: true, cancel: true }])(
-    "keeps pre-dispatch reactivation with its runtime (%j)",
-    async ({ acp, cancel }) => {
-      await withPluginSubagentTestState("openclaw-reactivation-owner-", async () => {
-        prime("reactivation-session");
-        if (acp) {
-          seedCanonicalAcpSessionMeta({
-            sessionKey: "agent:main:main",
-            sessionId: "reactivation-session",
-            meta: {
-              backend: "acpx",
-              agent: "main",
-              runtimeSessionName: "reactivation-owner",
-              mode: "persistent",
-              state: "idle",
-              lastActivityAt: 1,
-            },
-          });
-          mocks.agentCommand.mockResolvedValue({ payloads: [], meta: { durationMs: 1 } });
-        }
-        mockCompletedRun("agent:main:main");
-        mocks.replaceSubagentRunAfterSteer.mockImplementationOnce(() => {
-          throw new Error("reactivate boom");
-        });
+  it("keeps pre-dispatch reactivation with its runtime", async () => {
+    await withPluginSubagentTestState("openclaw-reactivation-owner-", async () => {
+      prime("reactivation-session");
+      mockCompletedRun("agent:main:main");
+      mocks.replaceSubagentRunAfterSteer.mockImplementationOnce(() => {
+        throw new Error("reactivate boom");
+      });
 
-        const context = makeContext();
-        const runId = "idem-abort-reactivation-fails";
-        const terminal = createDeferred();
-        const cancellationError = new Error("ACP preparation cancelled");
-        let source: RpcSourceRef | undefined;
-        const respond = vi.fn((_ok, payload, error) => {
-          if (
-            error ||
-            payload?.status === "ok" ||
-            payload?.status === "error" ||
-            payload?.status === "timeout"
-          ) {
-            terminal.resolve();
-          }
-        });
-        const read = acpReads.readAcpSessionMetaForEntries;
-        const cancellation = cancel
-          ? vi
-              .spyOn(acpReads, "readAcpSessionMetaForEntries")
-              .mockImplementationOnce(async (...args) => {
-                const result = await read(...args);
-                const active = rpcSourceTesting.get(runId);
-                if (!active) {
-                  throw new Error("Expected the ACP read to retain run admission");
-                }
-                source = active;
-                expect(requestRpcSourceCancellation(active, cancellationError)).toBe(true);
-                return result;
-              })
-          : undefined;
-        try {
-          await invokeAgent(
-            {
-              message: "hi",
-              agentId: "main",
-              sessionKey: "agent:main:main",
-              idempotencyKey: runId,
-            },
-            { context, reqId: runId, respond },
-          );
-          source ??= rpcSourceTesting.get(runId);
-          await terminal.promise;
-          await source?.input.settlement.promise;
-
-          expect(rpcSourceTesting.has(runId)).toBe(false);
-          if (cancel) {
-            expect(mocks.replaceSubagentRunAfterSteer).not.toHaveBeenCalled();
-            expect(mocks.agentCommand).not.toHaveBeenCalled();
-            expect(source?.input.abortSignal.reason).toBe(cancellationError);
-            expect(respond).toHaveBeenCalledWith(
-              true,
-              expect.objectContaining({
-                runId,
-                status: "timeout",
-                summary: "aborted",
-                stopReason: "aborted",
-                timeoutPhase: "queue",
-                providerStarted: false,
-              }),
-              undefined,
-              { runId },
-            );
-          } else if (acp) {
-            expect(mocks.replaceSubagentRunAfterSteer).not.toHaveBeenCalled();
-            expect(mocks.agentCommand).toHaveBeenCalledOnce();
-            expect(respond).toHaveBeenCalledWith(
-              true,
-              expect.objectContaining({ runId, status: "ok" }),
-              undefined,
-              expect.anything(),
-            );
-          } else {
-            expect(mocks.agentCommand).not.toHaveBeenCalled();
-            expectReactivationFailure(respond, runId);
-          }
-        } finally {
-          cancellation?.mockRestore();
-          await source?.input.settlement.promise;
+      const context = makeContext();
+      const runId = "idem-abort-reactivation-fails";
+      const terminal = createDeferred();
+      let source: RpcSourceRef | undefined;
+      const respond = vi.fn((_ok, payload, error) => {
+        if (
+          error ||
+          payload?.status === "ok" ||
+          payload?.status === "error" ||
+          payload?.status === "timeout"
+        ) {
+          terminal.resolve();
         }
       });
-    },
-  );
+      try {
+        await invokeAgent(
+          {
+            message: "hi",
+            agentId: "main",
+            sessionKey: "agent:main:main",
+            idempotencyKey: runId,
+          },
+          { context, reqId: runId, respond },
+        );
+        source ??= rpcSourceTesting.get(runId);
+        await terminal.promise;
+        await source?.input.settlement.promise;
+
+        expect(rpcSourceTesting.has(runId)).toBe(false);
+        expect(mocks.agentCommand).not.toHaveBeenCalled();
+        expectReactivationFailure(respond, runId);
+      } finally {
+        await source?.input.settlement.promise;
+      }
+    });
+  });
 }

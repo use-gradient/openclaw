@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { expectDefined } from "@openclaw/normalization-core";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { upsertAcpSessionMeta } from "../acp/runtime/session-meta-write.js";
 import { testing as cliBackendsTesting } from "../agents/cli-backends.test-support.js";
 import { buildStatusCommandOverviewRows } from "../commands/status-overview-rows.ts";
 import { collectStatusLocalSnapshot } from "../commands/status.agent-local.js";
@@ -38,7 +37,6 @@ import { closeStateDatabaseForTest } from "../test-utils/database-cleanup.js";
 import { withEnvAsync } from "../test-utils/env.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import { useSessionStoreTempDirs } from "../test-utils/session-state-cleanup.js";
-import { formatStatusSummary } from "../tui/tui-status-summary.js";
 import { createTestModelDefinition } from "./test-runtime-config-helpers.js";
 
 describe("getStatusSummary read-only session access", () => {
@@ -80,53 +78,6 @@ describe("getStatusSummary read-only session access", () => {
     if (previousRegistry) {
       setActivePluginRegistry(previousRegistry);
     }
-  });
-
-  it("refreshes batched status metadata after ACP updates and removal", async () => {
-    await withOpenClawTestState(
-      { scenario: "minimal", label: "status-acp-batch" },
-      async (state) => {
-        const cfg: OpenClawConfig = {
-          agents: { ownership: "explicit", entries: { main: {}, research: {} } },
-        };
-        await state.writeConfig(cfg);
-        setRuntimeConfigSnapshot(cfg);
-        const meta: SessionAcpMeta = {
-          backend: "acpx",
-          agent: "codex",
-          runtimeSessionName: "first",
-          mode: "persistent",
-          state: "idle",
-          lastActivityAt: 100,
-        };
-        const scopes = ["main", "research"].map((agentId) => ({
-          cfg,
-          agentId,
-          sessionKey: `agent:${agentId}:acp:status`,
-          skipMaintenance: true,
-        }));
-        const candidates = [];
-        for (const scope of scopes) {
-          const entry = expectDefined(
-            await upsertAcpSessionMeta({ ...scope, mutate: () => meta }),
-            "seeded ACP session",
-          );
-          candidates.push({ sessionKey: scope.sessionKey, entry });
-        }
-        const before = await statusSummaryRuntime.readSessionRuntimeMetadata(cfg, candidates);
-        expect(before.map((entry) => entry?.runtimeSessionName)).toEqual(["first", "first"]);
-
-        await upsertAcpSessionMeta({
-          ...scopes[0]!,
-          mutate: () => ({ ...meta, runtimeSessionName: "updated" }),
-        });
-        await upsertAcpSessionMeta({ ...scopes[1]!, mutate: () => null });
-
-        const after = await statusSummaryRuntime.readSessionRuntimeMetadata(cfg, candidates);
-        expect(after.map((entry) => entry?.runtimeSessionName ?? null)).toEqual(["updated", null]);
-        expect(before.map((entry) => entry?.runtimeSessionName)).toEqual(["first", "first"]);
-      },
-    );
   });
 
   it.each([false, true])(
@@ -382,61 +333,6 @@ describe("getStatusSummary read-only session access", () => {
       expect(session?.percentUsed).toBe(44);
     });
   });
-
-  it.each([false, true])(
-    "labels archived and retired shared-store rows as stored (all archived: %s)",
-    async (allArchived) => {
-      await withOpenClawTestState({ prefix: "openclaw-status-stored-count-" }, async (state) => {
-        const storePath = state.path("shared.sqlite");
-        const config = {
-          agents: {
-            entries: { main: {}, ops: {} },
-          },
-          session: { store: storePath },
-        };
-        for (const [agentId, name, archived] of [
-          ["main", "current", allArchived],
-          ["main", "history", true],
-          ["ops", "history", true],
-          ["retired", "history", true],
-        ] as const) {
-          replaceSessionEntrySync(
-            { agentId, storePath, sessionKey: `agent:${agentId}:${name}` },
-            {
-              sessionId: `${agentId}-${name}`,
-              updatedAt: 1,
-              ...(archived ? { archivedAt: 2 } : {}),
-            },
-          );
-        }
-        await closeOpenClawAgentDatabasesAsync(state.root);
-        closeOpenClawAgentDatabasesForTest(state.root);
-
-        const stored = readSessionStoreSummaryReadOnly(
-          { agentId: "main", storePath },
-          { agentIds: ["main", "ops"], recentLimit: 10 },
-        );
-        expect(stored.count).toBe(4);
-        expect(stored.recent.filter(({ entry }) => entry.archivedAt !== undefined)).toHaveLength(
-          allArchived ? 4 : 3,
-        );
-        const summary = await getStatusSummary({ config, includeChannelSummary: false });
-        expect(summary.sessions.count).toBe(4);
-        expect(summary.sessions.paths).toEqual([storePath]);
-        expect(summary.sessions.byAgent.map(({ agentId, count }) => [agentId, count])).toEqual([
-          ["main", 2],
-          ["ops", 1],
-        ]);
-        const rows = buildStatusCommandOverviewRows(
-          createStatusCommandOverviewRowsParams({ summary }),
-        );
-        expect(rows.find(({ Item }) => Item === "Sessions")?.Value).toMatch(/^4 stored · default /);
-        const tuiLines = formatStatusSummary(summary);
-        expect(tuiLines).toContain("Stored sessions: 4");
-        expect(tuiLines).not.toContain("Active sessions: 4");
-      });
-    },
-  );
 
   it("keeps session payload hydration off the status caller", async () => {
     await withOpenClawTestState({ prefix: "openclaw-status-recent-window-" }, async (state) => {

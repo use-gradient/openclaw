@@ -1,4 +1,3 @@
-import { isAcpRuntimeSpawnAvailable } from "../../acp/runtime/availability.js";
 import { getRuntimeConfig } from "../../config/config.js";
 import { composeSessionSourceAssertion } from "../../config/sessions/session-source-authority.js";
 import {
@@ -6,25 +5,14 @@ import {
   withExecRequestOwners,
 } from "../../infra/exec-request-context.js";
 import { resolveSnakeCaseParamKey } from "../../param-key.js";
-import {
-  isSubagentSessionKey,
-  normalizeAgentId,
-  parseAgentSessionKey,
-} from "../../routing/session-key.js";
+import { normalizeAgentId, parseAgentSessionKey } from "../../routing/session-key.js";
 import { createLazyPromise } from "../../shared/lazy-promise.js";
 import {
   mergeAcceptedSessionSpawnsForRun,
   normalizeAcceptedSessionSpawnResult,
 } from "../accepted-session-spawn.js";
-import {
-  findAcpUnsupportedInheritedToolAllow,
-  findAcpUnsupportedInheritedToolDeny,
-  formatAcpInheritedToolAllowError,
-  formatAcpInheritedToolDenyError,
-} from "../inherited-tool-deny.js";
 import { resolveSenderRestrictedSpawnError } from "../spawn-requester-policy.js";
 import { withParentExecutionIdentity } from "../subagents/spawn/execution-identity-spawn-context.js";
-import { resolveAcpSessionsSpawnImageAttachments } from "../subagents/spawn/subagent-attachments.js";
 import type { SpawnSubagentParams } from "../subagents/spawn/subagent-spawn-contract.js";
 import { normalizeSubagentTaskName } from "../subagents/spawn/subagent-task-name.js";
 import {
@@ -40,7 +28,6 @@ import { resolveSwarmConfig } from "../subagents/swarm/swarm-config.js";
 import {
   describeSessionsSpawnTool,
   SESSIONS_SPAWN_SUBAGENT_TOOL_DISPLAY_SUMMARY,
-  SESSIONS_SPAWN_TOOL_DISPLAY_SUMMARY,
 } from "../tool-description-presets.js";
 import { withToolEffectBoundary } from "../tool-effect-receipt.js";
 import type { AnyAgentTool } from "./common.js";
@@ -67,7 +54,6 @@ import {
   PLACED_SESSIONS_SPAWN_DESCRIPTION,
 } from "./sessions-placement-tool-contract.js";
 import { readSessionsSpawnCyberAccessProgram } from "./sessions-spawn-access-program.js";
-import { resolveSessionsSpawnAcpUnavailableMessage } from "./sessions-spawn-acp-availability.js";
 import { describeSessionsSpawnAgentId } from "./sessions-spawn-agent-id.js";
 import type { SessionsSpawnToolOptions } from "./sessions-spawn-options.js";
 import { resolveSessionsSpawnThreadAvailability } from "./sessions-spawn-thread-availability.js";
@@ -83,7 +69,6 @@ const UNSUPPORTED_SESSIONS_SPAWN_PARAM_KEYS = [
   "replyTo",
   "reply_to",
 ] as const;
-const loadAcpSpawnModule = createLazyPromise(() => import("../subagents/spawn/acp-spawn.js"));
 // Tool discovery needs schemas, not the runtimes that create child sessions.
 const loadSubagentSpawnModule = createLazyPromise(
   () => import("../subagents/spawn/subagent-spawn.js"),
@@ -128,15 +113,10 @@ export function createSessionsSpawnTool(
     sessionId: opts?.expectedParentSessionId,
   });
   const effectiveConfig = opts?.config ?? getRuntimeConfig();
-  const acpAvailable = isAcpRuntimeSpawnAvailable({
-    config: effectiveConfig,
-    sandboxed: opts?.sandboxed,
-  });
-  const threadAvailability = resolveSessionsSpawnThreadAvailability({
+  const threadAvailable = resolveSessionsSpawnThreadAvailability({
     ...opts,
     config: effectiveConfig,
   });
-  const threadAvailable = threadAvailability.subagent || threadAvailability.acp;
   const requesterAgentId =
     opts?.requesterAgentIdOverride ?? parseAgentSessionKey(opts?.agentSessionKey)?.agentId;
   const swarmConfig = resolveSwarmConfig(effectiveConfig, requesterAgentId);
@@ -153,31 +133,25 @@ export function createSessionsSpawnTool(
   const agentIdGuidance = describeSessionsSpawnAgentId({
     cfg: effectiveConfig,
     requesterAgentId,
-    requesterIsSubagent: opts?.requesterIsSubagent ?? isSubagentSessionKey(opts?.agentSessionKey),
-    acpAvailable,
     collectDefaultAgentId: swarmConfig.enabled ? swarmConfig.defaultAgentId : undefined,
     spawnContext: opts,
   });
   const parameters = opts?.workerPlacement
     ? PlacedSessionsSpawnSchema
     : createSessionsSpawnToolSchema({
-        acpAvailable,
         threadAvailable,
-        subagentThreadAvailable: threadAvailability.subagent,
+        subagentThreadAvailable: threadAvailable,
         swarmEnabled: swarmConfig.enabled,
       });
   const tool: AnyAgentTool = {
     label: "Sessions",
     name: "sessions_spawn",
-    displaySummary: acpAvailable
-      ? SESSIONS_SPAWN_TOOL_DISPLAY_SUMMARY
-      : SESSIONS_SPAWN_SUBAGENT_TOOL_DISPLAY_SUMMARY,
+    displaySummary: SESSIONS_SPAWN_SUBAGENT_TOOL_DISPLAY_SUMMARY,
     description: opts?.workerPlacement
       ? PLACED_SESSIONS_SPAWN_DESCRIPTION
       : describeSessionsSpawnTool({
-          acpAvailable,
           threadAvailable,
-          subagentThreadAvailable: threadAvailability.subagent,
+          subagentThreadAvailable: threadAvailable,
           swarmEnabled: swarmConfig.enabled,
           sessionToolsVisibility,
           spawnRestricted: restrictToSpawned,
@@ -273,8 +247,13 @@ export function createSessionsSpawnTool(
         }
         const taskName = taskNameResult.taskName;
         const label = readToolStringParam(params, "label") ?? "";
-        const runtime = params.runtime === "acp" ? "acp" : "subagent";
-        if (runtime === "subagent" && opts?.delegatedToolPolicyUnavailable) {
+        if (params.runtime === "acp") {
+          return jsonResult({
+            status: "error",
+            error: 'runtime="acp" is not available. Use runtime="subagent".',
+          });
+        }
+        if (opts?.delegatedToolPolicyUnavailable) {
           throw new ToolInputError(
             "This mediated tool surface cannot preserve the active delegated execution grant. Start the helper from a Gateway-side native tool surface.",
           );
@@ -283,15 +262,12 @@ export function createSessionsSpawnTool(
         if (completionTarget !== undefined && completionTarget !== "parent") {
           throw new ToolInputError('sessions_spawn completionTarget must be "parent" or omitted.');
         }
-        if (completionTarget === "parent" && (runtime === "acp" || params.visible === true)) {
+        if (completionTarget === "parent" && params.visible === true) {
           throw new ToolInputError(
             'sessions_spawn completionTarget="parent" requires a hidden native subagent run.',
           );
         }
-        if (collect && runtime === "acp") {
-          throw new ToolInputError('sessions_spawn collect=true supports runtime="subagent" only.');
-        }
-        if (params.blind === true && (runtime === "acp" || params.visible === true)) {
+        if (params.blind === true && params.visible === true) {
           throw new ToolInputError('blind=true requires a hidden runtime="subagent" child.');
         }
         const requestedAgentId = readToolStringParam(params, "agentId");
@@ -304,10 +280,9 @@ export function createSessionsSpawnTool(
         if (requesterPolicyError) {
           return jsonResult({ status: "forbidden", error: requesterPolicyError });
         }
-        const resumeSessionId = readToolStringParam(params, "resumeSessionId");
         const modelOverride = normalizeToolModelOverride(readToolStringParam(params, "model"));
         const thinkingOverrideRaw = readToolStringParam(params, "thinking");
-        const cyberAccessProgram = readSessionsSpawnCyberAccessProgram(params, runtime);
+        const cyberAccessProgram = readSessionsSpawnCyberAccessProgram(params);
         const cwd = readToolStringParam(params, "cwd");
         const mode = params.mode === "run" || params.mode === "session" ? params.mode : undefined;
         const cleanup = params.cleanup === "delete" ? "delete" : "keep";
@@ -315,7 +290,6 @@ export function createSessionsSpawnTool(
         const sandbox = params.sandbox === "require" ? "require" : "inherit";
         const context =
           params.context === "fork" || params.context === "isolated" ? params.context : undefined;
-        const streamTo = runtime === "acp" && params.streamTo === "parent" ? "parent" : undefined;
         const lightContext = params.lightContext === true;
         const spawnResult = <T extends { status: string }>(result: T) =>
           jsonResult(
@@ -336,7 +310,6 @@ export function createSessionsSpawnTool(
             task,
             taskName,
             label,
-            runtime,
             requestedAgentId,
             runTimeoutSeconds,
             sandbox,
@@ -367,41 +340,6 @@ export function createSessionsSpawnTool(
         if (visibleResult) {
           recordAcceptedSessionSpawn(visibleResult, context ?? "isolated");
           return spawnResult(visibleResult as { status: string });
-        }
-        if (runtime === "acp" && !acpAvailable) {
-          return spawnResult({
-            status: "error",
-            error: resolveSessionsSpawnAcpUnavailableMessage({
-              config: effectiveConfig,
-              sandboxed: opts?.sandboxed,
-            }),
-          });
-        }
-        const acpUnsupportedInheritedTool =
-          runtime === "acp"
-            ? findAcpUnsupportedInheritedToolDeny(opts?.inheritedToolDenylist)
-            : undefined;
-        if (acpUnsupportedInheritedTool) {
-          return spawnResult({
-            status: "forbidden",
-            error: formatAcpInheritedToolDenyError(acpUnsupportedInheritedTool),
-          });
-        }
-        const acpUnsupportedInheritedAllow =
-          runtime === "acp"
-            ? findAcpUnsupportedInheritedToolAllow(opts?.inheritedToolAllowlist)
-            : undefined;
-        if (acpUnsupportedInheritedAllow) {
-          return spawnResult({
-            status: "forbidden",
-            error: formatAcpInheritedToolAllowError(acpUnsupportedInheritedAllow),
-          });
-        }
-        if (runtime === "acp" && lightContext) {
-          throw new Error("lightContext is only supported for runtime='subagent'.");
-        }
-        if (runtime === "acp" && context === "fork") {
-          throw new Error('context="fork" is only supported for runtime="subagent".');
         }
         const thread = params.thread === true;
         const attachments = Array.isArray(params.attachments)
@@ -446,49 +384,13 @@ export function createSessionsSpawnTool(
           sandboxed: opts?.sandboxed,
           inheritedToolAllowlist: opts?.inheritedToolAllowlist,
           inheritedToolDenylist: opts?.inheritedToolDenylist,
-          ...(runtime === "subagent"
-            ? {
-                delegatedToolDenyFloor: opts?.delegatedToolDenyFloor,
-                requesterToolDenylist: opts?.requesterToolDenylist,
-                readDelegationConfig: opts?.readDelegationConfig,
-              }
-            : {}),
+          delegatedToolDenyFloor: opts?.delegatedToolDenyFloor,
+          requesterToolDenylist: opts?.requesterToolDenylist,
+          readDelegationConfig: opts?.readDelegationConfig,
           inheritedToolPolicySource: opts?.inheritedToolPolicySource,
           workspaceDir: opts?.workspaceDir,
           sessionPermissionPolicy: opts?.sessionPermissionPolicy,
         });
-
-        if (runtime === "acp") {
-          const { spawnAcpDirect } = await loadAcpSpawnModule();
-          const acpAttachments = resolveAcpSessionsSpawnImageAttachments({
-            config: opts?.config ?? getRuntimeConfig(),
-            attachments,
-          });
-          if (acpAttachments?.status === "forbidden" || acpAttachments?.status === "error") {
-            return spawnResult({
-              status: acpAttachments.status,
-              error: acpAttachments.error,
-            });
-          }
-          const result = await spawnAcpDirect(
-            {
-              ...spawnParams,
-              resumeSessionId,
-              streamTo,
-              attachments: acpAttachments?.attachments,
-            },
-            withParentExecutionIdentity(
-              {
-                ...inheritedSpawnContext(),
-                currentMessagingTarget: opts?.currentMessagingTarget,
-                agentGroupId: opts?.agentGroupId ?? undefined,
-              },
-              parentExecutionIdentityToken,
-            ),
-          );
-          recordAcceptedSessionSpawn(result, "isolated");
-          return spawnResult(result);
-        }
 
         const { spawnSubagentDirect } = await loadSubagentSpawnModule();
         assertActive();

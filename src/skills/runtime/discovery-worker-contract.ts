@@ -59,7 +59,6 @@ export type SkillsSourcePlanInput = {
   >;
   pluginContributions?: PluginSkillContribution[];
   agentSkillsDirs?: string[];
-  acpRuntimeAvailable: boolean;
 };
 
 export type SkillsDiscoverySourceSelection =

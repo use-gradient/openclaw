@@ -1,7 +1,4 @@
-import { isParentOwnedBackgroundAcpSession } from "@openclaw/acp-core/session-interaction-mode";
-import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import { resolveSendableOutboundReplyParts } from "openclaw/plugin-sdk/reply-payload";
-import { withAcpSessionEntryRead } from "../../acp/runtime/session-meta-read.js";
 import { normalizeChatType } from "../../channels/chat-type.js";
 import { logVerbose } from "../../globals.js";
 import { RUN_STALE_TAKEOVER_MS } from "../../logging/diagnostic-run-activity.js";
@@ -39,39 +36,8 @@ function resolveReplyPolicyConversationType(ctx: GatherDispatchRequestReadyState
 }
 
 export async function prepareDispatchDelivery(state: GatherDispatchRequestReadyState) {
-  const {
-    cfg,
-    ctx,
-    groupId,
-    markInboundDedupeReplayUnsafe,
-    replyRoute,
-    sessionStoreEntry,
-    turnLedger,
-  } = state;
+  const { cfg, ctx, groupId, markInboundDedupeReplayUnsafe, replyRoute, turnLedger } = state;
   const assertPreparationCurrent = () => state.getPreDispatchAbortSignal()?.throwIfAborted();
-  // Delivery uses the current parent fields after gather's runtime preparation.
-  // A session without a parent cannot need the ACP child-delivery restriction.
-  const suppressAcpChildUserDelivery = sessionStoreEntry.sessionKey
-    ? await withAcpSessionEntryRead(
-        {
-          cfg,
-          agentId: sessionStoreEntry.agentId,
-          sessionKey: sessionStoreEntry.sessionKey,
-          assertCurrent: assertPreparationCurrent,
-        },
-        (session) =>
-          isParentOwnedBackgroundAcpSession(
-            session?.entry ? { ...session.entry, acp: session.acp } : undefined,
-          ),
-        {
-          includeMetadata: (entry) =>
-            Boolean(
-              normalizeOptionalString(entry?.spawnedBy) ||
-              normalizeOptionalString(entry?.parentSessionKey),
-            ),
-        },
-      )
-    : false;
   assertPreparationCurrent();
   const effectiveExplicitDeliverRoute =
     ctx.ExplicitDeliverRoute === true || replyRoute.inheritedExternalRoute === true;
@@ -85,7 +51,6 @@ export async function prepareDispatchDelivery(state: GatherDispatchRequestReadyS
       (surfaceChannel === INTERNAL_MESSAGE_CHANNEL || !surfaceChannel) &&
       !effectiveExplicitDeliverRoute;
     const routeToOriginating = Boolean(
-      !suppressAcpChildUserDelivery &&
       !internalWebchatTurn &&
       isRoutableChannel(originatingChannel) &&
       replyRoute.to &&
@@ -96,10 +61,7 @@ export async function prepareDispatchDelivery(state: GatherDispatchRequestReadyS
       currentSurface: resolvedSurface,
       isInternalWebchatTurn: internalWebchatTurn,
       shouldRouteToOriginating: routeToOriginating,
-      shouldSuppressTyping:
-        suppressAcpChildUserDelivery ||
-        routeToOriginating ||
-        originatingChannel === INTERNAL_MESSAGE_CHANNEL,
+      shouldSuppressTyping: routeToOriginating || originatingChannel === INTERNAL_MESSAGE_CHANNEL,
     };
   };
   const {
@@ -118,7 +80,6 @@ export async function prepareDispatchDelivery(state: GatherDispatchRequestReadyS
   // Durable intent identifies an outbound write; it never authorizes a new
   // destination or bypasses private-webchat and parent-owned-session fences.
   const canRouteDurableBlockReply = Boolean(
-    !suppressAcpChildUserDelivery &&
     !isInternalWebchatTurn &&
     routeReplyChannel &&
     routeReplyTo &&
@@ -352,7 +313,6 @@ export async function prepareDispatchDelivery(state: GatherDispatchRequestReadyS
     return turnLedger.sendQueued(mode === "additive" ? "tool" : "final", bindingPayload).queued;
   };
   return Object.assign(state, {
-    suppressAcpChildUserDelivery,
     normalizedCurrentSurface,
     isInternalWebchatTurn,
     routeReplyChannel,

@@ -14,7 +14,7 @@ import {
   withSessionEntryReadOnlyInWorker,
 } from "../../config/sessions/session-entry-read-runtime.js";
 import { sessionEntryCommitGuardOptions } from "../../config/sessions/session-source-authority.js";
-import type { SessionAcpMeta, SessionEntry } from "../../config/sessions/types.js";
+import type { SessionEntry } from "../../config/sessions/types.js";
 import { copyMutableSessionEntry } from "../../plugin-sdk/session-store-runtime-internal.js";
 import {
   isSessionControllerWorkActive,
@@ -42,14 +42,10 @@ export async function createRuntimeSessionEntry(
   const [
     { createGatewaySession },
     { resolveGatewaySessionStoreTargetInWorker },
-    { readAcpSessionMetaForEntryAsync },
-    { upsertAcpSessionMeta },
     { resolveSandboxedSessionCreation },
   ] = await Promise.all([
     import("../../gateway/session-create-service.js"),
     import("../../gateway/session-utils-store-worker.js"),
-    import("../../acp/runtime/session-meta-readonly.js"),
-    import("../../acp/runtime/session-meta.js"),
     import("../../gateway/operator-session-run.js"),
   ]);
   creationOwner.assertCurrent();
@@ -74,53 +70,8 @@ export async function createRuntimeSessionEntry(
         ...(params.agentId !== undefined ? { agentId: params.agentId } : {}),
       });
   const cliInitial = "cliBackendId" in params.initialEntry ? params.initialEntry : undefined;
-  const acpInitial = "acpSessionBinding" in params.initialEntry ? params.initialEntry : undefined;
   const harnessInitial = "agentHarnessId" in params.initialEntry ? params.initialEntry : undefined;
-  const pluginInitial = cliInitial ?? acpInitial;
-  const acpBackendId = acpInitial?.acpBackendId.trim();
-  const acpAgentId = acpInitial?.acpSessionBinding.acpAgentId.trim();
-  const agentSessionId = acpInitial?.acpSessionBinding.agentSessionId.trim();
-  if (acpInitial && (!acpBackendId || !acpAgentId || !agentSessionId)) {
-    throw new Error("initial ACP session binding fields must be non-empty");
-  }
-  const initialAcpMeta = (now: number): SessionAcpMeta | undefined =>
-    acpInitial
-      ? {
-          backend: acpBackendId!,
-          agent: acpAgentId!,
-          runtimeSessionName: target.canonicalKey,
-          identity: {
-            state: "resolved",
-            agentSessionId: agentSessionId!,
-            source: "ensure",
-            lastUpdatedAt: now,
-          },
-          mode: "persistent",
-          ...(params.spawnedCwd?.trim() ? { cwd: params.spawnedCwd.trim() } : {}),
-          state: "idle",
-          lastActivityAt: now,
-        }
-      : undefined;
-  const persistedAcpBinding = acpInitial
-    ? { acpBackendId: acpBackendId!, acpAgentId: acpAgentId!, agentSessionId: agentSessionId! }
-    : undefined;
-  const acpMetaMatches = (meta: SessionAcpMeta | undefined): boolean =>
-    Boolean(
-      meta &&
-      meta.backend === acpBackendId &&
-      meta.agent === acpAgentId &&
-      meta.runtimeSessionName === target.canonicalKey &&
-      meta.identity?.state === "resolved" &&
-      meta.identity.agentSessionId === agentSessionId &&
-      meta.mode === "persistent" &&
-      meta.cwd === (params.spawnedCwd?.trim() || undefined),
-    );
-  const initializesAfterCreate = Boolean(params.afterCreate || acpInitial);
-  const matchesExceptUpdatedAt = (left: SessionEntry, right: SessionEntry): boolean => {
-    const { updatedAt: _leftUpdatedAt, ...leftStable } = left;
-    const { updatedAt: _rightUpdatedAt, ...rightStable } = right;
-    return isDeepStrictEqual(leftStable, rightStable);
-  };
+  const initializesAfterCreate = Boolean(params.afterCreate);
   const identities = new Set([target.canonicalKey, ...target.storeKeys]);
   const create = () =>
     runSessionMutation({
@@ -149,27 +100,6 @@ export async function createRuntimeSessionEntry(
         let rollbackExpectedEntry: SessionEntry | undefined;
         const runAfterCreate = async (context: CreatedContext): Promise<void> => {
           callbackContext = context;
-          if (acpInitial) {
-            const meta = initialAcpMeta(Date.now());
-            const persisted = await upsertAcpSessionMeta({
-              cfg: params.cfg,
-              sessionKey: context.key,
-              agentId: context.agentId,
-              mutate: () => meta,
-            });
-            if (!persisted?.acp) {
-              throw new Error(`could not persist initial ACP binding for ${context.key}`);
-            }
-            const persistedEntry = await readSessionEntryReadOnlyInWorker({
-              sessionKey: context.key,
-              storePath: context.storePath,
-              readConsistency: "latest",
-            });
-            if (!persistedEntry || !matchesExceptUpdatedAt(persistedEntry, context.entry)) {
-              throw new Error(`created ACP session ${context.key} changed during initialization`);
-            }
-            callbackContext = { ...context, entry: persistedEntry };
-          }
           rollbackExpectedEntry = structuredClone(callbackContext.entry);
           const captured = callbackContext;
           const expected = rollbackExpectedEntry;
@@ -271,18 +201,10 @@ export async function createRuntimeSessionEntry(
             const expectedSessionRoot = params.sessionRoot?.trim() || undefined;
             const expectedExecNode = params.execNode?.trim() || undefined;
             const expectedExecCwd = params.execCwd?.trim() || undefined;
-            const matchingAcpMeta = acpInitial
-              ? await readAcpSessionMetaForEntryAsync({
-                  sessionKey: target.canonicalKey,
-                  agentId: target.agentId,
-                  cfg: params.cfg,
-                  entry: matchingEntry,
-                })
-              : undefined;
             const initialEntryMatches =
               matchingEntry.initializationPending === true &&
               matchingEntry.agentHarnessId === harnessInitial?.agentHarnessId &&
-              matchingEntry.pluginOwnerId === pluginInitial?.pluginOwnerId &&
+              matchingEntry.pluginOwnerId === cliInitial?.pluginOwnerId &&
               matchingEntry.modelSelectionLocked === params.initialEntry.modelSelectionLocked &&
               (!cliInitial ||
                 (matchingEntry.providerOverride === cliInitial.cliBackendId &&
@@ -291,9 +213,6 @@ export async function createRuntimeSessionEntry(
                     matchingEntry.cliSessionBindings?.[cliInitial.cliBackendId],
                     cliInitial.cliSessionBinding,
                   ))) &&
-              (!acpInitial ||
-                (isDeepStrictEqual(matchingEntry.acpSessionBinding, persistedAcpBinding) &&
-                  (matchingAcpMeta === undefined || acpMetaMatches(matchingAcpMeta)))) &&
               matchingEntry.spawnedCwd === expectedSpawnedCwd &&
               matchingEntry.sessionRoot === expectedSessionRoot &&
               matchingEntry.permissionMode === params.permissionMode &&
@@ -353,12 +272,6 @@ export async function createRuntimeSessionEntry(
                       },
                     }
                   : {}),
-                ...(acpInitial
-                  ? {
-                      pluginOwnerId: acpInitial.pluginOwnerId,
-                      acpSessionBinding: persistedAcpBinding,
-                    }
-                  : {}),
                 ...(params.initialEntry.modelSelectionLocked === true
                   ? { modelSelectionLocked: true }
                   : {}),
@@ -370,14 +283,14 @@ export async function createRuntimeSessionEntry(
               ...(harnessInitial
                 ? { authorizedAgentHarnessId: harnessInitial.agentHarnessId }
                 : {}),
-              ...(pluginInitial?.pluginOwnerId
-                ? { authorizedPluginId: pluginInitial.pluginOwnerId }
+              ...(cliInitial?.pluginOwnerId
+                ? { authorizedPluginId: cliInitial.pluginOwnerId }
                 : {}),
               creation: requiredCreation ?? {
                 via: "plugin",
                 actor: {
                   type: "system",
-                  ...(pluginInitial?.pluginOwnerId ? { id: pluginInitial.pluginOwnerId } : {}),
+                  ...(cliInitial?.pluginOwnerId ? { id: cliInitial.pluginOwnerId } : {}),
                 },
               },
               commandSource: "plugin-runtime",
@@ -401,7 +314,6 @@ export async function createRuntimeSessionEntry(
             const patch: Partial<SessionEntry> = {
               ...finalEntryPatch,
               initializationPending: undefined,
-              ...(acpInitial ? { acpSessionBinding: undefined } : {}),
             };
             const expectedEntry = rollbackExpectedEntry;
             if (!callbackContext || !expectedEntry) {
@@ -461,17 +373,7 @@ export async function createRuntimeSessionEntry(
           try {
             // Delete only the untouched row created for this callback. A concurrent
             // claimant changes the snapshot and must survive failed initialization.
-            let expectedEntry = rollbackExpectedEntry ?? callbackContext.entry;
-            if (acpInitial && !rollbackExpectedEntry) {
-              const currentEntry = await readSessionEntryReadOnlyInWorker({
-                sessionKey: callbackContext.key,
-                storePath: callbackContext.storePath,
-                readConsistency: "latest",
-              });
-              if (currentEntry && matchesExceptUpdatedAt(currentEntry, callbackContext.entry)) {
-                expectedEntry = currentEntry;
-              }
-            }
+            const expectedEntry = rollbackExpectedEntry ?? callbackContext.entry;
             const rollbackParams = {
               agentId: callbackContext.agentId,
               archiveTranscript: true,
@@ -492,7 +394,7 @@ export async function createRuntimeSessionEntry(
                   ? await rollbackAgentHarnessSessionEntryLifecycle(rollbackParams)
                   : await rollbackPluginOwnedSessionEntryLifecycle({
                       ...rollbackParams,
-                      expectedPluginOwnerId: pluginInitial?.pluginOwnerId ?? "",
+                      expectedPluginOwnerId: cliInitial?.pluginOwnerId ?? "",
                     })
                 : await deleteSessionEntryLifecycle(rollbackParams);
             const rolledBack = initialization
@@ -501,14 +403,6 @@ export async function createRuntimeSessionEntry(
             if (!rolledBack.deleted) {
               throw new Error(`created session ${callbackContext.key} changed before rollback`, {
                 cause: error,
-              });
-            }
-            if (acpInitial) {
-              await upsertAcpSessionMeta({
-                cfg: params.cfg,
-                sessionKey: callbackContext.key,
-                agentId: callbackContext.agentId,
-                mutate: () => null,
               });
             }
           } catch (rollbackError) {

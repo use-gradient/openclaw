@@ -37,7 +37,6 @@ export function createGatewayActiveWorkTracker(options: {
       [counts.backgroundExecSessions, "background exec session(s)"],
       [counts.rootRequests, "gateway request(s)"],
       [counts.agentRuns, "admitted agent run(s)"],
-      [counts.acpRuns, "ACP turn(s)"],
       [counts.mediaRuns, "media generation(s)"],
       [counts.cronRuns, "cron run(s)"],
     ] as const;

@@ -12,12 +12,11 @@ import { resolveSessionWorkStartBlock } from "../../config/sessions/session-work
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import type { SessionBindingRecord } from "../../infra/outbound/session-binding-service.js";
 import { isPluginOwnedSessionBindingRecord } from "../../plugins/conversation-binding-metadata.js";
-import { isAcpSessionKey, normalizeMainKey } from "../../routing/session-key.js";
+import { normalizeMainKey } from "../../routing/session-key.js";
 import { resolveAgentHarnessSessionContextError } from "../../sessions/agent-harness-session-key.js";
 import type { ReplyOperation } from "../../sessions/session-controller.js";
 import { getReplyOperationSessionReader } from "../../sessions/session-controller.state.js";
 import type { FinalizedRuntimeMsgContext } from "../templating.js";
-import { shouldBypassAcpDispatchForCommand } from "./dispatch-acp-command-bypass.js";
 import type { InternalGetReplyOptions } from "./get-reply.types.js";
 import { resolveSessionConversationBinding } from "./session-conversation-binding.js";
 import type { resolveSessionConversationBindingContext } from "./session-conversation-binding.js";
@@ -98,15 +97,8 @@ export async function resolveInitSessionStateAttemptContext(
     commandTargetSessionKey,
     conversationBinding,
   } = await resolveSessionConversationBinding({ cfg, ctx, mode });
-  // Escaped ACP commands run under the source model owner. Their handlers resolve
-  // the bound target separately; initialization must not mix that key with the source owner.
   const boundSessionKey =
-    conversationBinding &&
-    !isPluginOwnedSessionBindingRecord(conversationBinding) &&
-    !(
-      isAcpSessionKey(conversationBinding.targetSessionKey) &&
-      shouldBypassAcpDispatchForCommand(ctx, cfg)
-    )
+    conversationBinding && !isPluginOwnedSessionBindingRecord(conversationBinding)
       ? readConversationBindingRouteFacts(ctx)?.kind === "agent"
         ? ctx.SessionKey
         : conversationBinding.targetSessionKey

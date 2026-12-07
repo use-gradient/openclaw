@@ -5,10 +5,8 @@ import { PlatformMessageNotDispatchedError } from "../../infra/outbound/deliver-
 import type { MsgContext } from "../templating.js";
 import type { GetReplyOptions, ReplyPayload } from "../types.js";
 import {
-  acpMocks,
   createDispatcher,
   emptyConfig,
-  hookMocks,
   mocks,
   sessionStoreMocks,
   ttsMocks,
@@ -58,63 +56,6 @@ export function registerDurableBlockRoutingTests(): void {
     expect(mocks.routeReply).not.toHaveBeenCalled();
     expect(dispatcher.sendBlockReply).toHaveBeenCalledWith({ text: "Private dashboard update" });
     expect(dispatcher.sendFinalReply).toHaveBeenCalledWith({ text: "Private dashboard final" });
-  });
-
-  it.each(["telegram", "discord"])("keeps parent-owned %s blocks private", async (provider) => {
-    setNoAbort();
-    mocks.routeReply.mockClear();
-    installThreadingTestPlugin({ id: "telegram" });
-    sessionStoreMocks.currentEntry = {
-      sessionId: "background-child",
-      spawnedBy: "agent:main:parent",
-    };
-    acpMocks.readAcpSessionEntry.mockReturnValue({
-      agentId: "main",
-      sessionKey: "agent:main:background-child",
-      entry: sessionStoreMocks.currentEntry,
-      acp: {
-        backend: "acpx",
-        agent: "fixture",
-        runtimeSessionName: "background-child",
-        mode: "persistent",
-        state: "idle",
-        lastActivityAt: 1,
-      },
-    });
-    const dispatcher = createDispatcher();
-    const replyResolver = async (_ctx: MsgContext, opts?: GetReplyOptions) => {
-      expect(opts?.suppressTyping).toBe(true);
-      await requireBlockReplyHandler(opts?.onBlockReply)(
-        { text: "Private delegated progress" },
-        { deliveryIntentId: "block-reply:v1:codex-app-server:thread-1:turn-1:child" },
-      );
-      return undefined;
-    };
-
-    await dispatchReplyFromConfig({
-      ctx: buildTestCtx({
-        Provider: provider,
-        Surface: provider,
-        SessionKey: "agent:main:background-child",
-        OriginatingChannel: "telegram",
-        OriginatingTo: "telegram:999",
-      }),
-      cfg: automaticDirectReplyConfig,
-      dispatcher,
-      replyResolver,
-    });
-
-    expect(mocks.routeReply).not.toHaveBeenCalled();
-    expect(dispatcher.sendBlockReply).not.toHaveBeenCalled();
-    expect(hookMocks.runner.runReplyDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        originatingChannel: "telegram",
-        shouldRouteToOriginating: false,
-        suppressUserDelivery: true,
-      }),
-      expect.anything(),
-      expect.any(Function),
-    );
   });
 
   it("routes external origin replies for internal webchat turns when explicit delivery is set", async () => {

@@ -219,13 +219,6 @@ vi.mock("../../cron/store.js", () => {
   };
 });
 
-vi.mock("../../acp/control-plane/manager.js", () => ({
-  getAcpSessionManager: () => ({
-    resolveSession: () => ({ kind: "none" }),
-    cancelSession: async () => {},
-  }),
-}));
-
 vi.mock("../../agents/subagents/registry/subagent-registry.js", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../../agents/subagents/registry/subagent-registry.js")>();

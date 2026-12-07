@@ -194,24 +194,7 @@ export function createPluginRuntimeMock(overrides: PluginRuntimeMockOverrides = 
           ) => {
             const sessionId = "plugin-runtime-mock-session";
             const key = params.key;
-            const sessionInitialEntry =
-              "acpSessionBinding" in params.initialEntry
-                ? {
-                    acpSessionBinding: {
-                      acpBackendId: params.initialEntry.acpBackendId,
-                      ...params.initialEntry.acpSessionBinding,
-                    },
-                    ...(params.initialEntry.modelSelectionLocked
-                      ? { modelSelectionLocked: true as const }
-                      : {}),
-                    ...(params.initialEntry.pluginExtensions
-                      ? { pluginExtensions: structuredClone(params.initialEntry.pluginExtensions) }
-                      : {}),
-                    ...(params.initialEntry.pluginOwnerId
-                      ? { pluginOwnerId: params.initialEntry.pluginOwnerId }
-                      : {}),
-                  }
-                : structuredClone(params.initialEntry);
+            const sessionInitialEntry = structuredClone(params.initialEntry);
             const initialEntry = {
               sessionId,
               updatedAt: Date.now(),

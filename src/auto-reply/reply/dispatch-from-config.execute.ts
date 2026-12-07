@@ -34,7 +34,6 @@ import {
   requiresDurableToolResultDelivery,
 } from "./dispatch-from-config.payloads.js";
 import type { PrepareDispatchExecutionReadyState } from "./dispatch-from-config.prepare-execution.js";
-import { runReplyDispatchHook } from "./dispatch-from-config.reply-dispatch-hook.js";
 import { requireQueuedReplyDelivery } from "./dispatch-from-config.turn-ledger.js";
 import { runWithCommandNativeSubagents } from "./dispatch-native-subagent.js";
 import type { PendingContinuationSettlement } from "./get-reply.types.js";
@@ -591,31 +590,6 @@ export async function executeDispatch(state: PrepareDispatchExecutionReadyState)
       };
     }
 
-    if (state.ctx.AcpDispatchTailAfterReset === true) {
-      // Command handling prepared a trailing prompt after ACP in-place reset.
-      // Route that tail through ACP now (same turn) instead of embedded dispatch.
-      state.ctx.AcpDispatchTailAfterReset = false;
-      const tailDispatchResult = await runReplyDispatchHook(state, {
-        shouldSendToolSummaries: state.shouldSendToolSummaries,
-        shouldSendToolSummariesAsync: state.shouldSendToolSummariesAsync,
-        isTailDispatch: true,
-      });
-      if (tailDispatchResult?.handled) {
-        state.commitInboundDedupeIfClaimed();
-        state.recordAgentDispatchCompleted("completed");
-        state.completeDispatchReplyOperation();
-        return {
-          status: "complete" as const,
-          result: state.attachSourceReplyDeliveryMode({
-            queuedFinal: tailDispatchResult.queuedFinal,
-            counts: tailDispatchResult.counts,
-            ...(state.routeState.sessionMetadataChangesForResult
-              ? { sessionMetadataChanges: state.routeState.sessionMetadataChangesForResult }
-              : {}),
-          }),
-        };
-      }
-    }
     const nextState = Object.assign(state, {
       pendingContinuation,
       pendingContinuationSettlement,

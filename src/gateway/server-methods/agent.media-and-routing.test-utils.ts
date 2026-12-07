@@ -480,7 +480,6 @@ describe("gateway agent handler", () => {
       agents: { defaults: { model: { primary: "test/text-only" } } },
     };
     primeMainAgentRun({ cfg: mocks.loadConfigReturn });
-    mocks.readAcpSessionMetaAsync.mockResolvedValue(undefined);
     const respond = vi.fn();
     const context = makeContext();
     context.loadGatewayModelCatalog = vi.fn<typeof context.loadGatewayModelCatalog>(async () => [

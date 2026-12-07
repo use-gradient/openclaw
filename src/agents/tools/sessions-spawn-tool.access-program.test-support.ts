@@ -18,12 +18,9 @@ const visibleCreated = {
 
 export function registerSessionsSpawnAccessProgramTests({
   createTool,
-  registerAcpBackendForTest,
   mockGateway,
-  mocks: hoisted,
 }: {
   createTool: typeof SpawnToolFactory;
-  registerAcpBackendForTest: () => void;
   mockGateway: (response: Record<string, unknown>) => InProcessGatewayCaller;
   mocks: { spawnSubagentDirectMock: Mock; spawnAcpDirectMock: Mock };
 }) {
@@ -34,19 +31,6 @@ export function registerSessionsSpawnAccessProgramTests({
       countActiveRuns: () => 0,
       ...options,
     });
-
-  it.each([
-    [{ cyberAccessProgram: "gpt-daybreak-blue-latest" }, "must be one of"],
-    [{ cyberAccessProgram: "daybreak_red", runtime: "acp" }, 'requires runtime="subagent"'],
-    [{ cyberAccessProgram: "standard", runtime: "acp" }, 'requires runtime="subagent"'],
-  ])("rejects unusable cyber Access %j before spawning", async (request, error) => {
-    registerAcpBackendForTest();
-    await expect(createTool().execute("access", { task: "triage", ...request })).rejects.toThrow(
-      error,
-    );
-    expect(hoisted.spawnSubagentDirectMock).not.toHaveBeenCalled();
-    expect(hoisted.spawnAcpDirectMock).not.toHaveBeenCalled();
-  });
 
   it("does not inherit requester Access for a visible child on another model", async () => {
     const storePath = path.join(sessionDirs.make(), "sessions.json");

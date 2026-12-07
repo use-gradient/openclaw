@@ -2,7 +2,6 @@ import type { DatabaseSync } from "node:sqlite";
 import { safeParseJsonRecord } from "@openclaw/normalization-core";
 import { asFiniteNumber, asSafeIntegerInRange } from "@openclaw/normalization-core/number-coercion";
 import { asNullableRecord } from "@openclaw/normalization-core/record-coerce";
-import { estimateAcpEventRowBytes, estimateAcpSessionRowBytes } from "../acp/event-ledger-bytes.js";
 import { buildApprovalResolutionRef } from "../infra/approval-resolution-ref.js";
 import {
   executeSqliteQuerySync,
@@ -676,4 +675,34 @@ export function backfillDeliveryQueueEntriesFromEntryJson(db: DatabaseSync): voi
       id,
     );
   }
+}
+
+/** Retained UTF-8 text footprint of a legacy ACP session row, including the fixed per-row allowance. */
+function estimateAcpSessionRowBytes(params: {
+  sessionId: string;
+  sessionKey: string;
+  cwd: string;
+}): number {
+  return (
+    Buffer.byteLength(params.sessionId, "utf8") +
+    Buffer.byteLength(params.sessionKey, "utf8") +
+    Buffer.byteLength(params.cwd, "utf8") +
+    32
+  );
+}
+
+function estimateAcpEventRowBytes(params: {
+  sessionId: string;
+  sessionKey: string;
+  runId?: string | null;
+  updateJson: string;
+}): number {
+  // Measure fields separately: lone surrogates across columns must not combine.
+  return (
+    Buffer.byteLength(params.sessionId, "utf8") +
+    Buffer.byteLength(params.sessionKey, "utf8") +
+    Buffer.byteLength(params.runId ?? "", "utf8") +
+    Buffer.byteLength(params.updateJson, "utf8") +
+    32
+  );
 }

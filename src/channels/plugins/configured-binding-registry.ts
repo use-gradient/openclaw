@@ -2,7 +2,6 @@ import {
   normalizeOptionalLowercaseString,
   normalizeOptionalString,
 } from "@openclaw/normalization-core/string-coerce";
-import { parseConfiguredAcpSessionKey } from "../../acp/persistent-bindings.types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import type { ConversationRef } from "../../infra/outbound/session-binding-service.js";
 import { DEFAULT_ACCOUNT_ID, normalizeAccountId } from "../../routing/session-key.js";
@@ -110,46 +109,4 @@ export function resolveConfiguredBinding(params: {
       conversation: bestMatch.match,
     }),
   };
-}
-
-/**
- * Resolves a configured binding record by the stateful target session key.
- */
-export function resolveConfiguredBindingRecordBySessionKey(params: {
-  cfg: OpenClawConfig;
-  sessionKey: string;
-}): ConfiguredBindingRecordResolution | null {
-  const registry = resolveCompiledBindingRegistry(params.cfg);
-  const sessionKey = params.sessionKey.trim();
-  if (!sessionKey) {
-    return null;
-  }
-  const parsed = parseConfiguredAcpSessionKey(sessionKey);
-  if (!parsed) {
-    return null;
-  }
-  const rules = registry.get(parsed.channel);
-  if (!rules) {
-    return null;
-  }
-  let wildcardMatch: ConfiguredBindingRecordResolution | null = null;
-  for (const rule of rules) {
-    const accountMatchPriority = resolveAccountMatchPriority(rule.accountPattern, parsed.accountId);
-    if (accountMatchPriority === 0) {
-      continue;
-    }
-    // Wildcard rules derive their target session key from the parsed account.
-    const materializedTarget = rule.targetFactory.materialize({
-      accountId: parsed.accountId,
-      conversation: rule.target,
-    });
-    if (materializedTarget.record.targetSessionKey === sessionKey) {
-      if (accountMatchPriority === 2) {
-        // Exact account matches outrank wildcard account bindings for the same session key.
-        return materializedTarget;
-      }
-      wildcardMatch = materializedTarget;
-    }
-  }
-  return wildcardMatch;
 }

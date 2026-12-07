@@ -429,11 +429,6 @@ const toolsTestState = vi.hoisted(() => {
   };
 });
 
-vi.mock("../../acp/runtime/session-meta-readonly.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../acp/runtime/session-meta-readonly.js")>()),
-  readAcpSessionMetaForEntryAsync: toolsTestState.readAcpSessionMeta,
-}));
-
 vi.mock("../../agents/tools-effective-inventory.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../agents/tools-effective-inventory.js")>()),
   resolveEffectiveToolInventory: toolsTestState.resolveToolsMock,

@@ -2,7 +2,6 @@ import { expect, vi } from "vitest";
 
 // Load one native migration graph before the suite and after resetModules.
 export async function importStateMigrationFixtureGraph() {
-  const sessionMeta = await import("../acp/runtime/session-meta-readonly.js");
   const agentScope = await import("../agents/agent-scope.js");
   const workspaceLegacy = await import("../agents/workspace-legacy-state.js");
   const workspaceStore = await import("../agents/workspace-state-store.js");
@@ -39,7 +38,6 @@ export async function importStateMigrationFixtureGraph() {
   const pluginMigrations = await import("./state-migrations.plugin-doctor.js");
   const sessionFixtures = await import("./state-migrations.session-store.test-support.js");
   return {
-    readAcpSessionMetaForEntry: sessionMeta.readAcpSessionMetaForEntry,
     AgentSelectionRequiredError: agentScope.AgentSelectionRequiredError,
     resolveDefaultAgentId: agentScope.resolveDefaultAgentId,
     assertWorkspaceStateMigrationReady: workspaceLegacy.assertWorkspaceStateMigrationReady,

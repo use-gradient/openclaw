@@ -1,4 +1,3 @@
-import { isAcpRuntimeSpawnAvailable } from "../../../acp/runtime/availability.js";
 import { isExecutionIdentityCollectionEnabled } from "../../../audit/audit-config.js";
 import { composeSessionSourceAssertion } from "../../../config/sessions/session-source-authority.js";
 import {
@@ -327,7 +326,6 @@ export async function spawnSubagentDirect(
       childDepth,
       maxSpawnDepth,
       blind,
-      acpEnabled: isAcpRuntimeSpawnAvailable({ config: cfg, sandboxed: childRuntimeSandboxed }),
       nativeCommandGuidanceLines: listRegisteredPluginAgentPromptGuidance({ surface: "subagent" }),
     });
     const profiledSystemPrompt = systemPrompt(envelope.systemPrompt);

@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import type { AcpRuntimeTurnAttachment as AcpInlineImageAttachment } from "@openclaw/acp-core/runtime/types";
 import { resolveNonNegativeIntegerOption } from "@openclaw/normalization-core/number-coercion";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import type { OpenClawConfig } from "../../../config/types.openclaw.js";
@@ -214,36 +213,6 @@ function prepareSubagentAttachments(params: {
   }
 
   return { attachments, totalBytes };
-}
-
-export function resolveAcpSessionsSpawnImageAttachments(params: {
-  config: OpenClawConfig;
-  attachments?: SubagentInlineAttachment[];
-}):
-  | { status: "ok"; attachments: AcpInlineImageAttachment[] }
-  | { status: "forbidden"; error: string }
-  | { status: "error"; error: string }
-  | null {
-  const request = resolveSubagentAttachmentRequest(params);
-  if (!request || request.status !== "ok") {
-    return request;
-  }
-
-  try {
-    const prepared = prepareSubagentAttachments({ ...request, requireImageMime: true });
-    return {
-      status: "ok",
-      attachments: prepared.attachments.map((attachment) => ({
-        mediaType: attachment.mimeType,
-        data: attachment.buf.toString("base64"),
-      })),
-    };
-  } catch (err) {
-    return {
-      status: "error",
-      error: err instanceof Error ? err.message : "attachments_materialization_failed",
-    };
-  }
 }
 
 export async function materializeSubagentAttachments(params: {

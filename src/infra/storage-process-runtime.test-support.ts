@@ -8,10 +8,6 @@ export const storageProcessTestEntrypoints = {
   sqliteDatabaseAdmission: entrypoint("sqlite-database-admission"),
   sqliteRuntimeInitialize: entrypoint("sqlite-runtime-initialize"),
   auditRecovery: entrypoint("state-migrations.audit-recovery-protocol.test-support"),
-  acpMetadataWriter: entrypoint(
-    "../acp/runtime/session-meta-process.test-support",
-    "acp/runtime/session-meta-process.test-support.js",
-  ),
   deviceIdentity: entrypoint("device-identity"),
   deviceIdentityStore: entrypoint("device-identity-store"),
   kyselySync: entrypoint("kysely-sync"),

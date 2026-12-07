@@ -22,7 +22,6 @@ import {
   resetSubagentRegistryForTests,
 } from "../../agents/subagents/registry/subagent-registry.test-helpers.js";
 import { setRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
-import type { SessionAcpMeta } from "../../config/sessions/types.js";
 import {
   claimAgentRunContext,
   clearAgentRunContext,
@@ -60,15 +59,6 @@ import {
 function findChildRun(childSessionKey: string) {
   return getSubagentRunByChildSessionKeyFromRuns(subagentRuns, childSessionKey);
 }
-
-export const confirmedAcpMeta: SessionAcpMeta = {
-  backend: "acpx",
-  agent: "codex",
-  runtimeSessionName: "runtime-1",
-  mode: "persistent",
-  state: "idle",
-  lastActivityAt: Date.now(),
-};
 
 export function mockGlobalSessionAgentRoster() {
   const mocks = getAgentTestMocks();

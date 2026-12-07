@@ -89,23 +89,20 @@ export function createSessionActorTranscriptReader(
       }
     }
     if (sourceKeys.size) {
-      const [{ readAcpSessionEntryAsync }, { getRuntimeConfig }] = await Promise.all([
-        import("../acp/runtime/session-meta-read.js"),
+      const [{ readSessionKeyEntryAsync }, { getRuntimeConfig }] = await Promise.all([
+        import("../config/sessions/session-key-entry-read.js"),
         import("../config/io.runtime.js"),
       ]);
       const cfg = getRuntimeConfig();
       await Promise.all(
         Array.from(sourceKeys, async (sessionKey) => {
-          const source = await readAcpSessionEntryAsync({
+          const source = await readSessionKeyEntryAsync({
             sessionKey,
             cfg,
             env: memory.target.env,
             assertCurrent: memory.assertCurrent,
           });
-          sources.set(
-            sessionKey,
-            isSubagentSessionFromEntry(sessionKey, source?.entry, source?.acp),
-          );
+          sources.set(sessionKey, isSubagentSessionFromEntry(sessionKey, source?.entry));
         }),
       );
     }

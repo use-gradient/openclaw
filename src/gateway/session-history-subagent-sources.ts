@@ -1,4 +1,3 @@
-import { readAcpSessionMetaForEntry } from "../acp/runtime/session-meta-readonly.js";
 import { isSubagentSessionFromEntry } from "../agents/subagents/spawn/subagent-depth-policy.js";
 import {
   readExactSessionEntryRow,
@@ -10,7 +9,6 @@ import type { SessionEntryReadSource } from "../config/sessions/session-entry-re
 import type { SessionEntry } from "../config/sessions/types.js";
 import { parseAgentSessionKey } from "../routing/session-key.js";
 import { withScopedOpenClawAgentDatabaseReadOnly } from "../state/openclaw-agent-db-readonly-scope.js";
-import type { PreparedSessionHistoryReadTarget } from "./session-history-read.types.js";
 import { resolveGatewaySessionStoreReadResults } from "./session-utils-store-selection.js";
 import type { GatewaySessionStoreReadSources } from "./session-utils-store.types.js";
 
@@ -62,7 +60,6 @@ function readGatewaySessionEntryFromSources(
 /** Source lineage is independent of which live or archived transcript is being displayed. */
 export function createBoundSessionHistorySubagentSource(
   readSnapshot: <T>(read: (source: SessionHistorySubagentSource) => T) => T,
-  stateDatabase: PreparedSessionHistoryReadTarget["stateDatabase"],
   readSourceDatabases: () => GatewaySessionStoreReadSources | undefined,
   sources: {
     get: (key: string) => boolean | undefined;
@@ -109,17 +106,7 @@ export function createBoundSessionHistorySubagentSource(
       source: ownCandidate ?? ownSource,
       entry: ownEntry,
     });
-    let child = isSubagentSessionFromEntry(sessionKey, entry);
-    if (!child && entry && (entry.parentSessionKey || entry.spawnedBy) && stateDatabase) {
-      const acp = readAcpSessionMetaForEntry({
-        sessionKey,
-        agentId: parseAgentSessionKey(sessionKey)?.agentId,
-        entry,
-        databasePath: stateDatabase.path,
-        env: stateDatabase.environment,
-      });
-      child = isSubagentSessionFromEntry(sessionKey, entry, acp);
-    }
+    const child = isSubagentSessionFromEntry(sessionKey, entry);
     sources.set(sessionKey, child);
     return child;
   };

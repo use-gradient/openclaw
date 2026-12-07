@@ -281,19 +281,6 @@ vi.mock("./harness/support.js", () => ({
   resolveAutoAgentHarnessId: () => undefined,
 }));
 
-vi.mock("../acp/policy.js", () => ({
-  isAcpEnabledByPolicy: () => true,
-  resolveAcpAgentPolicyError: (...args: unknown[]) => state.resolveAcpAgentPolicyErrorMock(...args),
-  resolveAcpDispatchPolicyError: (...args: unknown[]) =>
-    state.resolveAcpDispatchPolicyErrorMock(...args),
-  resolveAcpExplicitTurnPolicyError: (...args: unknown[]) =>
-    state.resolveAcpExplicitTurnPolicyErrorMock(...args),
-}));
-
-vi.mock("../acp/runtime/errors.js", () => ({
-  toAcpRuntimeError: ({ error }: { error: unknown }) => toStringifiedError(error),
-}));
-
 vi.mock("./tools/gateway.js", () => ({
   callGatewayTool: (...args: unknown[]) => state.gatewayCallMock(...args),
 }));
@@ -679,13 +666,6 @@ vi.mock("./timeout.js", () => ({
 
 vi.mock("./workspace.js", () => ({
   ensureAgentWorkspace: async () => ({ dir: "/tmp/workspace" }),
-}));
-
-vi.mock("../acp/control-plane/manager.js", () => ({
-  getAcpSessionManager: () => ({
-    resolveSessionAsync: async (...args: unknown[]) => state.acpResolveSessionMock(...args),
-    runTurn: (...args: unknown[]) => state.acpRunTurnMock(...args),
-  }),
 }));
 
 /** Explicit store paths travel with session scope into database Workers. */

@@ -115,14 +115,11 @@ async function prepareSessionStatusDetails(
     resolveAuthoredModelContextTokens,
     resolveContextTokensForModel,
     resolveSessionRuntime,
-    readSessionRuntimeMetadata,
     resolveSessionModelRef,
     resolveStatusModelLookupRef,
     createStatusModelContextResolver,
   } = await loadStatusSummaryRuntimeModule();
-  // Read runtime metadata once for every displayed row, including overlapping windows.
-  const [metadata, resolveModelContext] = await settleCurrentReadPreparations([
-    readSessionRuntimeMetadata(cfg, candidates),
+  const [resolveModelContext] = await settleCurrentReadPreparations([
     createStatusModelContextResolver(cfg),
   ] as const);
 
@@ -144,7 +141,7 @@ async function prepareSessionStatusDetails(
   // Project each candidate once; agent and aggregate windows only select these facts.
   const sessionRows = new Map<SessionEntrySummary, SessionStatus>();
   await Promise.all(
-    candidates.map(async (candidate, index) => {
+    candidates.map(async (candidate) => {
       const { sessionKey: key, entry } = candidate;
       const agentId = parseAgentSessionKey(key)?.agentId;
       const updatedAt = entry.updatedAt ?? null;
@@ -207,7 +204,6 @@ async function prepareSessionStatusDetails(
               model: lookupModelId,
               agentId,
               sessionKey: key,
-              acpMeta: metadata[index] ?? null,
             });
             const modelContext = await resolveModelContext(
               lookupModel.provider,

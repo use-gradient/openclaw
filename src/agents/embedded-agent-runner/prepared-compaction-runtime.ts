@@ -1,6 +1,5 @@
 import fs from "node:fs/promises";
 import os from "node:os";
-import { isAcpRuntimeSpawnAvailable } from "../../acp/runtime/availability.js";
 import { getMachineDisplayName } from "../../infra/machine-name.js";
 import { resolveRuntimeOsLabel } from "../../infra/os-summary.js";
 import { listRegisteredPluginAgentPromptGuidance } from "../../plugins/command-registry-state.js";
@@ -542,10 +541,6 @@ export async function buildPreparedCompactionRuntime(
         promptMode,
         promptSurface,
         sourceReplyDeliveryMode: params.sourceReplyDeliveryMode,
-        acpEnabled: isAcpRuntimeSpawnAvailable({
-          config: params.config,
-          sandboxed: sandboxInfo?.enabled === true,
-        }),
         runtimeInfo,
         reactionGuidance,
         messageToolHints,

@@ -3,12 +3,7 @@ import type {
   DispatchReplyWithBufferedBlockDispatcher as CoreBufferedDispatcher,
   DispatchReplyWithDispatcher as CoreDispatcher,
 } from "../auto-reply/reply/provider-dispatcher.types.js";
-import {
-  createLazyPromise,
-  createLazyRuntimeMethod,
-  createLazyRuntimeMethodBinder,
-  createLazyRuntimeModule,
-} from "../shared/lazy-runtime.js";
+import { createLazyPromise, createLazyRuntimeMethodBinder } from "../shared/lazy-runtime.js";
 import {
   getBoundLegacyPluginSdkResourceHost,
   type LegacyPluginSdkReplyDispatch,
@@ -22,10 +17,6 @@ export function createLegacyPluginSdkReplyDispatch(): LegacyPluginSdkReplyDispat
     }),
   );
   return Object.freeze({
-    tryDispatchAcpReplyHook: createLazyRuntimeMethod(
-      createLazyRuntimeModule(() => import("../auto-reply/reply/dispatch-acp-sdk.js")),
-      (runtime) => runtime.tryDispatchAcpReplyHookCore,
-    ),
     dispatchReplyWithBufferedBlockDispatcher: bindProvider(
       (runtime) => runtime.dispatchReplyWithBufferedBlockDispatcherCore,
     ),

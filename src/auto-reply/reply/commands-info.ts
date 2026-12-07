@@ -1,4 +1,3 @@
-import { readAcpSessionMetaForEntryAsync } from "../../acp/runtime/session-meta-readonly.js";
 import { agentHarnessExposesOpenClawTools } from "../../agents/harness/tool-surface.js";
 import { NO_MODEL_CONFIGURED_MESSAGE } from "../../agents/model-selection-config.js";
 import { resolveEffectiveAgentRuntime } from "../../agents/thinking-runtime.js";
@@ -177,13 +176,7 @@ export const handleToolsCommand: CommandHandler = async (params, allowTextComman
         sessionBound &&
         gateway &&
         !gateway.localEmbedded &&
-        agentHarnessExposesOpenClawTools(agentRuntime) &&
-        !(await readAcpSessionMetaForEntryAsync({
-          cfg: params.cfg,
-          sessionKey: params.sessionKey,
-          agentId: params.agentId,
-          entry: targetSessionEntry,
-        }))
+        agentHarnessExposesOpenClawTools(agentRuntime)
           ? true
           : undefined;
       const result = await resolveEffectiveToolInventory({
@@ -196,7 +189,6 @@ export const handleToolsCommand: CommandHandler = async (params, allowTextComman
           agentId: params.agentId,
           sessionKey: params.sessionKey,
           sessionEntry: targetSessionEntry,
-          context: gateway,
         }),
         modelApi: runtimeModelContext.modelApi,
         runtimeModel: runtimeModelContext.runtimeModel,

@@ -1,19 +1,19 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import { normalizeTrimmedStringList } from "@openclaw/normalization-core/string-normalization";
 import { ErrorCodes, errorShape } from "../../../packages/gateway-protocol/src/index.js";
-import { readAcpSessionEntryAsync } from "../../acp/runtime/session-meta.js";
 import { resolvePersistedOverrideModelRef } from "../../agents/model-selection.js";
 import {
   resolveAgentIdFromSessionKey,
   resolveAgentMainSessionKey,
   resolveExplicitAgentSessionKey,
 } from "../../config/sessions.js";
+import { readSessionKeyEntryAsync } from "../../config/sessions/session-key-entry-read.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import {
   loadVoiceWakeRoutingConfig,
   resolveVoiceWakeRouteByTrigger,
 } from "../../infra/voicewake-routing.js";
-import { classifySessionKeyShape, isAcpSessionKey } from "../../routing/session-key.js";
+import { classifySessionKeyShape } from "../../routing/session-key.js";
 import {
   annotateInterSessionPromptText,
   type InputProvenance,
@@ -180,7 +180,7 @@ export async function prepareAgentContentPhase(params: {
     return undefined;
   }
   if (params.normalizedAttachments.length > 0) {
-    let session: Awaited<ReturnType<typeof readAcpSessionEntryAsync>> = null;
+    let session: Awaited<ReturnType<typeof readSessionKeyEntryAsync>> = null;
     let catalogAgentId = agentId;
     let baseModel = resolveSessionModelRef(params.cfg, undefined, agentId);
     const attachmentSessionKey = requestedSessionKey ?? params.requestedSessionKeyRaw;
@@ -190,7 +190,7 @@ export async function prepareAgentContentPhase(params: {
         sessionKey: attachmentSessionKey,
         agentId,
       });
-      session = await readAcpSessionEntryAsync({
+      session = await readSessionKeyEntryAsync({
         cfg: params.cfg,
         agentId: target.agentId,
         sessionKey: target.canonicalKey,
@@ -219,19 +219,12 @@ export async function prepareAgentContentPhase(params: {
           provider: params.providerOverride ?? baseModel.provider,
           model: baseModel.model,
         };
-    const isConfirmedAcpSession =
-      params.request.acpTurnSource === "manual_spawn" &&
-      params.requestedSessionKeyRaw !== undefined &&
-      isAcpSessionKey(params.requestedSessionKeyRaw) &&
-      session?.acp != null;
-    const supportsImages =
-      isConfirmedAcpSession ||
-      (await resolveGatewayModelSupportsImages({
-        loadGatewayModelCatalog: params.context.loadGatewayModelCatalog,
-        loadGatewayModelCatalogSnapshot: params.context.loadGatewayModelCatalogSnapshot,
-        agentId: catalogAgentId,
-        ...model,
-      }));
+    const supportsImages = await resolveGatewayModelSupportsImages({
+      loadGatewayModelCatalog: params.context.loadGatewayModelCatalog,
+      loadGatewayModelCatalogSnapshot: params.context.loadGatewayModelCatalogSnapshot,
+      agentId: catalogAgentId,
+      ...model,
+    });
     needsImageUnderstanding = !supportsImages;
     params.assertAdmissionCurrent?.();
     try {

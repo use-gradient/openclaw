@@ -2,9 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, withinTest } from "../../test/helpers/promise.js";
-import { seedCanonicalAcpSessionMeta } from "../acp/runtime/session-meta-fixture.test-support.js";
-import { readAcpSessionMetaForEntries } from "../acp/runtime/session-meta-readonly.js";
-import { upsertAcpSessionMeta } from "../acp/runtime/session-meta.js";
 import { subagentRuns } from "../agents/subagents/registry/subagent-registry-memory.js";
 import { persistRegistryFixture } from "../agents/subagents/registry/subagent-registry-state.fixture.test-support.js";
 import type { SubagentRunRecord } from "../agents/subagents/registry/subagent-registry.types.js";
@@ -187,65 +184,6 @@ it.each(["bulk", "exact"] as const)(
     }, true);
   },
 );
-
-it("refuses held row facts after configured-alias close", async ({ signal }) => {
-  await withSessionRowProjectionState(async (create, state) => {
-    const aliasDirectory = state.path("row-alias");
-    fs.symlinkSync(state.root, aliasDirectory, process.platform === "win32" ? "junction" : "dir");
-    const storePath = path.join(aliasDirectory, "sessions.sqlite");
-    const query = { agentId: "main", key: "agent:main:shared-source-replacement" };
-    seedProjectionRow(
-      query.key,
-      {
-        sessionId: "shared-source",
-        lifecycleRevision: "first",
-      },
-      query.agentId,
-      storePath,
-    );
-    const databasePath = resolveOpenClawStateSqlitePath(state.env);
-    seedCanonicalAcpSessionMeta({
-      databasePath,
-      env: state.env,
-      sessionKey: query.key,
-      lifecycleRevision: "first",
-      meta: acpProjectionMeta("original", "shared-source"),
-    });
-    await closeOpenClawStateDatabaseAsync();
-    const projection = await create({
-      cfg: { agents: { entries: { main: {} } }, session: { store: storePath } },
-    });
-    let gate: ReturnType<typeof holdRowFacts> | undefined;
-    let reading: Promise<void> | undefined;
-    let closing: Promise<boolean> | undefined;
-    try {
-      await projection.ensureMaterialized();
-      expect(projection.snapshot(query).row?.agentRuntime).toMatchObject({ id: "original" });
-      const materialized = projection.materializedCount;
-      // Retire warm discovery aliases before the fresh row owner must route its own close.
-      await closeOpenClawAgentDatabaseByPathAsync(storePath, query.agentId);
-      await closeOpenClawAgentDatabaseByPathAsync(fs.realpathSync(storePath), query.agentId);
-      gate = holdRowFacts(true);
-      sessionChanges.emit({ agentId: query.agentId, sessionKey: query.key });
-      reading = projection.ensureMaterialized();
-      await withinTest(
-        awaitGateBeforeSettlement(gate.entered.promise, reading, "Expected the held row read"),
-        signal,
-      );
-      closing = closeOpenClawAgentDatabaseByPathAsync(storePath, query.agentId);
-      await withinTest(closing, signal);
-      const refused = expect(reading).rejects.toThrow("Session history database read was revoked");
-      gate.release.resolve();
-      await refused;
-      expect(projection.materializedCount).toBe(materialized);
-      await projection.ensureMaterialized();
-      expect(projection.snapshot(query).row?.agentRuntime).toMatchObject({ id: "original" });
-    } finally {
-      gate?.release.resolve();
-      await Promise.allSettled([reading, closing]);
-    }
-  }, true);
-});
 
 it("preserves a keyed replacement while an older worker reply is pending", async () => {
   await withSessionRowProjectionState(async (create) => {
@@ -684,67 +622,5 @@ it.each([
         persistRegistryFixture(subagentRuns, [runId]);
       }
     }
-  }, true);
-});
-
-it("keeps the stored main address and ACP runtime after mainKey changes", async () => {
-  await withSessionRowProjectionState(async (create, state) => {
-    const cfgBefore = {
-      agents: { ownership: "explicit", entries: { main: {} } },
-      session: { mainKey: "main" },
-    } satisfies OpenClawConfig;
-    const target = { agentId: "main", sessionKey: "agent:main:main" };
-    const entry = {
-      sessionId: "stored-main",
-      lifecycleRevision: "stored-main-first",
-      updatedAt: 1,
-    };
-    await state.writeConfig(cfgBefore);
-    state.applyEnv();
-    replaceSessionEntrySync(target, entry);
-    const meta = acpProjectionMeta("fixture-backend", "stored-main-runtime", 2, {
-      agent: "fixture-harness",
-    });
-    expect(
-      await upsertAcpSessionMeta({
-        ...target,
-        cfg: cfgBefore,
-        env: state.env,
-        now: () => 2,
-        mutate: () => meta,
-      }),
-    ).toMatchObject({ sessionId: entry.sessionId, acp: meta });
-    const stored = loadSessionEntry(target);
-    if (!stored) {
-      throw new Error("Expected the ACP writer to retain its session entry");
-    }
-    expect(stored.acp).toBeUndefined();
-    const cfgAfter = { ...cfgBefore, session: { mainKey: "work" } };
-    await state.writeConfig(cfgAfter);
-    state.applyEnv();
-    expect(loadSessionEntry(target)).toEqual(stored);
-    expect(
-      await readAcpSessionMetaForEntries({
-        cfg: cfgAfter,
-        env: state.env,
-        entries: [{ ...target, entry: stored }],
-      }),
-    ).toEqual([meta]);
-    expect(resolveSessionStoreKey({ cfg: cfgAfter, ...target })).toBe("agent:main:work");
-
-    const projection = await create({ cfg: cfgAfter, modelCatalog: [] });
-    await projection.ensureMaterialized();
-    expect(
-      projection.describe({ agentId: target.agentId, key: target.sessionKey })?.materialized.source
-        .thinkingProjection.acpMeta,
-    ).toEqual(meta);
-    const result = await listProjectedSessions({ projection, opts: { agentId: "main" } });
-    expect(result.sessions).toEqual([
-      expect.objectContaining({
-        key: target.sessionKey,
-        sessionId: entry.sessionId,
-        runtimeSelectionLocked: true,
-      }),
-    ]);
   }, true);
 });

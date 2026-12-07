@@ -5,8 +5,6 @@ import {
   normalizeOptionalString,
   normalizeOptionalLowercaseString,
 } from "@openclaw/normalization-core/string-coerce";
-import { readAcpSessionMetaForEntries } from "../acp/runtime/session-meta-readonly.js";
-import { resolveSessionStorePathForAcp } from "../acp/runtime/session-meta.js";
 import { resolveCurrentSessionAgentRuntimeMetadata } from "../agents/agent-runtime-metadata.js";
 import { tryResolveAmbientOwnerAgentId } from "../agents/agent-scope-config.js";
 import {
@@ -21,12 +19,11 @@ import { resolveConfiguredModelRef } from "../agents/model-selection-shared.js";
 import { parseModelRef, resolvePersistedSelectedModelRef } from "../agents/model-selection.js";
 import { getPreparedModelCatalogSnapshot } from "../agents/prepared-model-catalog.js";
 import { resolveEffectiveAgentRuntime } from "../agents/thinking-runtime.js";
-import type { SessionEntrySummary } from "../config/sessions/session-accessor.js";
-import type { SessionAcpMeta, SessionEntry } from "../config/sessions/types.js";
+import { resolveSessionStoreTargetForKey } from "../config/sessions/session-key-entry-read.js";
+import type { SessionEntry } from "../config/sessions/types.js";
 import type { OpenClawConfig } from "../config/types.js";
 import { resolveStoredSessionKeyForAgentStore } from "../gateway/session-store-key.js";
 import { getCurrentPluginMetadataSnapshot } from "../plugins/current-plugin-metadata-snapshot.js";
-import { parseAgentSessionKey } from "../routing/session-key.js";
 import { classifySessionKind } from "../sessions/classify-session-kind.js";
 import { createLazyImportLoader } from "../shared/lazy-promise.js";
 import { resolveAgentRuntimeLabel } from "./agent-runtime-label.js";
@@ -187,40 +184,23 @@ function resolveSessionModelRef(
   );
 }
 
-function resolveStatusAcpSession(params: {
+function resolveStatusSession(params: {
   cfg: OpenClawConfig;
   agentId?: string;
   sessionKey: string;
 }) {
-  const acpSessionKey = params.agentId
+  const storeSessionKey = params.agentId
     ? resolveStoredSessionKeyForAgentStore({
         cfg: params.cfg,
         agentId: params.agentId,
         sessionKey: params.sessionKey,
       })
     : params.sessionKey;
-  const { agentId: acpAgentId } = resolveSessionStorePathForAcp({
+  const { agentId } = resolveSessionStoreTargetForKey({
     cfg: params.cfg,
-    sessionKey: acpSessionKey,
+    sessionKey: storeSessionKey,
   });
-  return { sessionKey: acpSessionKey, agentId: acpAgentId };
-}
-
-async function readSessionRuntimeMetadata(
-  cfg: OpenClawConfig,
-  candidates: readonly SessionEntrySummary[],
-) {
-  return readAcpSessionMetaForEntries({
-    cfg,
-    entries: candidates.map(({ sessionKey, entry }) => ({
-      ...resolveStatusAcpSession({
-        cfg,
-        sessionKey,
-        agentId: parseAgentSessionKey(sessionKey)?.agentId,
-      }),
-      entry,
-    })),
-  });
+  return { sessionKey: storeSessionKey, agentId };
 }
 
 function resolveSessionRuntime(params: {
@@ -230,28 +210,24 @@ function resolveSessionRuntime(params: {
   model: string;
   agentId?: string;
   sessionKey: string;
-  acpMeta: SessionAcpMeta | null;
 }): { id: string | undefined; label: string } {
-  const { sessionKey: acpSessionKey, agentId: acpAgentId } = resolveStatusAcpSession(params);
-  const { acpMeta } = params;
+  const { sessionKey: storeSessionKey, agentId: storeAgentId } = resolveStatusSession(params);
   const runtime = resolveCurrentSessionAgentRuntimeMetadata({
     cfg: params.cfg,
-    agentId: params.agentId ?? acpAgentId,
+    agentId: params.agentId ?? storeAgentId,
     provider: params.provider,
     model: params.model,
-    sessionKey: acpSessionKey,
+    sessionKey: storeSessionKey,
     sessionEntry: params.entry,
-    acpRuntime: acpMeta != null,
-    acpBackend: acpMeta?.backend,
   });
   const id = normalizeOptionalLowercaseString(
     runtime.id === "auto"
       ? resolveEffectiveAgentRuntime({
           cfg: params.cfg,
-          agentId: params.agentId ?? acpAgentId,
+          agentId: params.agentId ?? storeAgentId,
           provider: params.provider,
           modelId: params.model,
-          sessionKey: acpSessionKey,
+          sessionKey: storeSessionKey,
           sessionEntry: params.entry,
         })
       : runtime.id,
@@ -276,7 +252,6 @@ export const statusSummaryRuntime = {
   classifySessionKey: classifySessionKind,
   resolveSessionModelRef,
   resolveSessionRuntime,
-  readSessionRuntimeMetadata,
   resolveConfiguredStatusModelRef,
   resolveStatusModelLookupRef,
 };

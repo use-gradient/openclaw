@@ -484,29 +484,6 @@ describe("dispatchReplyFromConfig reply_dispatch hook", () => {
     expect(dispatcher.sendFinalReply).toHaveBeenCalledWith({ text: "resumed once" });
   });
 
-  it("preserves the prepared store owner for ACP metadata", async () => {
-    const cfg = {
-      agents: { ownership: "explicit" as const, entries: { qa: {}, beta: {} } },
-    };
-    const { resolveSessionStorePathForAcp } = await vi.importActual<
-      typeof import("../../acp/runtime/session-meta-store.js")
-    >("../../acp/runtime/session-meta-store.js");
-    await acpMocks.readAcpSessionMeta.withImplementation(
-      (params) => {
-        resolveSessionStorePathForAcp({ ...params, cfg: params.cfg ?? cfg });
-        return null;
-      },
-      async () => {
-        const result = await dispatch({
-          ctx: { ...createHookCtx(), SessionKey: "agent:beta:main", AgentId: "qa" },
-          cfg,
-          replyResolver: async () => ({ text: "selected owner reply" }),
-        });
-        expect(result.queuedFinal).toBe(true);
-      },
-    );
-  });
-
   it("still applies send-policy deny after an unhandled plugin dispatch", async () => {
     hookMocks.runner.runReplyDispatch.mockResolvedValue({
       handled: false,

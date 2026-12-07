@@ -85,7 +85,7 @@ async function prepareAdmittedAgentSession(
   requestedAgentId: string,
   freshChild?: FreshChildSession,
 ) {
-  const { cfg, storePath, entry, canonicalKey, legacyKey, storeKeys } = selected;
+  const { cfg, storePath, entry, canonicalKey, storeKeys } = selected;
   const canonicalSessionAgentId = parseAgentSessionKey(canonicalKey)?.agentId ?? requestedAgentId;
   if (params.expectedExistingSessionId && entry?.sessionId !== params.expectedExistingSessionId) {
     respondError(
@@ -113,15 +113,7 @@ async function prepareAdmittedAgentSession(
     );
     return undefined;
   }
-  const deleted = respondDeletedAgentSession({
-    cfg,
-    canonicalKey,
-    entry,
-    acpMetadataSessionKey: legacyKey,
-    respond: params.respond,
-    assertCurrent: params.assertCurrent,
-  });
-  if (deleted instanceof Promise ? await deleted : deleted) {
+  if (respondDeletedAgentSession({ cfg, canonicalKey, respond: params.respond })) {
     return undefined;
   }
   const workStartBlock = resolveAgentSessionWorkStartBlock(canonicalKey, entry);

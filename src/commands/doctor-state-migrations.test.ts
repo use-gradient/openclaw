@@ -4,7 +4,6 @@ import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import { buildAcpDatabaseSessionKey } from "../acp/runtime/session-meta-keys.js";
 import type { OpenClawConfig } from "../config/config.js";
 import type { SessionEntry } from "../config/sessions/types.js";
 import { requireNodeSqlite } from "../infra/node-sqlite.js";
@@ -363,64 +362,6 @@ describe("doctor legacy state migrations", () => {
         .prepare("SELECT value_json FROM config_machine_state WHERE state_key = 'auth.sharedStore'")
         .get(),
     ).toEqual({ value_json: JSON.stringify({ location: "state-db" }) });
-  });
-
-  it("migrates legacy ACP metadata from retired custom-root agent stores", async () => {
-    const root = makeDoctorStateDir();
-    const customRoot = makeDoctorStateDir();
-    const legacySessionKey = "acp:binding:discord:default:feedface";
-    const sessionKey = "agent:ops:acp:binding:discord:default:feedface";
-    const storePath = path.join(customRoot, "agents", "ops", "sessions", "sessions.json");
-    const cfg: OpenClawConfig = {
-      session: {
-        store: path.join(customRoot, "agents", "{agentId}", "sessions", "sessions.json"),
-      },
-    };
-    writeLegacySessionsFixture({
-      root: path.join(customRoot, "agents", "ops"),
-      sessions: {
-        [legacySessionKey]: {
-          sessionId: "sess-acp",
-          updatedAt: 100,
-          acp: legacyAcp,
-        },
-      },
-    });
-
-    const detected = await detectLegacyStateMigrations({
-      cfg,
-      env: { OPENCLAW_STATE_DIR: root } as NodeJS.ProcessEnv,
-    });
-    const result = await runLegacyStateMigrations({
-      detected,
-      config: cfg,
-      now: () => 456,
-    });
-
-    expect(result.warnings).toStrictEqual([]);
-    expect(result.changes.some((change) => change.includes("ACP session metadata"))).toBe(true);
-    const store = JSON.parse(fs.readFileSync(storePath, "utf8")) as Record<string, SessionEntry>;
-    expect(store[legacySessionKey]?.acp).toBeUndefined();
-
-    const sqlite = requireNodeSqlite();
-    const db = new sqlite.DatabaseSync(path.join(root, "state", "openclaw.sqlite"));
-    try {
-      const row = db
-        .prepare(
-          "SELECT backend, agent, runtime_session_name, mode, state, last_activity_at FROM acp_sessions WHERE session_key = ?",
-        )
-        .get(buildAcpDatabaseSessionKey(sessionKey, "ops"));
-      expect(row).toMatchObject({
-        backend: "acpx",
-        agent: "codex",
-        runtime_session_name: "codex-discord",
-        mode: "persistent",
-        state: "idle",
-      });
-      expect(Number(row?.last_activity_at)).toBe(123);
-    } finally {
-      db.close();
-    }
   });
 
   it("skips symlinked custom agent-store ACP metadata stores", async () => {

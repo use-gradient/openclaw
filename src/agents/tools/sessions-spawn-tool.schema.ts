@@ -9,19 +9,15 @@ import { describeSubagentSpawnContext } from "../tool-description-presets.js";
 import { SESSIONS_SPAWN_CYBER_ACCESS_PROGRAM_SCHEMA } from "./sessions-spawn-access-program.js";
 import { SESSIONS_SPAWN_SESSION_SCHEMA } from "./sessions-spawn-visible.schema.js";
 
-const SESSIONS_SPAWN_RUNTIMES = ["subagent", "acp"] as const;
 const SESSIONS_SPAWN_SANDBOX_MODES = ["inherit", "require"] as const;
-// ACP execution reaches the tools registry; schema metadata must not import that runtime.
-const SESSIONS_SPAWN_ACP_STREAM_TARGETS = ["parent"] as const;
 
 export const createSessionsSpawnToolSchema = createCachedToolSchema({
   build: buildSessionsSpawnToolSchema,
   key: (params) =>
-    `${params.acpAvailable}:${params.threadAvailable}:${params.subagentThreadAvailable}:${params.swarmEnabled}`,
+    `${params.threadAvailable}:${params.subagentThreadAvailable}:${params.swarmEnabled}`,
 });
 
 function buildSessionsSpawnToolSchema(params: {
-  acpAvailable: boolean;
   threadAvailable: boolean;
   subagentThreadAvailable: boolean;
   swarmEnabled: boolean;
@@ -41,10 +37,9 @@ function buildSessionsSpawnToolSchema(params: {
         description: "Short task title shown in UI lists; name the work, not the agent.",
       }),
     ),
-    runtime: optionalStringEnum(
-      params.acpAvailable ? SESSIONS_SPAWN_RUNTIMES : (["subagent"] as const),
-      { description: 'Runtime; visible=true and managed worktrees require "subagent".' },
-    ),
+    runtime: optionalStringEnum(["subagent"] as const, {
+      description: 'Runtime; visible=true and managed worktrees require "subagent".',
+    }),
     agentId: Type.Optional(Type.String()),
     model: Type.Optional(Type.String()),
     runTimeoutSeconds: Type.Optional(
@@ -160,18 +155,6 @@ function buildSessionsSpawnToolSchema(params: {
         },
       ),
     ),
-    ...(params.acpAvailable
-      ? {
-          resumeSessionId: Type.Optional(
-            Type.String({
-              description: "ACP resume id already recorded for requester; ignored by subagent.",
-            }),
-          ),
-          streamTo: optionalStringEnum(SESSIONS_SPAWN_ACP_STREAM_TARGETS, {
-            description: 'ACP only; "parent" streams turn to requester. Ignored by subagent.',
-          }),
-        }
-      : {}),
   };
   return Type.Object(schema);
 }

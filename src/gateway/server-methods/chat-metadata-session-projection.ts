@@ -1,10 +1,6 @@
 import type { ModelChoice } from "../../../packages/gateway-protocol/src/schema/agents-models-skills.js";
-import { readAcpSessionMetaForEntries } from "../../acp/runtime/session-meta-readonly.js";
 import type { PreparedAgentCredentialModes } from "../../agents/agent-auth-credential-modes.js";
-import {
-  isDefaultAgentRuntimeId,
-  normalizeOptionalAgentRuntimeId,
-} from "../../agents/agent-runtime-id.js";
+import { normalizeOptionalAgentRuntimeId } from "../../agents/agent-runtime-id.js";
 import type { AuthProfileStore } from "../../agents/auth-profiles/types.js";
 import type { AgentHarnessSessionRuntimeOwnership } from "../../agents/harness/types.js";
 import type { ModelCatalogEntry, ModelCatalogSnapshot } from "../../agents/model-catalog.types.js";
@@ -14,17 +10,14 @@ import type { PreparedModelRuntimeSnapshot } from "../../agents/prepared-model-r
 import { resolveSessionModelRef } from "../../agents/session-model-ref.js";
 import { captureRuntimeConfig } from "../../config/runtime-source-projection.js";
 import { resolveCollapsedSessionAuthPinSource } from "../../config/sessions/auth-profile-override-provenance.js";
-import type { SessionAcpMeta } from "../../config/sessions/types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { normalizeAgentId } from "../../routing/session-key.js";
-import { resolveSessionPinnedHarnessId } from "../../sessions/agent-harness-session-key.js";
 import {
   settleCurrentReadPreparations,
   withCurrentReadAuthority,
   type CurrentReadAuthority,
 } from "../../shared/current-read-authority.js";
 import { resolveGatewaySessionRuntimeSelectionLocked } from "../session-utils-projection.js";
-import { workerInferenceMetadata } from "../worker-environments/inference-placement.js";
 import {
   type prepareChatAccountSelection,
   resolveChatAccountSelection,
@@ -56,7 +49,6 @@ export function readPreparedChatMetadata(
   projection: Pick<PreparedChatMetadataProjection, "read" | "agent">,
   readParams: ChatMetadataReadParams,
   config: OpenClawConfig,
-  acpMeta: SessionAcpMeta | null,
   runtimeOwnership: AgentHarnessSessionRuntimeOwnership | undefined,
   readAccountSelection?: Awaited<ReturnType<typeof prepareChatAccountSelection>>,
 ): ChatMetadataResult {
@@ -86,26 +78,9 @@ export function readPreparedChatMetadata(
     ...projected,
     runtimeSelectionLocked: resolveGatewaySessionRuntimeSelectionLocked(
       readParams.sessionEntry,
-      acpMeta ?? undefined,
+      undefined,
     ),
-    requiredWorkerInferenceProfileId: resolveRequiredWorkerInferenceProfileId(readParams, config),
   };
-}
-
-export async function prepareSessionAcpMeta(
-  params: Pick<ChatMetadataReadParams, "agentId" | "sessionKey" | "sessionEntry">,
-  cfg: OpenClawConfig,
-): Promise<SessionAcpMeta | null> {
-  if (!params.sessionKey) {
-    return null;
-  }
-  const [meta] = await readAcpSessionMetaForEntries({
-    cfg,
-    entries: [
-      { agentId: params.agentId, sessionKey: params.sessionKey, entry: params.sessionEntry },
-    ],
-  });
-  return meta ?? null;
 }
 
 export async function prepareChatMetadataModelProjection(params: {
@@ -241,26 +216,6 @@ export function hasSessionCatalogContext(
   );
 }
 
-export function resolveRequiredWorkerInferenceProfileId(
-  readParams: ChatMetadataReadParams,
-  config: OpenClawConfig,
-): string | undefined {
-  const required = config.cloudWorkers?.requiredProfile;
-  const profile = required ? config.cloudWorkers?.profiles?.[required] : undefined;
-  const runtime =
-    resolveSessionPinnedHarnessId(readParams.sessionEntry) ??
-    normalizeOptionalAgentRuntimeId(readParams.sessionEntry?.agentRuntimeOverride);
-  // A required worker owns the next session turn even before its placement exists.
-  // This is send metadata, not admission or a claim that the node is ready: dispatch
-  // still validates the actual placement, runtime, build, workspace and model grant.
-  // Draft pickers also describe this required route before a session exists.
-  return (isDefaultAgentRuntimeId(runtime) || runtime === "openclaw") &&
-    profile &&
-    workerInferenceMetadata({ providerId: profile.provider, profileSnapshot: profile }).inference
-    ? required
-    : undefined;
-}
-
 // Native ownership is prepared for this read after profile projection, never cached by agent.
 export function projectSessionModelCatalog(
   readParams: ChatMetadataReadParams,
@@ -269,12 +224,11 @@ export function projectSessionModelCatalog(
   ownership: AgentHarnessSessionRuntimeOwnership | undefined,
   availability: "hidden" | "admitted" = "hidden",
 ): ModelChoice[] {
-  const requiredWorker = resolveRequiredWorkerInferenceProfileId(readParams, config);
   const nativeAuth = ownership?.auth === "native";
   const entry = readParams.sessionEntry;
   const authProfileSource = resolveCollapsedSessionAuthPinSource(entry);
   const workerAuth =
-    (readParams.workerInference === "worker" || requiredWorker !== undefined) &&
+    readParams.workerInference === "worker" &&
     !readParams.draftAccountSelection &&
     (!entry?.agentRuntimeOverride?.trim() ||
       normalizeOptionalAgentRuntimeId(entry.agentRuntimeOverride) === "openclaw") &&
@@ -285,13 +239,7 @@ export function projectSessionModelCatalog(
   // Worker credentials stay node-local. Configured native alternatives defer auth to
   // worker admission too; unrelated models, harnesses and personal accounts do not.
   const identityKey = createModelCatalogIdentityKeyResolver();
-  const configuredWorkerModels = new Set(
-    workerAuth && requiredWorker !== undefined
-      ? Object.entries(config.models?.providers ?? {}).flatMap(([provider, definition]) =>
-          definition.models.map((model) => identityKey({ provider, id: model.id })),
-        )
-      : [],
-  );
+  const configuredWorkerModels = new Set<ReturnType<typeof identityKey>>();
   const ambientWorkerModel =
     workerAuth &&
     (entry?.modelOverrideSource === "default" || !entry?.modelOverride?.trim()) &&

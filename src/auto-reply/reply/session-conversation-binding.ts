@@ -18,7 +18,6 @@ import {
 } from "../../infra/outbound/session-binding-service.js";
 import { resolveCommandTurnTargetSessionKey } from "../command-turn-context.js";
 import type { MsgContext } from "../templating.js";
-import { resolveEffectiveResetTargetSessionKey } from "./acp-reset-target.js";
 import { resolveConversationBindingContextFromMessage } from "./conversation-binding-input.js";
 export function resolveSessionDefaultAccountId(params: {
   cfg: OpenClawConfig;
@@ -69,27 +68,6 @@ export async function resolveDispatchConversationBinding(cfg: OpenClawConfig, ct
     conversation ? await getSessionBindingService().resolveByConversationAsync(conversation) : null,
   );
   return selection.kind === "none" ? null : selection.binding;
-}
-
-export async function resolveBoundAcpSessionForCommandReset(params: {
-  cfg: OpenClawConfig;
-  ctx: MsgContext;
-  bindingContext?: ReturnType<typeof resolveSessionConversationBindingContext>;
-}): Promise<string | undefined> {
-  // null is the caller's decision (system events skip binding reads); only re-derive when omitted.
-  const bindingContext =
-    params.bindingContext === undefined
-      ? resolveSessionConversationBindingContext(params.cfg, params.ctx)
-      : params.bindingContext;
-  return await resolveEffectiveResetTargetSessionKey({
-    cfg: params.cfg,
-    ...bindingContext,
-    commandTargetSessionKey: resolveCommandTurnTargetSessionKey(params.ctx),
-    activeSessionKey: normalizeOptionalString(params.ctx.SessionKey),
-    allowNonAcpBindingSessionKey: false,
-    skipConfiguredFallbackWhenActiveSessionNonAcp: true,
-    fallbackToActiveAcpWhenUnbound: false,
-  });
 }
 
 export function assertPreparedConversationBindingRoute(

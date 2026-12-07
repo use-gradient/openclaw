@@ -1,5 +1,5 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
-import { readSecretFromFile } from "../acp/secret-file.js";
+import { DEFAULT_SECRET_FILE_MAX_BYTES, readSecretFileSync } from "../infra/secret-file.js";
 import { defaultRuntime } from "../runtime.js";
 
 function resolveGatewaySecretOption(
@@ -12,7 +12,12 @@ function resolveGatewaySecretOption(
   if (direct && file) {
     throw new Error(`Use either --${kind} or --${kind}-file for Gateway ${kind}.`);
   }
-  return file ? readSecretFromFile(file, `Gateway ${kind}`) : direct;
+  return file
+    ? readSecretFileSync(file, `Gateway ${kind}`, {
+        maxBytes: DEFAULT_SECRET_FILE_MAX_BYTES,
+        rejectSymlink: true,
+      })
+    : direct;
 }
 
 function warnGatewaySecretCliFlag(flag: "--token" | "--password"): void {

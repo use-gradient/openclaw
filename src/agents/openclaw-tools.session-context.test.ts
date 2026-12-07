@@ -1,6 +1,5 @@
 import { expectDefined } from "@openclaw/normalization-core";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import { registerAcpRuntimeBackend, unregisterAcpRuntimeBackend } from "../acp/runtime/registry.js";
 import type { ChannelPlugin } from "../channels/plugins/types.plugin.js";
 import { clearRuntimeConfigSnapshot, setRuntimeConfigSnapshot } from "../config/config.js";
 import {
@@ -199,7 +198,6 @@ it.each(["once", "scheduled"] as const)(
 
 afterEach(() => {
   vi.restoreAllMocks();
-  unregisterAcpRuntimeBackend("session-context-test");
   resetPluginRuntimeStateForTest();
   clearRuntimeConfigSnapshot();
   setEmbeddedMode(false);
@@ -217,71 +215,6 @@ describe("openclaw session lookup context", () => {
       artifactBasename: "channel-plugin-api.js",
     }));
   });
-
-  it.each([
-    ["runtime", true],
-    ["pinned", false],
-  ] as const)(
-    "uses %s spawn capabilities over a conflicting pinned config",
-    async (source, available) => {
-      setActivePluginRegistry(
-        createTestRegistry([{ pluginId: "matrix", source: "test", plugin: matrixPlugin }]),
-      );
-      registerAcpRuntimeBackend({
-        id: "session-context-test",
-        runtime: {
-          async ensureSession() {
-            throw new Error("Capability discovery must not create an ACP session");
-          },
-          async *runTurn() {},
-          async cancel() {},
-          async close() {},
-        },
-      });
-      const capabilityConfig = (enabled: boolean) => ({
-        acp: { enabled, backend: "session-context-test" },
-        tools: { swarm: enabled },
-        session: { threadBindings: { spawnSessions: true } },
-        channels: {
-          matrix: { accounts: { work: { threadBindings: { spawnSessions: enabled } } } },
-        },
-      });
-      setRuntimeConfigSnapshot(capabilityConfig(true));
-      const tools = createOpenClawTools({
-        agentSessionKey: "agent:main:matrix:channel:!room:example.org",
-        agentChannel: "matrix",
-        agentAccountId: "work",
-        config: capabilityConfig(false),
-        sessionConfigSource: source,
-        disablePluginTools: true,
-        wrapBeforeToolCallHook: false,
-      });
-      const tool = requireTool(tools, "sessions_spawn");
-
-      expect(tools.some((candidate) => candidate.name === "agents_wait")).toBe(available);
-      expect(tool.parameters).toMatchObject({
-        properties: {
-          mode: { enum: available ? ["run", "session"] : ["run"] },
-          runtime: { enum: available ? ["subagent", "acp"] : ["subagent"] },
-        },
-      });
-      if (available) {
-        expect(tool.parameters).toHaveProperty("properties.thread.type", "boolean");
-        expect(tool.parameters).toHaveProperty("properties.collect.type", "boolean");
-      } else {
-        expect(tool.parameters).not.toHaveProperty("properties.thread");
-        expect(tool.parameters).not.toHaveProperty("properties.collect");
-        await expect(
-          tool.execute("disabled-acp", { runtime: "acp", task: "must not start" }),
-        ).resolves.toMatchObject({
-          details: {
-            status: "error",
-            error: expect.stringContaining("ACP is disabled by policy"),
-          },
-        });
-      }
-    },
-  );
 
   it("routes progress cards to global under global scope", async () => {
     const gatewayCall = vi.spyOn(inProcessGateway, "callInProcessGatewayTool").mockResolvedValue({

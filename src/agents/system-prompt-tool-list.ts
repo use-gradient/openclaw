@@ -7,7 +7,6 @@ type SystemPromptToolListParams = {
   availableTools: ReadonlySet<string>;
   codeModeActive?: boolean;
   promptSurface: AgentPromptSurfaceKind;
-  acpSpawnRuntimeEnabled: boolean;
 };
 
 /** Server-level guidance an MCP server published in its initialize result. */
@@ -18,7 +17,7 @@ export type McpServerInstruction = {
 
 /** Render the visible tool list with stable core ordering and caller-provided names. */
 export function buildSystemPromptToolLines(params: SystemPromptToolListParams): string[] {
-  const { visibleTools, availableTools, promptSurface, acpSpawnRuntimeEnabled } = params;
+  const { visibleTools, availableTools, promptSurface } = params;
   const coreToolSummaries: Record<string, string> = {
     read: "Read files",
     write: "Write files",
@@ -49,18 +48,14 @@ export function buildSystemPromptToolLines(params: SystemPromptToolListParams): 
     conversations_turn: "Send and wait for one correlated external reply",
     openclaw: "Gateway restart/system setup/config",
     gateway: "Read this Gateway's config/schema; owner-only update/restart",
-    agents_list: acpSpawnRuntimeEnabled
-      ? "List allowed OpenClaw subagent ids; not ACP ids"
-      : "List allowed subagent ids",
+    agents_list: "List allowed subagent ids",
     sessions_list: "List visible sessions; filters/last",
     sessions_history: "Read visible session/subagent history",
     sessions_search: availableTools.has("sessions_history")
       ? "Search past sessions; use sessionKey with sessions_history"
       : "Search past sessions",
     sessions_send: "Message other session/subagent",
-    sessions_spawn: acpSpawnRuntimeEnabled
-      ? `Spawn subagent/ACP (ACP ids from acp.allowedAgents${availableTools.has("agents_list") ? ", not agents_list" : ""})`
-      : "Spawn subagent",
+    sessions_spawn: "Spawn subagent",
     sessions_yield: "End turn; await subagent events",
     subagents: "Subagent status/cancel",
     session_status: "Session/model/usage/time/status; model override",

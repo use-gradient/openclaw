@@ -538,7 +538,6 @@ export const describe0AfterEach0 = async () => {
   resetSessionAccessorMocks();
   mocks.resolveExplicitAgentSessionKey.mockReset().mockReturnValue(undefined);
   mocks.resolveAgentExplicitRecipientSession.mockReset().mockResolvedValue({});
-  mocks.readAcpSessionMetaAsync.mockReset().mockResolvedValue(undefined);
   mocks.listAgentIds.mockReset().mockReturnValue(["main"]);
   mocks.getChannelPlugin.mockReset();
   mocks.sendDurableMessageBatch.mockReset();
@@ -575,7 +574,6 @@ async function resetIntegrationState() {
   mocks.getLatestLiveSubagentRunByChildSessionKey.mockReset();
   mocks.replaceSubagentRunAfterSteer.mockReset();
   mocks.resolveExplicitAgentSessionKey.mockReset().mockReturnValue(undefined);
-  mocks.readAcpSessionMetaAsync.mockReset().mockResolvedValue(undefined);
   mocks.listAgentIds.mockReset().mockReturnValue(["main"]);
   mocks.getChannelPlugin.mockReset();
   mocks.sendDurableMessageBatch.mockReset();

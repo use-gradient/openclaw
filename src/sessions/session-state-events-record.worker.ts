@@ -1,4 +1,3 @@
-import { readAcpSessionControlInWorker } from "../acp/runtime/session-meta-source.worker.js";
 import { requestSessionEntryCurrentAdmission } from "../config/sessions/session-entry-current-admission.worker.js";
 import type { OpenClawStateDatabase } from "../state/openclaw-state-db.js";
 import type {
@@ -24,12 +23,7 @@ export const sessionStateRecordOperations = {
         stage,
         facts: undefined,
       });
-    const { events, now, onlyIfWatched, expectedUpstream, acpControl } = input;
-    const assertAcpControl = () => {
-      if (acpControl && !readAcpSessionControlInWorker(database, acpControl).row) {
-        throw new Error("ACP task owner could not be verified.");
-      }
-    };
+    const { events, now, onlyIfWatched, expectedUpstream } = input;
     const current = (db: OpenClawStateDatabase["db"], event: SessionStateEventInput) =>
       (!onlyIfWatched || hasSessionStateWatchersInDatabase(db, event.sessionKey)) &&
       (!expectedUpstream || isSessionStateUpstreamCurrentInDatabase(db, expectedUpstream));
@@ -39,13 +33,11 @@ export const sessionStateRecordOperations = {
     }
     admit("transaction");
     return context.write(({ db }) => {
-      assertAcpControl();
       const recorded = recordSessionStateEventsInDatabase(
         db,
         events.filter((event) => current(db, event)).map((event) => ({ event, now })),
       );
       admit("commit");
-      assertAcpControl();
       return recorded;
     });
   },

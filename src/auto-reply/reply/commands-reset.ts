@@ -1,34 +1,18 @@
-/** Handles /new and /reset command flows, including soft reset and ACP-bound sessions. */
+/** Handles /new and /reset command flows, including soft reset. */
 import { clearAllCliSessions } from "../../agents/cli-session.js";
-import { resetConfiguredBindingTargetInPlace } from "../../channels/plugins/binding-targets.js";
 import { updateSessionEntry } from "../../config/sessions/session-accessor.js";
 import { logVerbose } from "../../globals.js";
-import { isAcpSessionKey } from "../../routing/session-key.js";
 import { isInternalMessageChannel } from "../../utils/message-channel.js";
 import { isResetAuthorizedForContext } from "../command-auth.js";
-import { resolveCommandTurnTargetSessionKey } from "../command-turn-context.js";
-import { applyCommandTextToContext } from "./command-context-rewrite.js";
 import { commandReply } from "./command-gates.js";
-import { resolveBoundAcpThreadSessionKey } from "./commands-acp/targets.js";
 import { emitResetCommandHooks, type ResetCommandAction } from "./commands-reset-hooks.js";
 import { parseSoftResetCommand } from "./commands-reset-mode.js";
 import type { CommandHandlerResult, HandleCommandsParams } from "./commands-types.js";
-import type { ReplySessionBinding } from "./get-reply.types.js";
 
 type ResetCommandParams = Omit<
   HandleCommandsParams,
   "resolvedThinkLevel" | "resolvedReasoningLevel"
 >;
-
-type InternalResetCommandOptions = NonNullable<HandleCommandsParams["opts"]> & {
-  onSessionPrepared?: (binding: ReplySessionBinding) => void;
-};
-
-function applyAcpResetTailContext(ctx: HandleCommandsParams["ctx"], resetTail: string): void {
-  applyCommandTextToContext(ctx, resetTail);
-  // Mark the context so ACP dispatch continues with the post-reset tail, not the reset command.
-  ctx.AcpDispatchTailAfterReset = true;
-}
 
 async function isResetAuthorized(params: ResetCommandParams): Promise<boolean> {
   return isResetAuthorizedForContext({
@@ -58,22 +42,11 @@ export async function maybeHandleResetCommand(
         )
       : { shouldContinue: false };
   }
-  const commandTargetSessionKey = resolveCommandTurnTargetSessionKey(params.ctx);
   const softReset = parseSoftResetCommand(params.command.commandBodyNormalized);
   const commandAction: ResetCommandAction =
     resetMatch[1]?.toLowerCase() === "reset" ? "reset" : "new";
   const resetTail = params.command.commandBodyNormalized.slice(resetMatch[0].length).trimStart();
-  const boundAcpSessionKey = await resolveBoundAcpThreadSessionKey(params, commandTargetSessionKey);
-  params.opts?.abortSignal?.throwIfAborted();
-  const boundAcpKey =
-    boundAcpSessionKey && isAcpSessionKey(boundAcpSessionKey)
-      ? boundAcpSessionKey.trim()
-      : undefined;
   if (softReset.matched) {
-    if (boundAcpKey) {
-      return commandReply("Usage: /reset soft is not available for ACP-bound sessions yet.");
-    }
-
     const targetSessionEntry = params.sessionStore?.[params.sessionKey] ?? params.sessionEntry;
     const previousSessionEntry =
       params.previousSessionEntry ?? (targetSessionEntry ? { ...targetSessionEntry } : undefined);
@@ -122,42 +95,6 @@ export async function maybeHandleResetCommand(
     params.command.softResetTriggered = true;
     params.command.softResetTail = softReset.tail;
     return null;
-  }
-
-  if (boundAcpKey) {
-    const resetResult = await resetConfiguredBindingTargetInPlace({
-      cfg: params.cfg,
-      sessionKey: boundAcpKey,
-      reason: commandAction,
-      commandSource: `${params.command.surface}:${params.ctx.CommandSource ?? "text"}`,
-    });
-    if (!resetResult.ok) {
-      logVerbose(`acp reset failed for ${boundAcpKey}: ${resetResult.error ?? "unknown error"}`);
-    }
-    if (resetResult.ok) {
-      if (resetResult.sessionId) {
-        (params.opts as InternalResetCommandOptions | undefined)?.onSessionPrepared?.({
-          sessionKey: resetResult.sessionKey ?? boundAcpKey,
-          sessionId: resetResult.sessionId,
-          lifecycleRevision: resetResult.lifecycleRevision,
-          storePath: resetResult.storePath,
-        });
-      }
-      params.command.resetHookTriggered = true;
-      if (resetTail) {
-        applyAcpResetTailContext(params.ctx, resetTail);
-        if (params.rootCtx && params.rootCtx !== params.ctx) {
-          applyAcpResetTailContext(params.rootCtx, resetTail);
-        }
-        return { shouldContinue: false };
-      }
-    }
-    return commandReply({
-      text: resetResult.ok
-        ? "✅ ACP session reset in place."
-        : "⚠️ ACP session reset failed. Check /acp status and try again.",
-      isStatusNotice: true,
-    });
   }
 
   const targetSessionEntry = params.sessionStore?.[params.sessionKey] ?? params.sessionEntry;

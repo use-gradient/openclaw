@@ -5,7 +5,6 @@ import { rawDataToString } from "@openclaw/gateway-client/websocket-data";
 import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { type RawData, WebSocket } from "ws";
 import { awaitGateBeforeSettlement, createDeferred } from "../../test/helpers/promise.js";
-import * as acpSessionMetadata from "../acp/runtime/session-meta-readonly.js";
 import type { MessagingToolSourceReplyPayload } from "../agents/embedded-agent-messaging.types.js";
 import { buildSourceReplyPayloadState } from "../agents/embedded-agent-runner/run/source-reply-payloads.js";
 import * as embeddedAgent from "../agents/embedded-agent.js";
@@ -217,60 +216,6 @@ describe("gateway server chat lifecycle", () => {
           gatewaySuite.requestExecution.waitForCompletion(stoppedRunId),
           gatewaySuite.requestExecution.waitForCompletion(successorRunId),
         ]);
-        browser.close();
-      }
-    });
-  });
-
-  test("chat.send replays cancellation when admission fails after its source is stopped", async () => {
-    await withMainSessionStore(async () => {
-      const browser = await openBrowser();
-      const runId = "idem-stopped-admission-read-failure";
-      const reading = createDeferred();
-      const aborted = createDeferred();
-      const finishRead = createDeferred();
-      const actualRead = acpSessionMetadata.readAcpSessionMetaForEntries;
-      using readSpy = vi
-        .spyOn(acpSessionMetadata, "readAcpSessionMetaForEntries")
-        .mockImplementation(async (...args) => {
-          const source = getRpcSource(runId);
-          if (!source) {
-            return actualRead(...args);
-          }
-          source.input.abortSignal.addEventListener("abort", () => aborted.resolve(), {
-            once: true,
-          });
-          reading.resolve();
-          await finishRead.promise;
-          throw new Error("metadata read failed after source cancellation");
-        });
-      void readSpy;
-      const params = {
-        sessionKey: "main",
-        message: "do not revive this stopped input",
-        idempotencyKey: runId,
-      };
-      const send = rpcReq(browser, "chat.send", params);
-      let reset: ReturnType<typeof rpcReq> | undefined;
-      try {
-        await reading.promise;
-        reset = rpcReq(browser, "sessions.reset", { key: "main", reason: "new" });
-        await aborted.promise;
-        finishRead.resolve();
-        expect(await send).toMatchObject({
-          ok: true,
-          payload: { runId, status: "timeout", summary: "aborted" },
-        });
-        expect(await reset).toMatchObject({ ok: true });
-        await expectRpc(browser, "chat.send", params, {
-          runId,
-          status: "timeout",
-          summary: "aborted",
-        });
-        expect(dispatchInboundMessageMock).not.toHaveBeenCalled();
-      } finally {
-        finishRead.resolve();
-        await Promise.allSettled([send, ...(reset ? [reset] : [])]);
         browser.close();
       }
     });

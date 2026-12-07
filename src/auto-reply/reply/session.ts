@@ -1,9 +1,6 @@
 import crypto from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import {
-  normalizeOptionalLowercaseString,
-  normalizeOptionalString,
-} from "@openclaw/normalization-core/string-coerce";
+import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import { assertOperatorAccessProgramAllowed } from "../../agents/admitted-run-context.js";
 import { retireSessionMcpRuntime } from "../../agents/agent-bundle-mcp-tools.js";
 import { resolveAgentWorkspaceDir } from "../../agents/agent-scope.js";
@@ -39,11 +36,7 @@ import {
   isRecoverableTerminalSessionStatus,
   recoverTerminalSessionEntryForVisibleTurn,
 } from "../../config/sessions/terminal-status.js";
-import {
-  DEFAULT_RESET_TRIGGERS,
-  SESSION_TOTAL_TOKENS_VERSION,
-  type SessionEntry,
-} from "../../config/sessions/types.js";
+import { SESSION_TOTAL_TOKENS_VERSION, type SessionEntry } from "../../config/sessions/types.js";
 import {
   forgetActiveSessionForShutdown,
   noteActiveSessionForShutdown,
@@ -90,16 +83,13 @@ import {
 } from "../../utils/delivery-context.read.js";
 import { normalizeSessionDeliveryState } from "../../utils/delivery-context.shared.js";
 import { isInternalMessageChannel } from "../../utils/message-channel.js";
-import { resolveCommandTurnTargetSessionKey } from "../command-turn-context.js";
 import type { FinalizedTemplateContext as TemplateContext } from "../templating.js";
-import { resolveEffectiveResetTargetSessionKey } from "./acp-reset-target.js";
 import { readBeforeResetMessages } from "./commands-reset-hooks.js";
 import { normalizeInboundTextNewlines } from "./inbound-text.js";
 import { resolveRuntimePolicySessionKey } from "./runtime-policy-session-key.js";
 import {
   assertPreparedConversationBindingRouteCurrent,
   resolveSessionDefaultAccountId,
-  resolveBoundAcpSessionForCommandReset,
 } from "./session-conversation-binding.js";
 import {
   maybeRetireLegacyMainDeliveryRoute,
@@ -279,15 +269,8 @@ async function initSessionStateAttemptLocked(
   lifecycleMutationIdentity: InitSessionLifecycleMutation | undefined,
 ): Promise<InitSessionStateAttemptOutcome> {
   const { ctx, cfg, commandAuthorized } = params;
-  const {
-    agentId,
-    conversationBindingContext,
-    isSystemEvent,
-    retargetedSession,
-    sessionKey,
-    sessionCtxForState,
-    storePath,
-  } = attemptContext;
+  const { agentId, isSystemEvent, retargetedSession, sessionKey, sessionCtxForState, storePath } =
+    attemptContext;
   const sessionTarget = { agentId, sessionKey, storePath };
   const sessionCfg = cfg.session;
   const maintenanceConfig = resolveMaintenanceConfigFromInput(sessionCfg?.maintenance);
@@ -306,41 +289,11 @@ async function initSessionStateAttemptLocked(
     isGroup,
     commandAuthorized,
   });
-  const boundAcpSessionForCommandReset = await resolveBoundAcpSessionForCommandReset({
-    cfg,
-    ctx: sessionCtxForState,
-    bindingContext: conversationBindingContext,
-  });
-  // Escaped commands initialize under the transport session, but the bound
-  // handler owns the reset. Do not rotate or drain that unrelated source first.
-  const shouldDeferResetToBoundAcpCommand =
-    Boolean(boundAcpSessionForCommandReset) &&
-    resetCommand.matchedResetTriggerLower !== undefined &&
-    DEFAULT_RESET_TRIGGERS.some(
-      (defaultTrigger) =>
-        normalizeOptionalLowercaseString(defaultTrigger) === resetCommand.matchedResetTriggerLower,
-    );
-  const matchedResetTriggerLower = shouldDeferResetToBoundAcpCommand
-    ? undefined
-    : resetCommand.matchedResetTriggerLower;
-  const { softResetMatched, triggerBodyNormalized } = resetCommand;
+  const { matchedResetTriggerLower, softResetMatched, triggerBodyNormalized } = resetCommand;
   const resetTriggered = matchedResetTriggerLower !== undefined;
   const bodyStripped = resetTriggered ? (resetCommand.payload ?? "") : undefined;
 
-  // Settle binding reads before taking the session snapshot.
-  const softResetAllowed =
-    softResetMatched &&
-    resetAuthorized &&
-    !isAcpSessionKey(
-      (await resolveEffectiveResetTargetSessionKey({
-        cfg,
-        ...conversationBindingContext,
-        commandTargetSessionKey: resolveCommandTurnTargetSessionKey(sessionCtxForState),
-        activeSessionKey: sessionKey,
-        allowNonAcpBindingSessionKey: false,
-        skipConfiguredFallbackWhenActiveSessionNonAcp: false,
-      })) ?? "",
-    );
+  const softResetAllowed = softResetMatched && resetAuthorized;
 
   params.signal?.throwIfAborted();
   const sessionStoreLoadStartMs = ingressTimingEnabled ? Date.now() : 0;

@@ -1,7 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, expect, vi } from "vitest";
-import { registerAcpSessionResetControls } from "../../acp/control-plane/manager.reset-controls.js";
 import type { AgentHarness } from "../../agents/harness/types.js";
 import { setRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
 import type { InternalSessionEntry as SessionEntry } from "../../config/sessions.js";
@@ -130,19 +129,6 @@ const subagentLifecycleHookState = vi.hoisted(() => ({
 const threadBindingMocks = vi.hoisted(() => ({
   unbindThreadBindingsBySessionKey: vi.fn(async (_params?: unknown) => []),
 }));
-const acpRuntimeMocks = vi.hoisted(() => ({
-  cancel: vi.fn(async () => {}),
-  close: vi.fn(async () => {}),
-  getAcpRuntimeBackend: vi.fn(),
-  requireAcpRuntimeBackend: vi.fn(),
-}));
-const acpManagerMocks = vi.hoisted(() => ({
-  captureSessionRuntimeOwnership: vi.fn(() => ({ isCurrent: () => true, release: vi.fn() })),
-  cancelSession: vi.fn(async () => {}),
-  closeSession: vi.fn(async () => {}),
-  forceDiscardSessionRuntime: vi.fn(async () => {}),
-}));
-registerAcpSessionResetControls(acpManagerMocks, acpManagerMocks);
 const browserSessionTabMocks = vi.hoisted(() => ({
   closeTrackedBrowserTabsForSessions: vi.fn(async () => 0),
 }));
@@ -203,22 +189,6 @@ vi.mock("../../infra/outbound/session-binding-service.js", async (importOriginal
   };
 });
 
-vi.mock("../../acp/runtime/registry.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../acp/runtime/registry.js")>()),
-  getAcpRuntimeBackend: acpRuntimeMocks.getAcpRuntimeBackend,
-  requireAcpRuntimeBackend: (backendId?: string) => {
-    const backend = acpRuntimeMocks.requireAcpRuntimeBackend(backendId);
-    if (!backend) {
-      throw new Error("missing mocked ACP backend");
-    }
-    return backend;
-  },
-}));
-
-vi.mock("../../acp/control-plane/manager.js", () => ({
-  getAcpSessionManager: () => acpManagerMocks,
-}));
-
 vi.mock("../../plugin-sdk/browser-maintenance.js", () => ({
   closeTrackedBrowserTabsForSessions: browserSessionTabMocks.closeTrackedBrowserTabsForSessions,
   movePathToTrash: vi.fn(async () => {}),
@@ -267,13 +237,6 @@ function createGatewaySessionsTestHarness(startServer: boolean, setup?: GatewayS
     subagentLifecycleHookState.hasSubagentEndedHook = true;
     threadBindingMocks.unbindThreadBindingsBySessionKey.mockClear();
     resetSystemEventsForTest();
-    acpRuntimeMocks.cancel.mockClear();
-    acpRuntimeMocks.close.mockClear();
-    acpRuntimeMocks.getAcpRuntimeBackend.mockReset().mockReturnValue(null);
-    acpRuntimeMocks.requireAcpRuntimeBackend
-      .mockReset()
-      .mockImplementation((backendId?: string) => acpRuntimeMocks.getAcpRuntimeBackend(backendId));
-    Object.values(acpManagerMocks).forEach((mock) => mock.mockClear());
     browserSessionTabMocks.closeTrackedBrowserTabsForSessions.mockClear();
     browserSessionTabMocks.closeTrackedBrowserTabsForSessions.mockResolvedValue(0);
     // Unconsumed one-shot callbacks can retain the previous case's database admission.
@@ -607,8 +570,6 @@ export {
   beforeResetHookState,
   subagentLifecycleHookState,
   threadBindingMocks,
-  acpRuntimeMocks,
-  acpManagerMocks,
   browserSessionTabMocks,
   bundleMcpRuntimeMocks,
 };

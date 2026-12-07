@@ -21,7 +21,6 @@ export function createSafeGatewayRestartPreflight() {
     backgroundExecSessions: snapshot.counts.backgroundExecSessions,
     rootRequests: snapshot.counts.rootRequests,
     agentRuns: snapshot.counts.agentRuns,
-    acpRuns: snapshot.counts.acpRuns,
     mediaRuns: snapshot.counts.mediaRuns,
     sessionAdmissions: snapshot.counts.sessionAdmissions,
     sessionMutations: snapshot.counts.sessionMutations,

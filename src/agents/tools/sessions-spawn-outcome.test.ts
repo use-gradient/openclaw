@@ -2,10 +2,6 @@ import "../subagents/spawn/subagent-spawn-model.mocks.shared.js";
 import { realpath } from "node:fs/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  registerAcpRuntimeBackend,
-  unregisterAcpRuntimeBackend,
-} from "../../acp/runtime/registry.js";
-import {
   clearRuntimeConfigSnapshot,
   getRuntimeConfigSnapshot,
   getRuntimeConfigSourceSnapshot,
@@ -46,45 +42,6 @@ const spawnTool = (options: Parameters<typeof createSessionsSpawnTool>[0] = {}) 
     countActiveRuns: () => 0,
     ...options,
   });
-
-async function withSpawnConfig(cfg: OpenClawConfig, run: () => Promise<void>) {
-  const previous = getRuntimeConfigSnapshot();
-  const previousSource = getRuntimeConfigSourceSnapshot();
-  const env = captureEnv(["OPENCLAW_STATE_DIR"]);
-  registerAcpRuntimeBackend({
-    id: backendId,
-    runtime: {
-      async ensureSession() {
-        throw new Error("Fixture runtime initialization failed");
-      },
-      runTurn() {
-        throw new Error("No turn can run before initialization");
-      },
-      async cancel() {},
-      async close() {},
-    },
-  });
-  try {
-    await withTestDir({ prefix: "spawn-effects-" }, async (dir) => {
-      const stateDir = await realpath(dir);
-      setTestEnvValue("OPENCLAW_STATE_DIR", stateDir);
-      setRuntimeConfigSnapshot(cfg);
-      try {
-        await run();
-      } finally {
-        await cleanupSessionStateForTest({ stateDir });
-      }
-    });
-  } finally {
-    unregisterAcpRuntimeBackend(backendId);
-    env.restore();
-    if (previous) {
-      setRuntimeConfigSnapshot(previous, previousSource ?? undefined);
-    } else {
-      clearRuntimeConfigSnapshot();
-    }
-  }
-}
 
 function observeRecoveredSpawn(result: unknown, mutatingAction: boolean) {
   const observe = createToolTerminalObserver("recovered-spawn");

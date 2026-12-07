@@ -26,26 +26,6 @@ vi.mock("../cli/deps.js", () => ({
   createDefaultDeps: vi.fn(() => ({})),
 }));
 
-const acpManagerMock = vi.hoisted(() => ({
-  current: {
-    resolveSessionAsync: vi.fn(async () => null),
-  } as unknown,
-}));
-
-vi.mock("../acp/control-plane/manager.js", () => ({
-  testing: {
-    resetAcpSessionManagerForTests: vi.fn(() => {
-      acpManagerMock.current = {
-        resolveSessionAsync: vi.fn(async () => null),
-      };
-    }),
-    setAcpSessionManagerForTests: vi.fn((manager: unknown) => {
-      acpManagerMock.current = manager;
-    }),
-  },
-  getAcpSessionManager: vi.fn(() => acpManagerMock.current),
-}));
-
 vi.mock("../agents/embedded-agent.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../agents/embedded-agent.js")>()),
   abortEmbeddedAgentRun: vi.fn().mockReturnValue(false),

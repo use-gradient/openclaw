@@ -2,7 +2,6 @@
 // oxfmt-ignore
 import { subagentRegistryMocks } from "./agent.subagent-registry.mocks.test-support.js";
 import { vi } from "vitest";
-import type { readAcpSessionMetaAsync } from "../../acp/runtime/session-meta.js";
 import type {
   PreparedModelRuntimeInput,
   PreparedModelRuntimeLease,
@@ -59,7 +58,6 @@ const mocks = vi.hoisted(() => ({
   replaceSubagentRunAfterSteer: vi.fn(),
   resolveExplicitAgentSessionKey: vi.fn(),
   resolveAgentExplicitRecipientSession: vi.fn(async () => ({})),
-  readAcpSessionMetaAsync: vi.fn<typeof readAcpSessionMetaAsync>(async () => undefined),
   listAgentIds: vi.fn(() => ["main"]),
   loadConfigReturn: {} as OpenClawConfig,
   userTurnStorePath: undefined as string | undefined,
@@ -344,36 +342,6 @@ vi.mock("../../agents/prepared-model-runtime.js", async (importOriginal) => {
       };
       onRuntimeLease?.(createLease({ ...runtime, allowGatewaySubagentBinding: true }));
       return runtime;
-    },
-  };
-});
-
-vi.mock("../../acp/runtime/session-meta.js", async () => {
-  const actual = await vi.importActual<typeof import("../../acp/runtime/session-meta.js")>(
-    "../../acp/runtime/session-meta.js",
-  );
-  return {
-    ...actual,
-    readAcpSessionMetaAsync: mocks.readAcpSessionMetaAsync,
-    readAcpSessionEntryAsync: async (
-      params: Parameters<typeof actual.readAcpSessionEntryAsync>[0],
-    ): ReturnType<typeof actual.readAcpSessionEntryAsync> => {
-      params.assertCurrent?.();
-      const loaded = loadAgentSessionFixture(params.sessionKey, {
-        agentId: params.agentId,
-        clone: params.clone,
-      });
-      const acp = await mocks.readAcpSessionMetaAsync(params);
-      params.assertCurrent?.();
-      return {
-        cfg: loaded.cfg,
-        agentId: loaded.agentId ?? params.agentId,
-        storePath: loaded.storePath,
-        sessionKey: params.sessionKey,
-        storeSessionKey: loaded.canonicalKey,
-        entry: loaded.entry,
-        acp,
-      };
     },
   };
 });

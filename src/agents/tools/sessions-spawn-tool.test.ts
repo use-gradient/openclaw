@@ -39,18 +39,15 @@ const { hoisted } = await import("./sessions-spawn-tool.mocks.test-support.js");
 
 let createSessionsSpawnTool: typeof import("./sessions-spawn-tool.js").createSessionsSpawnTool;
 type SpawnOptions = NonNullable<Parameters<typeof createSessionsSpawnTool>[0]>;
-let acpRuntimeRegistry: typeof import("../../acp/runtime/registry.js");
 
 describe("sessions_spawn tool", () => {
   beforeAll(async () => {
     ({ createSessionsSpawnTool } = await import("./sessions-spawn-tool.js"));
-    acpRuntimeRegistry = await import("../../acp/runtime/registry.js");
   });
 
   beforeEach(() => {
     setRuntimeConfigSnapshot({});
     hoisted.prepareModelChoiceMock.mockReset().mockImplementation(supportedSpawnModelChoice);
-    acpRuntimeRegistry.testing.resetAcpRuntimeBackendsForTests();
     hoisted.spawnSubagentDirectMock.mockReset().mockResolvedValue({
       status: "accepted",
       context: "isolated",
@@ -71,19 +68,6 @@ describe("sessions_spawn tool", () => {
     await drainSessionStateForTest();
     clearRuntimeConfigSnapshot();
   });
-
-  function registerAcpBackendForTest(healthy = true) {
-    acpRuntimeRegistry.registerAcpRuntimeBackend({
-      id: "acpx",
-      healthy: () => healthy,
-      runtime: {
-        ensureSession: vi.fn(() => Promise.reject(new Error("Unexpected ACP session creation"))),
-        async *runTurn() {},
-        cancel: vi.fn(async () => {}),
-        close: vi.fn(async () => {}),
-      },
-    });
-  }
 
   const requireRecord = createRequireRecord("record", "expected-label");
 
@@ -129,14 +113,12 @@ describe("sessions_spawn tool", () => {
 
   registerSessionsSpawnCompletionTests({
     createTool,
-    registerAcpBackendForTest,
     mocks: hoisted,
     mockCallArg,
   });
 
   registerSessionsSpawnInputTests({
     createTool: makeTool,
-    registerAcpBackendForTest,
     mockGateway,
     mocks: hoisted,
   });
@@ -161,41 +143,6 @@ describe("sessions_spawn tool", () => {
     expect(mockCallArg(hoisted.spawnSubagentDirectMock, 1, 1, "second")).toMatchObject({
       requesterRunId: "second-run",
     });
-  });
-
-  it("selects cached schema variants from current ACP, thread, and swarm availability", () => {
-    const config = { tools: { swarm: false } };
-    const baseline = makeTool({ config });
-    expect(baseline.parameters).toMatchObject({
-      properties: { runtime: { enum: ["subagent"] }, mode: { enum: ["run"] } },
-    });
-
-    registerAcpBackendForTest();
-    const acp = makeTool({ config });
-    expect(acp.parameters).not.toBe(baseline.parameters);
-    expect(acp.parameters).toMatchObject({
-      properties: { runtime: { enum: ["subagent", "acp"] }, streamTo: { enum: ["parent"] } },
-    });
-    expect(makeTool({ config }).parameters).toBe(acp.parameters);
-
-    const threaded = makeTool({ config, agentChannel: "discord" });
-    expect(threaded.parameters).not.toBe(acp.parameters);
-    expect(threaded.parameters).toMatchObject({
-      properties: { mode: { enum: ["run", "session"] }, thread: { type: "boolean" } },
-    });
-    const disabledThreads = makeTool({
-      config: { ...config, session: { threadBindings: { enabled: false } } },
-      agentChannel: "discord",
-    });
-    expect(disabledThreads.parameters).toBe(acp.parameters);
-
-    const swarm = makeTool({ config: { tools: { swarm: true } } });
-    expect(swarm.parameters).not.toBe(acp.parameters);
-    expect(makeTool({ config: { tools: { swarm: true } } }).parameters).toBe(swarm.parameters);
-    expect(swarm.parameters).toHaveProperty("properties.fastMode");
-    expect(acp.parameters).not.toHaveProperty("properties.fastMode");
-    acpRuntimeRegistry.testing.resetAcpRuntimeBackendsForTests();
-    expect(makeTool({ config }).parameters).toBe(baseline.parameters);
   });
 
   it("hides and rejects swarm parameters while tools.swarm is disabled", async () => {
@@ -752,69 +699,6 @@ describe("sessions_spawn tool", () => {
 
   registerSessionsSpawnVisibleDepthTests({ createTool, makeDir: () => sessionDirs.make() });
 
-  it("dispatches a hidden managed-worktree child with caller identity, policy, and private completion", async () => {
-    const caller: SpawnOptions = {
-      agentSessionKey: "agent:main:telegram:default:direct:456",
-      completionOwnerKey: "agent:main:main",
-      requesterThinkingLevel: "ultra",
-      agentChannel: "telegram",
-      agentAccountId: "default",
-      agentTo: "telegram:direct:456",
-      workspaceDir: "/parent/workspace",
-      inheritedToolAllowlist: ["sessions_spawn", "read"],
-      inheritedToolDenylist: ["exec"],
-    };
-    const request = {
-      task: "build feature",
-      taskName: "review_subagents-v2",
-      agentId: "main",
-      thinking: "medium",
-      projectId: "example-project",
-      worktree: true,
-      worktreeName: "api-review",
-      worktreeBaseRef: "origin/main",
-      mode: "run",
-      completionTarget: "parent",
-      lightContext: true,
-    };
-    const tool = makeTool(structuredClone(caller));
-    const { result, token } = await captureSessionDecisionWork(() =>
-      tool.execute("native", {
-        ...request,
-        model: "default",
-        run_timeout_seconds: 0,
-        group: "   ",
-        workspaceDir: "/tmp/attempted-override",
-        resumeSessionId: "acp-only",
-        streamTo: "parent",
-      }),
-    );
-    expect(result.details).toMatchObject({
-      status: "accepted",
-      childSessionKey: "agent:main:subagent:1",
-      runId: "run-subagent",
-    });
-    expect(result.details).not.toHaveProperty("role");
-    const args = mockCallArg(hoisted.spawnSubagentDirectMock, 0, 0, "native");
-    expect(args).toMatchObject({
-      ...request,
-      model: undefined,
-      runTimeoutSeconds: 0,
-      cleanup: "keep",
-      expectsCompletionMessage: true,
-    });
-    expect(args).not.toHaveProperty("resumeSessionId");
-    expect(args).not.toHaveProperty("streamTo");
-    const context = mockCallArg(hoisted.spawnSubagentDirectMock, 0, 1, "native");
-    expect(context).toMatchObject(caller);
-    expect(readParentExecutionIdentity(context)).toBe(token);
-    expect(JSON.stringify(tool.parameters)).not.toContain("parentExecutionIdentityToken");
-    expect(JSON.stringify(result.details)).not.toMatch(
-      /sessions-spawn-context|sessions-spawn-execution/,
-    );
-    expect(hoisted.spawnAcpDirectMock).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["Bad-Name", "Invalid taskName"],
     ["last", "Reserved subagent targets"],
@@ -824,234 +708,6 @@ describe("sessions_spawn tool", () => {
       status: "error",
       error: expect.stringContaining(error),
     });
-    expect(hoisted.spawnSubagentDirectMock).not.toHaveBeenCalled();
-  });
-
-  it("dispatches ACP with the caller's identity, policy, resume, and completion context", async () => {
-    registerAcpBackendForTest();
-    const caller: SpawnOptions = {
-      agentSessionKey: "agent:main:telegram:default:direct:456",
-      completionOwnerKey: "agent:main:main",
-      requesterAgentIdOverride: "main",
-      agentChannel: "discord",
-      agentAccountId: "default",
-      agentTo: "channel:123",
-      agentThreadId: "456",
-      currentMessagingTarget: "channel:source",
-      currentChannelId: "source-native",
-      currentMessageId: "message-789",
-      inheritedToolAllowlist: [
-        "apply_patch",
-        "edit",
-        "exec",
-        "process",
-        "read",
-        "sessions_spawn",
-        "write",
-      ],
-      inheritedToolDenylist: ["custom_control_tool"],
-    };
-    const tool = makeTool({
-      ...structuredClone(caller),
-      config: { session: { threadBindings: { spawnSessions: true } } },
-    });
-    expect(tool.parameters).toMatchObject({
-      properties: {
-        runtime: { enum: ["subagent", "acp"] },
-        mode: { enum: ["run", "session"] },
-        thread: { type: "boolean" },
-      },
-    });
-    const request = {
-      task: "investigate",
-      agentId: "codex",
-      cwd: "/workspace",
-      thread: true,
-      mode: "session",
-      streamTo: "parent",
-      resumeSessionId: "prior-session",
-      runTimeoutSeconds: 45,
-    };
-    const { result, work, token } = await captureSessionDecisionWork(() =>
-      tool.execute("acp", { runtime: "acp", ...request }),
-    );
-    expect(result.details).toMatchObject({
-      status: "accepted",
-      childSessionKey: "agent:codex:acp:1",
-      runId: "run-acp",
-    });
-    expect(hoisted.spawnAcpDirectMock).toHaveBeenCalledWith(
-      expect.objectContaining({ ...request, cleanup: "keep", expectsCompletionMessage: true }),
-      expect.objectContaining(caller),
-    );
-    expect(readParentExecutionIdentity(mockCallArg(hoisted.spawnAcpDirectMock, 0, 1, "ACP"))).toBe(
-      token,
-    );
-    expect(JSON.stringify(tool.parameters)).not.toContain("parentExecutionIdentityToken");
-    expect(JSON.stringify(result.details)).not.toMatch(
-      /sessions-spawn-context|sessions-spawn-execution/,
-    );
-    expect(work).toHaveLength(1);
-    expect(work[0]).toMatchObject({
-      receipt: {
-        action: { family: "session", operation: "create" },
-        decision: { outcome: "allowed", reasonCode: "session_create_committed" },
-        enforcement: { coverageState: "attribution-only" },
-      },
-      refs: { target: { namespace: "session", value: '["codex","agent:codex:acp:1"]' } },
-    });
-    expect(hoisted.spawnSubagentDirectMock).not.toHaveBeenCalled();
-    expect(hoisted.registerSubagentRunMock).not.toHaveBeenCalled();
-    expect(hoisted.runSubagentProgressMock).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [{ inheritedToolDenylist: ["exec"] }, "requester denies exec"],
-    [{ inheritedToolDenylist: ["group:fs"] }, "requester denies apply_patch"],
-    [{ inheritedToolDenylist: ["exec*"] }, "requester denies exec"],
-    [
-      { inheritedToolAllowlist: ["sessions_spawn", "custom_plugin_tool"] },
-      "requester does not allow apply_patch",
-    ],
-  ] satisfies Array<[SpawnOptions, string]>)(
-    "rejects ACP when the inherited policy is incompatible: %j",
-    async (policy, error) => {
-      registerAcpBackendForTest();
-      const result = await makeTool(policy).execute("acp-policy", {
-        runtime: "acp",
-        task: "inspect",
-        agentId: "codex",
-      });
-      expect(result.details).toMatchObject({
-        status: "forbidden",
-        role: "codex",
-        error: expect.stringContaining(error),
-      });
-      expect(hoisted.spawnAcpDirectMock).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([
-    [
-      "sandboxed requester",
-      true,
-      { agentSessionKey: "agent:main:subagent:parent", sandboxed: true },
-      "sandboxed sessions",
-    ],
-    ["missing backend", undefined, {}, "no ACP runtime backend is loaded"],
-    ["unhealthy backend", false, {}, "no ACP runtime backend is loaded"],
-    ["disabled policy", true, { config: { acp: { enabled: false } } }, "ACP is disabled by policy"],
-  ] satisfies Array<[string, boolean | undefined, SpawnOptions, string]>)(
-    "hides ACP affordances and rejects stale calls for %s",
-    async (_scenario, healthy, options, error) => {
-      if (healthy !== undefined) {
-        registerAcpBackendForTest(healthy);
-      }
-      const tool = makeTool(options);
-      const schema = requireRecord(tool.parameters, "schema");
-      const properties = requireRecord(schema.properties, "properties");
-      expect(properties.runtime).toMatchObject({ enum: ["subagent"] });
-      expect(properties).not.toHaveProperty("resumeSessionId");
-      expect(properties).not.toHaveProperty("streamTo");
-
-      const result = await tool.execute("call-unavailable-acp", {
-        runtime: "acp",
-        task: "investigate",
-        agentId: "codex",
-      });
-      expect(result.details).toMatchObject({
-        status: "error",
-        role: "codex",
-        error: expect.stringContaining(error),
-      });
-      expect(hoisted.spawnAcpDirectMock).not.toHaveBeenCalled();
-      expect(hoisted.spawnSubagentDirectMock).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([
-    {
-      name: "disabled",
-      policy: {},
-      mimeType: "image/png",
-      content: "png",
-      status: "forbidden",
-      error: "attachments are disabled",
-    },
-    {
-      name: "non-image",
-      policy: { enabled: true },
-      mimeType: "text/plain",
-      content: "hello",
-      status: "error",
-      error: "attachments_unsupported_for_acp",
-    },
-    {
-      name: "oversized",
-      policy: { enabled: true, maxFiles: 1, maxFileBytes: 4, maxTotalBytes: 4 },
-      mimeType: "image/png",
-      content: "too large",
-      status: "error",
-      error: "attachments_file_bytes_exceeded",
-    },
-  ])(
-    "rejects $name ACP attachments before dispatch",
-    async ({ policy, mimeType, content, status, error }) => {
-      registerAcpBackendForTest();
-      const result = await makeTool({
-        config: { tools: { sessions_spawn: { attachments: policy } } },
-      }).execute("acp-attachment", {
-        runtime: "acp",
-        task: "inspect",
-        attachments: [{ name: "input", content, encoding: "utf8", mimeType }],
-      });
-      expect(result.details).toMatchObject({ status, error: expect.stringContaining(error) });
-      expect(hoisted.spawnAcpDirectMock).not.toHaveBeenCalled();
-      expect(hoisted.spawnSubagentDirectMock).not.toHaveBeenCalled();
-    },
-  );
-
-  it("forwards ACP image bytes without exposing the formatting filename", async () => {
-    registerAcpBackendForTest();
-    const imageBase64 = Buffer.from("png-bytes").toString("base64");
-    const tool = makeTool({
-      config: {
-        tools: {
-          sessions_spawn: {
-            attachments: {
-              enabled: true,
-              maxFiles: 1,
-              maxFileBytes: 32,
-              maxTotalBytes: 32,
-            },
-          },
-        },
-      },
-    });
-    const schema = requireRecord(tool.parameters, "schema");
-    const properties = requireRecord(schema.properties, "properties");
-    const attachments = requireRecord(properties.attachments, "attachments");
-    const items = requireRecord(attachments.items, "items");
-    const fields = requireRecord(items.properties, "attachment properties");
-    expect(fields.content).toMatchObject({ type: "string" });
-    expect(fields.content).not.toHaveProperty("maxLength");
-    const result = await tool.execute("acp-image", {
-      runtime: "acp",
-      task: "describe the image",
-      attachments: [
-        {
-          name: "photo\u202E.png",
-          content: imageBase64,
-          encoding: "base64",
-          mimeType: "image/png",
-        },
-      ],
-    });
-    expect(result.details).toMatchObject({ status: "accepted" });
-    expect(hoisted.spawnAcpDirectMock).toHaveBeenCalledWith(
-      expect.objectContaining({ attachments: [{ mediaType: "image/png", data: imageBase64 }] }),
-      expect.anything(),
-    );
     expect(hoisted.spawnSubagentDirectMock).not.toHaveBeenCalled();
   });
 

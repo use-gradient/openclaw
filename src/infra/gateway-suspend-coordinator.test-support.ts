@@ -10,7 +10,6 @@ export function inspectors(
     getBackgroundExecSessions: () => 0,
     getCronRuns: () => 0,
     getAgentRuns: () => 0,
-    getAcpRuns: () => 0,
     getMediaRuns: () => 0,
     getRootRequests: () => 0,
     getSessionAdmissions: () => 0,

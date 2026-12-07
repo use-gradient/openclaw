@@ -303,8 +303,6 @@ export function buildAgentSystemPrompt(params: {
   subagentDelegationMode?: SubagentDelegationMode;
   /** Run-scoped Ultra behavior below the cache boundary; independent from delegation preference. */
   proactiveSubagentOrchestration?: boolean;
-  /** Whether ACP-specific routing guidance should be included. Defaults to true. */
-  acpEnabled?: boolean;
   /** Prompt surface controls runtime-specific fallback fragments. Defaults to OpenClaw main. */
   promptSurface?: AgentPromptSurfaceKind;
   /** Registered runtime slash/native command names such as `codex`. */
@@ -354,10 +352,8 @@ export function buildAgentSystemPrompt(params: {
       .join("\n");
   }
 
-  const acpEnabled = params.acpEnabled === true;
   const promptSurface = params.promptSurface ?? "openclaw_main";
   const sandboxedRuntime = params.sandboxInfo?.enabled === true;
-  const acpSpawnRuntimeEnabled = acpEnabled && !sandboxedRuntime && !params.workerPlacement;
   // Preserve first caller casing; sparse tool arrays skip absent entries.
   const visibleTools = new Map<string, string>();
   (params.toolNames ?? []).forEach((tool) => {
@@ -379,7 +375,6 @@ export function buildAgentSystemPrompt(params: {
   const sessionLookupTools = ["sessions_list", "sessions_search"].filter((name) =>
     availableTools.has(name),
   );
-  const acpHarnessSpawnAllowed = hasSessionsSpawn && acpSpawnRuntimeEnabled;
   const nativeCommandGuidanceLines = normalizeUniqueStringEntries(
     params.nativeCommandGuidanceLines,
   );
@@ -388,7 +383,6 @@ export function buildAgentSystemPrompt(params: {
     availableTools,
     codeModeActive: params.codeModeActive,
     promptSurface,
-    acpSpawnRuntimeEnabled,
   });
   const toolSchemaDirectoryPrompt = params.toolSchemaDirectoryPrompt?.trim();
   const renderOpenClawToolWorkflowHints =
@@ -440,7 +434,6 @@ export function buildAgentSystemPrompt(params: {
   const runtimeCapabilitiesLower = new Set(normalizeStringEntriesLower(runtimeCapabilities));
   const inlineButtonsEnabled = runtimeCapabilitiesLower.has("inlinebuttons");
   const collapsibleDetailsSupported = runtimeCapabilitiesLower.has("markdowndetails");
-  const threadBoundAcpSpawnEnabled = runtimeCapabilitiesLower.has("threadbound-acp-spawn");
   const proactiveSubagentOrchestration = params.proactiveSubagentOrchestration === true;
   const { inTurnCollectionGuidance, delegationSection, sessionsSpawnHint } =
     buildSubagentPromptGuidance({
@@ -625,9 +618,6 @@ export function buildAgentSystemPrompt(params: {
       ],
     ],
     ...nativeCommandGuidanceLines,
-    acpHarnessSpawnAllowed && [
-      'ACP ("do in claude code/cursor/gemini/opencode"): `sessions_spawn(runtime:"acp")` (set `agentId` unless `acp.defaultAgent`; one-shot `mode:"run"` without thread-capable channel—never claim binding or route through local subagent/PTY).',
-    ],
     renderOpenClawToolWorkflowHints &&
       sessionLookupTools.length > 0 &&
       `Asked about another chat/group/session not in context: check ${sessionLookupTools.map((name) => `\`${name}\``).join("/")} before claiming no access.`,
@@ -672,9 +662,6 @@ export function buildAgentSystemPrompt(params: {
       "## Sandbox",
       "Sandbox runtime; tools execute in Docker. Policy may hide tools.",
       "Subagents stay sandboxed without elevated/host access; host read/write depends on this session's tools and permissions.",
-      hasSessionsSpawn && acpEnabled
-        ? 'Sandbox blocks ACP spawn. Use `sessions_spawn(runtime:"subagent")`.'
-        : "",
       params.sandboxInfo.containerWorkspaceDir
         ? `Sandbox container workdir: ${sanitizeForPromptLiteral(params.sandboxInfo.containerWorkspaceDir)}`
         : "",
@@ -713,12 +700,6 @@ export function buildAgentSystemPrompt(params: {
         : "",
     ],
     ...normalizeStringEntries(params.projectMemoryBootstrap),
-    acpHarnessSpawnAllowed &&
-      threadBoundAcpSpawnEnabled && [
-        runtimeChannel === "discord" &&
-          'Discord ACP default: persistent thread (`thread:true`, `mode:"session"`) unless user says otherwise.',
-        'ACP thread: only `sessions_spawn(runtime:"acp", thread:true)`; never create a messaging thread for it.',
-      ],
     ...buildProactiveSubagentOrchestrationSection({
       enabled: proactiveSubagentOrchestration,
       hasSessionsSpawn,

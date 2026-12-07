@@ -69,8 +69,6 @@ const operations = [
 ] as const;
 
 const families = [
-  "acp",
-  "acpSessions",
   "agentDatabaseDeletion",
   "agentDatabaseRegistry",
   "agentDatabases",
@@ -139,7 +137,6 @@ const families = [
   "subagents",
   "telemetry",
   "tts",
-  "tui",
   "updateRuns",
   "usageCache",
   "userModelAccounts",
@@ -270,7 +267,6 @@ const coreCommands = new Set([
   "session.archives.preparePublication",
   "session.archives.recordPublication",
   "session.entries.replace",
-  "session.entry.acp",
   "session.entry.patch.commit",
   "session.entry.patch.prepare",
   "session.entry.read",
