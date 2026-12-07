@@ -15,6 +15,7 @@ import {
   stageSqliteCommittedPublication,
   stageSqliteTransactionState,
 } from "../../infra/sqlite-post-commit.js";
+import { inSqliteStoreBackend } from "../../infra/sqlite-store-thread.js";
 import { resolveDatabasePathKey } from "../../infra/sqlite-worker-identity.js";
 import {
   observeSqliteWorkerCommittedFacts,
@@ -96,6 +97,12 @@ function installFacts(receipt: ConversationFactChange) {
 
 function publicationState(receipt: ConversationPublication) {
   let installed = receipt;
+  if (inSqliteStoreBackend()) {
+    // ponytail: host listeners install this commit from the operation's receipt, as they did
+    // across the worker boundary; installing here too delivered every fact twice. Ceiling:
+    // dropping the receipt round trip instead needs every receipt consumer moved.
+    return { installFacts() {}, invalidate() {}, notify() {} };
+  }
   return {
     installFacts: () => installFacts(installed),
     invalidate() {
