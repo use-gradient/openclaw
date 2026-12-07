@@ -185,27 +185,18 @@ describe("tsdown config", () => {
     );
   });
 
-  it.each([
-    "plugins/plugin-generation-preparation.worker",
-    "infra/sqlite-readonly-location.worker",
-    "infra/sqlite-source-revision.worker",
-  ])("emits %s once without sealing its package loaders", (entry) => {
-    const child = runtimeGraph(entry);
-    expect(entrySources(child)).toEqual({ [entry]: path.resolve(`src/${entry}.ts`) });
-    expect(child.outputOptions).toMatchObject({
-      codeSplitting:
-        entry === "infra/sqlite-readonly-location.worker" ||
-        entry === "plugins/plugin-generation-preparation.worker",
-    });
-    if (entry === "plugins/plugin-generation-preparation.worker") {
-      expect(child.outputOptions).toHaveProperty(
-        "chunkFileNames",
-        "plugins/plugin-preparation-[name]-[hash].mjs",
-      );
-    }
-    expect(child.outExtensions?.({ options: {}, format: "es" })?.js).toBe(".js");
-    expect(child.define?.SEALED_RUNTIME_BUILD).toBeUndefined();
-  });
+  it.each(["infra/sqlite-readonly-location.worker", "infra/sqlite-source-revision.worker"])(
+    "emits %s once without sealing its package loaders",
+    (entry) => {
+      const child = runtimeGraph(entry);
+      expect(entrySources(child)).toEqual({ [entry]: path.resolve(`src/${entry}.ts`) });
+      expect(child.outputOptions).toMatchObject({
+        codeSplitting: entry === "infra/sqlite-readonly-location.worker",
+      });
+      expect(child.outExtensions?.({ options: {}, format: "es" })?.js).toBe(".js");
+      expect(child.define?.SEALED_RUNTIME_BUILD).toBeUndefined();
+    },
+  );
 
   it.each([
     ["infra/device-identity", "src/infra/device-identity.ts"],

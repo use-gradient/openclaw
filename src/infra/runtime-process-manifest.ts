@@ -33,17 +33,12 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     managedHandoffEngine: runtimeProcessEntrypoint(
       "infra/update-managed-service-handoff-engine.worker",
     ),
-    stallObserver: runtimeProcessEntrypoint("logging/diagnostic-stall-observer.worker"),
-    fileLog: runtimeProcessEntrypoint("logging/logger-file.worker"),
-    systemCaWarmup: runtimeProcessEntrypoint("gateway/system-ca-warmup.worker"),
     openclawIdTunnel: runtimeProcessEntrypoint("gateway/openclaw-id/tunnel-child/entry"),
     shutdownHardExit: loaderFreeEntrypoint("cli/gateway-cli/shutdown-hard-exit.worker"),
     packageIntegrityHasher: runtimeProcessEntrypoint(
       "infra/package-update-integrity-hasher.worker",
     ),
     packageLocalOverrides: runtimeProcessEntrypoint("infra/package-local-overrides.worker"),
-    directoryWatchHost: runtimeProcessEntrypoint("infra/directory-watch-host.worker"),
-    directoryWatchParent: runtimeProcessEntrypoint("infra/directory-watch-parent.worker"),
     packageActivationRecovery: runtimeProcessEntrypoint(
       "infra/package-update-activation-sealed",
       "package-update-activation-recovery",
@@ -57,7 +52,6 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     sqliteVector: runtimeProcessEntrypoint("infra/database-engine/sqlite-vector.child"),
     secretEgressProxy: runtimeProcessEntrypoint("secrets/egress-proxy/proxy.worker"),
     codeModeNode: runtimeProcessEntrypoint("agents/code-mode-node.worker"),
-    cronReadOnly: runtimeProcessEntrypoint("cron/store/read-only.worker"),
     stateRead: runtimeProcessEntrypoint("state/openclaw-state-read.worker"),
     workerNativeLifecycle: runtimeProcessEntrypoint("infra/worker-native-lifecycle.worker"),
     sharedWorkerHost: runtimeProcessEntrypoint("infra/shared-worker-host.worker"),
@@ -79,16 +73,10 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     fsSafeCopy: runtimeProcessEntrypoint("infra/fs-safe-copy.worker"),
     execRealpath: runtimeProcessEntrypoint("infra/exec-realpath.worker"),
     sharedStateStore: runtimeProcessEntrypoint("state/openclaw-state.worker"),
-    clientCredentials: runtimeProcessEntrypoint("infra/client-credential.worker"),
     secretFileRead: runtimeProcessEntrypoint("infra/secret-file-read.worker"),
     ttsPreferences: runtimeProcessEntrypoint("tts/tts-settings-write.worker"),
     authProfileInlineUsage: runtimeProcessEntrypoint("agents/auth-profiles/inline-usage.worker"),
-    pluginModelCatalogRead: runtimeProcessEntrypoint("agents/plugin-model-catalog-read.worker"),
-    pluginModelCatalogCredentials: runtimeProcessEntrypoint("agents/plugin-model-catalog.worker"),
     pluginCaptureNativeResource: runtimeProcessEntrypoint("plugins/plugin-capture-native-resource"),
-    pluginGenerationPreparation: runtimeProcessEntrypoint(
-      "plugins/plugin-generation-preparation.worker",
-    ),
     agentDatabaseExecution: runtimeProcessEntrypoint("state/openclaw-agent-execution.worker"),
     workspaceMemory: runtimeProcessEntrypoint(
       "agents/workspace-memory-worker-entry",
@@ -100,7 +88,6 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
       "agents/workspace-skills-worker-entry",
       "agents/workspace-skills.worker",
     ),
-    skillsDiscovery: runtimeProcessEntrypoint("skills/runtime/discovery.worker"),
     boardStore: runtimeProcessEntrypoint("boards/sqlite-board-store.worker"),
     progressCardStore: runtimeProcessEntrypoint("session-cards/progress-card-store.worker"),
     sessionSharingStore: runtimeProcessEntrypoint("config/sessions/session-sharing-store.worker"),
@@ -130,7 +117,6 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     sqliteSourceRevision: runtimeProcessEntrypoint("infra/sqlite-source-revision.worker"),
     sqliteIntegrity: runtimeProcessEntrypoint("infra/sqlite-integrity.worker"),
     sqliteCloseProbe: runtimeProcessEntrypoint("infra/bun-sqlite-close-probe.worker"),
-    preparedModelCatalog: runtimeProcessEntrypoint("agents/prepared-model-catalog.worker"),
     providerPromptState: runtimeProcessEntrypoint("agents/run-shared/provider-prompt-state.worker"),
     retiredWorktreeCleanup: runtimeProcessEntrypoint(
       "agents/worktrees/retired-worktree-cleanup.worker",

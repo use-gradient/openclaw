@@ -12,8 +12,6 @@ const estimateMiB: Record<string, number> = {
   "gateway-state-owner-heartbeat.worker.js": 10,
   "openclaw-state-lease-heartbeat.worker.js": 19,
   "openclaw-state-read.worker.js": 37,
-  "plugin-generation-preparation.worker.js": 20,
-  "prepared-model-catalog.worker.js": 19,
   "provider-prompt-state.worker.js": 10,
   "registry-worker.js": 24,
   "session-accessor.sqlite-archive.worker.js": 49,

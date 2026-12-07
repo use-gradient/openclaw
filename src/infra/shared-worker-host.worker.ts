@@ -21,7 +21,6 @@ const hostedModules: Record<SharedWorkerHostKind, () => Promise<unknown>> = {
   "sqlite-store": () => import("./sqlite-store.worker.js"),
   "session-transcript": () => import("../config/sessions/session-transcript.worker.js"),
   "state-read": () => import("../state/openclaw-state-read.worker.js"),
-  "plugin-model-catalog-read": () => import("../agents/plugin-model-catalog-read.worker.js"),
 };
 
 if (!parentPort || !isRecord(workerData) || !(workerData.control instanceof MessagePort)) {

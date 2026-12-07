@@ -107,7 +107,6 @@ describe("standalone runtime process build graph", () => {
       "infra/update-state-sizes.entry",
       "config/sessions/disk-budget.worker",
       "media/attachment-processor.worker",
-      "agents/plugin-model-catalog-read.worker",
       "agents/code-mode-node.worker",
     ];
     expect(
@@ -121,15 +120,13 @@ describe("standalone runtime process build graph", () => {
   });
 
   const lazyWorkers = [
-    ...["state/openclaw-state-lease-heartbeat.worker", "cron/store/read-only.worker"].map(
-      (name) => ({
-        name,
-        optional: [
-          "src/state/openclaw-state-db-engine.ts",
-          "src/state/postgres-schema.generated/runtime.ts",
-        ],
-      }),
-    ),
+    ...["state/openclaw-state-lease-heartbeat.worker"].map((name) => ({
+      name,
+      optional: [
+        "src/state/openclaw-state-db-engine.ts",
+        "src/state/postgres-schema.generated/runtime.ts",
+      ],
+    })),
     {
       name: "process/supervisor/service-child-group-anchor",
       optional: ["src/node-host/node-worker-lineage-completion.ts"],

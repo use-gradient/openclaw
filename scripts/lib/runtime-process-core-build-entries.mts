@@ -35,10 +35,8 @@ export const runtimeProcessCoreEntrypoints = [
 ];
 
 const privateChunkRuntimeProcessEntrypoints = [
-  runtimeProcessEntrypoints.cronReadOnly,
   runtimeProcessEntrypoints.stateLeaseHeartbeat,
   runtimeProcessEntrypoints.sessionDiskBudget,
-  runtimeProcessEntrypoints.pluginModelCatalogRead,
   runtimeProcessEntrypoints.attachmentProcessor,
   runtimeProcessEntrypoints.widgetScriptSyntax,
   runtimeProcessEntrypoints.codeModeNode,
@@ -48,7 +46,6 @@ const privateChunkRuntimeProcessEntrypoints = [
   runtimeProcessEntrypoints.fsSafeCopy,
   runtimeProcessEntrypoints.execRealpath,
   runtimeProcessEntrypoints.secretFileRead,
-  runtimeProcessEntrypoints.fileLog,
   runtimeProcessEntrypoints.serviceChildGroupAnchor,
   runtimeProcessEntrypoints.controlUiFile,
   runtimeProcessEntrypoints.publicSessionCard,
@@ -64,7 +61,6 @@ export const standaloneRuntimeProcessBuildEntries = createRuntimeProcessBuildEnt
   ...Object.values(runtimeProcessScriptEntrypoints).flatMap((entry) =>
     "runtimeEntrypoint" in entry ? [runtimeProcessEntrypoints[entry.runtimeEntrypoint]] : [],
   ),
-  runtimeProcessEntrypoints.pluginGenerationPreparation,
   runtimeProcessEntrypoints.sqliteReadOnly,
   runtimeProcessEntrypoints.sqliteSourceRevision,
   runtimeProcessEntrypoints.stateRead,
@@ -87,18 +83,11 @@ export function getStandaloneRuntimeProcessOutputOptions(name: string) {
     // Small workers must not evaluate shared Gateway chunks; keep optional paths lazy.
     return { codeSplitting: true, chunkFileNames: `${name}-[name]-[hash].mjs` };
   }
-  const pluginPreparationEntry =
-    runtimeProcessEntrypoints.pluginGenerationPreparation.distWorkerPath.replace(/\.js$/u, "");
   // Keep optional read handlers lazy without sharing the main runtime graph.
   const sqliteReadEntry = runtimeProcessEntrypoints.sqliteReadOnly.distWorkerPath.replace(
     /\.js$/u,
     "",
   );
-  if (name === pluginPreparationEntry) {
-    // Each retained plugin has its own worker. Shared gateway chunks multiply
-    // their resident cost; keep diagnostics lazy inside this private graph.
-    return { codeSplitting: true, chunkFileNames: "plugins/plugin-preparation-[name]-[hash].mjs" };
-  }
   if (name === sqliteReadEntry) {
     return { codeSplitting: true, chunkFileNames: "infra/sqlite-readonly-[name]-[hash].mjs" };
   }

@@ -94,15 +94,6 @@ const domains = {
       typeof import("../src/agents/harness/context-engine-turn-outbox.worker.js").bindSqliteWorkerBackend
     >
   >,
-  "src/agents/plugin-model-catalog.worker.ts": {
-    "catalog.pruneRemovedProviders": true,
-    "catalog.removeCredentials": true,
-    "catalog.replace": true,
-  } satisfies DomainCommands<
-    ReturnType<
-      typeof import("../src/agents/plugin-model-catalog.worker.js").bindSqliteWorkerBackend
-    >
-  >,
   "src/agents/sessions/session-manager-metadata.worker.ts": {
     "session.metadata.append": true,
     "session.metadata.initialize": true,

@@ -41,7 +41,6 @@ const hostedEntrypoints = {
   "sqlite-store": runtimeProcessEntrypoints.sqliteStore,
   "session-transcript": runtimeProcessEntrypoints.sessionTranscript,
   "state-read": runtimeProcessEntrypoints.stateRead,
-  "plugin-model-catalog-read": runtimeProcessEntrypoints.pluginModelCatalogRead,
 } satisfies Record<SharedWorkerHostKind, unknown>;
 
 // An idle endpoint that cannot acknowledge its stop has no other termination boundary.

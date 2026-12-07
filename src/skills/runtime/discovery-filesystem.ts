@@ -143,8 +143,8 @@ export async function runSkillLibraryFilesystemTask(
 export async function prepareSandboxFsPath(
   input: Parameters<typeof resolveSandboxFsPathWithMounts>[0],
 ) {
-  const { resolveSandboxFsPathWithMounts } = await import("../../agents/sandbox/fs-paths.js");
-  return resolveSandboxFsPathWithMounts(input);
+  const fsPaths = await import("../../agents/sandbox/fs-paths.js");
+  return fsPaths.resolveSandboxFsPathWithMounts(input);
 }
 
 export async function prepareSandboxFsContext(sandbox: SandboxContext) {

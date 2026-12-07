@@ -414,8 +414,8 @@ export async function projectSkillSnapshot(
 export async function prepareSkillStatusFacts(
   input: Parameters<typeof readWorkspaceSkillStatusFacts>[0],
 ) {
-  const { readWorkspaceSkillStatusFacts } = await import("../discovery/status-files.js");
-  return readWorkspaceSkillStatusFacts(input);
+  const statusFiles = await import("../discovery/status-files.js");
+  return statusFiles.readWorkspaceSkillStatusFacts(input);
 }
 
 async function registerSkillsWatcher(params: SkillsWatcherParams) {
