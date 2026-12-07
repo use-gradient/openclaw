@@ -5,6 +5,7 @@ import {
   deferSqlitePostCommitPublication,
   stageSqliteTransactionState,
 } from "../../infra/sqlite-post-commit.js";
+import { inSqliteStoreBackend } from "../../infra/sqlite-store-thread.js";
 import { parseAgentSessionKey } from "../../sessions/session-key-utils.js";
 import { findOpenClawAgentDatabaseIdentity } from "../../state/openclaw-agent-db-identity.js";
 import type { OpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
@@ -139,6 +140,12 @@ export function publishSessionEntryMaintenanceAgeChanges(
   identity: string | symbol,
   changes: readonly SessionEntryMaintenanceAgeChange[],
 ): void {
+  if (inSqliteStoreBackend()) {
+    // ponytail: the host publishes these from the commit receipt, as it did across the worker
+    // boundary; publishing here too notified observers twice. Ceiling: same as the other
+    // backend-side publications (drop the receipt round trip to remove this).
+    return;
+  }
   for (const change of changes) {
     for (const observe of changeObservers.get(identity) ?? []) {
       observe(change);
