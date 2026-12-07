@@ -228,7 +228,6 @@ describe("listSessionTranscriptCorpusEntriesForAgent", () => {
     await upsertSessionEntryCore(
       { sessionKey: "agent:main:chat:custom", storePath },
       {
-        sessionFile: "custom-thread.jsonl",
         sessionId: "custom-thread",
         updatedAt: 1,
       },

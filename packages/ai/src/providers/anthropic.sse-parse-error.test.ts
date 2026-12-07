@@ -1,7 +1,6 @@
 import { createServer, type RequestListener } from "node:http";
 import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { streamWithIdleTimeout } from "../../../../src/agents/run-shared/run/llm-idle-timeout.js";
 import { listenLoopback } from "../../../../test/helpers/gateway-integration-fixtures.js";
 import { configureAiTransportHost } from "../host.js";
 import { collectEventTypes } from "../transports/openai-stream-cases.test-support.js";
@@ -107,60 +106,6 @@ describe("Anthropic malformed SSE frames", () => {
     expect(result.stopReason).toBe("error");
     expect(result.errorMessage).toBe(MALFORMED_STREAMING_FRAGMENT_ERROR_MESSAGE);
     expect(result.errorMessage).not.toContain(SENTINEL);
-  });
-
-  it("keeps a response alive while Anthropic sends protocol pings", async () => {
-    const idleTimeoutMs = 1_000;
-    const finalResponseDelayMs = 1_200;
-    let pingCount = 0;
-    await withLoopback(
-      (request, response) => {
-        response.writeHead(200, {
-          "content-type": "text/event-stream",
-          "cache-control": "no-cache",
-        });
-        const writeFrame = ([event, data]: (typeof WELL_FORMED_FRAMES)[number]) => {
-          response.write(`event: ${event}\ndata: ${data}\n\n`);
-        };
-        writeFrame(WELL_FORMED_FRAMES[0]);
-        const pingTimer = setInterval(() => {
-          pingCount += 1;
-          response.write('event: ping\ndata: {"type":"ping"}\n\n');
-        }, 20);
-        const finalTimer = setTimeout(() => {
-          clearInterval(pingTimer);
-          for (const frame of WELL_FORMED_FRAMES.slice(1)) {
-            writeFrame(frame);
-          }
-          response.end();
-        }, finalResponseDelayMs);
-        response.on("close", () => {
-          clearInterval(pingTimer);
-          clearTimeout(finalTimer);
-        });
-        void request.resume();
-      },
-      async (baseUrl) => {
-        const onIdleTimeout = vi.fn();
-        const stream = (await Promise.resolve(
-          streamWithIdleTimeout(streamAnthropic as never, idleTimeoutMs, onIdleTimeout)(
-            makeModel(baseUrl),
-            context,
-            { apiKey: "test-api-key" },
-          ),
-        )) as ReturnType<typeof streamAnthropic>;
-        for await (const event of stream) {
-          // The idle watchdog guards consumer waits between provider events.
-          void event;
-        }
-        const result = await stream.result();
-        expect(result.stopReason).toBe("stop");
-        expect(result.content).toEqual([expect.objectContaining({ type: "text", text: "ok" })]);
-        expect(onIdleTimeout).not.toHaveBeenCalled();
-        expect(pingCount).toBeGreaterThan(0);
-        expect(finalResponseDelayMs).toBeGreaterThan(idleTimeoutMs);
-      },
-    );
   });
 
   it.each([

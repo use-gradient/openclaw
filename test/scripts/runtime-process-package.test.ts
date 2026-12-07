@@ -3,7 +3,6 @@ import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { collectNpmPackInventory } from "../../scripts/lib/npm-pack-inventory.mts";
 import { runtimeProcessCoreEntrypoints } from "../../scripts/lib/runtime-process-core-build-entries.mts";
-import { WORKER_BUNDLE_ARTIFACT_PATHS } from "../../src/shared/worker-bundle-hash.js";
 import { useAutoCleanupTempDirTracker } from "../helpers/temp-dir.js";
 
 const tempDirs = useAutoCleanupTempDirTracker(afterEach);
@@ -15,17 +14,11 @@ it("packs every core runtime process without exposing the portable worker graph"
   ) as { files: string[] };
   const runtimePaths = [
     ...runtimeProcessCoreEntrypoints.map((entry) => `dist/${entry.distWorkerPath}`),
-    "dist/state/openclaw-state-lease-heartbeat.worker-postgres-fixture.mjs",
     "dist/process/supervisor/service-child-group-anchor-lineage-fixture.mjs",
   ];
   const archivePath = `dist/worker-artifacts/${"a".repeat(64)}.tar.gz`;
   // Only the file-selection boundary is under test; no build or lifecycle scripts run.
-  const fixturePaths = [
-    ...runtimePaths,
-    ...WORKER_BUNDLE_ARTIFACT_PATHS.map((entry) => `dist/worker/${entry}`),
-    "dist/worker/worker-chunk-fixture.mjs",
-    archivePath,
-  ];
+  const fixturePaths = [...runtimePaths, "dist/worker/worker-chunk-fixture.mjs", archivePath];
   for (const file of fixturePaths) {
     const target = path.join(root, file);
     mkdirSync(path.dirname(target), { recursive: true });

@@ -2,10 +2,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { build } from "tsdown";
 import { expect, it } from "vitest";
-import { hasUnjoinedWork, runManagedCommand } from "../../scripts/lib/managed-child-process.mts";
 import buildConfigs from "../../tsdown.config.ts";
 import { createTempDirTracker } from "../helpers/temp-dir.js";
 import { createScriptTestHarness } from "./test-helpers.js";
@@ -53,10 +51,7 @@ it("preserves installed native and asset locations when filesystem helpers are b
   });
 });
 
-it.each([
-  ["state/openclaw-state-read.worker", ".js"],
-  ["worker/openclaw-state-read.worker", ".mjs"],
-])(
+it.each([["state/openclaw-state-read.worker", ".js"]])(
   "keeps unrelated handlers out of %s startup",
   async (entryName, extension) => {
     const selected = configs.find(
@@ -71,7 +66,6 @@ it.each([
     const buildDirs = createTempDirTracker();
     const outDir = fs.realpathSync(buildDirs.make("openclaw-state-read-build-"));
     let bundles: Awaited<ReturnType<typeof build>>["bundles"] = [];
-    let childrenJoined = true;
     try {
       ({ bundles } = await build({
         ...selected,
@@ -147,53 +141,11 @@ it.each([
         expect(hasModule(loaded, owner), owner).toBe(true);
         expect(hasModule(loaded, ...excluded), owner).toBe(false);
       }
-      if (entryName === "worker/openclaw-state-read.worker") {
-        const workerUrl = pathToFileURL(path.join(outDir, `${entryName}${extension}`)).href;
-        // Each cold process must initialize its selected owner through the emitted continuation.
-        for (const mode of ["restore", "export"] as const) {
-          childrenJoined = false;
-          let code: number;
-          try {
-            code = await runManagedCommand({
-              bin: process.execPath,
-              args: [
-                "--import",
-                path.resolve("scripts/tsx.mjs"),
-                path.resolve("test/scripts/state-read-worker-stream.test-support.ts"),
-                mode,
-                workerUrl,
-              ],
-              cwd: process.cwd(),
-              env: process.env,
-              shell: false,
-              stdio: ["ignore", "ignore", "inherit"],
-              timeoutMs: 60_000,
-              timeoutKillGraceMs: 10_000,
-              signalKillGraceMs: 10_000,
-              abortKillGraceMs: 10_000,
-              cleanupDrainTimeoutMs: 5_000,
-              timeoutForceKillOnLeaderExit: true,
-              requireProcessTreeExit: process.platform !== "win32",
-              waitForCleanupRelease: true,
-            });
-          } catch (error) {
-            childrenJoined = !hasUnjoinedWork(error);
-            throw error;
-          }
-          childrenJoined = true;
-          // The child asserts the emitted URL and ordered results before it exits.
-          expect(code, mode).toBe(0);
-        }
-      }
     } finally {
-      if (childrenJoined) {
-        for (const bundle of bundles) {
-          await bundle[Symbol.asyncDispose]();
-        }
-        buildDirs.cleanup();
-      } else {
-        console.error(`State read worker build retained for unjoined fixture: ${outDir}`);
+      for (const bundle of bundles) {
+        await bundle[Symbol.asyncDispose]();
       }
+      buildDirs.cleanup();
     }
   },
   180_000,

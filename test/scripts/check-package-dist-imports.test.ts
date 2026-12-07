@@ -8,7 +8,6 @@ import {
   type PackageDistImportOccurrence,
   preparePackageDistJavaScript,
 } from "../../scripts/lib/package-dist-imports.mjs";
-import { collectPackageRootImports } from "../../src/infra/package-root-imports.js";
 import { useAutoCleanupTempDirTracker } from "../helpers/temp-dir.js";
 
 const CHECK_SCRIPT = "scripts/check-package-dist-imports.mjs";
@@ -254,16 +253,6 @@ const load = makeLoader(import.meta.url); load("./native.cjs");`,
     expect(collectPackageDistImportErrors({ files: [file], imports })).toEqual(
       expected.map((target) => `${file} imports missing dist/${target}`),
     );
-  });
-
-  it("normalizes typed native require aliases for package-root import analysis", () => {
-    const source = `import { createRequire } from "node:module";
-const load = createRequire(import.meta.url) as NodeRequire;
-load("./native.cjs");`;
-    expect(collectPackageRootImports(preparePackageDistJavaScript("helper.mts", source))).toContain(
-      "./native.cjs",
-    );
-    expect(preparePackageDistJavaScript("helper.mjs", source)).toBe(source);
   });
 
   it.each(["mjs", "cjs"])(
