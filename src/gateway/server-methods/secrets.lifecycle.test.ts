@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 let handlers: ReturnType<typeof createSecretsHandlers>;
-let reloadSecrets = vi.fn<Parameters<typeof createSecretsHandlers>[0]["reloadSecrets"]>();
+let reloadSecrets = vi.fn<Parameters<typeof createSecretStoreWriteService>[0]["reloadSecrets"]>();
 let storeWriteService: ReturnType<typeof createSecretStoreWriteService>;
 let log: { debug?: () => void };
 
@@ -61,7 +61,6 @@ function withState(run: (state: testState.OpenClawTestState) => Promise<void>) {
     log = {};
     storeWriteService = createSecretStoreWriteService({ reloadSecrets });
     handlers = createSecretsHandlers({
-      reloadSecrets,
       resolveSecrets,
       storeWriteService,
       log,

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, assert, beforeAll, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
 import * as runs from "../../agents/admitted-run-context.js";
-import type { runEmbeddedAgent } from "../../agents/embedded-agent.js";
+import type { runAgentAttempt } from "../../agents/command/attempt-execution.js";
 import { loadSessionEntry, replaceSessionEntry } from "../../config/sessions/session-accessor.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import * as terminal from "../../infra/agent-run-terminal-writes.js";
@@ -9,9 +9,9 @@ import { createOpenClawTestState } from "../../test-utils/openclaw-test-state.js
 import { createConsultRunner } from "./client-gateway-control.agent-consult-fixture.test-support.js";
 import { prepareTalkSessionTarget } from "./session-target.js";
 
-const core = vi.hoisted(() => vi.fn<typeof runEmbeddedAgent>());
+const core = vi.hoisted(() => vi.fn<typeof runAgentAttempt>());
 // mock-isolation: Exercise real Talk admission and terminal custody without starting a model runtime.
-vi.mock("../../agents/embedded-agent.js", () => ({ runEmbeddedAgent: core }));
+vi.mock("../../agents/command/attempt-execution.runtime.js", () => ({ runAgentAttempt: core }));
 
 let state: Awaited<ReturnType<typeof createOpenClawTestState>>;
 let config: OpenClawConfig;

@@ -6,7 +6,6 @@ import {
   patchSessionEntryCore,
   upsertSessionEntryCore,
 } from "../config/sessions/session-accessor.js";
-import { assignSessionOwnerInWorker } from "../config/sessions/session-metadata-write.async.js";
 import { createEmptyPluginRegistry } from "../plugins/registry-empty.js";
 import { setActivePluginRegistry } from "../plugins/runtime.js";
 import { createDeferredCore } from "../shared/deferred.js";
@@ -141,11 +140,7 @@ describe("gateway method authorization", () => {
     },
   );
 
-  it.each([
-    { phase: "before commit", change: "replacement" },
-    { phase: "before response", change: "replacement" },
-    { phase: "before response", change: "reassignment" },
-  ] as const)("rejects a session $change $phase", async ({ phase, change }) => {
+  it("rejects a session replacement before commit", async () => {
     await withOpenClawTestState({ scenario: "minimal", prepareProfileCatalog: true }, async () => {
       setRuntimeConfigSnapshot({});
       const sessionKey = "agent:main:commit-bound-authorization";
@@ -164,23 +159,6 @@ describe("gateway method authorization", () => {
       if (!patchHandler) {
         throw new Error("sessions.patch handler is not registered");
       }
-      const readMetadata = acpMetadata.readAcpSessionMetaForEntries;
-      const metadataRead =
-        phase === "before response"
-          ? vi
-              .spyOn(acpMetadata, "readAcpSessionMetaForEntries")
-              .mockImplementation(async (params) => {
-                const result = await readMetadata(params);
-                if (
-                  params.entries.some((entry) => entry.sessionKey === sessionKey) &&
-                  loadSessionEntry({ agentId: "main", sessionKey })?.label === "stale mutation"
-                ) {
-                  handlerStarted.resolve();
-                  await handlerCanContinue.promise;
-                }
-                return result;
-              })
-          : undefined;
       const { request, respond } = dispatch(
         "sessions.patch",
         { key: sessionKey, label: "stale mutation" },
@@ -193,10 +171,8 @@ describe("gateway method authorization", () => {
           },
           extraHandlers: {
             "sessions.patch": async (options) => {
-              if (phase === "before commit") {
-                handlerStarted.resolve();
-                await handlerCanContinue.promise;
-              }
+              handlerStarted.resolve();
+              await handlerCanContinue.promise;
               await patchHandler(options);
             },
           },
@@ -207,22 +183,16 @@ describe("gateway method authorization", () => {
         await awaitGateBeforeSettlement(
           handlerStarted.promise,
           request,
-          `Session patch settled before ${phase} barrier`,
+          "Session patch settled before commit barrier",
         );
         expect(respond).not.toHaveBeenCalled();
-        const before = loadSessionEntry({ agentId: "main", sessionKey });
-        if (phase === "before response") {
-          expect(before?.label).toBe("stale mutation");
-        } else {
-          expect(before).not.toHaveProperty("label");
-        }
-        const sessionId = change === "replacement" ? "session-draft-replacement" : "session-shared";
+        expect(loadSessionEntry({ agentId: "main", sessionKey })).not.toHaveProperty("label");
+        const sessionId = "session-draft-replacement";
         await upsertSessionEntryCore(
           { agentId: "main", sessionKey },
           {
             sessionId,
             updatedAt: 2,
-            ...(phase === "before response" ? { label: "current owner label" } : {}),
             visibility: "draft",
             createdVia: "operator",
             createdActor: { type: "human", source: "profile", id: "owner" },
@@ -231,17 +201,6 @@ describe("gateway method authorization", () => {
         await patchSessionEntryCore({ agentId: "main", sessionKey }, () => ({
           visibility: "draft",
         }));
-        if (change === "reassignment") {
-          await assignSessionOwnerInWorker(
-            { agentId: "main", sessionKey },
-            {
-              owner: { type: "human", id: "owner" },
-              assignedBy: { type: "system", id: "fixture" },
-              assignedAt: 2,
-              expectedSessionId: sessionId,
-            },
-          );
-        }
         handlerCanContinue.resolve();
         await request;
 
@@ -250,29 +209,16 @@ describe("gateway method authorization", () => {
           undefined,
           expect.objectContaining({
             details: expect.objectContaining({
-              code:
-                change === "reassignment"
-                  ? "SESSION_PARTICIPATION_REQUIRED"
-                  : "SESSION_MUTATION_AUTHORIZATION_CHANGED",
+              code: "SESSION_MUTATION_AUTHORIZATION_CHANGED",
             }),
           }),
         );
         const current = loadSessionEntry({ agentId: "main", sessionKey });
-        expect(current).toMatchObject({
-          sessionId,
-          visibility: "draft",
-          ...(phase === "before response" ? { label: "current owner label" } : {}),
-        });
-        if (change === "reassignment") {
-          expect(current?.owner?.actor).toEqual({ type: "human", id: "owner" });
-        }
-        if (phase === "before commit") {
-          expect(current).not.toHaveProperty("label");
-        }
+        expect(current).toMatchObject({ sessionId, visibility: "draft" });
+        expect(current).not.toHaveProperty("label");
       } finally {
         handlerCanContinue.resolve();
         await Promise.allSettled([request]);
-        metadataRead?.mockRestore();
       }
     });
   });

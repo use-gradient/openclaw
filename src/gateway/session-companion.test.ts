@@ -15,18 +15,18 @@ import {
   companionRuntimeConfig,
   observeCompanionCleanup,
   publishCompanionRuntime,
-  readCompanionSeed,
 } from "./session-companion-runtime.test-support.js";
 import { trimSessionCompanionExchanges } from "./session-companion-state.js";
 import { createSessionCompanion } from "./session-companion.js";
 import type { SessionObserverCompanionSnapshot } from "./session-observer-contract.js";
 
-const runLoop = vi.hoisted(() =>
-  vi.fn<(typeof import("../agents/run-shared/run-loop.js"))["runPreparedEmbeddedLoop"]>(),
+const runModel = vi.hoisted(() =>
+  vi.fn<(typeof import("./session-companion-run.js"))["runSessionCompanionModel"]>(),
 );
-// mock-isolation: Retain native companion/session preparation; stop before provider I/O.
-vi.mock("../agents/run-shared/run-loop.js", () => ({
-  runPreparedEmbeddedLoop: runLoop,
+// mock-isolation: Retain native companion/session preparation; stop before model execution.
+vi.mock("./session-companion-run.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./session-companion-run.js")>()),
+  runSessionCompanionModel: runModel,
 }));
 let state: OpenClawTestState;
 let cfg: ReturnType<typeof companionRuntimeConfig>;
@@ -45,7 +45,7 @@ beforeEach(async () => {
     state.workspaceDir,
   );
   await publishCompanionRuntime(cfg, state.configPath);
-  runLoop.mockReset();
+  runModel.mockReset();
   settleCleanup = observeCompanionCleanup();
 });
 
@@ -68,19 +68,13 @@ function createHarness(overrides?: {
   scheduler?: GatewayScheduler;
   currentSessionId?: () => string | undefined | Promise<string | undefined>;
   readContext?: () => ReturnType<SessionCompanionContextReader["read"]>;
-  run?: () => Promise<string>;
   snapshot?: () => SessionObserverCompanionSnapshot;
 }) {
   const currentSessionId = vi.fn(async () =>
     overrides?.currentSessionId ? await overrides.currentSessionId() : "session-1",
   );
   const readContext = vi.fn(overrides?.readContext ?? (async () => readyContext()));
-  const seededHistory: Array<Awaited<ReturnType<typeof readCompanionSeed>>> = [];
-  runLoop.mockReset().mockImplementation(async (_refresh, { runParams }) => {
-    seededHistory.push(await readCompanionSeed(runParams.sessionTarget));
-    const text = await (overrides?.run ?? (async () => answer))();
-    return { meta: { durationMs: 1, finalAssistantVisibleText: text } };
-  });
+  runModel.mockReset().mockResolvedValue(answer);
   const getCompanionSnapshot =
     overrides?.snapshot ??
     (() => ({
@@ -104,8 +98,7 @@ function createHarness(overrides?: {
   services.add(service);
   return {
     readContext,
-    run: runLoop,
-    seededHistory,
+    run: runModel,
     service,
     ask: (question: string, requestOverrides?: Parameters<typeof askRequest>[1]) =>
       service.ask(askRequest(question, requestOverrides)),
@@ -133,7 +126,7 @@ afterEach(async () => {
   services.clear();
   await settleCleanup();
   vi.restoreAllMocks();
-  runLoop.mockReset();
+  runModel.mockReset();
   await resetPreparedModelRuntimeSnapshotsForTest();
   await state.cleanup();
 });

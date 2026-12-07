@@ -83,10 +83,7 @@ it.each([
 ])("resolves identity %s", (sessionId, encoded) => {
   const key = formatKey({ agentId: "main", sessionId });
   const store: Record<string, SessionEntry> = {
-    "agent:main:discord:direct:42": entry(sessionId, {
-      sessionFile: "/tmp/other.jsonl",
-      updatedAt: 10,
-    }),
+    "agent:main:discord:direct:42": entry(sessionId, { updatedAt: 10 }),
   };
 
   expect(key).toBe(`transcript:main:${encoded}`);

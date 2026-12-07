@@ -2,7 +2,6 @@ import { expect, it, vi } from "vitest";
 import { isIndexedSessionEntry } from "../../../agents/sessions/session-manager-codec.js";
 import { SessionManager } from "../../../agents/sessions/session-manager.js";
 import { makeAgentAssistantMessage } from "../../../agents/test-helpers/agent-message-fixtures.js";
-import { formatSqliteSessionFileMarker } from "../../../config/sessions/legacy-sqlite-marker.js";
 import {
   appendTranscriptMessage,
   loadTranscriptEvents,
@@ -36,7 +35,6 @@ async function createConsult(excludeFromContext = true) {
   const { storePath, sessionKey } = relay.sessionTarget;
   const scope = { agentId: "main", sessionId: "main", sessionKey, storePath };
   await upsertSessionEntryCore(scope, {
-    sessionFile: formatSqliteSessionFileMarker(scope),
     sessionId: scope.sessionId,
     updatedAt: 1,
   });

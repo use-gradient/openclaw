@@ -68,7 +68,6 @@ it.each(["reset", "delete"] as const)(
               reason: "reset",
               commandSource: "test",
               operatorRoleActor: { kind: "system" },
-              workerPlacementContext: {},
             }),
           ).toMatchObject({ ok: true, incognitoDeleted: true });
         } else {

@@ -31,29 +31,19 @@ import {
   type GatewayWsTestSocket as TestSocket,
 } from "./ws-connection.test-helpers.js";
 
-const {
-  attachMessage,
-  attachWorker,
-  cleanupTalk,
-  recordDisconnect,
-  touchPresence,
-  upsertPresence,
-} = vi.hoisted(() => ({
-  attachMessage: vi.fn<(params: Handler) => void>(),
-  attachWorker: vi.fn((_params: unknown) => vi.fn()),
-  cleanupTalk: vi.fn(),
-  recordDisconnect: vi.fn(async () => ({ recorded: true })),
-  touchPresence: vi.fn(),
-  upsertPresence: vi.fn(),
-}));
+const { attachMessage, cleanupTalk, recordDisconnect, touchPresence, upsertPresence } = vi.hoisted(
+  () => ({
+    attachMessage: vi.fn<(params: Handler) => void>(),
+    cleanupTalk: vi.fn(),
+    recordDisconnect: vi.fn(async () => ({ recorded: true })),
+    touchPresence: vi.fn(),
+    upsertPresence: vi.fn(),
+  }),
+);
 
 // mock-isolation: Test socket lifecycle without starting message dispatch.
 vi.mock("./ws-connection/message-handler.js", () => ({
   attachGatewayWsMessageHandler: attachMessage,
-}));
-// mock-isolation: Test worker attachment ownership without starting worker dispatch.
-vi.mock("./ws-connection/worker-connection.js", () => ({
-  attachWorkerWsMessageHandler: attachWorker,
 }));
 // mock-isolation: Record disconnection without reading or updating paired-device state.
 vi.mock("../../infra/device-pairing-node.js", () => ({
@@ -70,11 +60,9 @@ vi.mock("../talk/session-registry.js", () => ({
   cleanupTalkConnection: cleanupTalk,
 }));
 
-import { markPublicWorkerIngress } from "./public-worker-ingress-context.js";
 import { attachGatewayWsConnectionHandler as attachConnection } from "./ws-connection.js";
 import type { GatewayWsMessageHandlerParams as Handler } from "./ws-connection/message-handler-types.js";
 import { resolveSharedGatewaySessionGeneration as sharedGeneration } from "./ws-shared-generation.js";
-import { GATEWAY_WS_CONNECTION_KIND_PROPERTY } from "./ws-types.js";
 import type { GatewayWsClient as Client } from "./ws-types.js";
 
 const responseFrame = { type: "res", id: "test-request", ok: true };
@@ -172,7 +160,6 @@ beforeEach(() => {
   logWsControl = makeLogger();
   setRuntimeConfigSnapshot({});
   attachMessage.mockReset();
-  attachWorker.mockClear();
   cleanupTalk.mockReset();
   recordDisconnect.mockReset();
   recordDisconnect.mockResolvedValue({ recorded: true });
@@ -282,64 +269,6 @@ it("counts accepted event bytes per socket with bounded names and live operator 
     stopUntrusted();
     setDiagnosticsEnabledForProcess(false);
   }
-});
-
-it("keeps public worker sockets off the legacy challenge and plugin surface", async () => {
-  const previous = {
-    connId: "worker-previous",
-    connect: { client: { id: "openclaw-worker", mode: "worker" }, role: "worker" },
-    socket: { terminate: vi.fn() },
-    worker: { environmentId: "worker-1" },
-  };
-  clients = new GatewayClientRegistry([previous] as never);
-  const gatewayBudget = { release: vi.fn() };
-  const rateLimiter = { check: vi.fn() };
-  const getPluginNodeCapabilities = vi.fn(() => [{ surface: "canvas" }]);
-  const buildRequestContext = vi.fn(() => makeContext() as never);
-  Object.assign(socket, {
-    [GATEWAY_WS_CONNECTION_KIND_PROPERTY]: "worker",
-    __openclawPreauthBudgetKey: "203.0.113.10",
-  });
-  markPublicWorkerIngress(socket as never, {
-    clientIp: "203.0.113.10",
-    rateLimiter: rateLimiter as never,
-  });
-
-  attachForTest({
-    attach: attachConnection,
-    clients,
-    socket,
-    options: {
-      preauthConnectionBudget: gatewayBudget as never,
-      getPluginNodeCapabilities,
-      buildRequestContext,
-    },
-  });
-
-  await vi.dynamicImportSettled();
-  expect(socket.send).not.toHaveBeenCalled();
-  expect(getPluginNodeCapabilities).not.toHaveBeenCalled();
-  const handler = attachWorker.mock.calls[0]?.[0] as {
-    publicAdmission: { clientIp: string; rateLimiter: unknown };
-    setClient(client: never): boolean;
-  };
-  expect(handler).toMatchObject({
-    publicAdmission: { clientIp: "203.0.113.10", rateLimiter },
-  });
-  const client = {
-    connId: "worker-current",
-    socket,
-    connect: { client: { id: "openclaw-worker", mode: "worker" } },
-    worker: { environmentId: "worker-1" },
-  };
-  expect(handler.setClient(client as never)).toBe(true);
-  expect(previous).toMatchObject({ invalidated: true });
-  expect(previous.socket.terminate).toHaveBeenCalledOnce();
-  expect(new Set(clients)).toEqual(new Set([client]));
-  expect(attachMessage).not.toHaveBeenCalled();
-  socket.emit("close", 1000, Buffer.alloc(0));
-  expect(buildRequestContext).not.toHaveBeenCalled();
-  expect(gatewayBudget.release).toHaveBeenCalledWith("203.0.113.10");
 });
 
 it("threads current auth getters into the handshake handler instead of a stale snapshot", async () => {

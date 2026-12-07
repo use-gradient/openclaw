@@ -133,7 +133,6 @@ describe("session-store-runtime", () => {
     const detachedEntry = getSessionEntry({ sessionKey, storePath })!;
     detachedEntry.model = "mutated";
     expect(getSessionEntry({ sessionKey, storePath })?.model).toBe("gpt-5.5");
-    expect(detachedEntry.sessionFile).toBeUndefined();
 
     await upsertSessionEntry({
       sessionKey,

@@ -78,38 +78,6 @@ function collectResources(migration: PluginDoctorStateMigration, pluginId: strin
 }
 const resource = (name: string, kind = "sqlite") => ({ path: path.join(stateDir, name), kind });
 
-it.each([
-  { engine: "postgres", stateEngine: undefined, skipped: true },
-  { engine: "postgres", stateEngine: "sqlite", skipped: false },
-  { engine: "sqlite", stateEngine: "postgres", skipped: true },
-] as const)(
-  "does not inspect legacy backup paths when the effective family is PostgreSQL: $engine / $stateEngine",
-  async ({ engine, stateEngine, skipped }) => {
-    input.config = {
-      database: {
-        engine,
-        ...(stateEngine ? { families: { state: { engine: stateEngine } } } : {}),
-      },
-    };
-    const legacy = { ...resource("legacy.sqlite"), kind: "sqlite" as const };
-    const collectBackupResources = vi.fn(() => [legacy]);
-    const result = await collectResources(
-      { ...fixtureMigration, sqliteOnly: { family: "state" }, collectBackupResources },
-      "legacy-owner",
-    );
-    expect(collectBackupResources).toHaveBeenCalledTimes(skipped ? 0 : 1);
-    expect(result.resources).toEqual(skipped ? [] : [legacy]);
-    expect(result.notices).toEqual(
-      skipped
-        ? [
-            "Resource fixture: legacy SQLite migration not applicable on PostgreSQL; legacy data is migrated before port.",
-          ]
-        : [],
-    );
-    expect(input.warnings).toEqual([]);
-  },
-);
-
 it.each([false, true])(
   "does not claim missing recovery coverage for bundled core-only and disposable migrations (Discord cache present: %s)",
   async (cachePresent) => {

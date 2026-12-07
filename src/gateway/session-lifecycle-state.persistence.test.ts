@@ -353,7 +353,7 @@ it.each(["success", "failed-write"])(
           updatedAt: 1_000,
         })) ?? undefined;
       await admission.acquire(target.storePath);
-      const rowProjection = await createSessionRowProjection({ cfg, context });
+      const rowProjection = await createSessionRowProjection({ cfg });
       projection.bindSessionRowProjection(context, () => rowProjection);
       const sessionEventSubscribers = createSessionEventSubscriberRegistry();
       sessionEventSubscribers.subscribe("session-observer");

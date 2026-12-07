@@ -98,11 +98,6 @@ it("reconnects affected nodes when plugins attach after their handshake", async 
   vi.spyOn(await import("./server-kernel.js"), "createGatewayKernel").mockImplementation(
     async (...args) => {
       kernel = await createKernel(...args);
-      vi.spyOn(kernel.workerPlacementRuntime!, "startRuntime").mockImplementation(async () => {
-        await Promise.resolve();
-        expect(databaseReady).toBe(true);
-        return null;
-      });
       for (const { client } of peers) {
         kernel.clients.add(client);
       }

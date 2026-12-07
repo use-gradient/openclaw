@@ -6,7 +6,6 @@ import { memorySessionActorOwners } from "../config/sessions/session-actor-memor
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../state/openclaw-agent-db.paths.js";
 import { observeMainThreadSql } from "../test-utils/main-thread-sql-spies.test-support.js";
 import { createDirectChatContext } from "./server-chat.agent-events.test-helpers.js";
-import { environmentsSessionHandlers } from "./server-methods/environments.session.js";
 import { sessionActivitySummaryHandlers } from "./server-methods/session-activity-summary.js";
 import { sessionProviderReviewHandlers } from "./server-methods/sessions-provider-review.js";
 import { soloClient } from "./server-methods/sessions-sharing.test-support.js";
@@ -57,38 +56,28 @@ function request(method: string, params: Record<string, unknown>): GatewayReques
   };
 }
 
-const paramsByAction = {
-  provider: { sessionId, reviewId: "private-review", idempotencyKey: "private-run" },
-  create: { profileId: "development", idempotencyKey: "private-environment" },
-  status: {},
-  destroy: { environmentId: "private-environment" },
-};
-const handlers = { ...sessionProviderReviewHandlers, ...environmentsSessionHandlers };
-it.each(["provider", "create", "status", "destroy"] as const)(
-  "refuses private %s before acquisition or SQL",
-  async (action) => {
-    const target = vi.spyOn(sharing, "resolveSessionSharingTargetAsync");
-    const method =
-      action === "provider" ? "sessions.providerReview.continue" : `environments.session.${action}`;
-    const options = request(method, {
-      sessionKey,
-      ...paramsByAction[action],
-    });
-    await handlers[method]!(options);
-    const message =
-      action === "provider"
-        ? "Could not continue this chat. Refresh its current findings before trying again."
-        : "A persistent conversation is required for an attached environment";
-    expect(options.respond).toHaveBeenCalledWith(
-      false,
-      undefined,
-      expect.objectContaining({ code: "INVALID_REQUEST", message }),
-    );
-    expect(target).not.toHaveBeenCalled();
-    expect(memorySessionActorOwners.read(location())).toBeUndefined();
-    sql.expectIdle();
-  },
-);
+it("refuses private provider review before acquisition or SQL", async () => {
+  const target = vi.spyOn(sharing, "resolveSessionSharingTargetAsync");
+  const method = "sessions.providerReview.continue";
+  const options = request(method, {
+    sessionKey,
+    sessionId,
+    reviewId: "private-review",
+    idempotencyKey: "private-run",
+  });
+  await sessionProviderReviewHandlers[method]!(options);
+  expect(options.respond).toHaveBeenCalledWith(
+    false,
+    undefined,
+    expect.objectContaining({
+      code: "INVALID_REQUEST",
+      message: "Could not continue this chat. Refresh its current findings before trying again.",
+    }),
+  );
+  expect(target).not.toHaveBeenCalled();
+  expect(memorySessionActorOwners.read(location())).toBeUndefined();
+  sql.expectIdle();
+});
 
 it("reports private activity recaps unavailable without acquiring a source or scheduling work", async () => {
   const ensure = vi.fn<SessionActivitySummaryService["ensure"]>();

@@ -57,7 +57,6 @@ it("lets an owner reset a session paused on a provider review", async () => {
       reason: "reset",
       commandSource: "test",
       operatorRoleActor: { kind: "system" },
-      workerPlacementContext: {},
     });
 
     expect(reset.ok ? undefined : reset.error.message).toBeUndefined();

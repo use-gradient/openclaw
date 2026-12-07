@@ -5,45 +5,22 @@ import {
   LegacyPluginSdkResourceHost,
   type LegacyPluginSdkReplyDispatch,
 } from "../plugins/legacy-sdk-resource-host.js";
-import { createIdleReplyDispatcher } from "../plugins/reply-dispatch.test-support.js";
 import { withPluginRuntimeGatewayRequestScope } from "../plugins/runtime/gateway-request-scope.js";
-import type { PluginHookReplyDispatchEvent } from "../plugins/types.js";
 import { createDeferredCore } from "../shared/deferred.js";
-import { tryDispatchAcpReplyHook } from "./acpx.js";
 import {
   dispatchReplyWithBufferedBlockDispatcher,
   dispatchReplyWithDispatcher,
 } from "./reply-dispatch-runtime.js";
 
 const result = { queuedFinal: false, counts: { tool: 0, block: 0, final: 1 } };
-const event: PluginHookReplyDispatchEvent = {
-  ctx: buildTestCtx({ SessionKey: "agent:test:dispatch-owner", Body: "hello" }),
-  sessionKey: "agent:test:dispatch-owner",
-  inboundAudio: false,
-  sessionTtsAuto: "off",
-  suppressUserDelivery: false,
-  shouldRouteToOriginating: false,
-  shouldSendToolSummaries: true,
-  shouldSendFullToolDetails: false,
-  sendPolicy: "allow",
-};
-const context = {
-  cfg: {},
-  dispatcher: createIdleReplyDispatcher(),
-  recordProcessed: () => {},
-  markIdle: () => {},
-};
 const providerParams = {
-  ctx: event.ctx,
+  ctx: buildTestCtx({ SessionKey: "agent:test:dispatch-owner", Body: "hello" }),
   cfg: {},
   dispatcherOptions: { deliver: async () => {} },
 };
 
 function makeOwner() {
   const reply = {
-    tryDispatchAcpReplyHook: vi.fn<LegacyPluginSdkReplyDispatch["tryDispatchAcpReplyHook"]>(
-      async () => ({ handled: true, ...result }),
-    ),
     dispatchReplyWithBufferedBlockDispatcher: vi.fn<
       LegacyPluginSdkReplyDispatch["dispatchReplyWithBufferedBlockDispatcher"]
     >(async () => result),
@@ -59,7 +36,6 @@ type SurfaceResult = Awaited<
 >;
 
 const surfaces: { name: string; call: () => Promise<SurfaceResult> }[] = [
-  { name: "ACP", call: () => tryDispatchAcpReplyHook(event, context) },
   { name: "buffered", call: () => dispatchReplyWithBufferedBlockDispatcher(providerParams) },
   { name: "plain", call: () => dispatchReplyWithDispatcher(providerParams) },
 ];
@@ -109,15 +85,15 @@ describe("SDK reply dispatch ownership", () => {
     }
   });
 
-  it("joins an admitted ACP operation and its provider descendant during close", async () => {
+  it("joins an admitted operation and its provider descendant during close", async () => {
     const { host, reply } = makeOwner();
     const resume = createDeferredCore();
-    reply.tryDispatchAcpReplyHook.mockImplementationOnce(async () => {
+    reply.dispatchReplyWithBufferedBlockDispatcher.mockImplementationOnce(async () => {
       await resume.promise;
       await dispatchReplyWithDispatcher(providerParams);
-      return { handled: true, ...result };
+      return result;
     });
-    const operation = host.run(() => tryDispatchAcpReplyHook(event, context));
+    const operation = host.run(() => dispatchReplyWithBufferedBlockDispatcher(providerParams));
     const closed = host.close();
     try {
       await expect(host.run(() => dispatchReplyWithDispatcher(providerParams))).rejects.toThrow(
@@ -125,7 +101,7 @@ describe("SDK reply dispatch ownership", () => {
       );
       expect(reply.dispatchReplyWithDispatcher).not.toHaveBeenCalled();
       resume.resolve();
-      await expect(operation).resolves.toEqual({ handled: true, ...result });
+      await expect(operation).resolves.toEqual(result);
       await closed;
       expect(reply.dispatchReplyWithDispatcher).toHaveBeenCalledExactlyOnceWith(providerParams);
     } finally {
@@ -138,11 +114,11 @@ describe("SDK reply dispatch ownership", () => {
     const { host, reply } = makeOwner();
     const resume = createDeferredCore();
     const failure = new Error("synthetic dispatch failure");
-    reply.tryDispatchAcpReplyHook.mockImplementationOnce(async () => {
+    reply.dispatchReplyWithBufferedBlockDispatcher.mockImplementationOnce(async () => {
       await resume.promise;
       throw failure;
     });
-    const operation = host.run(() => tryDispatchAcpReplyHook(event, context));
+    const operation = host.run(() => dispatchReplyWithBufferedBlockDispatcher(providerParams));
     const rejected = expect(operation).rejects.toBe(failure);
     const closed = host.close();
     resume.resolve();
@@ -155,20 +131,20 @@ describe("SDK reply dispatch ownership", () => {
     const resume = createDeferredCore();
     const releaseLateCall = createDeferredCore();
     let inherited: Promise<unknown> | undefined;
-    const body = vi.fn(async () => ({ handled: true, ...result }));
+    const body = vi.fn(async () => result);
     const unexpected = vi.fn(async () => undefined);
-    reply.tryDispatchAcpReplyHook.mockImplementationOnce(async () => {
+    reply.dispatchReplyWithBufferedBlockDispatcher.mockImplementationOnce(async () => {
       // Capture a descendant of the accepted operation, not just the ambient host.
       inherited = releaseLateCall.promise.then(() => host.trackSharedStateWork(unexpected));
       await resume.promise;
       return host.trackSharedStateWork(body);
     });
-    const operation = host.run(() => tryDispatchAcpReplyHook(event, context));
+    const operation = host.run(() => dispatchReplyWithBufferedBlockDispatcher(providerParams));
     const closed = host.close();
     try {
       expect(() => host.assertSharedStateAdmission()).toThrow("shared-state admission is closed");
       resume.resolve();
-      await expect(operation).resolves.toEqual({ handled: true, ...result });
+      await expect(operation).resolves.toEqual(result);
       await closed;
       expect(body).toHaveBeenCalledOnce();
       expect(inherited).toBeDefined();

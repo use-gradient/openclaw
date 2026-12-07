@@ -286,7 +286,6 @@ describe("session transcript runtime SDK", () => {
   it("resolves encoded memory hit keys by agent and opaque session id instead of transcript basename", async () => {
     const scope = await createScope("my-plugin:task/1");
     await upsertSessionEntryCore(scope, {
-      sessionFile: state.path("legacy-file-name.jsonl"),
       sessionId: scope.sessionId,
       updatedAt: 10,
     });

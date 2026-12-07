@@ -14,7 +14,6 @@ import type { ReplyDispatcher } from "../auto-reply/reply/reply-dispatcher.types
 import { loadSessionEntry, updateSessionEntry } from "../config/sessions/session-accessor.js";
 import { emitAgentEvent } from "../infra/agent-events.js";
 import * as gatewayActiveWork from "../infra/gateway-active-work.js";
-import { createSafeGatewayRestartPreflight } from "../infra/restart-coordinator.js";
 import {
   getActiveGatewayRootWorkCount,
   isGatewaySubordinateWorkAdmissionClosed,
@@ -797,14 +796,12 @@ describe("gateway server chat", () => {
             getCronRuns: () => 0,
             getBackgroundExecSessions: () => 0,
             getAgentRuns: () => 0,
-            getAcpRuns: () => 0,
             getMediaRuns: () => 0,
           };
           snapshotSpy.mockImplementationOnce((inspectors, options) =>
             createSnapshot({ ...inspectors, ...restartInspectors }, options),
           );
-          expect(createSafeGatewayRestartPreflight()).toMatchObject({
-            safe: false,
+          expect(gatewayActiveWork.createGatewayActiveWorkSnapshot()).toMatchObject({
             counts: { rootRequests: 1 },
           });
           releasePersistence.resolve();
@@ -817,7 +814,7 @@ describe("gateway server chat", () => {
           snapshotSpy.mockImplementationOnce((inspectors, options) =>
             createSnapshot({ ...inspectors, ...restartInspectors }, options),
           );
-          expect(createSafeGatewayRestartPreflight().safe).toBe(true);
+          expect(gatewayActiveWork.createGatewayActiveWorkSnapshot().counts.totalActive).toBe(0);
           return changed;
         } finally {
           rejectDispatch.resolve();

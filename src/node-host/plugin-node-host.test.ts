@@ -5,7 +5,6 @@ import { resetPluginRuntimeStateForTest } from "../plugins/runtime.js";
 import { getPluginRuntimeGatewayRequestScope } from "../plugins/runtime/gateway-request-scope.js";
 import { registerCommands } from "./node-host-command.fixture.test-support.js";
 import {
-  hasRegisteredNodeHostCommandActiveWork as hasActiveWork,
   invokeRegisteredNodeHostCommand as invoke,
   isRegisteredNodeHostCommandDuplex as isDuplex,
   listRegisteredNodeHostCapsAndCommands as listCommands,

@@ -2,7 +2,6 @@ import { once } from "node:events";
 import http from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
-import { WORKER_PUBLIC_INGRESS_PATH } from "../../packages/gateway-protocol/src/schema/worker-admission.js";
 import {
   clearRuntimeConfigSnapshot,
   setRuntimeConfigSnapshot,
@@ -40,10 +39,7 @@ await import("./server.js");
 afterEach(resetGatewayWorkAdmission);
 
 async function withUpgradeServer(
-  options: Pick<
-    Parameters<typeof attachGatewayUpgradeHandler>[0],
-    "workerIngressEnabled" | "isStartupPending"
-  >,
+  options: Pick<Parameters<typeof attachGatewayUpgradeHandler>[0], "isStartupPending">,
   run: (
     port: number,
     accepted: ReturnType<typeof vi.fn<(socket: WebSocket) => void>>,
@@ -154,32 +150,6 @@ async function requestUpgradeRejection(
 }
 
 describe("gateway pre-auth hardening", () => {
-  it("rejects unattributable proxy traffic on the public worker path", () =>
-    withUpgradeServer({ workerIngressEnabled: true }, async (port, accepted) => {
-      const response = await requestUpgradeRejection(port, WORKER_PUBLIC_INGRESS_PATH, {
-        "x-forwarded-for": "203.0.113.10",
-        "x-forwarded-proto": "https",
-        "x-forwarded-host": "gateway.example",
-      });
-      expect(response).toMatchObject({
-        status: 403,
-        body: expect.stringContaining("proxy_attribution_required"),
-      });
-      expect(accepted).not.toHaveBeenCalled();
-    }));
-
-  it.each([false, true])("rejects worker upgrades (suspended: %s)", (suspended) =>
-    withUpgradeServer({ workerIngressEnabled: suspended }, (port) =>
-      withSuspension(suspended || undefined, () =>
-        expectUnavailable(
-          port,
-          suspended ? "Worker websocket admission closed" : "Worker websocket ingress unavailable",
-          WORKER_PUBLIC_INGRESS_PATH,
-        ),
-      ),
-    ),
-  );
-
   it.each([false, true])("gates core upgrades by suspension readiness (prepared: %s)", (prepared) =>
     withGateway(async (harness) => {
       if (prepared) {
@@ -221,18 +191,13 @@ describe("gateway pre-auth hardening", () => {
 
   it("opens only the startup generation core preauth transport during restart drain", () =>
     withUpgradeServer(
-      { isStartupPending: () => true, workerIngressEnabled: true },
+      { isStartupPending: () => true },
       async (port) => {
         markGatewayRestartDraining();
         const ws = new WebSocket(`ws://127.0.0.1:${port}`);
         const challenge = readConnectChallengeNonce(ws);
         try {
           await expect(challenge).resolves.toBe("startup-preauth");
-          await expectUnavailable(
-            port,
-            "Worker websocket admission closed",
-            WORKER_PUBLIC_INGRESS_PATH,
-          );
         } finally {
           await closeSocket(ws);
         }

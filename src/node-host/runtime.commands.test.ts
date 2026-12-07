@@ -68,7 +68,6 @@ it("publishes only selected commands and rejects hidden invokes without starting
     caps: ["fixture-catalog"],
     commands: ["fixture.list", "fixture.read"],
   });
-  expect(prepared.workerHostingEnabled).toBe(false);
   expect(prepared.initialInventory).toEqual({ skills: null, pluginTools: [] });
   const request = vi.fn(async () => ({}));
   const connection = startNodeHostConnection({

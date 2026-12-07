@@ -347,25 +347,6 @@ describe("createGatewayRequestContext", () => {
     expect(context.getDeferredChannelReloads?.()).toEqual([]);
   });
 
-  it("publishes worker services through the kernel bridge", () => {
-    const workerPlacementDiskSpaceReader = { read: vi.fn(), version: vi.fn(() => 1) };
-    const repositoryWorkspaceMutationService = { mutate: vi.fn(), fork: vi.fn() };
-    const context = createGatewayRequestContext(
-      makeContextParams({
-        workerPlacementRuntime: {
-          diskSpace: workerPlacementDiskSpaceReader,
-          runnerAvailability: undefined,
-          repositoryWorkspaceMutationService,
-        },
-      }),
-    );
-
-    expect(context.workerPlacementDiskSpaceReader).toBe(workerPlacementDiskSpaceReader);
-    expect(context.workerRepositoryWorkspaceMutationService).toBe(
-      repositoryWorkspaceMutationService,
-    );
-  });
-
   it("does not treat scoped CLI or backend callers as approval delivery routes", () => {
     const clients = new Set([
       makeGatewayClient({

@@ -320,14 +320,12 @@ describe("plugin registry runtime session ownership", () => {
       mixed: "agent:main:harness:codex:mixed-owner",
     };
     const lock = { agentHarnessId: "codex", modelSelectionLocked: true as const };
-    const reserved = sessionEntry("reserved-session", {
-      ...lock,
-      sessionFile: formatSqliteSessionFileMarker({
-        agentId: "main",
-        sessionId: "reserved-session",
-        storePath: "/tmp/sessions.json",
-      }),
+    const reservedSessionFile = formatSqliteSessionFileMarker({
+      agentId: "main",
+      sessionId: "reserved-session",
+      storePath: "/tmp/sessions.json",
     });
+    const reserved = sessionEntry("reserved-session", lock);
     const ordinary = sessionEntry("ordinary-session");
     const locked = sessionEntry("locked-ordinary-session", lock);
     const legacy = sessionEntry("legacy-prefixed-session", { agentHarnessId: "legacy-runtime" });
@@ -454,12 +452,12 @@ describe("plugin registry runtime session ownership", () => {
     for (const params of [
       {},
       { sessionKey: undefined },
-      { sessionId: undefined, sessionKey: undefined, sessionFile: reserved.sessionFile },
+      { sessionId: undefined, sessionKey: undefined, sessionFile: reservedSessionFile },
       { sessionId: undefined, sessionKey: undefined, sessionFile: key.alias },
       {
         sessionId: ordinary.sessionId,
         sessionKey: key.ordinary,
-        sessionFile: reserved.sessionFile,
+        sessionFile: reservedSessionFile,
       },
     ]) {
       await rejectedByOwner(run(other, params));
@@ -469,7 +467,7 @@ describe("plugin registry runtime session ownership", () => {
     const conflictingTarget = {
       agentId: "main",
       ...ordinaryIdentity,
-      sessionFile: reserved.sessionFile,
+      sessionFile: reservedSessionFile,
       sessionTarget: {
         ...sessionStore,
         ...ordinaryIdentity,

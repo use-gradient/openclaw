@@ -1,13 +1,10 @@
-import fs from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ErrorCodes } from "../../packages/gateway-protocol/src/index.js";
 import { resolveSessionStorePathCore, type SessionEntry } from "../config/sessions.js";
 import { replaceSessionEntry } from "../config/sessions/session-accessor.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { openOpenClawStateDatabase } from "../state/openclaw-state-db.js";
 import { withStateDirEnv as withRawStateDirEnv } from "../test-helpers/state-dir-env.js";
-import { withEnvAsync } from "../test-utils/env.js";
 import { fixedStoreOwnershipConfig } from "./server-methods/sessions-fixed-store.test-support.js";
 import { createSessionRowProjection, type SessionRowProjection } from "./session-row-projection.js";
 import {
@@ -187,105 +184,6 @@ describe("resolveSessionKeyFromResolveParams store canonicalization", () => {
       await expectInvalid(cfg, { sessionId: "sess-discovered-main" }, deletedMainError);
       await expectInvalid(cfg, { label: "discovered-main" }, deletedMainError);
     });
-  });
-
-  it.each([
-    {
-      name: "ordinary reads leave lifecycle-bound legacy ACP metadata unavailable",
-      repair: false,
-    },
-    { name: "Doctor repairs ACP keys after session rows are canonical", repair: true },
-  ])("$name", async ({ repair }) => {
-    await withStateDirEnv(
-      "openclaw-sessions-resolve-acp-harness-partial-",
-      async ({ tempRoot, stateDir }) => {
-        const cfg: OpenClawConfig = {
-          agents: { entries: { main: {} } },
-          plugins: { enabled: false },
-        };
-        const acpKey = "agent:claude:acp:44444444-4444-4444-8444-444444444444";
-        const legacyAcpKey = "agent:CLAUDE:acp:44444444-4444-4444-8444-444444444444";
-        const claudeStorePath = resolveSessionStorePathCore(cfg.session?.store, {
-          agentId: "claude",
-        });
-        await seedSessionStore(claudeStorePath, {
-          [acpKey]: {
-            sessionId: "sess-acp-harness-partial",
-            lifecycleRevision: "revision-acp-harness-partial",
-            label: "claude-delegate-partial",
-            updatedAt: Date.now(),
-          },
-        });
-        writeAcpSessionMetaForMigration({
-          sessionKey: legacyAcpKey,
-          lifecycleRevision: "revision-acp-harness-partial",
-          meta: {
-            backend: "acpx",
-            agent: "claude",
-            runtimeSessionName: legacyAcpKey,
-            mode: "oneshot",
-            state: "idle",
-            lastActivityAt: Date.now(),
-          },
-        });
-        const readRows = () =>
-          openOpenClawStateDatabase()
-            .db.prepare("SELECT * FROM acp_sessions ORDER BY session_key")
-            .all();
-        const before = readRows();
-        expect(before).toMatchObject([{ session_key: legacyAcpKey }]);
-
-        if (repair) {
-          await expect(fs.access(claudeStorePath)).rejects.toMatchObject({ code: "ENOENT" });
-          await withEnvAsync(
-            {
-              HOME: tempRoot,
-              USERPROFILE: tempRoot,
-              OPENCLAW_HOME: tempRoot,
-              OPENCLAW_CONFIG_PATH: path.join(stateDir, "openclaw.json"),
-              OPENCLAW_DISABLE_BUNDLED_PLUGINS: "1",
-            },
-            async () => {
-              const { noteSessionTranscriptHealth } =
-                await import("../commands/doctor-session-transcripts.js");
-              await noteSessionTranscriptHealth({ cfg, env: process.env, shouldRepair: false });
-              expect(readRows()).toEqual(before);
-              await noteSessionTranscriptHealth({ cfg, env: process.env, shouldRepair: true });
-              const repaired = readRows();
-              expect(repaired).toEqual([
-                {
-                  ...before[0],
-                  session_key: buildAcpDatabaseSessionKey(acpKey, "claude"),
-                },
-              ]);
-              await noteSessionTranscriptHealth({ cfg, env: process.env, shouldRepair: true });
-              expect(readRows()).toEqual(repaired);
-            },
-          );
-        }
-
-        for (const selector of [
-          { key: acpKey },
-          { sessionId: "sess-acp-harness-partial" },
-          { label: "claude-delegate-partial" },
-        ]) {
-          await expect(resolve(cfg, selector)).resolves.toEqual(
-            repair
-              ? resolved(acpKey, "claude")
-              : {
-                  ok: false,
-                  error: {
-                    code: ErrorCodes.INVALID_REQUEST,
-                    message: 'Agent "claude" no longer exists in configuration',
-                  },
-                },
-          );
-          if (!repair) {
-            expect(readRows()).toEqual(before);
-          }
-        }
-      },
-    );
   });
 
   it("rejects an explicit listed deleted main key instead of remapping to the live default main", async () => {

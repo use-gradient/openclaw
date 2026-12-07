@@ -64,7 +64,8 @@ const voiceMocks = vi.hoisted(() => ({
   resolveConfiguredRealtimeVoiceProviderAsync: vi.fn(),
   consultRealtimeVoiceAgent: vi.fn(),
   executionReady: vi.fn<() => Promise<void>>(),
-  runEmbeddedAgent: vi.fn<typeof import("../../../agents/embedded-agent.js").runEmbeddedAgent>(),
+  runAgentAttempt:
+    vi.fn<typeof import("../../../agents/command/attempt-execution.js").runAgentAttempt>(),
 }));
 
 // mock-isolation: Keep provider registration and credential state outside handler tests.
@@ -85,8 +86,8 @@ vi.mock("../../../plugins/runtime/index.js", async () => {
   const { createRuntimeAgent } = await import("../../../plugins/runtime/runtime-agent.js");
   return { createPluginRuntime: () => ({ agent: createRuntimeAgent() }) };
 });
-vi.mock("../../../agents/embedded-agent.js", () => ({
-  runEmbeddedAgent: voiceMocks.runEmbeddedAgent,
+vi.mock("../../../agents/command/attempt-execution.runtime.js", () => ({
+  runAgentAttempt: voiceMocks.runAgentAttempt,
 }));
 vi.mock("../../../shared/lazy-runtime.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../shared/lazy-runtime.js")>();
@@ -194,15 +195,15 @@ async function createBrowserConsult(publicOnly = false) {
   voiceMocks.consultRealtimeVoiceAgent.mockImplementation(
     actual.consultRealtimeVoiceAgentInSessionRuntime,
   );
-  voiceMocks.runEmbeddedAgent.mockImplementation(async (params) => {
-    params.abortSignal?.throwIfAborted();
+  voiceMocks.runAgentAttempt.mockImplementation(async (params) => {
+    params.opts.abortSignal?.throwIfAborted();
     return await enqueueCommandInLane(
       "talk-admission-test",
       async () => ({
         payloads: [{ text: "fixture status" }],
         meta: { durationMs: 0 },
       }),
-      { abortSignal: params.abortSignal },
+      { abortSignal: params.opts.abortSignal },
     );
   });
   const fixture = browserFixture(publicOnly);
@@ -446,7 +447,7 @@ it("releases accepted work when agent runtime loading fails", async () => {
     resource.runInAsyncScope(() => consult({ prompt: "Return the fixture status" })),
   ).rejects.toThrow("Synthetic runtime load failure");
 
-  expect(voiceMocks.runEmbeddedAgent).not.toHaveBeenCalled();
+  expect(voiceMocks.runAgentAttempt).not.toHaveBeenCalled();
   expect(rpcSourceTesting.size).toBe(0);
   expect(getSessionControllerWorkCount()).toBe(0);
   expect(getActiveGatewayRootWorkCount()).toBe(0);
@@ -457,8 +458,8 @@ it("keeps an accepted consult admitted through offer completion and suspension",
 }) => {
   const { consult } = await createBrowserConsult();
   const gate = createEnteredGate();
-  const enqueue = voiceMocks.runEmbeddedAgent.getMockImplementation()!;
-  voiceMocks.runEmbeddedAgent.mockImplementationOnce(async (params) => {
+  const enqueue = voiceMocks.runAgentAttempt.getMockImplementation()!;
+  voiceMocks.runAgentAttempt.mockImplementationOnce(async (params) => {
     expect(getSessionControllerWorkCount()).toBe(1);
     expect(resolveClientVoiceRunBinding(params.runId)).toMatchObject({
       agentId: "main",
@@ -479,11 +480,11 @@ it("keeps an accepted consult admitted through offer completion and suspension",
         awaitGateBeforeSettlement(
           gate.entered,
           work,
-          "Talk consult settled before entering the embedded run",
+          "Talk consult settled before entering the agent attempt",
         ),
         signal,
       );
-      expect(voiceMocks.runEmbeddedAgent).toHaveBeenCalledOnce();
+      expect(voiceMocks.runAgentAttempt).toHaveBeenCalledOnce();
     });
     expect(getSessionControllerWorkCount()).toBe(1);
     suspension = tryBeginGatewaySuspendAdmission(() => {});
@@ -491,7 +492,7 @@ it("keeps an accepted consult admitted through offer completion and suspension",
     gate.release();
     await expect(work).resolves.toEqual({ text: "fixture status" });
     expect(getSessionControllerWorkCount()).toBe(0);
-    const [run] = voiceMocks.runEmbeddedAgent.mock.calls[0]!;
+    const [run] = voiceMocks.runAgentAttempt.mock.calls[0]!;
     expect(resolveClientVoiceRunBinding(run.runId)).toBeUndefined();
   } finally {
     gate.release();
@@ -515,7 +516,7 @@ it.each(["suspend", "restart-signal", "restart-drain"] as const)(
     await expect(
       resource.runInAsyncScope(() => consult({ prompt: "Must not start" })),
     ).rejects.toThrow(GatewayDrainingError);
-    expect(voiceMocks.runEmbeddedAgent).not.toHaveBeenCalled();
+    expect(voiceMocks.runAgentAttempt).not.toHaveBeenCalled();
     expect(getSessionControllerWorkCount()).toBe(0);
   },
 );
@@ -564,10 +565,10 @@ it.each([
     voiceMocks.executionReady.mockImplementationOnce(gate.wait);
     const { consult, clients, client, context, cancelBrowserSession } =
       await createBrowserConsult(publicOnly);
-    const execute = voiceMocks.runEmbeddedAgent.getMockImplementation()!;
+    const execute = voiceMocks.runAgentAttempt.getMockImplementation()!;
     let claimedInput: unknown;
     let registeredInput: unknown;
-    voiceMocks.runEmbeddedAgent.mockImplementationOnce(async (params) => {
+    voiceMocks.runAgentAttempt.mockImplementationOnce(async (params) => {
       claimedInput = getCurrentSessionControllerClaim()?.inputs[0];
       return await execute(params);
     });
@@ -581,7 +582,7 @@ it.each([
       expect(rpcSourceTesting.size).toBe(1);
       registeredInput = [...rpcSourceTesting.values()][0]?.input;
       expect(registeredInput).toBeDefined();
-      expect(voiceMocks.runEmbeddedAgent).not.toHaveBeenCalled();
+      expect(voiceMocks.runAgentAttempt).not.toHaveBeenCalled();
       if (ending === "close") {
         expectOk(await invokeClient("close", { sessionKey, voiceSessionId: ownedVoiceSessionId }));
       } else {
@@ -594,7 +595,7 @@ it.each([
     }
     expect(await settled).toEqual({ result: { text: "fixture status" } });
     expect(claimedInput).toBe(registeredInput);
-    expect(voiceMocks.runEmbeddedAgent).toHaveBeenCalledOnce();
+    expect(voiceMocks.runAgentAttempt).toHaveBeenCalledOnce();
     expect(rpcSourceTesting.size).toBe(0);
     expect(cancelBrowserSession).toHaveBeenCalledTimes(publicOnly ? 0 : 1);
     await closeVoice(client.connId);

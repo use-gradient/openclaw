@@ -154,15 +154,6 @@ test("ordinary fact changes keep warm wire rows across three real sockets", asyn
 
   const loaded = await loadGatewaySessionEntryReadOnlyAsync(key, { agentId: "main" });
   assert(loaded.entry, "Expected durable session");
-  const placement = kernel.workerEnvironmentStartup?.placementStore;
-  assert(placement, "Expected placement owner");
-  await placement.startDispatch({ ...target, sessionId: loaded.entry.sessionId });
-  emitSessionsChanged(
-    context,
-    { ...target, reason: "placement" },
-    { accessChanged: false, rowScope: "runtime" },
-  );
-  await drain();
   const patch = async (changes: (entry: SessionEntry) => Partial<SessionEntry>) => {
     const current = await loadGatewaySessionEntryReadOnlyAsync(key, { agentId: "main" });
     assert(current.entry, "Expected durable session");
@@ -253,7 +244,6 @@ test("ordinary fact changes keep warm wire rows across three real sockets", asyn
       "session.message",
       "end",
       "agent.input.settled",
-      "placement",
       "patch",
       "activity-summary",
       "participants",

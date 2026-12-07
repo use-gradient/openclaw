@@ -45,9 +45,6 @@ afterEach(() => {
 });
 
 it.each([
-  { state: "postgres", agent: "postgres", warmed: [] },
-  { state: "postgres", agent: "sqlite", warmed: ["agent"] },
-  { state: "sqlite", agent: "postgres", warmed: ["state"] },
   { state: "sqlite", agent: "sqlite", warmed: ["state", "agent"] },
   { state: "sqlite", agent: "sqlite", warmed: [], pressure: "before" },
   { state: "sqlite", agent: "sqlite", warmed: ["state"], pressure: "during" },
@@ -104,10 +101,6 @@ it.each([
             },
           },
         }),
-        postgres: {
-          connection: "postgresql://localhost/page_cache_test",
-          schemaPrefix: "page_cache_test",
-        },
       },
       () =>
         warmGatewayDatabasePageCache({

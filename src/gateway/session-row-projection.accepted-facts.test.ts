@@ -1,15 +1,12 @@
 import { renameSync } from "node:fs";
 import { performance } from "node:perf_hooks";
-import { StatementSync } from "node:sqlite";
-import { afterEach, expect, it, onTestFinished, vi } from "vitest";
-import { observeSqliteReadSql } from "../../test/helpers/sqlite-statement-execution-counter.js";
+import { afterEach, expect, it, vi } from "vitest";
 import {
   clearSubagentRunsReadCacheForTest,
   getSubagentSessionListReadSnapshotIdentity,
   prepareSubagentSessionListReadCache,
 } from "../agents/subagents/registry/subagent-registry-state.js";
 import { SqliteBoardStore } from "../boards/sqlite-board-store.js";
-import { getRuntimeConfig } from "../config/config.js";
 import { setRuntimeConfigSnapshot } from "../config/runtime-snapshot.js";
 import { ACTIVITY_SUMMARY_FORMAT_REVISION } from "../config/sessions/activity-summary.js";
 import { resolveSessionStorePathCore } from "../config/sessions/paths.js";
@@ -22,7 +19,7 @@ import {
 import { applySessionEntryExactReplacements } from "../config/sessions/session-accessor.sqlite-replacement-projection.js";
 import type { SessionRowDatabaseFacts } from "../config/sessions/session-row-facts.types.js";
 import { removeSessionMember } from "../config/sessions/session-sharing-store.native.js";
-import type { InternalSessionEntry, SessionAcpMeta } from "../config/sessions/types.js";
+import type { InternalSessionEntry } from "../config/sessions/types.js";
 import { clearAgentRunContext, registerAgentRunContext } from "../infra/agent-run-registry.js";
 import { sessionChanges } from "../sessions/session-row-changes.js";
 import { emitSessionTranscriptUpdate } from "../sessions/transcript-events.js";
@@ -40,8 +37,6 @@ import {
   requestContext,
 } from "./server-methods/sessions-read-cache.test-support.js";
 import { setSessionActivitySummaryState } from "./session-activity-summary-state.js";
-import { persistGatewaySessionLifecycleEvent } from "./session-lifecycle-state.js";
-import { defaultPersistDigest } from "./session-observer-model.js";
 import * as projectionWork from "./session-projection-work.js";
 import * as databaseFactsRead from "./session-row-database-facts.js";
 import { withReadySessionRows } from "./session-row-prepared-read.js";
@@ -50,11 +45,7 @@ import { isColdArchivedSessionRow } from "./session-row-projection-archive.js";
 import { ready } from "./session-row-projection-record.js";
 import { withAcceptedSuffix } from "./session-row-projection.accepted-facts.test-support.js";
 import { watchRowFacts } from "./session-row-projection.read-fixture.test-support.js";
-import {
-  acpProjectionMeta,
-  withSessionRowProjectionState,
-} from "./session-row-projection.test-support.js";
-import { prepareSessionMutationFacts } from "./session-sharing-preparation.js";
+import { withSessionRowProjectionState } from "./session-row-projection.test-support.js";
 import * as rowInputs from "./session-utils-row.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -169,134 +160,6 @@ it("refreshes activity state independently of queued materialization and categor
       setSessionActivitySummaryState(target, owner);
     }
   });
-});
-
-it.each([
-  "ACP publication",
-  "lifecycle reset",
-  "worker legacy reset",
-  "lifecycle adapter",
-  "observer adapter",
-  "transcript publication",
-] as const)("carries complete accepted ACP facts across a yield: %s", async (change) => {
-  const initial = acpProjectionMeta("accepted-acp-backend", "accepted-1");
-  await withAcceptedSuffix(
-    async ({ projection, suffix, scope, query, entry, reads, resume }) => {
-      const sharing =
-        change === "lifecycle adapter" || change === "observer adapter"
-          ? await prepareSessionMutationFacts({ cfg: getRuntimeConfig(), ...scope })
-          : undefined;
-      if (sharing) {
-        onTestFinished(sharing.release);
-      }
-      const metadataReads = vi.spyOn(stateReads, "executeExistingOpenClawStateRead");
-      let expected: SessionAcpMeta | null = initial;
-      const workerReceipt =
-        change === "worker legacy reset" ||
-        change === "lifecycle adapter" ||
-        change === "observer adapter";
-      const retainsFacts = workerReceipt || change === "transcript publication";
-      if (change === "ACP publication") {
-        expected = { ...initial, backend: "current-acp-backend", lastActivityAt: 2 };
-        // Only the shared ACP row changes; agent entry and lifecycle stay fixed.
-        seedCanonicalAcpSessionMeta({
-          sessionKey: query.key,
-          lifecycleRevision: entry.lifecycleRevision,
-          meta: expected,
-        });
-      } else if (change === "lifecycle reset") {
-        replaceSessionEntrySync(scope, { ...entry, lifecycleRevision: "replacement" });
-        expected = null;
-      } else if (change === "transcript publication") {
-        await writeTranscript(
-          { ...scope, sessionId: entry.sessionId, storePath: suffix.storeTarget.storePath },
-          "assistant",
-          "New transcript content",
-          { touchSessionEntry: false },
-        );
-      } else if (change === "lifecycle adapter") {
-        await persistGatewaySessionLifecycleEvent({
-          ...scope,
-          event: {
-            sessionId: entry.sessionId,
-            runId: "receipt-run",
-            ts: 3,
-            data: { phase: "start" },
-          },
-        });
-      } else if (change === "observer adapter") {
-        expect(
-          await defaultPersistDigest({
-            ...scope,
-            storePath: suffix.storeTarget.storePath,
-            sessionId: entry.sessionId,
-            digest: {
-              sessionKey: scope.sessionKey,
-              sessionId: entry.sessionId,
-              lifecycleRevision: entry.lifecycleRevision,
-              runId: "receipt-run",
-              revision: 1,
-              updatedAt: 3,
-              headline: "Checking receipt",
-              health: "on-track",
-            },
-          }),
-        ).toBe(true);
-      } else {
-        await applySessionEntryExactReplacements({
-          agentId: scope.agentId,
-          storePath: suffix.storeTarget.storePath,
-          sessionKeys: [scope.sessionKey],
-          update: ([row]) => ({
-            result: undefined,
-            replacements: [
-              {
-                sessionKey: scope.sessionKey,
-                entry: {
-                  ...row!.entry,
-                  label: "receipt",
-                  sessionStartedAt: 2,
-                },
-              },
-            ],
-          }),
-        });
-        expected = null;
-      }
-      if (sharing) {
-        expect(sharing.readCurrent(getRuntimeConfig()).target?.entry).toMatchObject({
-          sessionId: entry.sessionId,
-          lifecycleRevision: entry.lifecycleRevision,
-        });
-        sharing.release();
-      }
-      expect(suffix.pendingDatabaseFacts).toBeUndefined();
-      const hostReads = observeSqliteReadSql(StatementSync.prototype);
-      try {
-        await resume();
-        const row = projection.snapshot(query).row;
-        expect(reads).toHaveLength(retainsFacts ? 1 : 2);
-        expect(sharedFactReads(metadataReads)).toHaveLength(0);
-        expect(row?.runtimeSelectionLocked).toBe(expected !== null);
-        if (expected) {
-          expect(row?.agentRuntime).toMatchObject({
-            id: expected.backend,
-            source: "session-key",
-          });
-        }
-        expect(projection.describe(query)?.materialized.source.thinkingProjection.acpMeta).toEqual(
-          expected ?? undefined,
-        );
-        expect(hostReads.queries.filter((sql) => sql.includes("acp_sessions"))).toEqual([]);
-      } finally {
-        hostReads.restore();
-      }
-    },
-    {
-      acpMeta: initial,
-      ...(change === "worker legacy reset" ? { legacyAcp: true } : {}),
-    },
-  );
 });
 
 it.each(["projection retirement", "ACP read failure"] as const)(
@@ -652,81 +515,71 @@ it("lets keyed reads supersede accepted archive facts after a same-generation pu
 });
 
 it("replaces accepted entry, board, and watermark facts through a worker receipt", async () => {
-  const acp = acpProjectionMeta("receipt-backend", "receipt-session");
-  await withAcceptedSuffix(
-    async ({ projection, suffix, scope, query, entry, reads, resume }) => {
-      const sharedReads = vi.spyOn(stateReads, "executeExistingOpenClawStateRead");
-      expect(suffix.pendingDatabaseFacts?.hasBoard).toBe(false);
-      await putBoard(query.key, "<p>current</p>");
-      await writeTranscript(
-        { ...scope, sessionId: entry.sessionId },
-        "user",
-        "Current transcript",
-        {
-          config: projection.state.cfg,
-          touchSessionEntry: false,
-          updateMode: "none",
-        },
-      );
-      const watermark = readSessionTranscriptWatermark({ ...scope, sessionId: entry.sessionId });
-      const committedEntry: InternalSessionEntry = {
-        ...entry,
-        label: "committed value",
-        activitySummary: activitySummary(entry.sessionId, "Current summary", watermark, 3, {
-          lifecycleRevision: entry.lifecycleRevision,
-        }),
-      };
-      await applySessionEntryExactReplacements({
-        agentId: scope.agentId,
-        storePath: suffix.storeTarget.storePath,
-        sessionKeys: [scope.sessionKey],
-        update: () => ({
-          result: undefined,
-          replacements: [{ sessionKey: scope.sessionKey, entry: committedEntry }],
-        }),
-      });
-      await resume();
-      expect(reads).toHaveLength(1);
-      expect(projection.describe(query)?.retainedDatabaseFacts).toMatchObject({
-        sessionKey: query.key,
-        entry: expect.objectContaining({ label: "committed value" }),
-        hasBoard: true,
-        activitySummaryWatermark: watermark,
-      });
-      expect(projection.describe(query)?.hasBoard).toBe(true);
-      expect(projection.snapshot(query).row).toMatchObject({
-        label: "committed value",
-        activitySummary: { text: "Current summary", state: "current" },
-      });
-      const transcriptScope = { ...scope, sessionId: entry.sessionId };
-      emitSessionTranscriptUpdate({ target: transcriptScope });
-      await projection.ensureMaterialized();
-      expect(projection.snapshot(query).row?.activitySummary?.state).toBe("current");
-      expect(projection.describe(query)?.pendingDatabaseFacts).toBeUndefined();
-      await writeTranscript(transcriptScope, "assistant", "Transcript-only update", {
-        touchSessionEntry: false,
-      });
-      await projection.ensureMaterialized();
-      expect(projection.snapshot(query).row?.activitySummary?.state).toBe("stale");
-      expect(projection.describe(query)?.retainedDatabaseFacts).toMatchObject({
-        hasBoard: true,
-        acpMeta: acp,
-        activitySummaryWatermark: readSessionTranscriptWatermark(transcriptScope),
-      });
-      expect(reads).toHaveLength(1);
-      expect(sharedFactReads(sharedReads)).toEqual([]);
-      await writeTranscript(transcriptScope, "assistant", "Combined entry and transcript");
-      await projection.ensureMaterialized();
-      expect(projection.snapshot(query).row?.activitySummary?.state).toBe("stale");
-      expect(projection.describe(query)?.retainedDatabaseFacts).toMatchObject({
-        hasBoard: true,
-        activitySummaryWatermark: readSessionTranscriptWatermark(transcriptScope),
-      });
-      expect(reads).toHaveLength(1);
-      expect(sharedFactReads(sharedReads)).toEqual([]);
-    },
-    { acpMeta: acp },
-  );
+  await withAcceptedSuffix(async ({ projection, suffix, scope, query, entry, reads, resume }) => {
+    const sharedReads = vi.spyOn(stateReads, "executeExistingOpenClawStateRead");
+    expect(suffix.pendingDatabaseFacts?.hasBoard).toBe(false);
+    await putBoard(query.key, "<p>current</p>");
+    await writeTranscript({ ...scope, sessionId: entry.sessionId }, "user", "Current transcript", {
+      config: projection.state.cfg,
+      touchSessionEntry: false,
+      updateMode: "none",
+    });
+    const watermark = readSessionTranscriptWatermark({ ...scope, sessionId: entry.sessionId });
+    const committedEntry: InternalSessionEntry = {
+      ...entry,
+      label: "committed value",
+      activitySummary: activitySummary(entry.sessionId, "Current summary", watermark, 3, {
+        lifecycleRevision: entry.lifecycleRevision,
+      }),
+    };
+    await applySessionEntryExactReplacements({
+      agentId: scope.agentId,
+      storePath: suffix.storeTarget.storePath,
+      sessionKeys: [scope.sessionKey],
+      update: () => ({
+        result: undefined,
+        replacements: [{ sessionKey: scope.sessionKey, entry: committedEntry }],
+      }),
+    });
+    await resume();
+    expect(reads).toHaveLength(1);
+    expect(projection.describe(query)?.retainedDatabaseFacts).toMatchObject({
+      sessionKey: query.key,
+      entry: expect.objectContaining({ label: "committed value" }),
+      hasBoard: true,
+      activitySummaryWatermark: watermark,
+    });
+    expect(projection.describe(query)?.hasBoard).toBe(true);
+    expect(projection.snapshot(query).row).toMatchObject({
+      label: "committed value",
+      activitySummary: { text: "Current summary", state: "current" },
+    });
+    const transcriptScope = { ...scope, sessionId: entry.sessionId };
+    emitSessionTranscriptUpdate({ target: transcriptScope });
+    await projection.ensureMaterialized();
+    expect(projection.snapshot(query).row?.activitySummary?.state).toBe("current");
+    expect(projection.describe(query)?.pendingDatabaseFacts).toBeUndefined();
+    await writeTranscript(transcriptScope, "assistant", "Transcript-only update", {
+      touchSessionEntry: false,
+    });
+    await projection.ensureMaterialized();
+    expect(projection.snapshot(query).row?.activitySummary?.state).toBe("stale");
+    expect(projection.describe(query)?.retainedDatabaseFacts).toMatchObject({
+      hasBoard: true,
+      activitySummaryWatermark: readSessionTranscriptWatermark(transcriptScope),
+    });
+    expect(reads).toHaveLength(1);
+    expect(sharedFactReads(sharedReads)).toEqual([]);
+    await writeTranscript(transcriptScope, "assistant", "Combined entry and transcript");
+    await projection.ensureMaterialized();
+    expect(projection.snapshot(query).row?.activitySummary?.state).toBe("stale");
+    expect(projection.describe(query)?.retainedDatabaseFacts).toMatchObject({
+      hasBoard: true,
+      activitySummaryWatermark: readSessionTranscriptWatermark(transcriptScope),
+    });
+    expect(reads).toHaveLength(1);
+    expect(sharedFactReads(sharedReads)).toEqual([]);
+  });
 });
 
 it("discards invalidated presentation facts after custody release", async () => {

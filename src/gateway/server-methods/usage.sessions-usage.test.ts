@@ -739,7 +739,6 @@ it("does not resolve specific usage keys through out-of-scope sessionId matches"
       {
         "agent:main:shared": {
           sessionId: "shared",
-          sessionFile: "shared.jsonl",
           label: "Main shared",
           updatedAt: 999,
         },
@@ -971,10 +970,9 @@ it("prefers the deterministic store key when duplicate sessionIds exist", async 
   const preferredKey = "agent:opus:acp:run-dup";
   projectionFixture = createUsageSessionStoreFixture(
     {
-      [preferredKey]: { sessionId: "run-dup", sessionFile: "run-dup.jsonl", updatedAt: 1_000 },
+      [preferredKey]: { sessionId: "run-dup", updatedAt: 1_000 },
       "agent:other:main": {
         sessionId: "run-dup",
-        sessionFile: "run-dup.jsonl",
         updatedAt: 2_000,
       },
     },

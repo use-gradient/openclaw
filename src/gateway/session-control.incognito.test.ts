@@ -1,31 +1,23 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { awaitGateBeforeSettlement } from "../../test/helpers/promise.js";
 import "../test-utils/prepare-compiled-subprocesses.js";
 import { observeHostDataSql } from "../../test/helpers/sqlite-statement-execution-counter.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import { resetPreparedModelRuntimeSnapshotsForTest } from "../agents/prepared-model-runtime.test-support.js";
 import {
   clearRuntimeConfigSnapshot,
   setRuntimeConfigSnapshot,
 } from "../config/runtime-snapshot.js";
-import { loadSessionEntry, upsertSessionEntryCore } from "../config/sessions/session-accessor.js";
-import { patchSessionEntryCore } from "../config/sessions/session-accessor.sqlite-entry.js";
+import { upsertSessionEntryCore } from "../config/sessions/session-accessor.js";
 import { memorySessionActorOwners } from "../config/sessions/session-actor-memory-owner.js";
 import { withSessionActorStorage } from "../config/sessions/session-actor-storage-acquisition.js";
 import * as sessionMetadataWrites from "../config/sessions/session-metadata-write.async.js";
 import { prepareSessionSourceAuthority } from "../config/sessions/session-source-authority.js";
 import type { SessionEntry } from "../config/sessions/types.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { createDeferredCore } from "../shared/deferred.js";
 import { closeOpenClawAgentDatabasesAsync } from "../state/openclaw-agent-db-lifecycle.js";
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../state/openclaw-agent-db.paths.js";
 import { ensureProfileForEmail } from "../state/user-profiles.js";
-import {
-  createGatewaySchedulerClock,
-  createTestGatewayScheduler,
-} from "../test-utils/gateway-scheduler-clock.js";
 import { chatRpc } from "./server-methods/chat-rpc-fixture.test-support.js";
 import * as chatSend from "./server-methods/chat-send-handler.js";
 import { flushPendingSessionsChangedEvents } from "./server-methods/session-change-event.js";
@@ -43,24 +35,8 @@ import type {
   RespondFn,
   SessionMutationAuthorization,
 } from "./server-methods/types.js";
-import { defaultSessionCompanionContextReader } from "./session-companion-context.js";
-import { sessionCompanionHandlers } from "./session-companion-rpc.js";
-import {
-  companionRuntimeConfig,
-  observeCompanionCleanup,
-  publishCompanionRuntime,
-  readCompanionSeed,
-} from "./session-companion-runtime.test-support.js";
-import { createSessionCompanion } from "./session-companion.js";
 import { resolveSessionMutationAuthorization } from "./session-sharing.js";
 import { sharingPolicyClient } from "./session-sharing.test-utils.js";
-const runLoop = vi.hoisted(() =>
-  vi.fn<(typeof import("../agents/run-shared/run-loop.js"))["runPreparedEmbeddedLoop"]>(),
-);
-// mock-isolation: Retain native companion/session preparation; stop before provider I/O.
-vi.mock("../agents/run-shared/run-loop.js", () => ({
-  runPreparedEmbeddedLoop: runLoop,
-}));
 
 const dirs = useAutoCleanupTempDirTracker(afterAll);
 const authority = { assertCurrent() {}, authorize() {} };
@@ -253,91 +229,6 @@ it("returns the unbound memory Goal receipt on retry and serves suggestion mutat
     expect(host.queries).toEqual([]);
   } finally {
     host.restore();
-  }
-});
-
-it("retains an unbound memory Side chat source for durable writes and refuses a closed transport", async () => {
-  const sessionKey = "agent:main:dashboard:incognito-side-chat";
-  const sessionId = "side-chat-source";
-  const ask = requests(sessionCompanionHandlers, "sessions.companion", { sessionKey });
-  await seed(sessionKey, { sessionId, lifecycleRevision: "first" }, [
-    { type: "session", id: sessionId, version: 3, cwd: "/synthetic" },
-    {
-      type: "message",
-      id: "private-context",
-      parentId: null,
-      message: { role: "user", content: "Original private context", timestamp: 1 },
-    },
-  ]);
-  const destination = { agentId: "main", sessionKey: "agent:main:companion-destination" };
-  await upsertSessionEntryCore(destination, {
-    sessionId: "durable-destination",
-    updatedAt: 1,
-    label: "Before",
-  });
-  let pause = false;
-  const entered = createDeferredCore();
-  const resume = createDeferredCore();
-  const originalConfig = cfg;
-  const originalConfigPath = process.env.OPENCLAW_CONFIG_PATH;
-  cfg = companionRuntimeConfig(cfg, path.join(env.OPENCLAW_STATE_DIR!, "workspace"));
-  vi.stubEnv("OPENCLAW_CONFIG_PATH", path.join(env.OPENCLAW_STATE_DIR!, "openclaw.json"));
-  await publishCompanionRuntime(cfg, process.env.OPENCLAW_CONFIG_PATH);
-  const settleCleanup = observeCompanionCleanup();
-  runLoop.mockReset().mockImplementation(async (_refresh, { runParams }) => {
-    expect(JSON.stringify(await readCompanionSeed(runParams.sessionTarget))).toContain(
-      "Original private context",
-    );
-    const assertSourceCurrent = runParams.preparedRunAdmission?.assertSourceCurrent;
-    assert(assertSourceCurrent, "Expected the real prepared source assertion");
-    if (pause) {
-      entered.resolve();
-      await resume.promise;
-    }
-    assertSourceCurrent();
-    await patchSessionEntryCore(
-      destination,
-      () => ({ label: pause ? "Unexpected write" : "After" }),
-      { workerGuard: { source: assertSourceCurrent } },
-    );
-    return { meta: { durationMs: 1, finalAssistantVisibleText: "Answer" } };
-  });
-  const companion = createSessionCompanion({
-    scheduler: createTestGatewayScheduler(createGatewaySchedulerClock(10).clock),
-    getConfig: () => cfg,
-    contextReader: defaultSessionCompanionContextReader,
-    sessionObserver: { getCompanionSnapshotAsync: async () => ({ agentId: "main", notes: [] }) },
-  });
-  context.sessionCompanion = companion;
-  try {
-    const first = await ask("ask", { question: "Summarize" });
-    calls(first, true, { answer: "Answer", ts: 10 });
-    pause = true;
-    const pending = ask("ask", { question: "Again" });
-    try {
-      await awaitGateBeforeSettlement(
-        entered.promise,
-        pending,
-        "Side chat returned before model execution",
-      );
-      memorySessionActorOwners.closeSession(location, sessionKey);
-      client.invalidated = true;
-    } finally {
-      resume.resolve();
-    }
-    const rejected = await pending;
-    result(rejected, false, undefined, expect.objectContaining({ code: "UNAVAILABLE" }));
-    expect(loadSessionEntry(destination)?.label).toBe("After");
-  } finally {
-    resume.resolve();
-    companion.dispose();
-    await settleCleanup();
-    runLoop.mockReset();
-    await resetPreparedModelRuntimeSnapshotsForTest();
-    cfg = originalConfig;
-    vi.stubEnv("OPENCLAW_CONFIG_PATH", originalConfigPath);
-    context.sessionCompanion = undefined;
-    client.invalidated = false;
   }
 });
 

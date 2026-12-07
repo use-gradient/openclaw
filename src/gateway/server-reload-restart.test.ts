@@ -30,7 +30,6 @@ const zeroActiveCounts = {
   backgroundExecSessions: 0,
   rootRequests: 0,
   agentRuns: 0,
-  acpRuns: 0,
   mediaRuns: 0,
   cronRuns: 0,
   sessionAdmissions: 0,
