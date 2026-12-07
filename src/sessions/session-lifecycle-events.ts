@@ -1,3 +1,4 @@
+import { inSqliteStoreBackend } from "../infra/sqlite-store-thread.js";
 import { resolveGlobalSet } from "../shared/global-singleton.js";
 import { notifyListeners, registerListener } from "../shared/listeners.js";
 export type SessionLifecycleEvent = {
@@ -54,6 +55,11 @@ export function onSessionLifecycleEvent(listener: SessionLifecycleListener): () 
 }
 
 export function emitSessionLifecycleEvent(event: SessionLifecycleEvent): void {
+  // ponytail: a store backend's emits stayed in its worker isolate; the host emits from the
+  // commit receipt. Ceiling: drop the receipt round trip to emit only here.
+  if (inSqliteStoreBackend()) {
+    return;
+  }
   notifyListeners(SESSION_LIFECYCLE_LISTENERS, event);
 }
 
@@ -62,5 +68,8 @@ export function onSessionIdentityMutation(listener: SessionIdentityMutationListe
 }
 
 export function emitSessionIdentityMutation(mutation: SessionIdentityMutation): void {
+  if (inSqliteStoreBackend()) {
+    return;
+  }
   notifyListeners(SESSION_IDENTITY_MUTATION_LISTENERS, mutation);
 }
