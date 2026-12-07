@@ -1,4 +1,6 @@
+import type { AsyncLocalStorage } from "node:async_hooks";
 import { isMainThread as nodeIsMainThread } from "node:worker_threads";
+import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 
 /**
  * Storage code historically branched on `isMainThread` to tell the Gateway host from a
@@ -8,12 +10,30 @@ import { isMainThread as nodeIsMainThread } from "node:worker_threads";
 // eslint-disable-next-line import/no-mutable-exports -- live binding is the point.
 export let isMainThread = nodeIsMainThread;
 
+const hostOnlyContexts = resolveGlobalSingleton(
+  Symbol.for("openclaw.sqliteStoreHostOnlyContexts"),
+  () => new Set<AsyncLocalStorage<unknown>>(),
+);
+
+/**
+ * Host-side async-local state a store worker never saw (it ran in another isolate). Backends
+ * now share the caller's async context, so they run outside these stores.
+ */
+export function registerSqliteStoreHostOnlyContext(storage: AsyncLocalStorage<unknown>): void {
+  hostOnlyContexts.add(storage);
+}
+
 /** Run a backend's synchronous section with store-worker semantics. */
 export function runAsSqliteStoreBackend<T>(operation: () => T): T {
   const previous = isMainThread;
   isMainThread = false;
   try {
-    return operation();
+    let run = operation;
+    for (const storage of hostOnlyContexts) {
+      const inner = run;
+      run = () => storage.exit(inner);
+    }
+    return run();
   } finally {
     isMainThread = previous;
   }

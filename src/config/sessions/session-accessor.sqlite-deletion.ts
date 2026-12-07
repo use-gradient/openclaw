@@ -11,6 +11,7 @@ import {
 } from "../../agents/harness/session-deletion.js";
 import type { AgentHarnessSessionDeletionMutation } from "../../agents/harness/types.js";
 import { createSqliteLifecycleAggregateError } from "../../infra/sqlite-lifecycle-errors.js";
+import { registerSqliteStoreHostOnlyContext } from "../../infra/sqlite-store-thread.js";
 import { assertExistingDatabaseIdentity } from "../../infra/sqlite-worker-identity.js";
 import { parseAgentSessionKey } from "../../routing/session-key.js";
 import {
@@ -89,6 +90,9 @@ const transactionMutations = new AsyncLocalStorage<{
   rollback: AgentHarnessSessionDeletionMutation[];
   initializations: Set<SessionInitialization>;
 }>();
+// A store backend commits rows only; prepared host companions settle from its receipts.
+registerSqliteStoreHostOnlyContext(deletions);
+registerSqliteStoreHostOnlyContext(transactionMutations);
 
 /** Includes worker-owned participants and host-only post-commit finalizers. */
 export function hasPreparedNativeSessionDeletion(): boolean {
