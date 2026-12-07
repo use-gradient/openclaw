@@ -1,7 +1,5 @@
 import { vi } from "vitest";
-import * as updateStartup from "../infra/update-startup-scheduler.js";
 import * as startupLog from "./server-startup-log.js";
-import * as updateSentinel from "./server-update-sentinel.js";
 import * as systemCa from "./system-ca-warmup.js";
 
 type SystemCaWarmup = typeof systemCa.beginMacOSSystemCaWarmupOnce;
@@ -22,8 +20,6 @@ export type GatewayStartupModuleMocks = {
   logGatewayStartup: (
     params: Parameters<typeof startupLog.logGatewayStartup>[0],
   ) => void | Promise<void>;
-  refreshLatestUpdateRestartSentinel: typeof updateSentinel.prepareLatestUpdateRestartSentinel;
-  createGatewayUpdateCheck: typeof updateStartup.createGatewayUpdateCheck;
   warmSystemCa: typeof systemCa.beginMacOSSystemCaWarmupOnce;
 };
 
@@ -35,18 +31,6 @@ export function installGatewayStartupModuleMocks(
   if (startupLog.logGatewayStartup !== mocks.logGatewayStartup) {
     const spy = vi.spyOn(startupLog, "logGatewayStartup");
     spy.mockImplementation(async (params) => mocks.logGatewayStartup(params));
-    restorers.push(() => spy.mockRestore());
-  }
-  if (
-    updateSentinel.prepareLatestUpdateRestartSentinel !== mocks.refreshLatestUpdateRestartSentinel
-  ) {
-    const spy = vi.spyOn(updateSentinel, "prepareLatestUpdateRestartSentinel");
-    spy.mockImplementation(mocks.refreshLatestUpdateRestartSentinel);
-    restorers.push(() => spy.mockRestore());
-  }
-  if (updateStartup.createGatewayUpdateCheck !== mocks.createGatewayUpdateCheck) {
-    const spy = vi.spyOn(updateStartup, "createGatewayUpdateCheck");
-    spy.mockImplementation(mocks.createGatewayUpdateCheck);
     restorers.push(() => spy.mockRestore());
   }
   if (systemCa.beginMacOSSystemCaWarmupOnce !== mocks.warmSystemCa) {

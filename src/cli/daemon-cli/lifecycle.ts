@@ -1,23 +1,19 @@
 // Gateway service lifecycle runners, including unmanaged-process fallbacks and restart health checks.
-import path from "node:path";
 import { theme } from "../../../packages/terminal-core/src/theme.js";
 import { resolveGatewayStartupTiming } from "../../commands/gateway-startup-timing.js";
 import { resolveGatewayServiceProbeHosts } from "../../daemon/gateway-service-probe-hosts.js";
 import { stopStalledGatewayStartup } from "../../daemon/schtasks-process.js";
 import { mergeGatewayServiceEnv } from "../../daemon/service-env-merge.js";
-import { resolveServiceEntrypointIndex } from "../../daemon/service-layout.js";
-import { hasGatewayServiceLauncherOverride } from "../../daemon/service-types.js";
 import {
   assertGatewayServiceUpdateCurrent,
   assertGatewayServiceFallbackAllowed,
 } from "../../daemon/service-update-authority.js";
-import { resolveGatewayService, type GatewayService } from "../../daemon/service.js";
+import { resolveGatewayService } from "../../daemon/service.js";
 import {
   findInstalledSystemdGatewayScope,
   restartSystemdService,
   stopSystemdService,
 } from "../../daemon/systemd.js";
-import { isImplicitLocalGatewayTarget } from "../../gateway/call.js";
 import {
   type GatewayLockIdentity,
   readActiveGatewayLockIdentity,
@@ -42,11 +38,6 @@ import { defaultRuntime } from "../../runtime.js";
 import { getAsyncWorkSignal } from "../../shared/async-work-scope.js";
 import { createNullWriter } from "../../shared/null-writer.js";
 import { releaseOpenClawStateDatabaseCustody } from "../../state/openclaw-state-db-cache.js";
-import {
-  tryAdoptInstalledPackageForGateway,
-  waitForReleaseUpdateFailure,
-} from "../../update/cli.js";
-import { readTrial, resolvePrefix } from "../../update/store.js";
 import { formatCliCommand } from "../command-format.js";
 import {
   isTerminalInteractive,
@@ -222,39 +213,10 @@ export async function runDaemonUninstall(opts: DaemonLifecycleOptions = {}) {
   });
 }
 
-async function tryAdoptManagedGatewayPackage(
-  service: GatewayService,
-  action: "start" | "restart",
-  json: boolean,
-) {
-  const command = await service
-    .readCommand(process.env, { requireEffective: true })
-    .catch(ignoreNonCleanupCommandError);
-  if (!command || hasGatewayServiceLauncherOverride(command)) {
-    return undefined;
-  }
-  const entry = resolveServiceEntrypointIndex(command.programArguments);
-  if (
-    entry === undefined ||
-    !path.isAbsolute(command.programArguments[entry]!) ||
-    path.resolve(command.programArguments[entry]!) !==
-      path.join(resolvePrefix(), "openclaw-launcher.mjs") ||
-    !(await isImplicitLocalGatewayTarget({}))
-  ) {
-    return undefined;
-  }
-  assertGatewayServiceActionAllowed(action, `${action} the gateway`);
-  return await tryAdoptInstalledPackageForGateway({ json, action });
-}
-
 /** Start the managed Gateway service, repairing stale service definitions when possible. */
 export async function runDaemonStart(opts: DaemonLifecycleOptions = {}) {
   assertGatewayServiceActionAllowed("start", "start the gateway");
   const service = resolveGatewayService();
-  const preparedRunId = await tryAdoptManagedGatewayPackage(service, "start", Boolean(opts.json));
-  if (typeof preparedRunId === "boolean") {
-    return false;
-  }
   const expectedPort = (await resolveGatewayConfigPorts()).explicit;
   let context = await resolveGatewayLifecycleContext(service);
   const beforeServiceMutation = () => {
@@ -335,17 +297,6 @@ export async function runDaemonStart(opts: DaemonLifecycleOptions = {}) {
       if (health.healthy && readiness.healthz === 200 && readiness.readyz === 200) {
         if (health.operatorScopeWarning) {
           warnings.push(health.operatorScopeWarning);
-        }
-        if (preparedRunId) {
-          const trial = await readTrial();
-          if (trial?.phase === "pending") {
-            warnings.push(`OpenClaw ${trial.version} is prepared. Run: openclaw gateway restart`);
-            return;
-          }
-          const failure = await waitForReleaseUpdateFailure();
-          if (failure) {
-            fail(failure);
-          }
         }
         return;
       }
@@ -453,10 +404,6 @@ export async function runDaemonRestart(opts: DaemonLifecycleOptions = {}): Promi
   let callerConfig = configPorts.config;
   const { explicit: configuredPort } = configPorts;
   let restartContext = await resolveGatewayLifecycleContext(service, preserveDefinition);
-  const preparedRunId = await tryAdoptManagedGatewayPackage(service, "restart", jsonOutput);
-  if (typeof preparedRunId === "boolean") {
-    return false;
-  }
   let managedRestartPort = preserveDefinition
     ? restartContext.port
     : (configuredPort ?? restartContext.port);
@@ -640,13 +587,6 @@ export async function runDaemonRestart(opts: DaemonLifecycleOptions = {}): Promi
         throw new Error("unreachable after gateway restart health failure");
       }
 
-      if (preparedRunId) {
-        const failure = await waitForReleaseUpdateFailure();
-        if (failure) {
-          fail(failure);
-        }
-        return { outcome: "completed" };
-      }
       const waitForHealthy = async () =>
         await waitForGatewayHealthyRestart({
           service: restartContext.probeService,

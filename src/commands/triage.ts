@@ -594,19 +594,12 @@ async function runTriage(
     },
     validate: async (signal): Promise<UpdateRepairValidation> => {
       try {
-        const validateDoctor = async () => {
-          const { validateTriageDoctor } = await import("./triage-doctor.js");
-          return validateTriageDoctor({ installRoot, env: targetEnv, signal, redaction });
-        };
-        const { validateTriageUpdateResolution } =
-          await import("../infra/update-triage-resolution.js");
-        const resolution = await validateTriageUpdateResolution({
-          failure: updateFailure,
-          implicit: !options.updateResult && !options.recovery,
+        const { validateTriageDoctor } = await import("./triage-doctor.js");
+        const resolution = await validateTriageDoctor({
           installRoot,
           env: targetEnv,
           signal,
-          validateDoctor,
+          redaction,
         });
         return {
           ...resolution,

@@ -9,7 +9,6 @@ import {
 } from "../cli/update-cli/update-command-executor.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { requireDirectorySync, syncDirectory } from "./directory-durability.js";
-import { resolveExecutablePath } from "./executable-path.js";
 import { retainMutationAuthority } from "./mutation-authority.js";
 import { compareOpenClawReleaseVersions } from "./npm-registry-spec.js";
 import { readPackageVersion } from "./package-json.js";
@@ -39,7 +38,6 @@ import {
   preparePackageActivationJournal,
   previewResumedPackagePublication,
   refusePackagePublicationResume,
-  PackageActivationArchiveError,
   resolvePackageActivationRecoveryCommand as recoveryCommand,
   type PackageActivationPreparation,
 } from "./package-update-activation-prepare.js";
@@ -62,7 +60,6 @@ import {
   prepareManagedHandoffLeaseDatabaseIdentity,
 } from "./update-managed-service-handoff-database.js";
 import { resolveManagedUpdateLeaseDatabasePath } from "./update-managed-service-handoff-lease.js";
-import { supportsPostCoreExecutor } from "./update-post-core-capability.js";
 import type { UpdateRecoveryFence } from "./update-run-recovery.js";
 
 export type { PackageActivationStatus } from "./package-update-activation-status.js";
@@ -159,10 +156,12 @@ export function assertNoPendingPackageActivation(
 
 export async function preparePackageActivation(
   params: PackageActivationPreparation & { installTarget: ResolvedGlobalInstallTarget },
-) {
-  const fence = params.options.fence;
-  const assertOriginal = retainMutationAuthority(fence.assertCurrent.bind(fence));
-  const options = { ...params.options, fence };
+): Promise<
+  | (Awaited<ReturnType<typeof preparePackageActivationJournal>> &
+      ReturnType<typeof createPublicationOwner>)
+  | undefined
+> {
+  const options = params.options;
   if (
     process.platform === "win32" ||
     params.installTarget.manager !== "npm" ||
@@ -179,44 +178,11 @@ export async function preparePackageActivation(
     );
     return undefined;
   }
-  const nodeRunner = resolveExecutablePath(options.runtime.path, { useCache: false });
-  assertOriginal();
-  if (!nodeRunner) {
-    options.onUnavailable?.(
-      "Standalone package publication repair is unavailable: the selected runtime executable could not be resolved.",
-    );
-    return undefined;
-  }
-  const capable = await supportsPostCoreExecutor(params.stageRoot, nodeRunner);
-  assertOriginal();
-  if (!capable) {
-    // Older targets keep their shipped update path, without a
-    // journal whose post-core receiver cannot prove original ownership.
-    options.onUnavailable?.(
-      "Standalone package publication repair is unavailable for this target: its update worker does not support delegated post-core execution.",
-    );
-    return undefined;
-  }
-  let prepared;
-  try {
-    prepared = await preparePackageActivationJournal({ ...params, options }, assertOriginal);
-  } catch (error) {
-    if (!(error instanceof PackageActivationArchiveError)) {
-      throw error;
-    }
-    // Closed evidence cannot regain rollback authority; use ordinary package swap.
-    options.onUnavailable?.(error.message);
-    return undefined;
-  }
-  const owner = createPublicationOwner(
-    prepared.anchor,
-    prepared.journal,
-    assertOriginal,
-    prepared.initial,
-    options.onWarning,
-    true,
+  // No delegated post-core update worker ships in this build; keep the ordinary package swap.
+  options.onUnavailable?.(
+    "Standalone package publication repair is unavailable: this build ships no delegated update worker.",
   );
-  return { ...prepared, ...owner };
+  return undefined;
 }
 
 export function readPackageActivationReceipt(installKey: string):

@@ -17,7 +17,6 @@ import {
   loadDeviceIdentityIfPresentAsync,
   loadOrCreateDeviceIdentityAsync,
 } from "../infra/device-identity-async.js";
-import { isTruthyEnvValue } from "../infra/env.js";
 import { throwCollectedErrors } from "../infra/error-graph-internal.js";
 import { formatErrorMessage } from "../infra/errors.js";
 import { getMachineDisplayName } from "../infra/machine-name.js";
@@ -195,19 +194,6 @@ export async function runNodeHost(opts: NodeHostRunOptions): Promise<{ connected
   await initializeSqliteRuntimeCapabilities();
   await ensureNodeHostStateReady();
   const cfg = await captureRuntimeConfigAsyncReader()();
-  if (
-    !isNodeHostLauncherChild() &&
-    !opts.ephemeral &&
-    /[/\\]dist[/\\]index\.(?:js|mjs)$/.test(process.argv[1] ?? "") &&
-    cfg.nodeHost?.autoUpdate?.enabled !== false &&
-    cfg.update?.checkOnStart !== false &&
-    !isTruthyEnvValue(process.env.OPENCLAW_NO_AUTO_UPDATE) &&
-    !isTruthyEnvValue(process.env.OPENCLAW_NO_RESPAWN)
-  ) {
-    writeStderrLine(
-      "node auto-update unavailable: this process bypasses the node launcher. Run openclaw doctor --fix to repair the installed node service, or start openclaw node run through the package CLI.",
-    );
-  }
   const savedConfig = await loadNodeHostConfig();
   const resuming = opts.resumeDeviceId !== undefined;
   const resumeConfig = resuming ? savedConfig : undefined;
@@ -345,9 +331,7 @@ export async function runNodeHost(opts: NodeHostRunOptions): Promise<{ connected
         });
 
   let consecutivePermanentGatewayRejections = 0;
-  const autoUpdateAbort = new AbortController();
-  let autoUpdateStart: Promise<void> | undefined;
-  let autoUpdater: { stop: () => Promise<void> } | undefined;
+  const launcherAbort = new AbortController();
   const persistWinningGateway = (winningGateway: NodeHostGatewayConfig) => {
     if (resumeConfig || gateway.kind === "openclaw-id") {
       return;
@@ -448,9 +432,7 @@ export async function runNodeHost(opts: NodeHostRunOptions): Promise<{ connected
         return;
       }
       if (evt.event === "node.worker.localMcpPolicy") {
-        if (isRecord(evt.payload) && typeof evt.payload.allowed === "boolean") {
-          activeRuntime.setLocalMcpAllowed(evt.payload.allowed);
-        }
+        // Local MCP policy only governs hosted worker runs, which this node never runs.
         return;
       }
       if (evt.event === "node.invoke.cancel") {
@@ -553,7 +535,7 @@ export async function runNodeHost(opts: NodeHostRunOptions): Promise<{ connected
   });
 
   async function announceLauncherReady(url: string, tlsFingerprint?: string) {
-    if (!isNodeHostLauncherChild() || opts.ephemeral || autoUpdateAbort.signal.aborted) {
+    if (!isNodeHostLauncherChild() || opts.ephemeral || launcherAbort.signal.aborted) {
       return;
     }
     const endpoint = tunnel ? undefined : new URL(url);
@@ -598,23 +580,10 @@ export async function runNodeHost(opts: NodeHostRunOptions): Promise<{ connected
     }
     // One-use pairing credentials are replaced by the authenticated device state.
     await setNodeHostLauncherRestartArguments(args);
-    if (autoUpdateAbort.signal.aborted) {
+    if (launcherAbort.signal.aborted) {
       return;
     }
     await notifyNodeHostLauncherReady(VERSION);
-    autoUpdateStart ??= import("./auto-update.js").then(({ startNodeHostAutoUpdate }) => {
-      if (!autoUpdateAbort.signal.aborted) {
-        autoUpdater = startNodeHostAutoUpdate({
-          runtime: activeRuntime,
-          signal: autoUpdateAbort.signal,
-          log: writeStderrLine,
-          onRestartAccepted: () => {
-            void finish(0);
-          },
-        });
-      }
-    });
-    await autoUpdateStart;
   }
 
   let stopping = false;
@@ -632,11 +601,7 @@ export async function runNodeHost(opts: NodeHostRunOptions): Promise<{ connected
   const stopClientAndMcp = async () => {
     stopping = true;
     try {
-      autoUpdateAbort.abort();
-      // A failed lazy import was already reported by the hello handler; shutdown
-      // still owns client and runtime cleanup.
-      await autoUpdateStart?.catch(() => undefined);
-      await autoUpdater?.stop();
+      launcherAbort.abort();
       const failures: unknown[] = [];
       for (const close of [
         () => client.stop(),

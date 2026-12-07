@@ -1,5 +1,4 @@
 import { expect, it, vi, type Mock } from "vitest";
-import { runtimeFixture } from "../cli/update-cli/update-command-fixtures.test-support.js";
 import * as runtimePaths from "../daemon/runtime-paths.js";
 import type { GatewayService } from "../daemon/service-types.js";
 import { createDoctorPrompterFixture as makePrompter } from "../flows/doctor-health-context.test-support.js";
@@ -7,6 +6,20 @@ import { createRuntimeProbeResult } from "../wizard/setup.finalize.test-support.
 import { buildGatewayInstallPlan } from "./daemon-install-helpers.js";
 import { createDoctorPrompter } from "./doctor-prompter.js";
 import { resolveGatewayInstallToken } from "./gateway-install-token.js";
+
+function runtimeFixture(
+  version: string,
+  sqliteVersion = "3.51.3",
+  status: "supported" | "unsupported" = "supported",
+) {
+  return {
+    status,
+    version,
+    sqliteVersion,
+    nodeSharedSqlite: false,
+    sqliteProbe: { available: true, version: sqliteVersion, text: true, blob: true, json: true },
+  };
+}
 
 export function mockDoctorRuntimeFacts(runExec: Mock<typeof import("../process/exec.js").runExec>) {
   runExec
