@@ -85,7 +85,8 @@ export function validateOpenClawStateLeaseOptions(options: OpenClawStateLeaseOpt
     waitMs: validateDuration(options.waitMs, `${leaseLabel} waitMs`, 0, MAX_TIMER_TIMEOUT_MS),
     signal: options.signal,
     prepareDatabase: options.prepareDatabase === true,
-    heartbeat: options.heartbeat,
+    // Renewal runs on the Gateway thread (timer or native); no dedicated heartbeat worker.
+    heartbeat: undefined as "worker" | undefined,
     processBound: options.processBound === true,
     leaseLabel,
     operationLabel,

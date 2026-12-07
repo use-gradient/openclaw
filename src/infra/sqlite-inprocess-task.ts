@@ -99,6 +99,7 @@ export function createInProcessTaskPool<Input, Output>(
 ) {
   let closed = false;
   let active = 0;
+  const running = new Set<InProcessTask<Output>>();
   const start = (
     input: WorkerTaskInput<Input>,
     taskOptions: Parameters<typeof startInProcessTask<Input, Output>>[2] = {},
@@ -120,7 +121,11 @@ export function createInProcessTaskPool<Input, Output>(
       .catch(() => undefined);
     return { result, close: task.close };
   };
-  const release = () => Promise.resolve(options.releaseRetainedResources?.());
+  // Rotation retires running work and resources, as replacing a worker did.
+  const release = async () => {
+    await Promise.allSettled([...running].map((task) => task.close()));
+    await options.releaseRetainedResources?.();
+  };
   return {
     run: (input: WorkerTaskInput<Input>, taskOptions?: OwnedWorkerTaskOptions<Input>) =>
       start(input, taskOptions).result,

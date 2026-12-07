@@ -1,7 +1,6 @@
 import { channel as diagnosticsChannel } from "node:diagnostics_channel";
 import { getHeapStatistics } from "node:v8";
 import type { WorkerTaskHandler } from "@openclaw/worker-runtime/worker";
-import { decodeAgentDatabaseReaderRequest } from "../../infra/agent-database-readers.js";
 import type {
   UsageCostWorkerInput,
   UsageCostWorkerReply,
@@ -662,12 +661,9 @@ export const runSessionTranscriptTask: WorkerTaskHandler<
   }
 };
 
-export function closeSessionTranscriptTaskResource(key?: string): void {
-  const request = decodeAgentDatabaseReaderRequest(key);
-  if (request?.kind !== "close") {
-    throw new Error("Session reader cleanup requires captured physical paths");
-  }
-  releaseReadValidation?.(request.candidates, request.deleted ? undefined : request.retainedPaths);
+/** Lanes close a database's readers by path; in-process readers simply drop their scopes. */
+export function closeSessionTranscriptTaskResource(_key?: string): void {
+  closeHistoryDatabaseScopes();
   pruneClosedHistoryDatabaseScopes();
 }
 

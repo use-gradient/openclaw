@@ -36,7 +36,6 @@ export const runtimeProcessCoreEntrypoints = [
 
 const privateChunkRuntimeProcessEntrypoints = [
   runtimeProcessEntrypoints.cronReadOnly,
-  runtimeProcessEntrypoints.stateLeaseHeartbeat,
   runtimeProcessEntrypoints.sessionDiskBudget,
   runtimeProcessEntrypoints.pluginModelCatalogRead,
   runtimeProcessEntrypoints.attachmentProcessor,
@@ -67,14 +66,11 @@ export const standaloneRuntimeProcessBuildEntries = createRuntimeProcessBuildEnt
   runtimeProcessEntrypoints.pluginGenerationPreparation,
   runtimeProcessEntrypoints.sqliteReadOnly,
   runtimeProcessEntrypoints.sqliteSourceRevision,
-  runtimeProcessEntrypoints.stateRead,
-  runtimeProcessEntrypoints.sessionTranscript,
   runtimeProcessEntrypoints.sharedWorkerHost,
   ...privateChunkRuntimeProcessEntrypoints,
   runtimeProcessEntrypoints.shellSnapshotEnvironment,
   runtimeProcessEntrypoints.nativeHookRelayClient,
   runtimeProcessEntrypoints.spawnBroker,
-  runtimeProcessEntrypoints.gatewayStateOwnerHeartbeat,
   runtimeProcessEntrypoints.serviceChildRelay,
 ]);
 
@@ -112,11 +108,9 @@ export function getStandaloneRuntimeProcessOutputOptions(name: string) {
 // The shared host imports the state reader and transcript worker. One build emits their
 // common modules once instead of a private copy per worker (#202495 added ~540 files).
 const sharedWorkerHostGraph = new Set(
-  [
-    runtimeProcessEntrypoints.sharedWorkerHost,
-    runtimeProcessEntrypoints.stateRead,
-    runtimeProcessEntrypoints.sessionTranscript,
-  ].map((entry) => entry.distWorkerPath.replace(/\.js$/u, "")),
+  [runtimeProcessEntrypoints.sharedWorkerHost].map((entry) =>
+    entry.distWorkerPath.replace(/\.js$/u, ""),
+  ),
 );
 
 /** Standalone entries, one record per build; the shared host graph builds together. */

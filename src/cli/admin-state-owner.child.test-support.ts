@@ -52,12 +52,7 @@ try {
     await withRuntimeWorkerGeneration(
       async (bind) => {
         const workers = new Map<string, URL>();
-        for (const name of [
-          "sharedStateStore",
-          "stateRead",
-          "workerNativeLifecycle",
-          "spawnBroker",
-        ] as const) {
+        for (const name of ["sharedStateStore", "workerNativeLifecycle", "spawnBroker"] as const) {
           const original = resolveRuntimeProcessEntrypointUrl(name);
           const extension = path.extname(original.pathname).endsWith("ts") ? ".mts" : ".mjs";
           const wrapper = pathToFileURL(path.join(control, `observed-${name}${extension}`));

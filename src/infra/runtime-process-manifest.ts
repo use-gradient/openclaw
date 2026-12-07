@@ -58,7 +58,6 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     secretEgressProxy: runtimeProcessEntrypoint("secrets/egress-proxy/proxy.worker"),
     codeModeNode: runtimeProcessEntrypoint("agents/code-mode-node.worker"),
     cronReadOnly: runtimeProcessEntrypoint("cron/store/read-only.worker"),
-    stateRead: runtimeProcessEntrypoint("state/openclaw-state-read.worker"),
     workerNativeLifecycle: runtimeProcessEntrypoint("infra/worker-native-lifecycle.worker"),
     sharedWorkerHost: runtimeProcessEntrypoint("infra/shared-worker-host.worker"),
     spawnBroker: runtimeProcessEntrypoint("process/spawn-broker/worker"),
@@ -142,14 +141,9 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     doctor: runtimeProcessEntrypoint("commands/doctor.worker"),
     databaseVerify: runtimeProcessEntrypoint("state/openclaw-database-verify.worker"),
     stateOwnership: runtimeProcessEntrypoint("state/openclaw-state-ownership.worker"),
-    stateLeaseHeartbeat: runtimeProcessEntrypoint("state/openclaw-state-lease-heartbeat.worker"),
-    gatewayStateOwnerHeartbeat: runtimeProcessEntrypoint(
-      "infra/gateway-state-owner-heartbeat.worker",
-    ),
     sessionTranscriptArchive: runtimeProcessEntrypoint(
       "config/sessions/session-accessor.sqlite-archive.worker",
     ),
-    sessionTranscript: runtimeProcessEntrypoint("config/sessions/session-transcript.worker"),
     usageOverview: runtimeProcessEntrypoint("infra/session-cost-usage-overview-report.worker"),
     sessionManagerMetadata: runtimeProcessEntrypoint(
       "agents/sessions/session-manager-metadata.worker",

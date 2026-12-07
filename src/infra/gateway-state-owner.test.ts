@@ -104,31 +104,6 @@ function expectExistence(present: boolean, ...paths: string[]) {
 }
 
 describe("Gateway state ownership", () => {
-  it("checks captured process custody without lock polling and rejects successors", async () => {
-    const owner = gatewayOwner(databasePath, root);
-    fs.mkdirSync(path.dirname(databasePath), { recursive: true });
-    fs.writeFileSync(databasePath, "synthetic database");
-    const captured = captureGatewayStateOwner(databasePath)!;
-    const realpath = vi.spyOn(fs.realpathSync, "native");
-    const stat = vi.spyOn(fs, "lstatSync");
-    const open = vi.spyOn(fs, "openSync");
-    captured.assertCurrent();
-    owner.assertCurrent();
-    (await captured.prepareAccess())();
-    expect(realpath.mock.calls.filter(([pathname]) => pathname === databasePath)).toHaveLength(1);
-    expect(stat).not.toHaveBeenCalled();
-    expect(open).not.toHaveBeenCalled();
-    stat.mockRestore();
-    open.mockRestore();
-    realpath.mockRestore();
-    owner.release();
-    gatewayOwner(databasePath, root);
-    expect(() => captured.assertCurrent()).toThrow();
-    await expect(
-      captured.prepareAccess().then((assertCurrent) => assertCurrent()),
-    ).rejects.toThrow();
-  });
-
   it.skipIf(process.platform === "win32")("rejects a retargeted captured owner alias", () => {
     gatewayOwner(databasePath, root);
     const alias = path.join(directories.make("openclaw-owner-alias-"), "root");

@@ -1,10 +1,7 @@
 import type { MessagePort } from "node:worker_threads";
 
 /** Core modules the lean profile runs as logical endpoints of one shared host isolate. */
-export type SharedWorkerHostKind =
-  | "session-transcript"
-  | "state-read"
-  | "plugin-model-catalog-read";
+export type SharedWorkerHostKind = "plugin-model-catalog-read";
 
 export type SharedWorkerHostRequest =
   | {

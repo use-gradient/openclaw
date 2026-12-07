@@ -18,8 +18,6 @@ import { serveWorkerMemorySamples } from "./worker-memory.js";
 
 // Static specifiers let the bundler place every hosted module in this host's shared graph.
 const hostedModules: Record<SharedWorkerHostKind, () => Promise<unknown>> = {
-  "session-transcript": () => import("../config/sessions/session-transcript.worker.js"),
-  "state-read": () => import("../state/openclaw-state-read.worker.js"),
   "plugin-model-catalog-read": () => import("../agents/plugin-model-catalog-read.worker.js"),
 };
 

@@ -202,6 +202,7 @@ async function executeOnActor(
       owner ? withSqliteWorkerOperationAdmission(owner, operation) : operation(),
     );
   let executed = false;
+  let settledCleanly = false;
   let outcome: SqliteWorkerOperationSettlement = { kind: "completed" };
   try {
     if (backend[SQLITE_WORKER_PREPARE_ADMITTED]) {
@@ -224,8 +225,16 @@ async function executeOnActor(
         settleSqliteWorkerOperationContext(owner, "completed");
       }
     } catch (error) {
+      // A failed command that left no open transaction rolled back cleanly.
+      let verified = true;
+      try {
+        inActor(() => backend.assertSettled?.());
+      } catch {
+        verified = false;
+      }
+      settledCleanly = verified;
       if (owner) {
-        settleSqliteWorkerOperationContext(owner, "unknown");
+        settleSqliteWorkerOperationContext(owner, verified ? "completed" : "unknown");
       }
       // Domains own handled refusals; callers see the owner's original refusal.
       throw admission?.failure ?? error;
@@ -235,10 +244,12 @@ async function executeOnActor(
     }
     return structuredClone(value);
   } catch (error) {
-    outcome = executed ? { kind: "unknown", error } : { kind: "not-entered", error };
-    if (executed && owner?.settled && admission?.settlement?.kind === "completed") {
-      outcome = { kind: "completed" };
-    }
+    outcome =
+      !executed || settledCleanly
+        ? executed
+          ? { kind: "completed" }
+          : { kind: "not-entered", error }
+        : { kind: "unknown", error };
     throw error;
   } finally {
     try {

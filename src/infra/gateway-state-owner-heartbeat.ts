@@ -8,17 +8,13 @@ import { runInDetachedAsyncContext } from "../shared/detached-async-context.js";
 import { settlesWithin } from "../shared/settle-within.js";
 import { hasErrnoCode } from "./errno.js";
 import { GATEWAY_OWNER_HEARTBEAT_MS } from "./gateway-lock-payload.js";
+import { runGatewayStateOwnerHeartbeat } from "./gateway-state-owner-heartbeat.runtime.js";
 import {
   type GatewayStateOwnerHeartbeatData,
   type GatewayStateOwnerVerification,
   type GatewayStateOwnerHeartbeatLoss,
   isGatewayStateOwnerLockSnapshotCurrent,
 } from "./gateway-state-owner-heartbeat.runtime.js";
-import { resolveRuntimeProcessEntrypointUrl } from "./runtime-process-url.js";
-import { captureRuntimeWorkerSource } from "./runtime-worker-generation.js";
-import { resolveRuntimeWorkerThreadExecArgv } from "./runtime-worker-url.js";
-import { createCpuTrackedWorker } from "./worker-cpu.js";
-import { recordWorkerMessage } from "./worker-message-metrics.js";
 
 const now = Date.now.bind(Date);
 
@@ -51,33 +47,47 @@ export function startGatewayStateOwnerHeartbeat(
     throw new Error("Gateway state ownership requires a held lock");
   }
   const rootIdentity = fs.statSync(rootPath, { bigint: true });
-  const { moduleUrl: url, runtimeGeneration } = captureRuntimeWorkerSource(
-    resolveRuntimeProcessEntrypointUrl("gatewayStateOwnerHeartbeat"),
-  );
   return runInDetachedAsyncContext(() => {
     const lastBeat = new BigInt64Array(new SharedArrayBuffer(BigInt64Array.BYTES_PER_ELEMENT));
     // Match the lock's mtime clock; Bun workers have independent hrtime origins.
     Atomics.store(lastBeat, 0, BigInt(now()));
     const { port1, port2 } = new MessageChannel();
-    const worker = createCpuTrackedWorker(url, {
-      workerData: {
+    // The renewal loop runs on this thread; a private channel stands in for its parent port.
+    const control = new MessageChannel();
+    let exited = false;
+    const worker = {
+      get threadId() {
+        return exited ? -1 : 0;
+      },
+      postMessage: (message: unknown) => control.port1.postMessage(message),
+      ref: () => control.port1.ref(),
+      terminate: async () => {
+        exited = true;
+        control.port1.close();
+        return 0;
+      },
+    };
+    const closed = createDeferredCore();
+    control.port1.on("message", (message: unknown) => {
+      if (message === "closed") {
+        exited = true;
+        closed.resolve();
+      }
+    });
+    control.port1.unref();
+    runGatewayStateOwnerHeartbeat(
+      {
         clock: "epoch",
-        locks,
+        locks: { ...locks },
         intervalMs: GATEWAY_OWNER_HEARTBEAT_MS,
         failureMs: 60_000,
         lastBeat: lastBeat.buffer,
         events: port2,
       } satisfies GatewayStateOwnerHeartbeatData,
-      transferList: [port2],
-      execArgv: resolveRuntimeWorkerThreadExecArgv(url),
-    });
-    const closed = createDeferredCore();
-    worker.on("message", (message: unknown) => {
-      if (message === "closed") {
-        closed.resolve();
-      }
-    });
-    worker.unref();
+      control.port2,
+    );
+    control.port2.unref();
+    port2.unref();
     let nextVerification = 0;
     const pending = new Map<
       number,
@@ -92,7 +102,6 @@ export function startGatewayStateOwnerHeartbeat(
     };
     // The worker publishes physical loss; parent assertions only inspect its deadline.
     port1.on("message", (message: HeartbeatEvent) => {
-      recordWorkerMessage("lifecycle", "from_worker");
       if (message === "parent-lost") {
         requestCliParentTermination();
       } else if (message && typeof message === "object" && message.type === "lost") {
@@ -111,15 +120,6 @@ export function startGatewayStateOwnerHeartbeat(
       }
     });
     port1.unref();
-    worker.on("error", (err) => {
-      const error = new Error(`${coerceErrorMessage(err)}; restart Gateway.`);
-      rejectPending(error);
-      onLost(error);
-    });
-    worker.once("exit", () => {
-      closed.resolve();
-      rejectPending(new Error("Gateway state ownership verification worker stopped"));
-    });
     let termination: Promise<number> | undefined;
     const remainingUntilInspection = () => {
       const renewedAt = Atomics.load(lastBeat, 0);
@@ -225,7 +225,7 @@ export function startGatewayStateOwnerHeartbeat(
         rejectPending(new Error("Gateway state ownership is no longer current"));
         port1.close();
         worker.ref();
-        worker.postMessage("stop", []);
+        worker.postMessage("stop");
         termination = (async () => {
           if (!(await settlesWithin(closed.promise, RESPAWN_SIGNAL_FORCE_KILL_GRACE_MS))) {
             // A stuck worker may leak its lock fds on runtimes without an exit sweep.
@@ -239,9 +239,6 @@ export function startGatewayStateOwnerHeartbeat(
       }
       return Promise.all([termination, renewal]).then(() => undefined);
     };
-    runtimeGeneration?.retain(worker, async () => async () => {
-      await stop();
-    });
     const assertActive = () => {
       if (termination || worker.threadId === -1) {
         throw new Error("Gateway state ownership verification worker stopped");
@@ -254,7 +251,7 @@ export function startGatewayStateOwnerHeartbeat(
       register(lock: StateOwnerLock) {
         const raw = captureLock(lock);
         locks[lock.lockPath] = raw;
-        worker.postMessage([lock.lockPath, raw], []);
+        worker.postMessage([lock.lockPath, raw]);
         paths.add(lock.lockPath);
       },
       inspect,
@@ -266,7 +263,7 @@ export function startGatewayStateOwnerHeartbeat(
           pending.set(id, { resolve, reject });
           port1.ref();
           try {
-            worker.postMessage({ type: "verify", id, paths: lockPaths }, []);
+            worker.postMessage({ type: "verify", id, paths: lockPaths });
           } catch (error) {
             pending.delete(id);
             if (pending.size === 0) {
