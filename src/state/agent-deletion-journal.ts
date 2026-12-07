@@ -52,6 +52,10 @@ export type {
   AgentDeletionJournalEntry,
   AgentDeletionJournalInput,
 } from "./agent-deletion-journal.types.js";
+import {
+  executeOpenClawStateWorker,
+  runOpenClawStateWorkerOperation,
+} from "./openclaw-state-worker-store.js";
 
 function prepareDeletionDiscovery(database: OpenClawStateDatabase) {
   return (
@@ -596,7 +600,6 @@ export async function readAgentDeletionJournalAsync(
     ...options,
     path: options.database?.path ?? options.path,
   });
-  const { runOpenClawStateWorkerOperation } = await import("./openclaw-state-worker-store.js");
   const result = await runOpenClawStateWorkerOperation(
     context,
     (scope) =>
@@ -631,7 +634,6 @@ export async function assertNoAgentDatabaseLeasesAsync(
     ...options,
     path: options.database?.path ?? options.path,
   });
-  const { executeOpenClawStateWorker } = await import("./openclaw-state-worker-store.js");
   await executeOpenClawStateWorker(context, {
     type: "agentDeletion.assertNoDatabaseLeasesUnowned",
     input: { agentId: normalizeAgentId(agentId) },

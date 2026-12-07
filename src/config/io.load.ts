@@ -1,8 +1,8 @@
-import { isMainThread } from "node:worker_threads";
 import JSON5 from "json5";
 import { loadDotEnvAsync } from "../infra/dotenv.js";
 import { ignoreMissingPath } from "../infra/errno.js";
 import { formatErrorMessage } from "../infra/errors.js";
+import { isMainThread } from "../infra/sqlite-store-thread.js";
 import { withSynchronousArtifactPreservingStateSnapshot } from "../state/openclaw-state-db-readonly.js";
 import { DuplicateAgentDirError, findDuplicateAgentDirs } from "./agent-dirs.js";
 import { applyImplicitAgentRosterDefaults } from "./implicit-agent-roster.js";

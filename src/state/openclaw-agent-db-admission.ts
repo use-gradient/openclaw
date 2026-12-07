@@ -1,5 +1,4 @@
 import path from "node:path";
-import { isMainThread } from "node:worker_threads";
 import { cloneEnvWithPlatformSemantics } from "../config/config-env-vars.js";
 import { resolveStateDir } from "../config/state-dir.js";
 import { racePromiseWithAbortSignal } from "../infra/abort-signal.js";
@@ -16,6 +15,7 @@ import {
   type SqliteIntegrityOperation,
 } from "../infra/sqlite-integrity.js";
 import { withSqlitePostCommitPublications } from "../infra/sqlite-post-commit.js";
+import { isMainThread } from "../infra/sqlite-store-thread.js";
 import {
   runSqliteImmediateTransactionSync,
   runSqliteSingleStatementSync,

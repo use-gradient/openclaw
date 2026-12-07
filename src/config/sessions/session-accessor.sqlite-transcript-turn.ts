@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
-import { isMainThread } from "node:worker_threads";
 import { observeDiagnosticsTimelinePhases } from "../../infra/diagnostics-timeline.js";
 import { throwSqliteLifecycleErrors } from "../../infra/sqlite-lifecycle-errors.js";
 import { stageSqliteTransactionState } from "../../infra/sqlite-post-commit.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import { IncognitoSessionMissingError } from "../../state/incognito-session-error.js";
 import { readOpenClawAgentDatabaseIdentity } from "../../state/openclaw-agent-db-identity.js";
 import { withOpenClawAgentDatabaseReadOnly } from "../../state/openclaw-agent-db-readonly.js";

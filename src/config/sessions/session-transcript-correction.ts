@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { isMainThread } from "node:worker_threads";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import type {
   SessionTranscriptWriteScope,
   TranscriptEvent,

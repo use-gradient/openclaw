@@ -25,10 +25,7 @@ import {
 } from "../plugin-state/plugin-state-worker-contract.js";
 import { isTemplateAddStateCommand } from "../templates/add-state-worker-contract.js";
 import { executeAgentDatabaseCleanupCommand } from "./openclaw-agent-execution-cleanup.worker.js";
-import {
-  openClawStateDatabaseCache,
-  retainOpenClawStateDatabase,
-} from "./openclaw-state-db-cache.js";
+import { openClawStateDatabaseCache } from "./openclaw-state-db-cache.js";
 import type { OpenClawStateDatabase } from "./openclaw-state-db-contract.js";
 import type { ExistingOpenClawStateWriter } from "./openclaw-state-db-existing-write.js";
 import { ensureSecretStoreSchema } from "./openclaw-state-db-schema-additive.js";
@@ -129,46 +126,26 @@ function createSharedStateWorkerBackend(
   initialDatabase?: OpenClawStateDatabase,
   existingIdentity?: string,
 ): OpenClawStateWorkerBackend {
-  let nativeDatabase = initialDatabase;
   let updateRunWriter: ExistingOpenClawStateWriter | undefined;
-  let borrow = nativeDatabase ? retainOpenClawStateDatabase(nativeDatabase) : undefined;
   let closed = false;
   let secretSchemaAdmitted = false;
   let publicationSourceReader:
     | ReturnType<NonNullable<typeof publicationSource>["createGitHubPublicationSourceWorker"]>
     | undefined;
-  const retainCachedDatabase = () => {
-    // Existing-only operations can acquire their first writable handle through a native owner.
-    if (!nativeDatabase) {
-      const database = openClawStateDatabaseCache.getCachedOpenClawStateDatabase(
-        context.databasePath,
-      );
-      if (database) {
-        borrow = retainOpenClawStateDatabase(database);
-        nativeDatabase = database;
-      }
-    }
+  // The backend runs on the Gateway thread and shares its cached handle; it holds no borrow.
+  void initialDatabase;
+  const currentDatabase = (): OpenClawStateDatabase | undefined => {
+    const cached = openClawStateDatabaseCache.getCachedOpenClawStateDatabase(context.databasePath);
+    return cached?.db.isOpen ? cached : undefined;
   };
-  const retainedDatabase = (): OpenClawStateDatabase => {
-    if (!nativeDatabase) {
-      const opened = openOpenClawStateDatabase({
-        path: context.databasePath,
-        env: stateDatabaseInitializationEnvironment(),
-        initializationAgentPaths: getSqliteWorkerStateContext().initializationAgentPaths,
-      });
-      borrow = retainOpenClawStateDatabase(opened);
-      nativeDatabase = opened;
-    }
-    // The cache lookup also enforces current schema and terminal-failure admission.
-    if (
-      !nativeDatabase.db.isOpen ||
-      openClawStateDatabaseCache.getCachedOpenClawStateDatabase(nativeDatabase.path) !==
-        nativeDatabase
-    ) {
-      throw new Error("Shared-state worker lost its retained native database");
-    }
-    return nativeDatabase;
-  };
+  const retainCachedDatabase = () => {};
+  const retainedDatabase = (): OpenClawStateDatabase =>
+    currentDatabase() ??
+    openOpenClawStateDatabase({
+      path: context.databasePath,
+      env: stateDatabaseInitializationEnvironment(),
+      initializationAgentPaths: getSqliteWorkerStateContext().initializationAgentPaths,
+    });
   const open = (): OpenClawStateDatabase =>
     openOpenClawStateDatabase({
       database: retainedDatabase(),
@@ -429,7 +406,7 @@ function createSharedStateWorkerBackend(
             env: getSqliteWorkerStateContext().environment,
           },
           retainedDatabase,
-          nativeDatabase?.db.isOpen === true,
+          currentDatabase() !== undefined,
         );
       }
       if (cron?.isCronStateWorkerCommand(command)) {
@@ -463,6 +440,7 @@ function createSharedStateWorkerBackend(
     },
     assertSettled() {
       updateRunWriter?.assertSettled();
+      const nativeDatabase = currentDatabase();
       if (nativeDatabase) {
         assertTransactionUsable(nativeDatabase.db);
         if (!nativeDatabase.db.isOpen && isPostgresSqlConnection(nativeDatabase.db)) {
@@ -478,12 +456,8 @@ function createSharedStateWorkerBackend(
     },
     async close() {
       closed = true;
-      try {
-        publicationSourceReader?.close();
-        updateRunWriter?.close();
-      } finally {
-        await borrow?.releaseAsync();
-      }
+      publicationSourceReader?.close();
+      updateRunWriter?.close();
     },
   };
 }

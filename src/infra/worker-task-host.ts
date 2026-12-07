@@ -12,12 +12,12 @@ import {
   createHostedWorker,
   isHostedWorkerEndpoint,
 } from "./shared-worker-host.js";
-import { trackSqliteDatabaseAdmissionWorker } from "./sqlite-database-admission.js";
-import { readSqliteDatabaseAdmissionDeadline } from "./sqlite-worker-database-admission-relay.js";
 import {
   createSqliteDatabaseAdmissionRelay,
-  type SqliteWorkerOperationAdmission,
-} from "./sqlite-worker-operation-admission.js";
+  type SqliteDatabaseAdmissionRelay,
+} from "./sqlite-database-admission-relay-owner.js";
+import { trackSqliteDatabaseAdmissionWorker } from "./sqlite-database-admission.js";
+import { readSqliteDatabaseAdmissionDeadline } from "./sqlite-worker-database-admission-relay.js";
 import { classifyWorkerRequest } from "./sqlite-worker-request-class.js";
 import {
   attributeWorkerToPool,
@@ -68,7 +68,7 @@ const admissions = resolveGlobalSingleton(
     new Map<
       Parameters<WorkerTaskHost["captureTaskContext"]>[0],
       {
-        owner: SqliteWorkerOperationAdmission;
+        owner: SqliteDatabaseAdmissionRelay;
         sent: boolean;
         retiring: boolean;
       }

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isDeepStrictEqual } from "node:util";
+import { inSqliteStoreBackend } from "../../infra/sqlite-store-thread.js";
 import {
   sessionRowChangeSource,
   type SessionRowChange,
@@ -97,6 +98,9 @@ export function markSessionSharingAuthorityUnknown(
   database: SessionEntryCacheDatabase | string,
   sessionKey: string,
 ): void {
+  if (inSqliteStoreBackend()) {
+    return;
+  }
   const identity =
     typeof database === "string" ? database : findOpenClawAgentDatabaseIdentity(database)?.identity;
   if (typeof identity === "string") {
@@ -140,6 +144,9 @@ export function recordCommittedSessionEntryPublication(
   sessionKey: string,
   before?: PendingSessionEntryPublication,
 ): void {
+  if (inSqliteStoreBackend()) {
+    return;
+  }
   const identity =
     typeof database === "string" ? database : findOpenClawAgentDatabaseIdentity(database)?.identity;
   if (typeof identity !== "string") {
@@ -161,6 +168,9 @@ export function recordCommittedSessionMetadataPublication(
   entry?: SessionEntry,
   fullEntry?: SessionEntry,
 ): void {
+  if (inSqliteStoreBackend()) {
+    return;
+  }
   for (const read of retainedSharingReads(database, sessionKey) ?? []) {
     const postimage =
       entry ??
@@ -269,6 +279,9 @@ export function publishRetainedSessionEntryChange(
   fullEntry?: SessionEntry,
   membership?: ReadonlySet<string>,
 ): void {
+  if (inSqliteStoreBackend()) {
+    return;
+  }
   recordCommittedSessionEntryPublication(database, sessionKey);
   for (const read of retainedSharingReads(database, sessionKey) ?? []) {
     publishRetainedSessionEntryPredicate(read, metadataEntry, known, { fullEntry });

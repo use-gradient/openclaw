@@ -1,5 +1,4 @@
 import path from "node:path";
-import { isMainThread } from "node:worker_threads";
 import { resolveStateDir } from "../config/paths.js";
 import { isGatewayExternallySupervised } from "../infra/gateway-supervision.js";
 import { enableNodeSqliteKyselyStatementCache } from "../infra/kysely-sync.js";
@@ -25,6 +24,7 @@ import {
   type SqliteIntegrityOperation,
 } from "../infra/sqlite-integrity.js";
 import { admitSqliteSchema } from "../infra/sqlite-schema-facts.js";
+import { isMainThread } from "../infra/sqlite-store-thread.js";
 import {
   isSqliteSchemaVersionError,
   readSqliteWriterAppVersion,
@@ -208,10 +208,9 @@ function* openOpenClawAgentDatabaseSteps(
   const opened = getOpenClawAgentDatabaseIfOpen(databaseOptions);
   if (opened) {
     assertCurrent(opened);
-    if (preparedLease) {
-      throw new Error("A prepared Worker lease cannot adopt an existing agent database handle");
-    }
-    if (pending?.workerPrepared) {
+    // Stores run on the Gateway thread: a prepared lease adopts the live handle that
+    // already holds this database's lease.
+    if (pending?.workerPrepared || preparedLease) {
       adoptOpenClawAgentDatabaseSchema(opened, true, true);
     }
     return opened;

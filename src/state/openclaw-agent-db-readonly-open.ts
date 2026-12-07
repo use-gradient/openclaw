@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { isMainThread } from "node:worker_threads";
 import { normalizeAgentId } from "@openclaw/normalization-core/agent-id";
 import { isDeletedAgentDatabasePath } from "../infra/agent-database-readers.js";
 import { observeConnection } from "../infra/database-engine/observation.js";
@@ -14,6 +13,7 @@ import {
 } from "../infra/sqlite-schema-facts.js";
 import { SqliteSchemaMismatchError } from "../infra/sqlite-schema-issues.js";
 import { openSqliteReadOnlyDatabase } from "../infra/sqlite-snapshot-source.js";
+import { isMainThread } from "../infra/sqlite-store-thread.js";
 import { runSqliteReadSnapshotSync } from "../infra/sqlite-transaction.js";
 import { resolveAgentCreationClaimAgentId } from "./agent-creation-claim.js";
 import { prepareAgentDeletionJournalStatus } from "./agent-deletion-journal-status.js";

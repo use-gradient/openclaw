@@ -1,10 +1,7 @@
 import { channel } from "node:diagnostics_channel";
 import type { WorkerPoolMemoryBudget } from "@openclaw/worker-runtime";
 import { createSubsystemLogger } from "../logging/subsystem.js";
-import { resolveRuntimeProcessEntrypointUrl } from "./runtime-process-url.js";
-import { sharedHostSqliteKeys } from "./shared-worker-host.types.js";
 import { workerScriptName } from "./worker-diagnostic-script.js";
-import { resolveSqliteBrokerWorkerCount } from "./worker-pool-sizing.js";
 const MiB = 1024 ** 2;
 // Reachable heap per worker after work (lean-ceiling attribution, rounded up). These are
 // heap-graph proxies, not marginal RSS; the measured baseline and headroom absorb the rest.
@@ -80,18 +77,11 @@ export type WorkerMemoryBudgetSnapshot = {
 
 const events = channel("openclaw.worker.budget");
 const log = createSubsystemLogger("gateway/resources");
-function directFloors(hosted: HostedSlotPredicate): Record<string, number> {
-  const sqliteStore = resolveRuntimeProcessEntrypointUrl("sqliteStore").href;
+function directFloors(_hosted: HostedSlotPredicate): Record<string, number> {
   return {
     "worker-native-lifecycle.worker.js": 1,
     "gateway-state-owner-heartbeat.worker.js": 1,
     "openclaw-state-lease-heartbeat.worker.js": 1,
-    // Agent carriers plus the shared-state carrier; hosted carriers run in the shared host.
-    "sqlite-store.worker.js":
-      resolveSqliteBrokerWorkerCount() +
-      1 -
-      Number(hosted(sqliteStore, sharedHostSqliteKeys.agent)) -
-      Number(hosted(sqliteStore, sharedHostSqliteKeys["shared-state"])),
     "registry-worker.js": 1,
     "storage-worker.js": 1,
     "bridge.worker.js": 4,
@@ -175,10 +165,7 @@ export function createWorkerMemoryBudget(params: {
       }
     }
     // Discounted pool and carrier floors transfer before the physical census receipt.
-    const sharedCarriers =
-      seenDirect.has("sqlite-store.worker.js") &&
-      floors["sqlite-store.worker.js"]! < resolveSqliteBrokerWorkerCount() + 1;
-    if (claimed.size > 0 || sharedCarriers || params.hasSharedHost?.()) {
+    if (claimed.size > 0 || params.hasSharedHost?.()) {
       seenDirect.add("shared-worker-host.worker.js");
     }
     for (const script of seenDirect) {

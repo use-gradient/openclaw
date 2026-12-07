@@ -12,7 +12,6 @@ import { resolveSqliteInspectionSignal } from "../infra/sqlite-readonly-worker-c
 import { SqliteWorkerError } from "../infra/sqlite-worker-contract.js";
 import type { DatabasePathIdentity } from "../infra/sqlite-worker-identity.js";
 import {
-  bindSqliteWorkerExecutionAuthority,
   type SqliteWorkerAdmissionFactory,
   type SqliteWorkerAdmissionRequest,
 } from "../infra/sqlite-worker-operation-admission.js";
@@ -401,17 +400,6 @@ export function createAgentDatabaseNativeGeneration(
           assertSourceCurrent(identity);
         },
       })(operation);
-      if (preparationPublished && nativeIdentity && !creatingIdentity && !registration) {
-        bindSqliteWorkerExecutionAuthority(captured.admission, {
-          logical: logicalLifetime,
-          native: lifetime.state,
-          physicalIdentity: nativeIdentity.physicalIdentity,
-          incarnation: nativeIdentity.incarnation,
-          ...(nativeIdentity.birthtime !== undefined
-            ? { birthtime: nativeIdentity.birthtime }
-            : {}),
-        });
-      }
       captured.admission.observeRequests(observeNative);
       return captured;
     };

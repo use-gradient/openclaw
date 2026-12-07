@@ -1,6 +1,6 @@
 import path from "node:path";
-import { isMainThread } from "node:worker_threads";
 import { isAbortError } from "../infra/abort-signal.js";
+import { isMainThread } from "../infra/sqlite-store-thread.js";
 import type { SqliteWalHealth } from "../infra/sqlite-wal-checkpoint.js";
 import {
   registerSqliteWalWorkerMaintenance,
@@ -19,6 +19,7 @@ import type { StateDatabaseLifecycle } from "./openclaw-state-db-cache.types.js"
 import type { OpenClawStateDatabase } from "./openclaw-state-db-contract.js";
 import { resolveOpenClawStateSqlitePath } from "./openclaw-state-db.paths.js";
 import { captureOpenClawStateWorkerContextWithAdmission } from "./openclaw-state-worker-context.capture.js";
+import { runOpenClawStateWorkerOperation } from "./openclaw-state-worker-store.js";
 
 /** Bind periodic maintenance and its observations to the cache's exact native owner. */
 export function createStateDatabaseWalOwner(
@@ -119,8 +120,6 @@ export function createStateDatabaseWalOwner(
         try {
           assertCurrent();
           releaseIdle = retainForIdle(database);
-          const { runOpenClawStateWorkerOperation } =
-            await import("./openclaw-state-worker-store.js");
           assertCurrent();
           return await runOpenClawStateWorkerOperation(
             context,

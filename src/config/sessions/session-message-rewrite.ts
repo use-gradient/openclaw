@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { isMainThread } from "node:worker_threads";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import type { PersistedUserTurnMessage } from "../../sessions/user-turn-input.types.js";
 import { prepareModelPromptProjection } from "../../sessions/user-turn-transcript.message.js";
 import type { SessionTranscriptWriteScope } from "./session-accessor.sqlite-contract.js";

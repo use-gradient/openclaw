@@ -1,5 +1,5 @@
-import { isMainThread } from "node:worker_threads";
 import { formatErrorMessage } from "../../infra/errors.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import { hasSqliteWorkerOutcomeUnknown } from "../../infra/sqlite-worker-contract.js";
 import { assertExistingDatabaseIdentity } from "../../infra/sqlite-worker-identity.js";
 import {

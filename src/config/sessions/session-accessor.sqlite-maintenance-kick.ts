@@ -1,8 +1,8 @@
 import { addAbortListener } from "node:events";
 import { isDeepStrictEqual } from "node:util";
-import { isMainThread } from "node:worker_threads";
 import { formatErrorMessage } from "@openclaw/normalization-core/error-coercion";
 import { captureRuntimeWorkerGenerationContext } from "../../infra/runtime-worker-generation.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import {
   assertExistingDatabaseIdentity,
   type DatabasePathIdentity,

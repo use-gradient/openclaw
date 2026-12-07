@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { isMainThread } from "node:worker_threads";
 import { extractErrorCode } from "@openclaw/normalization-core/error-coercion";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { getCliParentPid } from "../../cli-parent-lifetime.mjs";
@@ -33,6 +32,7 @@ import {
   StateDatabaseAdmissionPendingError,
   StateDatabaseOfflineMaintenanceError,
 } from "./gateway-state-owner-errors.js";
+import { isMainThread } from "./sqlite-store-thread.js";
 import { inspectStaleLockOwner } from "./stale-lock-file.js";
 
 const ownerInspections = new AsyncLocalStorage<{ deadOwner?: { path: string; raw: string } }>();

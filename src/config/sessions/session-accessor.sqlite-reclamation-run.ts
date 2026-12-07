@@ -1,5 +1,5 @@
-import { isMainThread } from "node:worker_threads";
 import { stageSqliteTransactionState } from "../../infra/sqlite-post-commit.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import {
   assertExistingDatabaseIdentity,
   readDatabasePathIdentitySync,

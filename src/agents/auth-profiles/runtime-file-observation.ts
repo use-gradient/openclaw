@@ -1,6 +1,6 @@
 import path from "node:path";
-import { isMainThread } from "node:worker_threads";
 import { registerAgentDatabaseReaderCloser } from "../../infra/agent-database-readers.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import { isArtifactPreservingStateRead } from "../../state/artifact-preserving-state-reads.js";
 import { getOpenClawDatabaseMaintenanceScope } from "../../state/openclaw-state-maintenance-context.js";
 import { reportCommittedInlineAuthFailure } from "./constants.js";

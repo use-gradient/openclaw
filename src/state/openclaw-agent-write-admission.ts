@@ -1,7 +1,7 @@
 import { channel } from "node:diagnostics_channel";
 import { stat } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
-import { isMainThread, threadId } from "node:worker_threads";
+import { threadId } from "node:worker_threads";
 import { racePromiseWithAbortSignal } from "../../packages/retry/src/index.js";
 import { runWithSqliteDatabaseAdmissionTurn } from "../infra/sqlite-database-admission-turn.js";
 import {
@@ -12,6 +12,7 @@ import {
   prepareSqliteDatabaseAdmissionAsync,
   retainSqliteDatabaseAdmissionForPath,
 } from "../infra/sqlite-database-admission.js";
+import { isMainThread } from "../infra/sqlite-store-thread.js";
 import {
   assertExistingDatabaseIdentity,
   assertDatabaseFileIdentity,

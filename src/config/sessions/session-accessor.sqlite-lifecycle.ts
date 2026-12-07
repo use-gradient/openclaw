@@ -1,5 +1,5 @@
-import { isMainThread } from "node:worker_threads";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import { assertExistingDatabaseIdentity } from "../../infra/sqlite-worker-identity.js";
 import type { RetainedWorkerTransactionAdmission } from "../../infra/sqlite-worker-operation-settlement.js";
 import { parseAgentSessionKey } from "../../routing/session-key.js";

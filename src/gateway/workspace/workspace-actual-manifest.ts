@@ -3,7 +3,6 @@ import { constants, fstatSync, lstatSync, realpathSync, type BigIntStats } from 
 import fs from "node:fs/promises";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
-import { isMainThread } from "node:worker_threads";
 import { readFileWindowFully } from "@openclaw/fs-safe/advanced";
 import { sha256File } from "../../infra/directory-durability.js";
 import {
@@ -13,6 +12,7 @@ import {
   root as fsRoot,
 } from "../../infra/fs-safe.js";
 import { hasNodeErrorCode } from "../../infra/path-guards.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import { createStagedInputPathMatcher } from "../../media/staged-inputs.js";
 import { runTasksWithConcurrency } from "../../utils/run-with-concurrency.js";
 import {

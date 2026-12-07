@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import { isMainThread, threadId } from "node:worker_threads";
+import { threadId } from "node:worker_threads";
 import { areDiagnosticsEnabledForProcess } from "../infra/diagnostic-events.js";
 import {
   getActiveDiagnosticTraceContext,
@@ -10,6 +10,7 @@ import {
   runWithDiagnosticTraceContext,
 } from "../infra/diagnostic-trace-context.js";
 import { createFixedWindowBudget } from "../infra/fixed-window-rate-limit.js";
+import { isMainThread } from "../infra/sqlite-store-thread.js";
 import { diagnosticLogger } from "../logging/diagnostic-runtime.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";

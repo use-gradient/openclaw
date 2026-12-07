@@ -1,4 +1,4 @@
-import { isMainThread } from "node:worker_threads";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import { IncognitoSessionMissingError } from "../../state/incognito-session-error.js";
 import { openOpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
 import type {

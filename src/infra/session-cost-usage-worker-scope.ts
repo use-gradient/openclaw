@@ -26,7 +26,7 @@ import {
   type SessionCostUsageWorkerScope,
 } from "./session-cost-usage-worker.types.js";
 import { runWithSqliteDatabaseAdmissionTurn } from "./sqlite-database-admission-turn.js";
-import { withSqliteWorkerCleanupFailure } from "./sqlite-worker-broker-reply.js";
+import { withSqliteWorkerCleanupFailure } from "./sqlite-worker-error.js";
 import { WorkerTaskError } from "./worker-task-pool.js";
 import type { WorkerTaskResponse } from "./worker-task-pool.types.js";
 

@@ -1,4 +1,3 @@
-import { isMainThread } from "node:worker_threads";
 import { sql } from "kysely";
 import type { DB } from "../state/openclaw-agent-db.generated.js";
 import { chunkItems } from "../utils/chunk-items.js";
@@ -18,6 +17,7 @@ import {
 import { USAGE_COST_QUARTER_SCOPE } from "./session-cost-usage-quarters.js";
 import { USAGE_COST_ROLLUP_SCOPE } from "./session-cost-usage-rollup-codec.js";
 import type { EngineConnection } from "./sql-connection.js";
+import { isMainThread } from "./sqlite-store-thread.js";
 
 type CacheDatabase = Pick<DB, "cache_entries">;
 // Quarter rows share partition keys and lifetime; every partition deletion removes both.

@@ -1,7 +1,7 @@
 // Provides SQLite transaction helpers with nested savepoints.
 import type { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
-import { isMainThread, threadId } from "node:worker_threads";
+import { threadId } from "node:worker_threads";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 import {
@@ -39,6 +39,7 @@ import {
   readSqliteOperationHoldContext,
 } from "./sqlite-reader-lifecycle.js";
 import { runSqliteReadOperationSync } from "./sqlite-schema-facts.js";
+import { isMainThread } from "./sqlite-store-thread.js";
 import type {
   SqliteTransactionOptions,
   SqliteWorkerTransactionOptions,

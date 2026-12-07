@@ -51,7 +51,7 @@ import {
   type UsageCostWorkerResult,
 } from "./session-cost-usage-worker.types.js";
 import type { UsageDailyBucket } from "./session-cost-usage.types.js";
-import { withSqliteWorkerCleanupFailure } from "./sqlite-worker-broker-reply.js";
+import { withSqliteWorkerCleanupFailure } from "./sqlite-worker-error.js";
 import { readDatabasePathIdentity } from "./sqlite-worker-identity.js";
 
 const USAGE_COST_WORKER_TIMEOUT_MS = 5 * 60_000;

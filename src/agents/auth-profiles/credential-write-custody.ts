@@ -1,4 +1,3 @@
-import { isMainThread } from "node:worker_threads";
 import {
   acquireStateDatabaseSchemaLease,
   captureGatewayStateOwner,
@@ -13,6 +12,7 @@ import {
   hasSqlitePostCommitScope,
   stageSqliteTransactionState,
 } from "../../infra/sqlite-post-commit.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import { currentSqliteWorkerOperationAdmission } from "../../infra/sqlite-worker-operation-settlement.js";
 import { getSqliteWorkerStateIntegrityAdmission } from "../../infra/sqlite-worker-state-context.js";
 import { resolveGlobalSingleton } from "../../shared/global-singleton.js";

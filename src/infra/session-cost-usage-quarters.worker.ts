@@ -1,4 +1,3 @@
-import { isMainThread } from "node:worker_threads";
 import type { DB } from "../state/openclaw-agent-db.generated.js";
 import { chunkItems } from "../utils/chunk-items.js";
 import {
@@ -24,6 +23,7 @@ import {
 } from "./session-cost-usage-rollup-codec.js";
 import type { EngineConnection } from "./sql-connection.js";
 import { withSqliteDatabaseWriteScope } from "./sqlite-database-admission.js";
+import { isMainThread } from "./sqlite-store-thread.js";
 
 type CacheDatabase = Pick<DB, "cache_entries">;
 

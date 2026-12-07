@@ -1,6 +1,5 @@
 import syncFs from "node:fs";
 import path from "node:path";
-import { isMainThread } from "node:worker_threads";
 import { sameFileIdentity } from "@openclaw/fs-safe/advanced";
 import { getFsSafeNativeConfig } from "@openclaw/fs-safe/config";
 import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
@@ -10,6 +9,7 @@ import { runFsSafeFilesystemTask } from "../infra/fs-safe-filesystem-worker.js";
 import { FsSafeError } from "../infra/fs-safe.js";
 import { resolveUserPath } from "../infra/home-dir.js";
 import { retryAsync } from "../infra/retry.js";
+import { isMainThread } from "../infra/sqlite-store-thread.js";
 import { decodeNativeWorkerFailure } from "../infra/worker-native-error.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { exactWorkspaceEntryExists } from "../memory/root-memory-files.js";

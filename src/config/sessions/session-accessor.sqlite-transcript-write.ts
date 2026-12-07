@@ -1,4 +1,4 @@
-import { isMainThread } from "node:worker_threads";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import {
   openOpenClawAgentDatabase,
   runOpenClawAgentWriteTransaction,

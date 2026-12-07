@@ -1,8 +1,8 @@
-import { isMainThread } from "node:worker_threads";
 import {
   getSqliteDatabaseAdmissionSourceForPath,
   hasSqliteDatabaseSchemaAdmissionForIdentity,
 } from "../../infra/sqlite-database-admission.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import {
   assertExistingDatabaseIdentity,
   readDatabasePathIdentitySync,

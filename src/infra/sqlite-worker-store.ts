@@ -1,25 +1,127 @@
-import { isMainThread } from "node:worker_threads";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { isPromise } from "node:util/types";
+import { isRecord } from "@openclaw/normalization-core/record-coerce";
+import { createDeferredCore } from "../shared/deferred.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
-import { createLazyRuntimeModule } from "../shared/lazy-runtime.js";
+import { notifyListeners } from "../shared/listeners.js";
+import { closeOpenClawStateDatabaseAsync } from "../state/openclaw-state-db-cache.js";
 import { hydrateOpenClawStateWorkerError } from "../state/openclaw-state-worker-error.js";
-import { SqliteWorkerBroker } from "./sqlite-worker-broker.js";
+import { SQLITE_WORKER_SOURCE_FENCE } from "./sqlite-source-fence-contract.js";
+import { runAsSqliteStoreBackend } from "./sqlite-store-thread.js";
 import type {
+  SqliteWorkerAdmissionCleanup,
   SqliteWorkerInputPreparation,
   SqliteWorkerInputRetention,
   SqliteWorkerOpenCustody,
   SqliteWorkerStoreOptions,
 } from "./sqlite-worker-broker.types.js";
 import {
+  SQLITE_WORKER_CLOSE_RECEIPT,
+  SQLITE_WORKER_OPERATION_CLEANUP,
+  SQLITE_WORKER_PREPARE_ADMITTED,
+  SQLITE_WORKER_PREPARE_COMMAND,
   SqliteWorkerError,
+  type SqliteWorkerCloseReceipt,
+  type SqliteWorkerCommand,
+  type SqliteWorkerExecuteOptions,
   type SqliteWorkerOperations,
+  type SqliteWorkerPreparedBackend,
   type SqliteWorkerStore,
 } from "./sqlite-worker-contract.js";
+import {
+  readDatabasePathIdentitySync,
+  type DatabasePathIdentity,
+} from "./sqlite-worker-identity.js";
 import {
   createSqliteWorkerOperationAdmission,
   type SqliteWorkerAdmissionFactory,
   type SqliteWorkerAdmissionRequest,
 } from "./sqlite-worker-operation-admission.js";
-import type { SqliteWorkerStateContext } from "./sqlite-worker-state-context.js";
+import {
+  withSqliteWorkerOperationAdmission,
+  withSqliteWorkerOperationAdmissionAsync,
+} from "./sqlite-worker-operation-scope.js";
+import {
+  settleSqliteWorkerOperationContext,
+  type SqliteWorkerOperationContext,
+  type SqliteWorkerOperationSettlement,
+} from "./sqlite-worker-operation-settlement.js";
+import {
+  captureSqliteWorkerStateContext,
+  runWithSqliteWorkerStateContext,
+  type SqliteWorkerStateContext,
+} from "./sqlite-worker-state-context.js";
+
+export {
+  SqliteWorkerError,
+  type SqliteWorkerBackend,
+  type SqliteWorkerCommand,
+  type SqliteWorkerOperations,
+  type SqliteWorkerStore,
+} from "./sqlite-worker-contract.js";
+export type { SqliteWorkerInputPreparation } from "./sqlite-worker-broker.types.js";
+
+/**
+ * SQLite stores run their backends on the calling thread. Each actor owns one backend
+ * (one database + module) and serializes its operations; node:sqlite is synchronous.
+ */
+type Actor = {
+  /** Store map key: canonical opening path plus backend module. */
+  mapKey: string;
+  /** Physical identity key, re-read after the backend opens (creation turns path: into file:). */
+  key: string;
+  databasePath: string;
+  identity: DatabasePathIdentity;
+  backend: SqliteWorkerPreparedBackend<SqliteWorkerOperations>;
+  stateContext?: SqliteWorkerStateContext;
+  references: number;
+  tail: Promise<unknown>;
+  closed: boolean;
+  closing?: Promise<void>;
+  nativeStopped: ReturnType<typeof createDeferredCore<void>>;
+  nativeLost: Set<(reason: Error) => void>;
+  closeReceipt?: SqliteWorkerCloseReceipt;
+};
+
+type OperationScope = {
+  stateContext?: SqliteWorkerStateContext;
+  assertCurrent?: (commandType: PropertyKey) => void;
+  createAdmission?: SqliteWorkerAdmissionFactory;
+  active: boolean;
+  pending: Set<Promise<unknown>>;
+};
+
+type Client = {
+  actor: Actor;
+  sealed: boolean;
+  pending: Set<Promise<unknown>>;
+  retireIdle?: () => Promise<void> | undefined;
+};
+
+type Host = {
+  actors: Map<string, Actor>;
+  clients: WeakMap<object, Client>;
+};
+
+function host(): Host {
+  return resolveGlobalSingleton(
+    Symbol.for("openclaw.sqliteInProcessStores"),
+    (): Host => ({ actors: new Map(), clients: new WeakMap() }),
+    async (current) => {
+      // Retire every backend (and its retained database borrow) before closing shared state.
+      const results = await Promise.allSettled([...current.actors.values()].map(closeActor));
+      await closeOpenClawStateDatabaseAsync();
+      const failures = results.flatMap((result) =>
+        result.status === "rejected" ? [result.reason] : [],
+      );
+      if (failures.length > 0) {
+        throw new AggregateError(failures, "SQLite store close failed");
+      }
+    },
+    "shared-state",
+  );
+}
 
 function withCallerErrors<T>(result: Promise<T>): Promise<T> {
   return result.catch((error: unknown) => {
@@ -30,28 +132,312 @@ function withCallerErrors<T>(result: Promise<T>): Promise<T> {
   });
 }
 
-function bindCallerExecute<Operations extends SqliteWorkerOperations>(
-  scope: Pick<SqliteWorkerStore<Operations>, "execute">,
-): Pick<SqliteWorkerStore<Operations>, "execute"> {
-  return {
-    execute: (command, options) => {
-      const result = withCallerErrors(scope.execute(command, options));
-      // The broker also observes abandoned command rejections while draining them.
-      void result.catch(() => undefined);
-      return result;
-    },
-  };
+function assertSynchronous(value: unknown, phase: string): void {
+  if (isPromise(value) || (isRecord(value) && typeof value.then === "function")) {
+    if (isPromise(value)) {
+      void value.catch(() => {});
+    }
+    throw new Error(`SQLite store ${phase} must remain synchronous`);
+  }
 }
 
-export {
-  SqliteWorkerError,
-  type SqliteWorkerBackend,
-  type SqliteWorkerCommand,
-  type SqliteWorkerOperations,
-  type SqliteWorkerStore,
-} from "./sqlite-worker-contract.js";
+function inFacts<T>(context: SqliteWorkerStateContext | undefined, operation: () => T): T {
+  return runAsSqliteStoreBackend(() =>
+    context ? runWithSqliteWorkerStateContext(context, operation) : operation(),
+  );
+}
 
-/** Retain one actor through local reconciliation; the callback must not await its own close. */
+function retainOnActor<T>(actor: Actor, operation: () => Promise<T>): Promise<T> {
+  const result = actor.tail.then(operation, operation);
+  actor.tail = result.catch(() => undefined);
+  return result;
+}
+
+async function executeOnActor(
+  actor: Actor,
+  command: { type: PropertyKey; input: unknown },
+  options: SqliteWorkerExecuteOptions,
+  scope: OperationScope | undefined,
+): Promise<unknown> {
+  if (actor.closed) {
+    throw new SqliteWorkerError("SQLite worker store is closed", "closed");
+  }
+  options.signal?.throwIfAborted();
+  scope?.assertCurrent?.(command.type);
+  // Commands and results cross a copy boundary, as they did between threads.
+  const typed = structuredClone({
+    type: command.type,
+    input: command.input,
+  }) as SqliteWorkerCommand<SqliteWorkerOperations>;
+  if (options.transferredInput) {
+    if (!isRecord(typed.input)) {
+      throw new Error("Transferred SQLite input requires an object command input");
+    }
+    Object.assign(typed.input, options.transferredInput);
+  }
+  const { backend } = actor;
+  const facts = scope?.stateContext ?? actor.stateContext;
+  await inFacts(facts, () => backend[SQLITE_WORKER_PREPARE_COMMAND]?.(typed.type));
+  const preparation = inFacts(facts, () => backend.prepare?.(typed));
+  if (preparation !== undefined) {
+    await preparation;
+  }
+  options.signal?.throwIfAborted();
+  scope?.assertCurrent?.(command.type);
+  const settled = createDeferredCore<SqliteWorkerOperationSettlement>();
+  const retained = scope?.createAdmission?.({
+    settled: settled.promise,
+    nativeStopped: actor.nativeStopped.promise,
+  });
+  const admission = retained?.admission;
+  const owner: SqliteWorkerOperationContext | undefined = admission
+    ? {
+        host: admission.host,
+        attachment: admission.attachment,
+        databaseIdentity: retained.databaseIdentity,
+      }
+    : undefined;
+  const inActor = <T>(operation: () => T): T =>
+    inFacts(facts, () =>
+      owner ? withSqliteWorkerOperationAdmission(owner, operation) : operation(),
+    );
+  let executed = false;
+  let outcome: SqliteWorkerOperationSettlement = { kind: "completed" };
+  try {
+    if (backend[SQLITE_WORKER_PREPARE_ADMITTED]) {
+      const admitted = () => backend[SQLITE_WORKER_PREPARE_ADMITTED]?.(typed);
+      await inFacts(facts, () =>
+        owner ? withSqliteWorkerOperationAdmissionAsync(owner, admitted) : admitted(),
+      );
+    }
+    if (inActor(() => backend[SQLITE_WORKER_SOURCE_FENCE]?.(typed))) {
+      throw new SqliteWorkerError("SQLite source fences are not supported in-process", "closed");
+    }
+    let value: unknown;
+    try {
+      executed = true;
+      value = inActor(() => backend.execute(typed));
+      assertSynchronous(value, "operations");
+      inActor(() => backend.assertSettled?.());
+      inActor(() => backend[SQLITE_WORKER_OPERATION_CLEANUP]?.(typed));
+      if (owner) {
+        settleSqliteWorkerOperationContext(owner, "completed");
+      }
+    } catch (error) {
+      if (owner) {
+        settleSqliteWorkerOperationContext(owner, "unknown");
+      }
+      // Domains own handled refusals; callers see the owner's original refusal.
+      throw admission?.failure ?? error;
+    }
+    if (admission?.failure !== undefined && admission.failureSource !== "domain") {
+      throw admission.failure;
+    }
+    return structuredClone(value);
+  } catch (error) {
+    outcome = executed ? { kind: "unknown", error } : { kind: "not-entered", error };
+    if (executed && owner?.settled && admission?.settlement?.kind === "completed") {
+      outcome = { kind: "completed" };
+    }
+    throw error;
+  } finally {
+    try {
+      await admission?.finish(outcome.kind === "not-entered" ? "not-entered" : undefined);
+    } finally {
+      settled.resolve(outcome);
+    }
+  }
+}
+
+function createClient<Operations extends SqliteWorkerOperations>(
+  actor: Actor,
+  retireIdle?: () => Promise<void> | undefined,
+): SqliteWorkerStore<Operations> {
+  const client: Client = { actor, sealed: false, pending: new Set(), retireIdle };
+  let closed: Promise<void> | undefined;
+  const store: SqliteWorkerStore<Operations> = {
+    execute: (command, options = {}) => {
+      if (client.sealed) {
+        return Promise.reject(new SqliteWorkerError("SQLite worker store is closed", "closed"));
+      }
+      const operation = withCallerErrors(
+        retainOnActor(actor, () => executeOnActor(actor, command, options, undefined)),
+      );
+      client.pending.add(operation);
+      const settled = () => client.pending.delete(operation);
+      void operation.then(settled, settled);
+      // SAFETY: The typed backend owns this result.
+      return operation as Promise<Operations[typeof command.type]["output"]>;
+    },
+    close: () => {
+      closed ??= (async () => {
+        client.sealed = true;
+        await Promise.allSettled(client.pending);
+        await releaseActor(actor);
+      })();
+      return closed;
+    },
+  };
+  host().clients.set(store, client);
+  return store;
+}
+
+async function closeActor(actor: Actor): Promise<void> {
+  actor.closing ??= retainOnActor(actor, async () => {
+    actor.closed = true;
+    if (host().actors.get(actor.mapKey) === actor) {
+      host().actors.delete(actor.mapKey);
+    }
+    try {
+      await inFacts(actor.stateContext, () => actor.backend.close());
+      actor.closeReceipt = inFacts(actor.stateContext, () =>
+        actor.backend[SQLITE_WORKER_CLOSE_RECEIPT]?.(),
+      );
+    } finally {
+      actor.nativeStopped.resolve();
+    }
+  });
+  return actor.closing;
+}
+
+function releaseActor(actor: Actor): Promise<void> {
+  actor.references -= 1;
+  if (actor.references > 0) {
+    return Promise.resolve();
+  }
+  return closeActor(actor);
+}
+
+async function openActor(
+  options: SqliteWorkerStoreOptions,
+  stateContext: SqliteWorkerStateContext | undefined,
+  assertCurrent: (() => void) | undefined,
+  custody: SqliteWorkerOpenCustody,
+): Promise<Actor | undefined> {
+  custody.signal?.throwIfAborted();
+  assertCurrent?.();
+  const databasePath = path.resolve(options.databasePath);
+  if (options.existingOnly && !existsSync(databasePath)) {
+    return undefined;
+  }
+  const moduleUrl = options.moduleUrl.href;
+  const opening = readDatabasePathIdentitySync(databasePath);
+  const mapKey = `${opening.canonicalPath}\0${moduleUrl}`;
+  const existing = host().actors.get(mapKey);
+  if (existing && !existing.closed) {
+    existing.references += 1;
+    if (custody.onNativeLost) {
+      existing.nativeLost.add(custody.onNativeLost);
+    }
+    return existing;
+  }
+  const module: unknown = await import(moduleUrl);
+  custody.signal?.throwIfAborted();
+  assertCurrent?.();
+  const factoryName = options.existingOnly
+    ? "openExistingSqliteWorkerBackend"
+    : "createSqliteWorkerBackend";
+  if (!isRecord(module) || typeof module[factoryName] !== "function") {
+    throw new Error(`SQLite store module must export ${factoryName}`);
+  }
+  const factory = module[factoryName] as (
+    input: unknown,
+    context: { databasePath: string; existingIdentity?: string; preparation?: unknown },
+  ) => SqliteWorkerPreparedBackend<SqliteWorkerOperations>;
+  const facts = stateContext ? captureSqliteWorkerStateContext(stateContext) : undefined;
+  const input = structuredClone(options.input);
+  const nativeStopped = createDeferredCore<void>();
+  const settled = createDeferredCore<SqliteWorkerOperationSettlement>();
+  const retained = custody.createAdmission?.({
+    settled: settled.promise,
+    nativeStopped: nativeStopped.promise,
+  });
+  const owner: SqliteWorkerOperationContext | undefined = retained
+    ? { host: retained.admission.host, attachment: retained.admission.attachment }
+    : undefined;
+  let backend: SqliteWorkerPreparedBackend<SqliteWorkerOperations>;
+  let outcome: SqliteWorkerOperationSettlement = { kind: "completed" };
+  try {
+    backend = await inFacts(facts, () => {
+      const open = () => {
+        if (owner) {
+          const request: SqliteWorkerAdmissionRequest = { stage: "open", facts: input };
+          retained?.admission.host.decide(request) ||
+            (() => {
+              throw (
+                retained?.admission.failure ??
+                new SqliteWorkerError("SQLite transaction admission was refused", "closed")
+              );
+            })();
+        }
+        return factory(input, {
+          databasePath,
+          ...(custody.preparation !== undefined ? { preparation: custody.preparation } : {}),
+          ...(options.existingOnly ? { existingIdentity: opening.key } : {}),
+        });
+      };
+      return owner ? withSqliteWorkerOperationAdmissionAsync(owner, open) : open();
+    });
+    if (owner) {
+      settleSqliteWorkerOperationContext(owner, "completed");
+    }
+  } catch (error) {
+    outcome = { kind: "unknown", error };
+    nativeStopped.resolve();
+    throw error;
+  } finally {
+    try {
+      await retained?.admission.finish();
+    } finally {
+      settled.resolve(outcome);
+    }
+  }
+  if (
+    !isRecord(backend) ||
+    typeof backend.execute !== "function" ||
+    typeof backend.close !== "function"
+  ) {
+    throw new Error("SQLite store module returned an invalid backend");
+  }
+  const identity = readDatabasePathIdentitySync(databasePath);
+  const actor: Actor = {
+    mapKey,
+    key: identity.key,
+    databasePath,
+    identity,
+    backend,
+    stateContext: facts,
+    references: 1,
+    tail: Promise.resolve(),
+    closed: false,
+    nativeStopped,
+    nativeLost: new Set(custody.onNativeLost ? [custody.onNativeLost] : []),
+  };
+  host().actors.set(mapKey, actor);
+  return actor;
+}
+
+async function openStore<Operations extends SqliteWorkerOperations>(
+  options: SqliteWorkerStoreOptions,
+  stateContext?: SqliteWorkerStateContext,
+  assertCurrent?: () => void,
+  custody: SqliteWorkerOpenCustody = {},
+): Promise<SqliteWorkerStore<Operations> | undefined> {
+  const actor = await openActor(options, stateContext, assertCurrent, custody);
+  if (!actor) {
+    return undefined;
+  }
+  const cleanup: SqliteWorkerAdmissionCleanup = { pending: false, close: async () => {} };
+  custody.retainCleanup?.(cleanup);
+  custody.onNativeStopped?.(
+    actor.nativeStopped.promise,
+    () => actor.closeReceipt,
+    () => false,
+  );
+  return createClient<Operations>(actor, custody.retireIdle);
+}
+
+/** Retain one store through local reconciliation; the callback must not await its own close. */
 export function runSqliteWorkerStoreOperation<Operations extends SqliteWorkerOperations, T>(
   store: SqliteWorkerStore<Operations>,
   operation: (scope: Pick<SqliteWorkerStore<Operations>, "execute">) => T | Promise<T>,
@@ -59,56 +445,69 @@ export function runSqliteWorkerStoreOperation<Operations extends SqliteWorkerOpe
   assertCurrent?: (commandType: PropertyKey) => void,
   createAdmission?: SqliteWorkerAdmissionFactory,
 ): Promise<T> {
+  const client = host().clients.get(store);
+  if (!client || client.sealed) {
+    return Promise.reject(new SqliteWorkerError("SQLite worker store is closed", "closed"));
+  }
+  const scope: OperationScope = {
+    ...(stateContext ? { stateContext: captureSqliteWorkerStateContext(stateContext) } : {}),
+    assertCurrent,
+    createAdmission,
+    active: true,
+    pending: new Set(),
+  };
+  const { actor } = client;
   return withCallerErrors(
-    resolveSqliteWorkerBroker().runOperation(
-      store,
-      (scope) => operation(bindCallerExecute(scope)),
-      stateContext,
-      assertCurrent,
-      createAdmission,
-    ),
+    (async () => {
+      try {
+        return await operation({
+          execute: (command, options = {}) => {
+            if (!scope.active || client.sealed) {
+              return Promise.reject(
+                new SqliteWorkerError("SQLite worker store is closed", "closed"),
+              );
+            }
+            const pending = withCallerErrors(
+              retainOnActor(actor, () => executeOnActor(actor, command, options, scope)),
+            );
+            scope.pending.add(pending);
+            client.pending.add(pending);
+            const settled = () => {
+              scope.pending.delete(pending);
+              client.pending.delete(pending);
+            };
+            void pending.then(settled, settled);
+            // SAFETY: The exact admitted store retains its typed backend.
+            return pending as Promise<Operations[typeof command.type]["output"]>;
+          },
+        });
+      } finally {
+        scope.active = false;
+        await Promise.allSettled(scope.pending);
+      }
+    })(),
   );
 }
 
-const loadStateDatabaseCache = createLazyRuntimeModule(
-  () => import("../state/openclaw-state-db-cache.js"),
-);
-
-/** Gateway startup loads broker close's state owner before an update can replace its chunk. */
+/** Gateway startup loads the store close owner before an update can replace its chunk. */
 export function prepareSqliteWorkerBrokerClose(): Promise<unknown> {
-  return loadStateDatabaseCache();
+  host();
+  return Promise.resolve();
 }
 
-function resolveSqliteWorkerBroker() {
-  return resolveGlobalSingleton(
-    Symbol.for("openclaw.sqliteWorkerBroker"),
-    () => new SqliteWorkerBroker(),
-    (broker) =>
-      withCallerErrors(
-        broker.close(async () => {
-          const { closeOpenClawStateDatabaseAsync } = await loadStateDatabaseCache();
-          await closeOpenClawStateDatabaseAsync();
-        }),
-      ),
-    "shared-state",
-  );
-}
-
-export type { SqliteWorkerInputPreparation } from "./sqlite-worker-broker.types.js";
-
-/** Charge captured input before actor preparation can yield, then hand it to normal dispatch. */
+/** Input bytes no longer cross threads; the preparation only preserves the call shape. */
 export function reserveSqliteWorkerInputPreparation(
-  bytes: number,
-  retention: SqliteWorkerInputRetention = "stream",
+  _bytes: number,
+  _retention: SqliteWorkerInputRetention = "stream",
 ): SqliteWorkerInputPreparation {
-  return resolveSqliteWorkerBroker().reserveInputPreparation(bytes, retention);
+  return {
+    assertCurrent: () => {},
+    handoff: (dispatch) => dispatch(),
+    release: () => {},
+  };
 }
 
-/**
- * Retain an admitted writer through native settlement. Backends request authority
- * before BEGIN and again immediately before COMMIT; the host never joins a native
- * writer lock. A successful commit grant linearizes against subsequent revocation.
- */
+/** Writes request authority before BEGIN and again immediately before COMMIT. */
 export function runSqliteWorkerStoreWrite<Operations extends SqliteWorkerOperations, T>(
   store: SqliteWorkerStore<Operations>,
   operation: (scope: Pick<SqliteWorkerStore<Operations>, "execute">) => Promise<T>,
@@ -149,8 +548,6 @@ export function createSqliteWorkerWriteAdmission(
           if (!grant()) {
             throw new Error("SQLite worker write authority expired");
           }
-          // A rolled-back attempt can reacquire its initial grant. A successful
-          // commit grant remains terminal for this command's admission owner.
           phase = request.stage === "transaction" ? "transaction" : "commit";
         },
         attachment,
@@ -160,30 +557,40 @@ export function createSqliteWorkerWriteAdmission(
   };
 }
 
-/** Read the broker's recorded lifecycle state without probing native storage. */
+/** Read the store's recorded lifecycle state without probing native storage. */
 export function isSqliteWorkerStoreAvailable(store: object): boolean {
-  return resolveSqliteWorkerBroker().isAvailable(store);
+  const client = host().clients.get(store);
+  return client !== undefined && !client.sealed && !client.actor.closed;
 }
 
 /** Internal identity for the existing canonical actor, never a transferable authority. */
 export function getSqliteWorkerActorIdentity(
   store: object,
-): ReturnType<SqliteWorkerBroker["getActorIdentity"]> {
-  return resolveSqliteWorkerBroker().getActorIdentity(store);
+): Readonly<{ key: string; databasePath: string; identity: DatabasePathIdentity }> {
+  const client = host().clients.get(store);
+  if (!client || client.sealed || !client.actor.stateContext) {
+    throw new SqliteWorkerError("SQLite shared actor binding is unavailable", "closed");
+  }
+  return client.actor;
 }
 
 export function retireSqliteWorkerActor(identity: object): Promise<void> {
-  return withCallerErrors(resolveSqliteWorkerBroker().retireActor(identity));
+  for (const actor of host().actors.values()) {
+    if (actor === identity) {
+      notifyListeners(actor.nativeLost, new SqliteWorkerError("SQLite actor retired", "closed"));
+      return closeActor(actor);
+    }
+  }
+  return Promise.resolve();
 }
 
-/** Recorded orphan custody at its original shared-state opening path. */
-export function hasUnclaimedSharedStateSqliteCleanup(databasePath: string): boolean {
-  return resolveSqliteWorkerBroker().hasUnclaimedSharedStateCleanup(databasePath);
+/** Stores close with their last client; no orphaned shared-state cleanup can remain. */
+export function hasUnclaimedSharedStateSqliteCleanup(_databasePath: string): boolean {
+  return false;
 }
 
-/** Explicit cleanup only; referenced actors and other opening scopes are untouched. */
-export function closeUnclaimedSharedStateSqliteWorkers(databasePath: string): Promise<void> {
-  return withCallerErrors(resolveSqliteWorkerBroker().closeUnclaimedSharedState(databasePath));
+export function closeUnclaimedSharedStateSqliteWorkers(_databasePath: string): Promise<void> {
+  return Promise.resolve();
 }
 
 export function openSqliteWorkerStore<Operations extends SqliteWorkerOperations>(
@@ -198,18 +605,10 @@ export function openSqliteWorkerStore<Operations extends SqliteWorkerOperations>
 export function openSqliteWorkerStore<Operations extends SqliteWorkerOperations>(
   options: SqliteWorkerStoreOptions,
 ): Promise<SqliteWorkerStore<Operations> | undefined> {
-  if (!isMainThread) {
-    return Promise.reject(
-      new SqliteWorkerError(
-        "SQLite stores in application workers require the host broker connection",
-        "unavailable",
-      ),
-    );
-  }
-  return resolveSqliteWorkerBroker().open<Operations>(options);
+  return withCallerErrors(openStore<Operations>(options));
 }
 
-/** Admit the canonical per-agent execution group through its retained host owner. */
+/** Open the canonical per-agent execution store. */
 export function openAgentDatabaseSqliteWorkerStore<Operations extends SqliteWorkerOperations>(
   options: SqliteWorkerStoreOptions,
   custody: {
@@ -223,56 +622,26 @@ export function openAgentDatabaseSqliteWorkerStore<Operations extends SqliteWork
     createAdmission: SqliteWorkerAdmissionFactory;
   },
 ): Promise<SqliteWorkerStore<Operations> | undefined> {
-  if (!isMainThread) {
-    return Promise.reject(
-      new SqliteWorkerError("Agent admission requires its host owner", "unavailable"),
-    );
-  }
   custody.assertCurrent();
   return withCallerErrors(
-    resolveSqliteWorkerBroker().open<Operations>(
-      options,
-      custody.stateContext,
-      () => custody.assertCurrent(),
-      {
-        carrierClass: custody.startupPreparation ? "agent" : undefined,
-        createAdmission: custody.createAdmission,
-        stateDatabasePath: custody.stateDatabasePath,
-        onNativeLost: custody.onNativeLost,
-        onNativeStopped: custody.onNativeStopped,
-        signal: custody.signal,
-      },
-    ),
+    openStore<Operations>(options, custody.stateContext, () => custody.assertCurrent(), {
+      createAdmission: custody.createAdmission,
+      stateDatabasePath: custody.stateDatabasePath,
+      onNativeLost: custody.onNativeLost,
+      onNativeStopped: custody.onNativeStopped,
+      signal: custody.signal,
+    }),
   );
 }
 
-/** Host-internal admission for the canonical shared-state actor. */
+/** Open the canonical shared-state store. */
 export function openSharedStateSqliteWorkerStore<Operations extends SqliteWorkerOperations>(
   options: Omit<SqliteWorkerStoreOptions, "input">,
   stateContext: SqliteWorkerStateContext,
   assertCurrent?: () => void,
   lifecycle?: SqliteWorkerOpenCustody,
 ): Promise<SqliteWorkerStore<Operations> | undefined> {
-  if (!isMainThread) {
-    return Promise.reject(
-      new SqliteWorkerError("Shared-state admission requires the host broker", "unavailable"),
-    );
-  }
   return withCallerErrors(
-    resolveSqliteWorkerBroker().open<Operations>(
-      { ...options, input: undefined },
-      stateContext,
-      assertCurrent,
-      { ...lifecycle, carrierClass: "shared-state" },
-    ),
-  ).then((store) => {
-    if (store) {
-      const execute = store.execute.bind(store);
-      const close = store.close.bind(store);
-      // Keep the broker's binding identity while owning errors at this API boundary.
-      store.execute = bindCallerExecute<Operations>({ execute }).execute;
-      store.close = () => withCallerErrors(close());
-    }
-    return store;
-  });
+    openStore<Operations>({ ...options, input: undefined }, stateContext, assertCurrent, lifecycle),
+  );
 }

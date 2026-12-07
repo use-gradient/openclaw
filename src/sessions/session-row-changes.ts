@@ -12,6 +12,7 @@ import {
   stageSqliteTransactionState,
   type SqliteCommittedPublication,
 } from "../infra/sqlite-post-commit.js";
+import { inSqliteStoreBackend } from "../infra/sqlite-store-thread.js";
 import { resolveGlobalSet, resolveGlobalSingleton } from "../shared/global-singleton.js";
 import { notifyListeners, registerListener } from "../shared/listeners.js";
 
@@ -224,6 +225,9 @@ export const sessionChanges = {
   },
   /** Pending or indeterminate work fences facts without announcing a committed change. */
   invalidate(change: SessionRowChange): void {
+    if (inSqliteStoreBackend()) {
+      return;
+    }
     rowRevision.value += 1;
     notifyListeners(factListeners, change);
     if (!privateFacts.has(change)) {
@@ -253,6 +257,10 @@ export const sessionChanges = {
           throw new Error("Session receipt capture requires a transaction publication owner");
         }
       }
+    }
+    if (inSqliteStoreBackend()) {
+      // Receipts carry the captured changes; the host republishes them after the operation.
+      return;
     }
     const visible = changes.filter((change) => !privateFacts.has(change));
     const install = (

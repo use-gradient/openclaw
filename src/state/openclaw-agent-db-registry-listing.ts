@@ -14,6 +14,7 @@ import {
   throwSqliteLifecycleErrors,
 } from "../infra/sqlite-lifecycle-errors.js";
 import { stageSqliteTransactionState } from "../infra/sqlite-post-commit.js";
+import { inSqliteStoreBackend } from "../infra/sqlite-store-thread.js";
 import {
   inspectDatabasePathIdentitySync,
   type DatabasePathIdentity,
@@ -160,6 +161,10 @@ function advanceRegisteredAgentDatabasesMemo(
   pathname: string,
   transition?: RegistryTransition,
 ): AgentDatabaseRegistryChange | undefined {
+  if (inSqliteStoreBackend()) {
+    // The host advances its memo from the operation's receipt.
+    return undefined;
+  }
   if (transition?.phase === "begin") {
     registry.pending.set(transition.operation, {
       ...transition,

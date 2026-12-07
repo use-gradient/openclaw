@@ -1,11 +1,12 @@
 import path from "node:path";
-import { isMainThread, MessagePort } from "node:worker_threads";
+import { MessagePort } from "node:worker_threads";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import type { Result } from "@openclaw/normalization-core/result";
 import { cloneEnvWithPlatformSemantics } from "../../config/config-env-vars.js";
 import { captureSqliteAuthSchema } from "../../infra/sqlite-readonly-auth-schema.js";
 import { runSqliteReadOnlyWorker } from "../../infra/sqlite-readonly-worker.js";
 import { getArtifactPreservingSqliteRead } from "../../infra/sqlite-snapshot-source.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import {
   inspectDatabasePathIdentity,
   type DatabasePathIdentity,

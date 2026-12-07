@@ -1,7 +1,7 @@
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { isMainThread } from "node:worker_threads";
 import { uniqueStrings } from "@openclaw/normalization-core/string-normalization";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import {
   readOpenClawAgentDatabaseIdentity,
   type OpenClawAgentDatabaseIdentity,

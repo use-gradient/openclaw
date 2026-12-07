@@ -1,8 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
-import { isMainThread } from "node:worker_threads";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 import { executeWithCachedStatement } from "./kysely-sync-cache-state.js";
 import { sqliteErrorCode, sqliteExtendedResultCode } from "./sqlite-error-diagnostics.js";
+import { isMainThread } from "./sqlite-store-thread.js";
 
 const snapshots = resolveGlobalSingleton(
   Symbol.for("openclaw.sqlitePinnedReadSnapshots"),

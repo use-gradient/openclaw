@@ -186,14 +186,14 @@ function openAgentDatabaseBackend(
   type RequestPreparation = ReturnType<typeof readAgentDatabaseRequestPreparation>;
   let startup: RequestPreparation | undefined;
   let publicationPreparation: RequestPreparation | undefined;
+  // Shared state is the Gateway thread's cached handle; reopen if it was retired.
   const openShared = () => {
-    if (!shared) {
+    if (!shared?.db.isOpen) {
       shared = openOpenClawStateDatabase({
         path: input.stateDatabasePath,
         env: input.environment,
         initializationAgentPaths: [input.databasePath],
       });
-      sharedBorrow = retainOpenClawStateDatabase(shared);
     }
     return shared;
   };

@@ -1,5 +1,3 @@
-/** Private-local SDK subpath for memory session transcript helpers. */
-import { isMainThread } from "node:worker_threads";
 import {
   buildSessionEntry as buildSessionEntryFromHost,
   listSessionTranscriptCorpusEntriesForAgent as listSessionTranscriptCorpusEntriesFromHost,
@@ -22,6 +20,8 @@ import type {
 } from "../config/sessions/session-memory-targets.types.js";
 import { resolveMemorySessionTargetsInWorker } from "../config/sessions/session-transcript-inventory-runtime.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+/** Private-local SDK subpath for memory session transcript helpers. */
+import { isMainThread } from "../infra/sqlite-store-thread.js";
 import { warnPluginSdkDeprecation } from "../plugins/sdk-deprecation.js";
 import { isIncognitoSessionKey, normalizeAgentId } from "../routing/session-key.js";
 import { getAsyncWorkSignal } from "../shared/async-work-scope.js";

@@ -3,7 +3,7 @@ import { toErrorObject } from "@openclaw/normalization-core/error-coercion";
 import type { ResourceProfile } from "../../infra/gateway-resource-profile.js";
 import { runtimeProcessEntrypoints } from "../../infra/runtime-process-entrypoints.js";
 import { gatewaySpawnBrokerState } from "./context-state.js";
-import type { SpawnBrokerHost } from "./host.js";
+import { createSpawnBrokerHost, type SpawnBrokerHost } from "./host.js";
 
 export { getSpawnBroker, runWithSpawnBroker } from "./context-state.js";
 
@@ -27,7 +27,6 @@ export async function startGatewaySpawnBroker(options: {
   let broker: SpawnBrokerHost | undefined;
   let entryPath: string = runtimeProcessEntrypoints.spawnBroker.distWorkerPath;
   try {
-    const { createSpawnBrokerHost } = await import("./host.js");
     broker = createSpawnBrokerHost({
       onReady: options.onReady,
       onClosed: () => {

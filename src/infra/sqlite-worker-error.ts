@@ -133,3 +133,16 @@ export function hasSqliteWorkerOutcomeUnknown(error: unknown): boolean {
   }
   return false;
 }
+
+/** Keep the original failure and outcome classification when retirement also fails. */
+export function withSqliteWorkerCleanupFailure(failure: Error, cleanupError: unknown): Error {
+  if (cleanupError === undefined) {
+    return failure;
+  }
+  const combined = new AggregateError(
+    [failure, cleanupError],
+    "SQLite worker failure and cleanup failed",
+    { cause: failure },
+  );
+  return retainSqliteWorkerErrorCode(combined, failure);
+}

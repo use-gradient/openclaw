@@ -38,7 +38,6 @@ import {
 } from "./worker-native-lifecycle.js";
 
 const hostedEntrypoints = {
-  "sqlite-store": runtimeProcessEntrypoints.sqliteStore,
   "session-transcript": runtimeProcessEntrypoints.sessionTranscript,
   "state-read": runtimeProcessEntrypoints.stateRead,
   "plugin-model-catalog-read": runtimeProcessEntrypoints.pluginModelCatalogRead,

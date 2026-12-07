@@ -1,5 +1,5 @@
 import { toErrorObject } from "@openclaw/normalization-core/error-coercion";
-import { withSqliteWorkerCleanupFailure } from "../../infra/sqlite-worker-broker-reply.js";
+import { withSqliteWorkerCleanupFailure } from "../../infra/sqlite-worker-error.js";
 import { withAuthProfileCleanup } from "./operation-cleanup.js";
 
 /** Dispose every captured reader and retain the original read failure when cleanup also fails. */

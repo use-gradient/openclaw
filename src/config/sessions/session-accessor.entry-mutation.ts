@@ -1,8 +1,8 @@
 import { resolve as resolvePath } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { isMainThread } from "node:worker_threads";
 import { formatErrorMessage } from "../../infra/errors.js";
 import { createSqliteLifecycleAggregateError } from "../../infra/sqlite-lifecycle-errors.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import {
   assertDatabasePathIdentity,
   readDatabasePathIdentitySync,

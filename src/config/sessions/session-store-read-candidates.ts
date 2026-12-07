@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { isMainThread } from "node:worker_threads";
 import {
   matchesAgentDatabaseReadCandidatePath,
   type AgentDatabaseReadCandidate,
 } from "../../infra/agent-database-readers.js";
 import { resolveIdentityPathViaExistingAncestorSync } from "../../infra/path-existence.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import {
   assertDatabasePathIdentity,
   assertExistingDatabaseIdentity,

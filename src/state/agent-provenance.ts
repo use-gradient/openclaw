@@ -11,6 +11,7 @@ import { executeExistingOpenClawStateRead } from "./openclaw-state-db-readonly.j
 import type { DB as OpenClawStateKyselyDatabase } from "./openclaw-state-db.generated.js";
 import type { OpenClawStateDatabaseOptions } from "./openclaw-state-db.js";
 import { captureOpenClawStateWorkerContext } from "./openclaw-state-worker-context.js";
+import { runOpenClawStateWorkerOperation } from "./openclaw-state-worker-store.js";
 
 export type { AgentCreatedVia, AgentProvenance } from "./agent-provenance.types.js";
 
@@ -32,7 +33,6 @@ export async function recordAgentProvenance(
     creatorAgentId: provenance.creatorAgentId ? normalizeAgentId(provenance.creatorAgentId) : null,
     createdAtMs: options.nowMs ?? Date.now(),
   };
-  const { runOpenClawStateWorkerOperation } = await import("./openclaw-state-worker-store.js");
   await runOpenClawStateWorkerOperation(
     context,
     (scope) => scope.execute({ type: "agentProvenance.record", input }),

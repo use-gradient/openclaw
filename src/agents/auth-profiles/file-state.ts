@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import { isMainThread } from "node:worker_threads";
 import {
   matchesAgentDatabaseReadCandidatePath,
   registerAgentDatabaseReaderCloser,
@@ -12,6 +11,7 @@ import {
   captureSqliteReadOnlyWorkerScope,
   readOnlyWorkerScope,
 } from "../../infra/sqlite-readonly-worker-context.js";
+import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import {
   inspectDatabasePathIdentitySync,
   readDatabasePathIdentity,

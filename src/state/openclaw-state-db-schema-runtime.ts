@@ -1,10 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
-import { isMainThread } from "node:worker_threads";
 import { prepareClientCredentialMigration } from "../infra/client-credential-migration.js";
 import type { ClientCredentialCustody } from "../infra/client-credential-store.js";
 import { repairCanonicalSqliteIndexes } from "../infra/sqlite-index-schema.js";
 import { assertSqliteIntegrity } from "../infra/sqlite-integrity.js";
 import { getAdmittedSqliteSchemaFacts } from "../infra/sqlite-schema-facts.js";
+import { isMainThread } from "../infra/sqlite-store-thread.js";
 import {
   hasNonStrictSqliteTables,
   migrateSqliteSchemaToStrictInTransaction,

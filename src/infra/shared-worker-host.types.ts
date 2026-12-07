@@ -2,7 +2,6 @@ import type { MessagePort } from "node:worker_threads";
 
 /** Core modules the lean profile runs as logical endpoints of one shared host isolate. */
 export type SharedWorkerHostKind =
-  | "sqlite-store"
   | "session-transcript"
   | "state-read"
   | "plugin-model-catalog-read";
