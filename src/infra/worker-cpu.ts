@@ -20,12 +20,6 @@ import {
   workerMessagePayloadBytes,
 } from "./worker-message-metrics.js";
 import type { WorkerPoolClass } from "./worker-pool-sizing.js";
-import {
-  collectPostgresBridgeCounters,
-  summarizePostgresBridgeCounters,
-  readPostgresBridgeCounters,
-  type PostgresBridgeCounter,
-} from "./worker-postgres-bridge-census.js";
 
 const gcStorm = channel("openclaw.code-mode.gc-storm");
 
@@ -50,7 +44,6 @@ type WorkerSource = {
   heapPending?: boolean;
   memoryPort?: MessagePort;
   memoryReceive?: (record: WorkerMemoryMessage) => void;
-  postgresBridgeCounters?: readonly PostgresBridgeCounter[];
   memoryPending?: boolean;
   memoryUnavailable?: boolean;
   memoryFlush?: ReturnType<typeof createRetainedOperation<void>>;
@@ -68,9 +61,6 @@ const trackedWorkers = resolveGlobalSingleton(Symbol.for("openclaw.workerCpuSour
     gcObserver: undefined as
       | ((samples: GcSample[], thread: string, workerSlot?: number) => void)
       | undefined,
-    postgresBridgeCount: new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)),
-    postgresPoolSelfRootCount: new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)),
-    postgresBridgeObservers: new Set<() => void>(),
     revision: 0,
     // SAFETY: Starts empty; only registry-owned snapshots are assigned below.
     cpuSources: undefined as ReturnType<typeof getTrackedWorkerCpuSources> | undefined,
@@ -106,15 +96,7 @@ export function trackNativeWorkerForCpu(
   trackWorker(worker);
   const source = trackedWorkers.workers.get(worker)!;
   const script = workerScriptName(filename, evalSource);
-  if (source.script !== script) {
-    if (source.script === "bridge.worker.js") {
-      Atomics.sub(trackedWorkers.postgresBridgeCount, 0, 1);
-    }
-    if (script === "bridge.worker.js") {
-      Atomics.add(trackedWorkers.postgresBridgeCount, 0, 1);
-    }
-    source.script = script;
-  }
+  source.script = script;
   if (source.script === "sqlite-store.worker.js") {
     // Broker workers share GC totals without claiming the pool's task-reply protocol.
     attributeWorkerMetrics(source, "writer");
@@ -133,44 +115,6 @@ export function trackNativeWorkerForCpu(
   source.lifecycleMessages =
     source.script === "openclaw-state-lease-heartbeat.worker.js" ||
     source.script === "gateway-state-owner-heartbeat.worker.js";
-}
-
-export function getTrackedPostgresBridgeCounters(): PostgresBridgeCounter[] {
-  return collectPostgresBridgeCounters(
-    trackedWorkers.postgresBridgeCount,
-    trackedWorkers.workers.values(),
-    trackedWorkers.postgresPoolSelfRootCount,
-  );
-}
-
-/** Count once per thread, including a pool restarted after explicit cleanup. */
-export function recordPostgresPoolSelfRoot(): boolean {
-  return Atomics.compareExchange(trackedWorkers.postgresPoolSelfRootCount, 0, 0, 1) === 0;
-}
-
-export function observeTrackedPostgresBridgeCounters(observer: () => void): () => void {
-  trackedWorkers.postgresBridgeObservers.add(observer);
-  return () => trackedWorkers.postgresBridgeObservers.delete(observer);
-}
-
-function publishPostgresBridgeCounters(): void {
-  for (const observer of trackedWorkers.postgresBridgeObservers) {
-    observer();
-  }
-}
-
-function receivePostgresBridgeCounters(source: WorkerSource, value: unknown): void {
-  const next = readPostgresBridgeCounters(value);
-  const previous = source.postgresBridgeCounters;
-  // Native identity owns one shared counter; cloned wrappers do not change the topology.
-  if (
-    next.length === (previous?.length ?? 0) &&
-    next.every((counter, index) => counter.threadId === previous?.[index]?.threadId)
-  ) {
-    return;
-  }
-  source.postgresBridgeCounters = next;
-  publishPostgresBridgeCounters();
 }
 
 /** The shared worker host stays one physical worker; its endpoints add no isolates. */
@@ -247,7 +191,6 @@ export function getTrackedWorkerPoolSnapshot() {
   pruneExitedWorkers();
   return {
     ...buildWorkerCensus(trackedWorkers.workers.values()),
-    ...summarizePostgresBridgeCounters(getTrackedPostgresBridgeCounters()),
   };
 }
 
@@ -259,9 +202,6 @@ function forgetWorker(worker: WorkerCpuHandle): void {
   const counts = countWorkerStart(source);
   const reason = source.retirementReason ?? "exit";
   counts.retired.set(reason, (counts.retired.get(reason) ?? 0) + 1);
-  if (source.script === "bridge.worker.js") {
-    Atomics.sub(trackedWorkers.postgresBridgeCount, 0, 1);
-  }
   source.memoryFlush?.resolve();
   drainWorkerMemoryPort(source);
   sqliteReaderMetrics.retire(source);
@@ -269,9 +209,6 @@ function forgetWorker(worker: WorkerCpuHandle): void {
   trackedWorkers.workers.delete(worker);
   trackedWorkers.revision++;
   trackedWorkers.cpuSources = undefined;
-  if (source.postgresBridgeCounters) {
-    publishPostgresBridgeCounters();
-  }
 }
 
 function countWorkerStart(source: WorkerSource) {
@@ -566,7 +503,6 @@ export function receiveWorkerMemoryPort(worker: WorkerCpuHandle, message: unknow
     port.close();
     return true;
   }
-  receivePostgresBridgeCounters(source, message.postgresBridgeCounters);
   source.memoryPort = port;
   source.memoryPending = true;
   const close = () => {
@@ -581,11 +517,6 @@ export function receiveWorkerMemoryPort(worker: WorkerCpuHandle, message: unknow
     if ("sqliteReaderCounter" in record) {
       sqliteReaderMetrics.receive(source, record.sqliteReaderCounter);
       recordWorkerMessage("memory", "from_worker", 16);
-      return;
-    }
-    if ("postgresBridgeCounters" in record) {
-      receivePostgresBridgeCounters(source, record.postgresBridgeCounters);
-      recordWorkerMessage("memory", "from_worker");
       return;
     }
     if ("flushed" in record) {
@@ -668,7 +599,6 @@ export function getTrackedWorkerLifecycleSnapshot() {
   return {
     workerCount: trackedWorkers.workers.size,
     sqliteReaderMetrics: sqliteReaderMetrics.snapshotSqliteReaderMetrics(),
-    ...summarizePostgresBridgeCounters(getTrackedPostgresBridgeCounters()),
     workerLifecycle: [...trackedWorkers.lifecycle].map(([script, counts]) => ({
       script,
       started: counts.started,

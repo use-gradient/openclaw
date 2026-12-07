@@ -6,7 +6,7 @@ import {
   executeSqliteQueryTakeFirstSync,
   getNodeSqliteKysely,
 } from "../infra/kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import { normalizeSqliteNumber } from "../infra/sqlite-number.js";
 import { stageSqliteTransactionState } from "../infra/sqlite-post-commit.js";
 import type { DB as OpenClawStateKyselyDatabase } from "../state/openclaw-state-db.generated.js";
@@ -223,7 +223,6 @@ function getAuditSingleStatementRetention(
 ) {
   const retention = auditEventRetention.get(db);
   return (!db.isTransaction || inPlainBatch) &&
-    !isPostgresSqlConnection(db) &&
     retention &&
     retention.rowCount + count <= AUDIT_EVENT_MAX_ROWS &&
     retention.nextExpiryAt >= now &&

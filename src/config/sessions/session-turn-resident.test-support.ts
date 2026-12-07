@@ -1,7 +1,6 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { trackSqliteStatementExecutions } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { withEngineStoreAdmission } from "../../infra/database-engine/admission-scope.js";
-import { isPostgresSqlConnection } from "../../infra/sql-connection.js";
 import { runSqliteImmediateTransactionSync } from "../../infra/sqlite-transaction.js";
 import { appendTranscriptEventsInTransaction } from "./session-accessor.sqlite-transcript-store.js";
 import type {
@@ -31,22 +30,6 @@ function turn(f: Fixture, key = "next-input", content = key): SessionTurnPlan {
 
 function countReads(f: Fixture) {
   const database = f.database.db;
-  if (isPostgresSqlConnection(database)) {
-    const counts = { read: 0 };
-    const query = database.query.bind(database);
-    // Preserve driver-specific query arguments, including readBigInts.
-    const spy = vi.spyOn(database, "query").mockImplementation(
-      new Proxy(query, {
-        apply(target, receiver, args) {
-          if (/^\s*(?:select|with)\b/iu.test(args[0])) {
-            counts.read += 1;
-          }
-          return Reflect.apply(target, receiver, args);
-        },
-      }),
-    );
-    return { counts, restore: () => spy.mockRestore() };
-  }
   return trackSqliteStatementExecutions(database, ["read"], (sql) =>
     /^\s*(?:select|with)\b/iu.test(sql) ? "read" : null,
   );

@@ -15,7 +15,6 @@ import { afterEach, assert, describe, expect, it as baseIt, vi } from "vitest";
 import { withinTest } from "../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { withEngineStoreAdmission } from "../infra/database-engine/admission-scope.js";
-import { getPostgresPhysicalFacts } from "../infra/database-engine/physical-facts.js";
 import { createSqliteFamilyEngines } from "../infra/database-engine/selection-fixture.test-support.js";
 import { defaultPayload } from "../infra/gateway-state-owner-record.js";
 import { resolveGatewayStateOwnerPath } from "../infra/gateway-state-owner.js";
@@ -40,10 +39,6 @@ import {
   openOpenClawStateDatabase,
   runOpenClawStateWriteTransaction,
 } from "./openclaw-state-db.js";
-import {
-  cleanupPostgresStateFixture,
-  installPostgresStateFixture,
-} from "./openclaw-state-db.postgres-fixture.test-support.js";
 import {
   leaseHeartbeatState,
   type LeaseHeartbeatWorkerData,

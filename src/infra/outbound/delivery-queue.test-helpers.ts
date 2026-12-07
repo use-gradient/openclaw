@@ -12,7 +12,6 @@ import {
   renewDeliveryQueueEntryPlatformSendLeaseInDatabase,
 } from "../delivery-queue-sqlite-claim.kernel.js";
 import { loadDeliveryQueueEntries } from "../delivery-queue-sqlite.js";
-import { isPostgresSqlConnection } from "../sql-connection.js";
 import { OUTBOUND_DELIVERY_QUEUE_NAME } from "./delivery-queue-media-staging.js";
 import type { DeliverFn, RecoveryLogger } from "./delivery-queue-recovery.js";
 import type { QueuedDelivery } from "./delivery-queue-types.js";
@@ -203,9 +202,6 @@ export function setQueuedEntryState(
   }
   const { db } = queueDatabase(tmpDir);
   const entryJson = JSON.stringify(entry);
-  if (isPostgresSqlConnection(db)) {
-    throw new Error("Delivery queue fixture mutation requires a SQLite database");
-  }
   db.prepare(
     `UPDATE delivery_queue_entries
      SET retry_count = ?, enqueued_at = ?, last_attempt_at = ?, last_error = ?,

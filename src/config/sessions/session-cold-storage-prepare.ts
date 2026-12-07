@@ -9,7 +9,6 @@ import {
   getNodeSqliteKysely,
   iterateSqliteQuerySync,
 } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection } from "../../infra/sql-connection.js";
 import { runSqliteReadSnapshotSync } from "../../infra/sqlite-transaction.js";
 import { withOpenClawAgentDatabaseReadOnly } from "../../state/openclaw-agent-db-readonly.js";
 import type { DB } from "../../state/openclaw-agent-db.generated.js";
@@ -254,7 +253,6 @@ function readLargestSessionColdEvent(plan: SessionColdPlan): number {
     // UTF-16 stores leave event_utf8_bytes null; half the stored bytes bounds UTF-8 below.
     const utf16Storage =
       stored > 0 &&
-      !isPostgresSqlConnection(database.db) &&
       executeSqliteQueryTakeFirstSync(
         database.db,
         getNodeSqliteKysely<{ pragma_encoding: { encoding: string } }>(database.db)

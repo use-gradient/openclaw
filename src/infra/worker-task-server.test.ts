@@ -39,17 +39,6 @@ vi.mock("../logging/subsystem.js", () => ({
   createSubsystemLogger: () => ({ error: vi.fn() }),
 }));
 // mock-isolation: Task servers inherit PostgreSQL state without loading service construction.
-vi.mock("./postgres-sync/pool.js", () => {
-  throw new Error("task servers must not load PostgreSQL service construction");
-});
-// mock-isolation: Observe diagnostic cleanup without allocating a memory transport.
-vi.mock("./worker-memory.js", () => ({
-  serveWorkerMemorySamples: () => ({
-    close: boundary.closeMemory,
-    setTaskMetrics: () => {},
-    collectTask: () => undefined,
-  }),
-}));
 // mock-isolation: Keep process-wide idle timers outside the retirement fixture.
 vi.mock("./worker-idle-gc.js", () => ({
   cancelWorkerIdleGc: vi.fn(),
@@ -388,42 +377,3 @@ it("retires a task's snapshot copy after its admission budget lapses", async () 
   expect(admission.exchanges).toHaveBeenCalled();
   expect(fs.readdirSync(root)).toEqual([]);
 });
-
-it.each([undefined, "openclaw doctor --fix"])(
-  "settles encoded service failures through the owning lifecycle (next step: %s)",
-  async (nextStep) => {
-    const { port, task, closed, serveOwnedWorkerTasks } = await workerFixture();
-    const { bindPostgresPool, recordPostgresPoolFailure } =
-      await import("./postgres-sync/pool-state.js");
-    const { port1, port2 } = new MessageChannel();
-    onTestFinished(() => {
-      port1.close();
-      port2.close();
-    });
-    bindPostgresPool({
-      allocation: new SharedArrayBuffer(4),
-      services: [{ port: port1, signal: new SharedArrayBuffer(8) }],
-      nextStep,
-    });
-    const error = new Error(
-      `PostgreSQL connection lost; outcome unknown${nextStep ? `. Run ${nextStep}.` : ""}`,
-    );
-    const result = { ok: false, error: error.message };
-    serveOwnedWorkerTasks(() => {
-      recordPostgresPoolFailure(error);
-      return result;
-    });
-    expect(await Promise.race([task(1), closed])).toBe(nextStep ? "result" : "closed");
-    if (nextStep) {
-      expect(port.postMessage).toHaveBeenCalledWith(
-        { status: "ok", taskId: 1, value: result, diagnostics: undefined },
-        [],
-      );
-      expect(port.close).not.toHaveBeenCalled();
-      expect(process.exitCode).toBe(exitCode);
-    } else {
-      expect(port.postMessage).not.toHaveBeenCalled();
-      expect(process.exitCode).toBe(1);
-    }
-  },
-);

@@ -35,7 +35,6 @@ import {
   runSqliteImmediateTransactionSync,
   stageSqliteTransactionState,
   sqlPublicationAnchor,
-  type PostgresSqlConnection,
   type SqliteDatabaseAdmissionKey,
 } from "./openclaw-runtime-sqlite.js";
 export {
@@ -104,7 +103,7 @@ const memoryIndexSchemaAdmissionKeys = new WeakMap<
 
 /** Derived-index replacements preserve the admitted memory table contracts. */
 export function stageMemoryIndexSchemaExtension(
-  db: DatabaseSync | PostgresSqlConnection,
+  db: DatabaseSync,
   replacement?: { ftsAvailable: boolean },
 ): void {
   const key = memoryIndexSchemaAdmissionKeys.get(sqlPublicationAnchor(db));

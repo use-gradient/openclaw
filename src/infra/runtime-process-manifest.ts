@@ -41,14 +41,9 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     doctorDatabaseBloat: runtimeProcessEntrypoint("commands/doctor-db-bloat.worker"),
     backupDatabaseDiscovery: runtimeProcessEntrypoint("infra/backup-database-discovery.worker"),
     sqliteHeaderProbe: runtimeProcessEntrypoint("infra/sqlite-header-probe.worker"),
-    databaseBackup: runtimeProcessEntrypoint("snapshot/database-backup.worker"),
     backupGzip: runtimeProcessEntrypoint("infra/backup-gzip.worker"),
     managedHandoffEngine: runtimeProcessEntrypoint(
       "infra/update-managed-service-handoff-engine.worker",
-    ),
-    updatePostgresState: runtimeProcessEntrypoint("infra/update-candidate-state.postgres.worker"),
-    databasePortCommand: runtimeProcessEntrypoint(
-      "infra/database-engine/port-command.entry.worker",
     ),
     stallObserver: runtimeProcessEntrypoint("logging/diagnostic-stall-observer.worker"),
     fileLog: runtimeProcessEntrypoint("logging/logger-file.worker"),
@@ -75,18 +70,12 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
       "package-update-activation-recovery",
       ".mjs",
     ),
-    managedHandoffPostgresBridge: runtimeProcessEntrypoint(
-      "infra/update-managed-service-handoff-postgres.worker",
-      "managed-handoff-postgres-bridge.worker",
-      ".mjs",
-    ),
     managedHandoffRuntime: runtimeProcessEntrypoint(
       "infra/update-managed-service-handoff-sealed",
       "managed-handoff-runtime",
       ".mjs",
     ),
     sqliteVector: runtimeProcessEntrypoint("infra/database-engine/sqlite-vector.child"),
-    postgresBridge: runtimeProcessEntrypoint("infra/postgres-sync/bridge.worker"),
     secretEgressProxy: runtimeProcessEntrypoint("secrets/egress-proxy/proxy.worker"),
     codeModeNode: runtimeProcessEntrypoint("agents/code-mode-node.worker"),
     cronReadOnly: runtimeProcessEntrypoint("cron/store/read-only.worker"),
@@ -174,13 +163,9 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     retiredWorktreeCleanup: runtimeProcessEntrypoint(
       "agents/worktrees/retired-worktree-cleanup.worker",
     ),
-    updateNativeGate: runtimeProcessEntrypoint("cli/update-cli/update-command-native-gate.worker"),
     updateStateSizes: runtimeProcessEntrypoint("infra/update-state-sizes.entry"),
     updateRepair: runtimeProcessEntrypoint("infra/update-repair.worker"),
     immutableBuild: runtimeProcessEntrypoint("infra/update-immutable-build.worker"),
-    updateMigratedFinalize: runtimeProcessEntrypoint("infra/update-migrated-finalize.worker"),
-    updateConfigProjection: runtimeProcessEntrypoint("infra/update-config-projection.worker"),
-    updateAutomaticCleanup: runtimeProcessEntrypoint("infra/update-automatic-cleanup.worker"),
     updateCandidateState: runtimeProcessEntrypoint("infra/update-candidate-state.worker"),
     doctorLint: runtimeProcessEntrypoint("commands/doctor-lint.worker"),
     doctor: runtimeProcessEntrypoint("commands/doctor.worker"),
@@ -536,10 +521,6 @@ export const runtimeProcessHelperManifest = {
 
 // Each sealed bootstrap selects only the sibling entries it owns.
 export const runtimeProcessSealedManifest = {
-  managedHandoff: {
-    ownerSource: "src/infra/update-managed-service-handoff-sealed.ts",
-    entries: [["postgresBridge", "managedHandoffPostgresBridge"]],
-  },
   worker: {
     ownerSource: "src/worker/worker-deploy-runtime.ts",
     entries: [
@@ -712,12 +693,6 @@ export const runtimeProcessScriptEntrypoints = {
     fileName: "update-state-sizes.mjs",
     materialize: true,
     runtimeEntrypoint: "updateStateSizes",
-  },
-  updateNativeGate: {
-    sourceModule: "src/cli/update-cli/update-command-native-gate.generated.ts",
-    sourceBinding: "UPDATE_NATIVE_GATE_SOURCE",
-    kind: "file",
-    fileName: "update-native-gate.mjs",
   },
   managedUpdateHandoff: {
     sourceModule: "src/infra/update-managed-service-handoff.ts",

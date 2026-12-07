@@ -1,6 +1,5 @@
 import { normalizeAgentId } from "@openclaw/normalization-core/agent-id";
-import { getPostgresPhysicalFacts } from "../infra/database-engine/physical-facts.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import { getAdmittedSqliteSchemaFacts } from "../infra/sqlite-schema-facts.js";
 import { SqliteSchemaMismatchError } from "../infra/sqlite-schema-issues.js";
 import {
@@ -22,13 +21,6 @@ import { OpenClawAgentDatabaseMediaMigrationRequiredError } from "./openclaw-age
 export { readExistingAgentSchemaMeta } from "./openclaw-agent-db-metadata.js";
 
 export function readAgentDatabaseSchemaVersion(db: EngineConnection): number {
-  if (isPostgresSqlConnection(db)) {
-    const facts = getPostgresPhysicalFacts(db);
-    if (!facts) {
-      throw new Error("Agent database has no PostgreSQL schema admission");
-    }
-    return facts.version;
-  }
   return getAdmittedSqliteSchemaFacts(db)?.userVersion ?? readSqliteUserVersion(db);
 }
 
@@ -45,10 +37,7 @@ export function assertSupportedAgentSchemaVersion(
   let minReader = userVersion;
   try {
     const metadata = readExistingAgentSchemaMeta(db);
-    minReader =
-      (isPostgresSqlConnection(db) ? getPostgresPhysicalFacts(db)?.minReader : undefined) ??
-      metadata?.minReader ??
-      Math.max(metadata?.schemaVersion ?? 0, userVersion);
+    minReader = metadata?.minReader ?? Math.max(metadata?.schemaVersion ?? 0, userVersion);
   } catch {
     // A newer unreadable catalog cannot prove a lower reader floor.
   }
@@ -67,9 +56,6 @@ export function assertSupportedAgentSchemaVersion(
 }
 
 export function hasAgentDatabaseApplicationSchema(db: EngineConnection): boolean {
-  if (isPostgresSqlConnection(db)) {
-    return Boolean(getPostgresPhysicalFacts(db)?.catalog.some((fact) => fact.kind === "table"));
-  }
   const schema = getAdmittedSqliteSchemaFacts(db);
   if (schema) {
     for (const names of [schema.tables, schema.views, schema.indexes, schema.triggers.keys()]) {

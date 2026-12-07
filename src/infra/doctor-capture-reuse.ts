@@ -17,7 +17,6 @@ import {
 } from "../state/openclaw-state-db-readonly.js";
 import { resolveBackupConfigCapture } from "./backup-config-capture.js";
 import { sha256Hex } from "./crypto-digest.js";
-import { resolveDatabaseFamilyEngines } from "./database-engine/registry.js";
 import { sha256File } from "./directory-durability.js";
 import { collectStandaloneDoctorCaptures } from "./doctor-capture-retention.js";
 import { ignoreMissingPath } from "./errno.js";
@@ -288,15 +287,6 @@ async function compareCurrentSources(
     pluginValidation: "core-only",
   }).readConfigFileSnapshotForWrite();
   check();
-  // An anchor digest cannot prove external PostgreSQL contents. Rehearsal
-  // exclusions and unknown plugin coverage likewise need a fresh capture.
-  if (
-    Object.values(resolveDatabaseFamilyEngines(configuration.snapshot.sourceConfig)).includes(
-      "postgres",
-    )
-  ) {
-    throw changed();
-  }
   const config = await resolveBackupConfigCapture(configuration, {
     env: params.env,
     pluginValidation: "core-only",

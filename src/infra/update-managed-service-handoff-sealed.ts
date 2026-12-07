@@ -16,8 +16,6 @@ import { routeLogsToStderr } from "../logging/console.js";
 import { installDatabaseProcessRole } from "./database-engine/admission-scope.js";
 import { resolveDatabaseEngineSelection } from "./database-engine/config.js";
 import { installDatabaseEngineSelection } from "./database-engine/context.js";
-import { preparePostgresPoolForUpdate } from "./postgres-sync/pool.js";
-import { registerSealedRuntimeProcessEntrypoints } from "./runtime-process-url.js";
 import { readManagedHandoffUpdateRun } from "./update-managed-service-handoff-interrupted.js";
 import {
   adoptUpdateRun,
@@ -27,7 +25,6 @@ import {
 } from "./update-run-ledger.js";
 
 routeLogsToStderr();
-registerSealedRuntimeProcessEntrypoints("managedHandoff", import.meta.url);
 
 export { parseLaunchctlJob } from "../daemon/launchctl-job.js";
 export { formatErrorMessage } from "@openclaw/normalization-core/error-coercion";
@@ -78,8 +75,6 @@ export async function prepareManagedHandoffLedger(isCurrent: () => boolean) {
   assertCurrent();
   installDatabaseProcessRole("cli-oneshot");
   installDatabaseEngineSelection(selection);
-  await preparePostgresPoolForUpdate("openclaw update repair");
-  assertCurrent();
   return {
     adoptUpdateRun,
     finishUpdateRun,

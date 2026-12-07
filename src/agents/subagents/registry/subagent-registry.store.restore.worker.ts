@@ -1,5 +1,4 @@
 import { getNodeSqliteKysely, iterateSqliteQuerySync } from "../../../infra/kysely-sync.js";
-import { isPostgresSqlConnection } from "../../../infra/sql-connection.js";
 import { isSqliteCorruptionError } from "../../../infra/sqlite-error-diagnostics.js";
 import { throwSqliteLifecycleErrors } from "../../../infra/sqlite-lifecycle-errors.js";
 import { admitSqliteSchema } from "../../../infra/sqlite-schema-facts.js";
@@ -30,9 +29,7 @@ export async function streamSubagentRegistryInWorker(
   let count = 0;
   try {
     assertStateReadSchema(db, input.databasePath);
-    if (!isPostgresSqlConnection(db)) {
-      admitSqliteSchema(db);
-    }
+    admitSqliteSchema(db);
     onAdmitted();
     const query = getNodeSqliteKysely<Pick<OpenClawStateKyselyDatabase, "subagent_runs">>(db)
       .selectFrom("subagent_runs")
@@ -59,7 +56,7 @@ export async function streamSubagentRegistryInWorker(
       (await channel.request(batch)).consumed();
     }
   } catch (error) {
-    if (!isPostgresSqlConnection(db) && isSqliteCorruptionError(error)) {
+    if (isSqliteCorruptionError(error)) {
       invalidateOpenClawStateRuntimeIntegrity(db);
     }
     errors.push(error);

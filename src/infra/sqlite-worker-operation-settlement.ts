@@ -4,7 +4,7 @@ import { serialize } from "node:v8";
 import type { MessagePort } from "node:worker_threads";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
-import { sqlPublicationAnchor, type PostgresSqlConnection } from "./sql-connection.js";
+import { sqlPublicationAnchor } from "./sql-connection.js";
 import { stageSqliteTransactionState } from "./sqlite-post-commit.js";
 import {
   SQLITE_WORKER_MAX_MESSAGE_BYTES,
@@ -148,7 +148,7 @@ export function captureSqliteWorkerCommitReceipt(
 
 function deferSqliteWorkerNativeCommitReceipt(
   owner: SqliteWorkerOperationContext,
-  database: DatabaseSync | PostgresSqlConnection,
+  database: DatabaseSync,
   captured: CapturedSqliteWorkerCommitReceipt,
   delivery: "commit" | "settlement",
 ): void {
@@ -232,7 +232,7 @@ export const currentSqliteWorkerOperationAdmission = resolveGlobalSingleton(
 
 /** Record facts only after the real transaction commits, before native settlement is announced. */
 export function deferSqliteWorkerCommitReceipt(
-  database: DatabaseSync | PostgresSqlConnection,
+  database: DatabaseSync,
   facts: unknown,
   delivery: "commit" | "settlement" = "commit",
 ): void {
@@ -250,7 +250,7 @@ export function deferSqliteWorkerCommitReceipt(
 
 /** Reuse the capture that selected an inline transport; publication still belongs to COMMIT. */
 export function deferCapturedSqliteWorkerCommitReceipt(
-  database: DatabaseSync | PostgresSqlConnection,
+  database: DatabaseSync,
   captured: Extract<CapturedSqliteWorkerCommitReceipt, { kind: "inline" }>,
   delivery: "commit" | "settlement" = "commit",
 ): void {
@@ -262,9 +262,7 @@ export function deferCapturedSqliteWorkerCommitReceipt(
 }
 
 /** A typed fenced write cannot commit without its destination owner's settlement evidence. */
-export function assertSqliteWorkerCommitReceiptPending(
-  database: DatabaseSync | PostgresSqlConnection,
-): void {
+export function assertSqliteWorkerCommitReceiptPending(database: DatabaseSync): void {
   const scope = currentSqliteWorkerOperationAdmission.getStore();
   if (!scope?.active || !scope.owner.pendingReceipts?.get(sqlPublicationAnchor(database))) {
     throw new SqliteWorkerError(

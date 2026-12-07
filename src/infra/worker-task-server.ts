@@ -16,7 +16,6 @@ import {
 } from "./agent-database-readers.js";
 import { withDatabaseEngineSelection } from "./database-engine/context.js";
 import type { DiagnosticWorkerRetainedData } from "./diagnostic-process-types.js";
-import { bindPostgresPool, postgresPoolWorkerFailure } from "./postgres-sync/pool-state.js";
 import {
   isSharedWorkerHostIsolate,
   runInHostedWorkerEndpoint,
@@ -153,21 +152,12 @@ function serve<Output, Input>(
               () =>
                 runWithTaskContext(async () => {
                   const result = await handler(input, channel, control);
-                  // Some handlers encode database failures as results; their dead endpoints
-                  // still require the same retirement as a thrown transport failure.
-                  const failure = postgresPoolWorkerFailure();
-                  if (failure) {
-                    throw failure;
-                  }
                   return result;
                 }),
             ),
           ),
     {
       ...options,
-      get retireOnError() {
-        return options.retireOnError || postgresPoolWorkerFailure() !== undefined;
-      },
       // The deletion fence is set before these closers run and matches only the deleted agent's
       // paths. A running read of that agent (an auth-profile or catalog read, for example) then
       // fails visibly instead of holding agents.delete behind it; the usual running task is
@@ -227,9 +217,6 @@ function serve<Output, Input>(
         memorySamples?.setTaskMetrics(context.collectWorkerMetrics === true);
         databaseAdmissionDeadlineAtMs = context.databaseAdmissionDeadlineAtMs;
         databaseEngineSelection = context.databaseEngineSelection;
-        if (context.postgresPool) {
-          bindPostgresPool(context.postgresPool);
-        }
         installDeletedAgentDatabaseFences(context.deletedAgentDatabaseFences);
         if (context.databaseAdmissionPort) {
           bindSqliteDatabaseAdmissionUpstream(context.databaseAdmissionPort, endpoint);

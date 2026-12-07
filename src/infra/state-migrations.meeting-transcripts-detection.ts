@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { isArtifactPreservingStateRead } from "../state/artifact-preserving-state-reads.js";
-import { isStatePostgres } from "../state/openclaw-state-db-engine.js";
 import { withExistingOpenClawStateDatabaseArtifactPreservingReadOnlyAsync } from "../state/openclaw-state-db-readonly.js";
 import { tableExists } from "../state/openclaw-state-db-schema-helpers.js";
 import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths.js";
@@ -240,11 +239,7 @@ export async function readMeetingTranscriptMigrationDetectionState(params: {
     };
   };
   const databasePath = resolveOpenClawStateSqlitePath(params.env);
-  if (
-    isStatePostgres() ||
-    params.artifactPreservingReadOnly ||
-    isArtifactPreservingStateRead("shared", databasePath)
-  ) {
+  if (params.artifactPreservingReadOnly || isArtifactPreservingStateRead("shared", databasePath)) {
     return (
       (await withExistingOpenClawStateDatabaseArtifactPreservingReadOnlyAsync(read, {
         env: params.env,

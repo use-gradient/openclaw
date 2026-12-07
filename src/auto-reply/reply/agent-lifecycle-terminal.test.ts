@@ -4,7 +4,6 @@ import { FailoverError } from "../../agents/failover-error.js";
 import { AUTH_PROFILE_COOLDOWN_ERROR_CODE } from "../../agents/failover/error.js";
 import { ProviderAuthError } from "../../agents/model-auth-runtime-shared.js";
 import { runWithAgentWorkspaceReadiness } from "../../agents/workspace-readiness.js";
-import { decodePostgresError } from "../../infra/postgres-sync/protocol.js";
 import { classifyGatewayStorageFailure } from "../../infra/sqlite-error-diagnostics.js";
 import { SqliteWorkerError } from "../../infra/sqlite-worker-contract.js";
 import { ProviderAuthFailure } from "../../plugins/provider-auth-failure.js";
@@ -52,14 +51,6 @@ describe("createAgentLifecycleTerminalBackstop", () => {
       code: "session_actor_reconciliation",
       failure: new SqliteWorkerError("PRIVATE_UNCERTAIN_WRITE", "outcome-unknown"),
     },
-    {
-      code: "57014",
-      failure: decodePostgresError({
-        name: "error",
-        code: "57014",
-        message: "PRIVATE_CANCELLED_QUERY",
-      }),
-    },
   ])("renders $code before terminal events flatten the failure", ({ code, failure }) => {
     const wrapped = new Error("PRIVATE_LIFECYCLE_FAILURE", { cause: failure });
     expect(classifyGatewayStorageFailure(wrapped)).toBe(code);
@@ -69,7 +60,7 @@ describe("createAgentLifecycleTerminalBackstop", () => {
     const event = emitted();
     expect(event.data).toMatchObject({ phase: "error", executionSettled: true });
     expect(event.data.error).toMatch(/check|reopen|retry/i);
-    expect(event.data.error).toMatch(code === "57014" ? /cancel|timeout/i : /confirm|saved/i);
+    expect(event.data.error).toMatch(/confirm|saved/i);
     expect(event.data.error).not.toContain("PRIVATE_");
   });
 

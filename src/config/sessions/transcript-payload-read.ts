@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { sql, type RawBuilder } from "kysely";
 import { getNodeSqliteKysely } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import { type EngineConnection } from "../../infra/sql-connection.js";
 import { resolveZstdCodec } from "../../infra/zstd-codec.js";
 import { SessionTranscriptColdError } from "./session-transcript-cold-error.js";
 
@@ -71,11 +71,6 @@ export function transcriptEventJsonSql(
   database: EngineConnection,
   alias: TranscriptPayloadAlias = "transcript_events",
 ): RawBuilder<string> {
-  if (isPostgresSqlConnection(database)) {
-    return /* kysely-allow-raw: closed transcript aliases select PostgreSQL's canonical text. */ sql.ref<string>(
-      `${alias}.event_json`,
-    );
-  }
   registerDecoder(database);
   const identity =
     /* kysely-allow-raw: closed transcript aliases select the canonical identity column. */ sql.ref(

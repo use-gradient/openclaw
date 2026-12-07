@@ -7,7 +7,6 @@ import {
   AGENT_TRAJECTORY_STORAGE_SCHEMA_VERSION,
   MEDIA_ROWS_MIGRATION_META_KEY,
 } from "../state/openclaw-agent-db-contract.js";
-import { agentEngineInput } from "../state/openclaw-agent-db-engine.js";
 import {
   invalidateOpenClawAgentDatabaseIntegrityBeforeMutation,
   renewAgentDatabaseMaintenanceAuthorityIfPresent,
@@ -82,10 +81,7 @@ import {
   scanTranscriptRows,
   scanTrajectoryRows,
 } from "./state-migrations.media-persistence-database.js";
-import {
-  hasMediaRowsMigrationReceipt,
-  inspectPostgresMediaPersistence,
-} from "./state-migrations.media-persistence-inspection.js";
+import { hasMediaRowsMigrationReceipt } from "./state-migrations.media-persistence-inspection.js";
 import {
   listTranscriptArchives,
   prepareAgentDatabaseMigrationDiscovery,
@@ -120,9 +116,6 @@ async function migrateAgentDatabase(params: {
   integrityCheck?: "quick" | "full";
   sessionEntryStatePrepared: boolean;
 }) {
-  if (agentEngineInput()) {
-    return inspectPostgresMediaPersistence(params);
-  }
   const { pathname, integrityCheck: check = "quick", migratedFromVersion } = params;
   const database = openNodeSqliteDatabase(pathname);
   const schemaWarnings: string[] = [];

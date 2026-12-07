@@ -1,4 +1,3 @@
-import { getPostgresPhysicalFacts } from "../../infra/database-engine/physical-facts.js";
 import {
   executeSqliteQuerySync,
   executeSqliteQueryTakeFirstSync,
@@ -86,8 +85,7 @@ export function discardSessionPendingInputInWorker(
         admit("commit", receipt);
         return outcome;
       };
-      const schema =
-        getPostgresPhysicalFacts(current.db) ?? getAdmittedSqliteSchemaFacts(current.db);
+      const schema = getAdmittedSqliteSchemaFacts(current.db);
       if (!schema) {
         throw new Error("Pending input withdrawal requires admitted schema facts");
       }

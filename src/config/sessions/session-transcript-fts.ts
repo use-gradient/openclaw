@@ -1,13 +1,12 @@
-import { sql, type Expression, type Kysely, type RawBuilder, type SqlBool } from "kysely";
+import { sql, type Expression, type SqlBool } from "kysely";
 import { admitStoreSearch } from "../../infra/database-engine/adapters.js";
 import {
   executeSqliteQuerySync,
-  getCompileOnlyPostgresKysely,
   getNodeSqliteKysely,
   prepareSqliteQuerySync,
   sqliteStringSet,
 } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import type { EngineConnection } from "../../infra/sql-connection.js";
 import {
   sqliteSessionIdWriteScope,
   withSqliteDatabaseWriteScope,
@@ -38,134 +37,6 @@ export type SessionTranscriptFtsSourceRow = {
   timestamp: number | string | null;
 };
 
-/** Shared PG allocation: content consumes returned identities, never sibling-table reads. */
-export function withPostgresSessionTranscriptFtsRows(
-  db: EngineConnection,
-  sessionId: string,
-  source: RawBuilder<SessionTranscriptFtsSourceRow>,
-) {
-  return buildPostgresSessionTranscriptFtsRows(
-    getNodeSqliteKysely<TranscriptFtsDatabase>(db),
-    sessionId,
-    source,
-  );
-}
-
-/**
- * One statement writes a bounded batch for callers that run on an asynchronous PostgreSQL
- * connection (the offline port). Identities and content share the transcript owner's allocation.
- */
-export function compilePostgresSessionTranscriptFtsBatch(
-  sessionId: string,
-  entries: readonly TranscriptFtsEntry[],
-) {
-  return buildPostgresSessionTranscriptFtsRows(
-    getCompileOnlyPostgresKysely<TranscriptFtsDatabase>(),
-    sessionId,
-    /* kysely-allow-raw: A bounded VALUES relation carries entry order with the content. */
-    sql<SessionTranscriptFtsSourceRow>`(values ${sql.join(
-      entries.map(
-        (entry, index) =>
-          sql`(${sql.lit(index)}, ${entry.messageId}, ${entry.text}, ${entry.role}, ${entry.timestamp})`,
-      ),
-    )})`,
-  )
-    .selectNoFrom(sql.lit(1).as("written"))
-    .compile();
-}
-
-function buildPostgresSessionTranscriptFtsRows(
-  kysely: Kysely<TranscriptFtsDatabase>,
-  sessionId: string,
-  source: RawBuilder<SessionTranscriptFtsSourceRow>,
-) {
-  return kysely
-    .with("entries(position, message_id, text, role, timestamp)", () => source)
-    .with(
-      (cte) => cte("ids").materialized(),
-      (query) =>
-        query
-          .selectFrom("entries")
-          // Allocate exactly once per entry, independent of evaluation order.
-          .select((eb) =>
-            eb
-              .fn<number>("nextval", [
-                eb.fn<string>("pg_get_serial_sequence", [
-                  sql.lit("session_transcript_fts_rows"),
-                  sql.lit("id"),
-                ]),
-              ])
-              .as("id"),
-          ),
-    )
-    .with(
-      (cte) => cte("allocated").materialized(),
-      (query) =>
-        query
-          .selectFrom(
-            query
-              .selectFrom("entries")
-              .selectAll()
-              .select((eb) =>
-                eb.fn
-                  .agg<number>("row_number", [])
-                  .over((window) => window.orderBy("position"))
-                  .as("rn"),
-              )
-              .as("ordered_entries"),
-          )
-          .innerJoin(
-            query
-              .selectFrom("ids")
-              .select("id")
-              .select((eb) =>
-                eb.fn
-                  .agg<number>("row_number", [])
-                  .over((window) => window.orderBy("id"))
-                  .as("rn"),
-              )
-              .as("ordered_ids"),
-            "ordered_ids.rn",
-            "ordered_entries.rn",
-          )
-          // Recent-search ties and cold export use IDs as chronology.
-          .selectAll("ordered_entries")
-          .select("ordered_ids.id"),
-    )
-    .with("inserted", (query) =>
-      query
-        .insertInto("session_transcript_fts_rows")
-        .columns(["id", "session_id", "message_id"])
-        .expression((insertSource) =>
-          insertSource
-            .selectFrom("allocated")
-            .select((eb) => ["id", eb.val(sessionId).as("session_id"), "message_id"])
-            .orderBy("position"),
-        )
-        .returning("id"),
-    )
-    .with("inserted_content", (query) =>
-      query
-        .insertInto("session_transcript_fts")
-        .columns(["rowid", "text", "session_id", "message_id", "role", "timestamp"])
-        .expression((contentSource) =>
-          contentSource
-            .selectFrom("inserted")
-            .innerJoin("allocated", "allocated.id", "inserted.id")
-            .select((eb) => [
-              "allocated.id",
-              "allocated.text",
-              eb.val(sessionId).as("session_id"),
-              "allocated.message_id",
-              "allocated.role",
-              eb.cast<number>("allocated.timestamp", "double precision").as("timestamp"),
-            ])
-            .orderBy("allocated.position"),
-        )
-        .returning("rowid"),
-    );
-}
-
 /** Insert both projection records in the caller's synchronous write transaction. */
 export function createSessionTranscriptFtsInserter(
   db: EngineConnection,
@@ -173,9 +44,8 @@ export function createSessionTranscriptFtsInserter(
   condition?: Expression<SqlBool>,
 ) {
   const kysely = getNodeSqliteKysely<TranscriptFtsDatabase>(db);
-  const postgres = isPostgresSqlConnection(db);
-  const search = postgres ? undefined : admitStoreSearch(db, agentTranscriptSearchSchema);
-  if (search && !search.fullText) {
+  const search = admitStoreSearch(db, agentTranscriptSearchSchema);
+  if (!search.fullText) {
     throw new Error(search.diagnostics.join("; "));
   }
   const prepare = (count: number) => {
@@ -184,14 +54,6 @@ export function createSessionTranscriptFtsInserter(
       const source =
         /* kysely-allow-raw: A bounded VALUES relation carries entry order with the content. */
         sql<SessionTranscriptFtsSourceRow>`(values ${sql.join(indexes.map((index) => sql`(${sql.lit(index)}, ${parameter((rows) => rows[index]!.messageId)}, ${parameter((rows) => rows[index]!.text)}, ${parameter((rows) => rows[index]!.role)}, ${parameter((rows) => rows[index]!.timestamp)})`))})`;
-      if (postgres) {
-        const admitted = condition
-          ? /* kysely-allow-raw: filter the bound VALUES input before allocating either identity or content. */ sql<SessionTranscriptFtsSourceRow>`(select * from ${source} as input where ${condition})`
-          : source;
-        return withPostgresSessionTranscriptFtsRows(db, sessionId, admitted).selectNoFrom(
-          sql.lit(1).as("written"),
-        );
-      }
       const entries = kysely.with(
         "entries(position, message_id, text, role, timestamp)",
         () => source,
@@ -227,9 +89,6 @@ export function createSessionTranscriptFtsInserter(
             .orderBy("entries.position"),
         );
     });
-    if (postgres) {
-      return insertContent;
-    }
     const insertIdentities = prepareSqliteQuerySync<readonly TranscriptFtsEntry[]>(
       db,
       (parameter) => {

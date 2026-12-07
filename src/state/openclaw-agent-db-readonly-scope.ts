@@ -1,8 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { normalizeAgentId } from "@openclaw/normalization-core/agent-id";
-import { beginPostgresReadOnlyTransaction } from "../infra/postgres-sync/transaction.js";
 import { registerProcessExitCleanup } from "../infra/process-exit-cleanup.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import { SQLITE_IDLE_HANDLE_TTL_MS } from "../infra/sqlite-handle-lifecycle.js";
 import { runSqliteReadOperationSync } from "../infra/sqlite-schema-facts.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
@@ -249,9 +248,6 @@ export class OpenClawAgentDatabaseReadOnlyScope {
       return;
     }
     this.borrowers--;
-    if (this.borrowers === 0 && isPostgresSqlConnection(database.db)) {
-      database.db.releaseIdleTransport();
-    }
     if (
       this.cached &&
       this.borrowers === 0 &&
@@ -312,13 +308,6 @@ export class OpenClawAgentDatabaseReadOnlyScope {
     const { database } = opened;
     this.borrowers++;
     try {
-      if (hold && hold.database !== database && isPostgresSqlConnection(database.db)) {
-        // First read of the task, or admission replaced the held connection.
-        this.endSnapshotHold(hold);
-        hold.end = beginPostgresReadOnlyTransaction(database.db);
-        hold.database = database;
-        this.borrowers++;
-      }
       return behavior.snapshot
         ? readOpenClawAgentDatabaseSnapshot(database, operation)
         : runSqliteReadOperationSync(database.db, () =>

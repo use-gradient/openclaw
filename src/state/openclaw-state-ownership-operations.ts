@@ -1,4 +1,3 @@
-import { requireNativeDatabaseFile } from "../infra/database-engine/physical-facts.js";
 import {
   acquireStateDatabaseSchemaLease,
   assertStateDatabaseAccessAllowed,
@@ -11,7 +10,6 @@ import {
 } from "../infra/kysely-sync.js";
 import { openNodeSqliteDatabase } from "../infra/node-sqlite.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { assertSqliteIntegrity } from "../infra/sqlite-integrity.js";
 import {
   OpenClawStateOwnershipMetadataError,
@@ -109,9 +107,6 @@ function repairMalformedOwnershipClaim(
   assertStateDatabaseAccessAllowed(databasePath);
   const existing = openClawStateDatabaseCache.getOpenClawStateDatabaseIfOpenAtPath(databasePath);
   const database = existing?.db ?? openNodeSqliteDatabase(databasePath);
-  if (isPostgresSqlConnection(database)) {
-    requireNativeDatabaseFile("postgres", "repair");
-  }
   let walMaintenance: SqliteWalMaintenance | undefined;
   try {
     database.exec(`PRAGMA busy_timeout = ${OPENCLAW_SQLITE_BUSY_TIMEOUT_MS};`);

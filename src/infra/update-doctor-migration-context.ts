@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { DatabaseSync } from "node:sqlite";
 import { isPromiseLike } from "@openclaw/normalization-core/promise-like";
 import { getAsyncWorkSignal } from "../shared/async-work-scope.js";
-import type { PostgresSyncConnection } from "./postgres-sync/connection.js";
 import { resolveSqliteInspectionSignal } from "./sqlite-readonly-worker-context.js";
 import { resolveUpdateSqlitePath } from "./update-database-path.js";
 
@@ -97,17 +96,7 @@ type SqliteMigrationArgs<T> = [
   options?: UpdateSqliteMigrationOptions,
 ];
 
-type PostgresMigrationAttribution = {
-  run<T>(operation: () => T): T;
-  beforeCommit(): void;
-  committed(): void;
-};
-
 type UpdateMigrationAttribution = {
-  beginPostgres(
-    db: PostgresSyncConnection,
-    assertMigrationCurrent?: () => void,
-  ): PostgresMigrationAttribution | undefined;
   beginSqliteCompanion(
     db: DatabaseSync,
     pathname: string,
@@ -154,14 +143,6 @@ export async function runUpdateSqliteMigrationAsync<T>(
     throw new Error("Update migration callbacks must remain synchronous.");
   }
   return value;
-}
-
-/** Called inside the engine's migration transaction, before its first mutation. */
-export function beginUpdatePostgresMigration(
-  db: PostgresSyncConnection,
-  assertMigrationCurrent?: () => void,
-): PostgresMigrationAttribution | undefined {
-  return capturedAttribution()?.beginPostgres(db, assertMigrationCurrent);
 }
 
 /** Companion custody attaches to the source migration that the capture already verified. */

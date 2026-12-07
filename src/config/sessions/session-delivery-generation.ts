@@ -2,7 +2,6 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { err, ok, type Result } from "@openclaw/normalization-core/result";
-import { isPostgresSqlConnection } from "../../infra/sql-connection.js";
 import {
   canShareSqliteDatabaseAdmissions,
   retainSqliteDatabaseAdmissionForPath,
@@ -348,16 +347,14 @@ async function prepareSessionGenerationLease(
             diag.flip("schema-invalidated");
             invalidated = true;
           };
-          if (native && !isPostgresSqlConnection(native.db)) {
+          if (native) {
             releases.push(registerSqliteSchemaMutationListener(native.db, schemaChanged));
           }
           const observeNativeHandle = (opened: typeof native) => {
             if (!native && opened) {
               native = opened;
               nativeRevision = undefined;
-              if (!isPostgresSqlConnection(native.db)) {
-                releases.push(registerSqliteSchemaMutationListener(native.db, schemaChanged));
-              }
+              releases.push(registerSqliteSchemaMutationListener(native.db, schemaChanged));
             } else if (opened !== native) {
               diag.flip("check-detected");
               invalidated = true;
@@ -371,7 +368,7 @@ async function prepareSessionGenerationLease(
               return;
             }
             // Native callbacks and unfinished cursors cannot certify a committed write set.
-            if (!isPostgresSqlConnection(native.db) && hasPendingSqliteNativeExecution(native.db)) {
+            if (hasPendingSqliteNativeExecution(native.db)) {
               throw diag.unavailable("native-pending");
             }
             const revision = readSqliteNativeMutationRevision(native.db);
@@ -427,8 +424,7 @@ async function prepareSessionGenerationLease(
                   (opened.db.isTransaction ||
                     revision === undefined ||
                     readSqliteNativeMutationRevision(opened.db) !== revision ||
-                    (!isPostgresSqlConnection(opened.db) &&
-                      hasPendingSqliteNativeExecution(opened.db))))
+                    hasPendingSqliteNativeExecution(opened.db)))
               ) {
                 throw diag.unavailable("effect-native");
               }

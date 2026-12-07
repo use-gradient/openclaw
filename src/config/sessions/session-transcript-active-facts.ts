@@ -56,9 +56,6 @@ export function transcriptDependencyFactsProjectableSql(
     /* kysely-allow-raw: closed payload aliases name validated envelopes with the exact model projection. */ sql.ref(
       `${alias}.navigation_json`,
     );
-  if (isPostgresSqlConnection(database)) {
-    return /* kysely-allow-raw: PG's model projection guards scalar data; only native JSON validity is needed. */ sql<SqlBool>`${navigation} IS NOT NULL OR ${jsonNativeFieldsValid(database, identity)}`;
-  }
   return /* kysely-allow-raw: SQLite json_each(json_extract(data)) treats text as JSON source; do not eagerly parse legacy scalar placement data. */ sql<SqlBool>`CASE WHEN ${navigation} IS NOT NULL THEN 1
     WHEN NOT ${jsonNativeFieldsValid(database, identity)} THEN 0
     WHEN ${jsonPathValue(database, identity, sql.lit("$.type"))} = 'custom'

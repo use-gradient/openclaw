@@ -1,4 +1,4 @@
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import { createSqliteSchemaEnsurer } from "../infra/sqlite-schema-ensure.js";
 import { extractSqliteTableSchema } from "../infra/sqlite-schema-sql.js";
 import { OPENCLAW_AGENT_SCHEMA_SQL } from "./openclaw-agent-schema.js";
@@ -20,7 +20,5 @@ const ensureNativeContextEngineTurnOutboxSchema = createSqliteSchemaEnsurer(
 );
 export function ensureContextEngineTurnOutboxSchema(db: EngineConnection): void {
   // PostgreSQL admits the complete agent schema at open, including the outbox.
-  if (!isPostgresSqlConnection(db)) {
-    ensureNativeContextEngineTurnOutboxSchema(db);
-  }
+  ensureNativeContextEngineTurnOutboxSchema(db);
 }

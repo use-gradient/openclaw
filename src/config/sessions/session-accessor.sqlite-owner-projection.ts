@@ -5,7 +5,7 @@ import {
   getNodeSqliteKysely,
   prepareSqliteQuerySync,
 } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import { type EngineConnection } from "../../infra/sql-connection.js";
 import { parseSqliteTableDefinition } from "../../infra/sqlite-schema-contract-assembly.js";
 import {
   getAdmittedSqliteSchemaFacts,
@@ -14,7 +14,6 @@ import {
 } from "../../infra/sqlite-schema-facts.js";
 import { SESSION_OWNER_COLUMN_DEFINITIONS } from "../../state/openclaw-agent-db-additive-columns.js";
 import type { DB as OpenClawAgentKyselyDatabase } from "../../state/openclaw-agent-db.generated.js";
-import { readTableColumns } from "../../state/openclaw-state-db-schema-helpers.js";
 import type { SessionActor } from "./session-entry-provenance.js";
 import type { SqliteSessionOwnerRow } from "./session-entry-storage.types.js";
 import type { SessionEntry } from "./types.js";
@@ -62,10 +61,6 @@ export function projectSqliteSessionOwner(
 }
 
 export function hasSqliteSessionOwnerColumns(database: EngineConnection): boolean {
-  if (isPostgresSqlConnection(database)) {
-    const columns = readTableColumns(database, "session_nodes");
-    return SESSION_OWNER_COLUMN_DEFINITIONS.every(({ columnName }) => columns.has(columnName));
-  }
   return runSqliteReadOperationSync(database, () => {
     const schema = getAdmittedSqliteSchemaFacts(database);
     if (schema) {

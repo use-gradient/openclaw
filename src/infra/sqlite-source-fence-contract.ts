@@ -5,7 +5,6 @@ import type { DatabasePathIdentity } from "./sqlite-worker-identity.js";
 export type SqliteSourceFenceIdentity = {
   physical: DatabasePathIdentity;
   incarnation: string;
-  postgres?: { namespace: string; storeId: string };
 };
 
 export type SqliteSourceFenceDatabase = {

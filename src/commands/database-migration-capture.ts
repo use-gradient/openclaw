@@ -12,7 +12,6 @@ import { resolveBackupConfigCapture } from "../infra/backup-config-capture.js";
 import { readClientCredentialFileIdentity } from "../infra/client-credential-receipt.js";
 import { rebindRehearsalClientCredentials } from "../infra/client-credential-restore.js";
 import { sha256Hex } from "../infra/crypto-digest.js";
-import { resolveDatabaseFamilyEngines } from "../infra/database-engine/registry.js";
 import { requireDirectorySync, syncDirectory } from "../infra/directory-durability.js";
 import { hasActiveGatewayStateOwner } from "../infra/gateway-state-owner.js";
 import { resolveIdentityPathViaExistingAncestorSync } from "../infra/path-existence.js";
@@ -181,15 +180,6 @@ export async function createDatabaseMigrationCapture(options: {
     });
     if (!configuration.snapshot.valid || configuration.snapshot.path !== configPath) {
       throw new Error("Migration capture requires valid pinned source configuration.");
-    }
-    if (
-      Object.values(resolveDatabaseFamilyEngines(configuration.snapshot.config)).includes(
-        "postgres",
-      )
-    ) {
-      throw new Error(
-        "This migration capture accepts SQLite sources only; it never exports or restores PostgreSQL namespaces.",
-      );
     }
     const configCapture = await resolveBackupConfigCapture(configuration, { env });
     const preparedBase = options.baseArchive

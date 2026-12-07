@@ -1,6 +1,5 @@
 import { normalizeNullableString } from "@openclaw/normalization-core/string-coerce";
-import { getPostgresPhysicalFacts } from "../infra/database-engine/physical-facts.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import {
   getSqliteDatabaseAdmission,
   publishSqliteDatabaseAdmission,
@@ -108,12 +107,7 @@ export function readExistingAgentSchemaMeta(db: EngineConnection): ExistingAgent
     return null;
   }
   const schemaVersion = typeof row.schema_version === "number" ? row.schema_version : null;
-  const physical = isPostgresSqlConnection(db) ? getPostgresPhysicalFacts(db) : undefined;
-  const minReader = isPostgresSqlConnection(db)
-    ? physical && physical.minReader !== physical.version
-      ? physical.minReader
-      : undefined
-    : row.min_reader;
+  const minReader = row.min_reader;
   if (
     minReader != null &&
     (typeof minReader !== "number" ||
@@ -134,9 +128,8 @@ export function readExistingAgentSchemaMeta(db: EngineConnection): ExistingAgent
   };
   const schemaStillCurrent = schema && getAdmittedSqliteSchemaFacts(db) === schema;
   if (
-    isPostgresSqlConnection(db) ||
-    (schemaStillCurrent &&
-      getSqliteDatabaseAdmission(db, schemaAdmission)?.admissionId === schema.admissionId)
+    schemaStillCurrent &&
+    getSqliteDatabaseAdmission(db, schemaAdmission)?.admissionId === schema.admissionId
   ) {
     publishAgentSchemaMetadata(db, metadata);
   } else if (schemaStillCurrent) {

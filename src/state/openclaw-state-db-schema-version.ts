@@ -1,11 +1,9 @@
-import { getPostgresPhysicalFacts } from "../infra/database-engine/physical-facts.js";
 import {
   createSqliteQueryCache,
   getNodeSqliteKysely,
   prepareSqliteQuerySync,
 } from "../infra/kysely-sync.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { admitSqliteSchema, getAdmittedSqliteSchemaFacts } from "../infra/sqlite-schema-facts.js";
 import { SqliteSchemaMismatchError } from "../infra/sqlite-schema-issues.js";
 import {
@@ -27,17 +25,6 @@ import type { DB } from "./openclaw-state-db.generated.js";
 
 // Read-only clients need schema admission without loading updater publication policy.
 export const CONTENT_VERSION_KEY = "state.schema.contentVersion";
-export class PostgresSchemaAdmissionUnavailableError extends Error {}
-
-export function requireStatePostgresPhysicalFacts(database: EngineConnection) {
-  const facts = getPostgresPhysicalFacts(database);
-  if (!facts) {
-    throw new PostgresSchemaAdmissionUnavailableError(
-      "Missing PostgreSQL physical schema admission",
-    );
-  }
-  return facts;
-}
 
 type StateSchemaVersionDatabase = Pick<DB, "config_machine_state">;
 export type StateSchemaContentVersionRowReader = (
@@ -65,10 +52,6 @@ export function readStateSchemaContentVersion(
 
 /** The content-version row owns SQLite's floor; PostgreSQL owns its engine metadata. */
 export function readStateSchemaMinReader(db: EngineConnection): number {
-  if (isPostgresSqlConnection(db)) {
-    const facts = requireStatePostgresPhysicalFacts(db);
-    return facts.minReader;
-  }
   const facts = readStateSchemaVersionFacts(db);
   return facts.minReader ?? Math.max(facts.userVersion, facts.contentVersion);
 }
@@ -81,11 +64,6 @@ function readStateSchemaVersionFacts(
   const admitted = getStateSchemaVersionAdmission(db);
   if (admitted) {
     return admitted;
-  }
-  if (isPostgresSqlConnection(db)) {
-    throw new PostgresSchemaAdmissionUnavailableError(
-      "Missing PostgreSQL state schema admission; use the matching OpenClaw version or restore the matching PostgreSQL schema and anchor.",
-    );
   }
   // A caller's publication floor is not the physical header.
   const version =
@@ -158,10 +136,6 @@ export function admitStateSchemaFacts(
   pathname: string,
   context: SqliteSchemaErrorContext = "runtime",
 ): void {
-  if (isPostgresSqlConnection(database)) {
-    requireStatePostgresPhysicalFacts(database);
-    return;
-  }
   try {
     admitSqliteSchema(database, (userVersion) => {
       if (userVersion > OPENCLAW_STATE_SCHEMA_VERSION) {
@@ -214,9 +188,8 @@ export function assertSupportedStateSchemaVersion(
   try {
     userVersion ??=
       getStateSchemaVersionAdmission(db)?.userVersion ??
-      (isPostgresSqlConnection(db)
-        ? requireStatePostgresPhysicalFacts(db).version
-        : (getAdmittedSqliteSchemaFacts(db)?.userVersion ?? readSqliteUserVersion(db)));
+      getAdmittedSqliteSchemaFacts(db)?.userVersion ??
+      readSqliteUserVersion(db);
     const facts = readStateSchemaVersionFacts(db, readRow, userVersion);
     const contentVersion = Math.max(userVersion, facts.contentVersion);
     const minReader = facts.minReader ?? contentVersion;
@@ -235,7 +208,6 @@ export function assertSupportedStateSchemaVersion(
     return userVersion;
   } catch (error) {
     if (
-      !isPostgresSqlConnection(db) &&
       !isSqliteSchemaVersionError(error) &&
       userVersion !== undefined &&
       userVersion > OPENCLAW_STATE_SCHEMA_VERSION

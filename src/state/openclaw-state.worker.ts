@@ -86,7 +86,6 @@ const commandRegistry = createWorkerOperationRegistry<
 
 let templateAddState: typeof import("../templates/add-state.worker.js") | undefined;
 let pluginState: typeof import("../plugin-state/plugin-state.worker.js") | undefined;
-let capture: typeof import("../proxy-capture/store.worker.js") | undefined;
 let cron: typeof import("../cron/store/dispatch.worker.js") | undefined;
 let updater: typeof import("../infra/update-run-dispatch.worker.js") | undefined;
 let publicationSource: typeof import("./github-publication-source.worker.js") | undefined;
@@ -329,14 +328,6 @@ function createSharedStateWorkerBackend(
       ) {
         return commandRegistry.prepare(commandType);
       }
-      if (commandType.startsWith("capture.")) {
-        if (capture) {
-          return undefined;
-        }
-        return import("../proxy-capture/store.worker.js").then((loaded) => {
-          capture = loaded;
-        });
-      }
       if (Object.hasOwn(pluginStateWorkerOperations, commandType)) {
         if (pluginState) {
           return undefined;
@@ -375,25 +366,6 @@ function createSharedStateWorkerBackend(
       }
       if (commandRegistry.has(command)) {
         return commandRegistry.execute(command, operationContext);
-      }
-      if (
-        command.type === "capture.upsertSession" ||
-        command.type === "capture.endSession" ||
-        command.type === "capture.persistPayload" ||
-        command.type === "capture.recordEvent" ||
-        command.type === "capture.recordEventWithPayload" ||
-        command.type === "capture.listSessions" ||
-        command.type === "capture.getSessionEvents" ||
-        command.type === "capture.summarizeSessionCoverage" ||
-        command.type === "capture.readBlob" ||
-        command.type === "capture.queryPreset" ||
-        command.type === "capture.deleteSessions" ||
-        command.type === "capture.purgeAll"
-      ) {
-        if (!capture) {
-          throw new Error("Capture worker command runtime is not prepared");
-        }
-        return capture.executeCaptureCommand(command, open());
       }
       if (command.type === "agentDatabases.releaseExitedLease") {
         // Lease cleanup can run during shutdown after an in-place update replaced chunks.
@@ -437,9 +409,7 @@ function createSharedStateWorkerBackend(
             runOpenClawStateWriteTransaction(
               ({ db }) => {
                 admit("transaction");
-                if (!isPostgresSqlConnection(db)) {
-                  refreshSqlitePlannerStatistics(db);
-                }
+                refreshSqlitePlannerStatistics(db);
                 admit("commit");
               },
               { database },
@@ -501,7 +471,7 @@ function createSharedStateWorkerBackend(
         if (nativeDatabase.db.isOpen && nativeDatabase.db.isTransaction) {
           throw new Error("Shared-state worker retained an unsettled transaction");
         }
-        if (nativeDatabase.db.isOpen && !isPostgresSqlConnection(nativeDatabase.db)) {
+        if (nativeDatabase.db.isOpen) {
           assertNoActiveSqliteReaders(nativeDatabase.db, "Shared-state worker");
         }
       }

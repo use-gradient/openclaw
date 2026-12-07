@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { assertEngineStoreExecutionAllowed } from "../../infra/database-engine/admission-scope.js";
 import { hasErrnoCode } from "../../infra/errno.js";
 import { executeWithCachedStatement } from "../../infra/kysely-sync-cache-state.js";
 import {
@@ -19,7 +18,6 @@ import {
 import { registerListener } from "../../shared/listeners.js";
 import { isArtifactPreservingStateRead } from "../../state/artifact-preserving-state-reads.js";
 import { writeConfigMachineState } from "../../state/config-machine-state-write.js";
-import { agentEngineInput, openAgentEngineStore } from "../../state/openclaw-agent-db-engine.js";
 import type { DB as OpenClawAgentKyselyDatabase } from "../../state/openclaw-agent-db.generated.js";
 import {
   withExistingOpenClawStateDatabaseArtifactPreservingReadOnly,
@@ -169,7 +167,6 @@ export function readSharedAuthLegacyRowsFromDatabase(
 
 /** Released synchronous auth-store writes prepare fresh ownership before their transaction. */
 function inspectNativeSharedAuthLegacyRows(sourcePath: string): SharedAuthLegacyRows {
-  const postgres = agentEngineInput() !== undefined;
   if (inspectSharedAuthLegacySourceFile(sourcePath).status === "missing") {
     return { store: null, state: null };
   }
@@ -177,19 +174,14 @@ function inspectNativeSharedAuthLegacyRows(sourcePath: string): SharedAuthLegacy
   try {
     // Prepare in a child: closing the original inode here can release this
     // process's live auth writer locks on Linux, even through a read-only handle.
-    prepared =
-      !postgres && isArtifactPreservingStateRead()
-        ? prepareSqliteReadOnlyLocationSync(sourcePath)
-        : undefined;
+    prepared = isArtifactPreservingStateRead()
+      ? prepareSqliteReadOnlyLocationSync(sourcePath)
+      : undefined;
   } catch (error) {
     throw new SharedAuthStoreSourceInspectionError(sourcePath, "open", error);
   }
   try {
-    return inspectSharedAuthLegacyRowsAtLocation(
-      sourcePath,
-      prepared?.location ?? sourcePath,
-      postgres,
-    );
+    return inspectSharedAuthLegacyRowsAtLocation(sourcePath, prepared?.location ?? sourcePath);
   } finally {
     prepared?.cleanup();
   }
@@ -202,14 +194,13 @@ export async function inspectSharedAuthLegacyRowsReadOnlyAsync(
 ): Promise<SharedAuthLegacyRows> {
   const signal = resolveSqliteInspectionSignal();
   signal?.throwIfAborted();
-  const postgres = agentEngineInput() !== undefined;
   if (inspectSharedAuthLegacySourceFile(sourcePath).status === "missing") {
     return { store: null, state: null };
   }
   let prepared: Awaited<ReturnType<typeof prepareSqliteReadOnlyLocation>> | undefined;
   try {
     prepared =
-      !postgres && (behavior.artifactPreservingReadOnly || isArtifactPreservingStateRead())
+      behavior.artifactPreservingReadOnly || isArtifactPreservingStateRead()
         ? await prepareSqliteReadOnlyLocation(sourcePath, {
             preserveSourceArtifacts: true,
             signal,
@@ -222,11 +213,7 @@ export async function inspectSharedAuthLegacyRowsReadOnlyAsync(
   }
   try {
     signal?.throwIfAborted();
-    return inspectSharedAuthLegacyRowsAtLocation(
-      sourcePath,
-      prepared?.location ?? sourcePath,
-      postgres,
-    );
+    return inspectSharedAuthLegacyRowsAtLocation(sourcePath, prepared?.location ?? sourcePath);
   } finally {
     await prepared?.cleanupAsync();
   }
@@ -235,25 +222,15 @@ export async function inspectSharedAuthLegacyRowsReadOnlyAsync(
 function inspectSharedAuthLegacyRowsAtLocation(
   sourcePath: string,
   readLocation: string,
-  postgres: boolean,
 ): SharedAuthLegacyRows {
-  if (postgres) {
-    assertEngineStoreExecutionAllowed();
-  }
   let anchor: DatabaseSync;
   try {
-    anchor = openNodeSqliteDatabase(readLocation, { readOnly: !postgres });
+    anchor = openNodeSqliteDatabase(readLocation, { readOnly: true });
   } catch (error) {
     throw new SharedAuthStoreSourceInspectionError(sourcePath, "open", error);
   }
   let database: EngineConnection = anchor;
   try {
-    if (postgres) {
-      database = openAgentEngineStore(anchor, undefined, sourcePath, true, (connection, error) => {
-        database = connection;
-        throw error;
-      });
-    }
     return readSharedAuthLegacyRowsFromDatabase(database);
   } catch (error) {
     throw new SharedAuthStoreSourceInspectionError(sourcePath, "read", error);

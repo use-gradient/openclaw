@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import { ErrorCodes } from "../../packages/gateway-protocol/src/index.js";
-import { decodePostgresError } from "../infra/postgres-sync/protocol.js";
 import { SqliteWorkerError } from "../infra/sqlite-worker-contract.js";
 import { IncognitoSessionEndedError } from "../state/incognito-session-error.js";
 import { errorShapeFromError } from "./error-shape.js";
@@ -83,20 +82,6 @@ it.each([
     ]);
   },
 );
-
-it("renders PostgreSQL cancellation without granting automatic retry", () => {
-  const error = decodePostgresError({
-    name: "error",
-    code: "57014",
-    message: "PRIVATE_QUERY_DETAIL",
-  });
-  expectStorageFailure(
-    errorShapeFromError(ErrorCodes.INVALID_REQUEST, error, { retryable: true }),
-    "57014",
-    false,
-    [/cancel|timeout/i, /check|retry/i],
-  );
-});
 
 it("reports ended incognito sessions through cleanup wrappers", () => {
   const ended = new IncognitoSessionEndedError();

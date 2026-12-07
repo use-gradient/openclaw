@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { listDatabaseEngineStores } from "../infra/database-engine/registry.js";
 import { ignoreMissingPath } from "../infra/errno.js";
 import { isPathInside } from "../infra/path-guards.js";
 import { normalizePluginsConfig } from "./config-state.js";
@@ -11,11 +10,14 @@ import { isActivatedManifestOwner } from "./manifest-owner-policy.js";
 import type { PluginManifestBackupResource } from "./manifest-types.js";
 import { resolvePluginMetadataSnapshot } from "./plugin-metadata-snapshot.js";
 
-const postgresFamilies = new Set<string>(
-  listDatabaseEngineStores()
-    .filter((store) => store.postgres)
-    .map((store) => store.id),
-);
+// Configurable database families stay backed up even when their plugin is inactive.
+const postgresFamilies = new Set<string>([
+  "state",
+  "agent",
+  "workboard",
+  "logbook",
+  "team-reports",
+]);
 
 export type ResolvedPluginBackupResource = PluginManifestBackupResource & {
   pluginId: string;

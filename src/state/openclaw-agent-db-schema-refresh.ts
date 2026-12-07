@@ -1,4 +1,3 @@
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import {
   readSqliteDatabaseIntegrityVerification,
   settleSqliteDatabaseAdmissionPublication,
@@ -40,13 +39,6 @@ export function refreshOpenClawAgentDatabaseSchema(
   assertCurrent();
   if (db.isTransaction) {
     throw new Error("Agent schema admission requires a settled writer");
-  }
-  if (isPostgresSqlConnection(db)) {
-    const validation = getOpenClawAgentDatabaseValidation(database);
-    if (!validation || !adoptOpenClawAgentDatabaseSchema(database)) {
-      throw new Error("Agent PostgreSQL schema admission changed; reopen the database");
-    }
-    return validation;
   }
   try {
     const reused = runSqliteReadOperationSync(db, () => {

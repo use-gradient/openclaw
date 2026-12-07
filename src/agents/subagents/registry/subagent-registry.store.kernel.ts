@@ -1,4 +1,3 @@
-import { getPostgresPhysicalFacts } from "../../../infra/database-engine/physical-facts.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "../../../infra/kysely-sync.js";
 import type { EngineConnection } from "../../../infra/sql-connection.js";
 import { getAdmittedSqliteSchemaFacts } from "../../../infra/sqlite-schema-facts.js";
@@ -18,7 +17,7 @@ const MAX_SUBAGENT_UPSERT_ROWS = 128;
 const MAX_SUBAGENT_DELETE_ROWS = 16;
 
 export function hasParentStoreColumns(db: EngineConnection): boolean {
-  const schema = getPostgresPhysicalFacts(db) ?? getAdmittedSqliteSchemaFacts(db);
+  const schema = getAdmittedSqliteSchemaFacts(db);
   if (!schema) {
     throw new Error("Subagent rows require admitted schema facts");
   }

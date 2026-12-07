@@ -1,6 +1,6 @@
 import type { SessionRowTranscriptProjection } from "../../gateway/session-row-transcript-preview.js";
 import type { SessionTranscriptAuthority } from "./session-transcript-authority.types.js";
-import type { TranscriptWindowUpdate } from "./session-transcript-index-postgres.js";
+import type { TranscriptWindowUpdate } from "./session-transcript-index.js";
 
 /** A turn persists several strict logical advances and one folded publication. */
 export type TranscriptMutationAdvance = {

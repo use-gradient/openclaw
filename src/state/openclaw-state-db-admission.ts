@@ -1,10 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import {
-  requireNativeDatabaseFile,
-  getPostgresPhysicalFacts,
-} from "../infra/database-engine/physical-facts.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import {
   getSqliteDatabaseAdmission,
   hasPendingSqliteDatabaseSchemaMutation,
@@ -22,17 +17,12 @@ import { readSqliteUserVersion } from "../infra/sqlite-user-version.js";
 import { OPENCLAW_STATE_SCHEMA_VERSION } from "./openclaw-schema-versions.js";
 
 function getStateSchemaFacts(database: EngineConnection) {
-  return isPostgresSqlConnection(database)
-    ? getPostgresPhysicalFacts(database)
-    : getAdmittedSqliteSchemaFacts(database);
+  return getAdmittedSqliteSchemaFacts(database);
 }
 
 /** PostgreSQL admits the current schema; SQLite may still expose a pre-feature version. */
 export function isStateSchemaVersionAtLeast(database: EngineConnection, version: number): boolean {
-  return (
-    isPostgresSqlConnection(database) ||
-    (getAdmittedSqliteSchemaFacts(database)?.userVersion ?? 0) >= version
-  );
+  return (getAdmittedSqliteSchemaFacts(database)?.userVersion ?? 0) >= version;
 }
 
 export type StateSchemaVersionFacts = {
@@ -109,14 +99,13 @@ export function createStateSchemaAdmission<Value>(
       return admitted.admissionId === schema?.admissionId ? admitted.value : undefined;
     },
     publish(database: EngineConnection, value: Value): void {
-      if (!isPostgresSqlConnection(database) && isSqliteSchemaAdmissionCold(database)) {
+      if (isSqliteSchemaAdmissionCold(database)) {
         admitSqliteSchema(database);
       }
       const schema = getStateSchemaFacts(database);
       if (
         !schema ||
-        (!isPostgresSqlConnection(database) &&
-          getSqliteDatabaseAdmission(database, schemaAdmission)?.admissionId !== schema.admissionId)
+        getSqliteDatabaseAdmission(database, schemaAdmission)?.admissionId !== schema.admissionId
       ) {
         return;
       }
@@ -182,11 +171,7 @@ export function getStateSchemaVersionAdmission(database: EngineConnection) {
   }
   const history = getSqliteDatabaseAdmission(database, schemaVersionKey(schema.admissionId));
   const currentSchema = history ? undefined : getSqliteDatabaseAdmission(database, schemaAdmission);
-  if (
-    !history &&
-    !isPostgresSqlConnection(database) &&
-    currentSchema?.admissionId !== schema.admissionId
-  ) {
+  if (!history && currentSchema?.admissionId !== schema.admissionId) {
     // An unknown or historical snapshot cannot borrow the current catalog's marker.
     return undefined;
   }
@@ -211,7 +196,7 @@ export function rememberStateSchemaVersionAdmission(
   }
   rememberConnectionVersion(database, { schema, facts });
   const current = getSqliteDatabaseAdmission(database, schemaAdmission);
-  if (!isPostgresSqlConnection(database) && current?.admissionId !== schema.admissionId) {
+  if (current?.admissionId !== schema.admissionId) {
     return;
   }
   publishSqliteDatabaseAdmission(database, schemaVersionKey(schema.admissionId), facts);
@@ -270,9 +255,6 @@ export function readPublishedStateSchemaVersion(database: EngineConnection): num
   const admitted = getStateSchemaVersionAdmission(database);
   if (admitted) {
     return admitted.userVersion;
-  }
-  if (isPostgresSqlConnection(database)) {
-    requireNativeDatabaseFile("postgres", "repair");
   }
   return readSqliteUserVersion(database);
 }

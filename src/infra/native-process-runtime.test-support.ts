@@ -7,8 +7,6 @@ const entrypoint = createTestEntrypoint(import.meta.url, "infra");
 export const nativeProcessTestEntrypoints = {
   acpClient: entrypoint("../acp/client", "acp/client.js"),
   backupDatabaseDiscovery: runtimeProcessEntrypoints.backupDatabaseDiscovery,
-  databaseBackup: runtimeProcessEntrypoints.databaseBackup,
-  updatePostgresState: runtimeProcessEntrypoints.updatePostgresState,
   tailscale: entrypoint("tailscale"),
   diagnosticsTimeline: entrypoint("diagnostics-timeline"),
   fsSafeCore: entrypoint("fs-safe"),

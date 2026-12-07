@@ -42,24 +42,20 @@ import {
   captureOpenClawStateDatabaseReadAdmission,
   openClawStateDatabaseCache,
 } from "./openclaw-state-db-cache.js";
-import { isStatePostgres } from "./openclaw-state-db-engine.js";
 import { existingPathOrUndefined } from "./openclaw-state-db.paths.js";
 import { recoverOpenClawStateRollbackJournal } from "./openclaw-state-ownership.js";
-import { captureOpenClawStateReadWorkerContext } from "./openclaw-state-worker-context.js";
 
 const log = createSubsystemLogger("state/db");
 
 export type StateReadSnapshotSource = {
   location: string;
   cleanupRoot?: string;
-  postgresSnapshot?: string;
 };
 
 /** Own physical snapshot preparation until the enclosing read scope drains its readers. */
 export async function prepareOpenClawStateReadSnapshotSource({
   pathname,
   env,
-  postgres,
   lazy,
   controller,
   callerSignal,
@@ -69,7 +65,6 @@ export async function prepareOpenClawStateReadSnapshotSource({
 }: {
   pathname: string;
   env: NodeJS.ProcessEnv;
-  postgres: boolean;
   lazy: boolean;
   controller: AbortController;
   callerSignal?: AbortSignal;
@@ -87,7 +82,6 @@ export async function prepareOpenClawStateReadSnapshotSource({
   let prepared: AsyncPreparedSqliteReadOnlyLocation | undefined;
   let source: StateReadSnapshotSource | undefined;
   let family: SqlitePrivateSnapshotFamily | undefined;
-  let postgresSnapshot: string | undefined;
   let releaseSource: (() => void) | undefined;
   let rollbackSource: { path: string; fingerprint: FileMutationFingerprint }[] | undefined;
   let preparation: RetainedSqliteSnapshotPreparation | undefined;
@@ -101,10 +95,9 @@ export async function prepareOpenClawStateReadSnapshotSource({
     source = {
       location: location.location,
       cleanupRoot: location.cleanupRoot,
-      postgresSnapshot,
     };
     releaseSource =
-      postgres || location.location === pathname
+      location.location === pathname
         ? undefined
         : retainSnapshotTempDirectory(location.cleanupRoot ?? path.dirname(location.location));
   };
@@ -171,19 +164,7 @@ export async function prepareOpenClawStateReadSnapshotSource({
       if (nextWaitLog > 0) {
         log.info(`Shared-state admission acquired: ${pathname}`);
       }
-      if (postgres) {
-        const { openPostgresStateReadSnapshot } =
-          await import("./openclaw-state-postgres-snapshot.js");
-        const retained = await openPostgresStateReadSnapshot(
-          captureOpenClawStateReadWorkerContext({ path: pathname, env }),
-          admissionSignal,
-        );
-        postgresSnapshot = retained.snapshot;
-        prepared = {
-          location: pathname,
-          cleanupAsync: () => retained.close().then(() => true),
-        };
-      } else if (live) {
+      if (live) {
         const rollbackRecovery =
           allowStartupRollbackRecovery &&
           existsSync(`${pathname}-journal`) &&
@@ -269,7 +250,6 @@ export async function prepareOpenClawStateReadSnapshotSource({
   }
   return {
     identity: () => admission?.identity,
-    postgresSnapshot,
     assertCurrent() {
       if (admission) {
         assertHostAdmission();
@@ -278,10 +258,6 @@ export async function prepareOpenClawStateReadSnapshotSource({
     },
     readSource: (): StateReadSnapshotSource | undefined => {
       if (lazy) {
-        // A lazy scope can open before engine selection; PostgreSQL readers keep their own path.
-        if (isStatePostgres()) {
-          return undefined;
-        }
         const pending = startLazySource();
         if (pending) {
           const pause = new Int32Array(new SharedArrayBuffer(4));
@@ -313,9 +289,7 @@ export async function prepareOpenClawStateReadSnapshotSource({
     },
     prepareSource: lazy
       ? async () => {
-          if (!isStatePostgres()) {
-            await startLazySource()?.result;
-          }
+          await startLazySource()?.result;
         }
       : undefined,
     forkSource: async (signal?: AbortSignal) => {

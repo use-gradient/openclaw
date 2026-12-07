@@ -4,7 +4,7 @@ import {
   executeSqliteQueryTakeFirstSync,
   getNodeSqliteKysely,
 } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import { type EngineConnection } from "../../infra/sql-connection.js";
 import { runWithSqliteBusyTimeout } from "../../infra/sqlite-busy-timeout.js";
 import { withSqliteDatabaseWriteScope } from "../../infra/sqlite-database-admission.js";
 import { isSqliteLockError } from "../../infra/sqlite-error-diagnostics.js";
@@ -289,9 +289,6 @@ export function bindSqliteWorkerBackend(_input: undefined, context: SqliteWorker
     execute(command: SqliteWorkerCommand<TranscriptActiveFactsBackfillOperations>) {
       // PostgreSQL needs a separately measured source-row locking protocol; its
       // ordinary writers continue filling facts through the existing owner.
-      if (isPostgresSqlConnection(database)) {
-        throw new Error("Transcript facts background backfill currently supports SQLite only");
-      }
       context.admit("transaction");
       context.admit("commit");
       let entered = false;

@@ -604,11 +604,7 @@ export async function setupWizardCommand(
 
   const runSetupAfterOptionalReset = async () => {
     if (normalizedOpts.reset) {
-      const [{ readConfigSnapshotBeforeEngineSelection }, { resolveDatabaseFamilyEngines }] =
-        await Promise.all([
-          import("../config/io.factory.js"),
-          import("../infra/database-engine/registry.js"),
-        ]);
+      const { readConfigSnapshotBeforeEngineSelection } = await import("../config/io.factory.js");
       const snapshot = await readConfigSnapshotBeforeEngineSelection(process.env, {
         isolateEnv: false,
       });
@@ -619,12 +615,6 @@ export async function setupWizardCommand(
       ) {
         reject(
           "Cannot determine the source database from an unreadable config. Repair the config before using onboard --reset. For a file-only reset without onboarding, use openclaw reset --scope config.",
-        );
-        return;
-      }
-      if (Object.values(resolveDatabaseFamilyEngines(snapshot.config)).includes("postgres")) {
-        reject(
-          "Onboarding reset retains database state and cannot discard its PostgreSQL routing. Rerun without --reset, or use openclaw database port --to sqlite before resetting.",
         );
         return;
       }

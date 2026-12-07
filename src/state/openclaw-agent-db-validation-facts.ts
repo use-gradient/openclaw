@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
-import type { PostgresPhysicalFacts } from "../infra/database-engine/physical-facts.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
 import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import {
@@ -13,9 +12,7 @@ import {
   readOpenClawAgentDatabaseIdentity,
 } from "./openclaw-agent-db-identity.js";
 
-export type AgentValidationSchemaFacts =
-  | { facts: SqliteSchemaFacts; postgres?: never }
-  | { facts?: never; postgres: PostgresPhysicalFacts };
+export type AgentValidationSchemaFacts = { facts: SqliteSchemaFacts };
 
 export type OpenClawAgentDatabaseValidation = {
   agentId: string;

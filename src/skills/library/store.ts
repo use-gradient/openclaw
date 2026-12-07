@@ -19,10 +19,8 @@ import {
   getNodeSqliteKysely,
 } from "../../infra/kysely-sync.js";
 import type { EngineConnection } from "../../infra/sql-connection.js";
-import { isPostgresSqlConnection } from "../../infra/sql-connection.js";
 import { createSqliteSchemaEnsurer } from "../../infra/sqlite-schema-ensure.js";
 import { getAdmittedSqlSchemaFacts } from "../../infra/sqlite-schema-facts.js";
-import { ensureStatePostgresFragment } from "../../state/openclaw-state-db-engine.js";
 import { withExistingOpenClawStateDatabaseReadOnly } from "../../state/openclaw-state-db-readonly.js";
 import { tableExists } from "../../state/openclaw-state-db-schema-helpers.js";
 import type { DB as StateDatabase } from "../../state/openclaw-state-db.generated.js";
@@ -101,11 +99,7 @@ export function ensureSkillLibrarySchema(
   runOpenClawStateWriteTransaction(
     ({ db: transactionDb }) => {
       admit("transaction");
-      if (isPostgresSqlConnection(transactionDb)) {
-        ensureStatePostgresFragment(transactionDb, "skill_library_entries");
-      } else {
-        ensureSkillLibrarySchemaInDatabase(transactionDb);
-      }
+      ensureSkillLibrarySchemaInDatabase(transactionDb);
       admit("commit");
     },
     { ...options, database },

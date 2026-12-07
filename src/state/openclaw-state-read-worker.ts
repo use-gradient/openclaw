@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { stat } from "node:fs/promises";
 import { getDatabaseProcessRole } from "../infra/database-engine/admission-scope.js";
-import { getPostgresPool } from "../infra/postgres-sync/pool.js";
 import { resolveRuntimeProcessEntrypointUrl } from "../infra/runtime-process-url.js";
 import { captureRuntimeWorkerSource } from "../infra/runtime-worker-generation.js";
 import { acquireSqliteDatabaseAdmissionTurn } from "../infra/sqlite-database-admission-turn.js";
@@ -294,7 +293,6 @@ class StateReadTransport {
     authority: OpenClawStateReadAuthority,
     expectedIdentity?: string,
     snapshotRoot?: string,
-    postgresSnapshot?: string,
   ) {
     const { onChunk, onChunkAsync } = this;
     let releaseAdmission: (() => void) | undefined;
@@ -302,12 +300,6 @@ class StateReadTransport {
     try {
       if (this.closed) {
         throw new WorkerTaskError("Shared-state read transport is closed", "unavailable");
-      }
-      if (
-        context.databaseEngineSelection &&
-        Object.values(context.databaseEngineSelection.effectiveEngines).includes("postgres")
-      ) {
-        getPostgresPool();
       }
       const request: OpenClawStateReadRequest = {
         context: {
@@ -322,7 +314,6 @@ class StateReadTransport {
         checkFreshAdmission,
         expectedIdentity,
         snapshotRoot,
-        postgresSnapshot,
         command: readCommand,
       };
       const pool = readPool(this.source.state, this.source.ownsAdmission(), this.awaitedOnly);
@@ -467,7 +458,6 @@ class StateReadTransport {
       authority,
       source.expectedIdentity,
       source.snapshotRoot,
-      source.postgresSnapshot,
     ).result;
   }
   startClose(): Promise<void> {

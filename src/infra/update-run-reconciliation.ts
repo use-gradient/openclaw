@@ -1,7 +1,6 @@
 import { cloneEnvWithPlatformSemantics } from "../config/config-env-vars.js";
 import { getAsyncWorkSignal } from "../shared/async-work-scope.js";
 import { createOpenClawDatabaseMaintenanceScope } from "../state/openclaw-state-db-async-lifecycle.js";
-import { isStatePostgres } from "../state/openclaw-state-db-engine.js";
 import {
   executeExistingOpenClawStateRead,
   withArtifactPreservingStateReads,
@@ -122,11 +121,6 @@ export async function reconcileAbandonedUpdateRunsAsync(
   if (repairOwnership) {
     repairOwnership.assertCurrent();
     // Local file custody cannot exclude another host using the same remote ledger.
-    if (isStatePostgres()) {
-      throw new Error(
-        "Local repair ownership cannot prove PostgreSQL update drivers inactive. Check each recorded host or supervisor, wait for its update or stop it through that owner, then retry openclaw update repair.",
-      );
-    }
     const lease = acquireStateDatabaseSchemaLease(
       options.path ?? resolveOpenClawStateSqlitePath(options.env ?? process.env),
       { busyTimeoutMs: options.busyTimeoutMs },

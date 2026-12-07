@@ -63,7 +63,6 @@ export type LeaseHeartbeatLoss = {
 };
 
 export type LeaseHeartbeatWorkerData = {
-  postgresPool?: import("../infra/postgres-sync/pool-state.js").PostgresPoolEndpoints;
   databaseEngineSelection?: DatabaseEngineSelection;
   databaseAdmissionPort: MessagePort;
   /** First loss is queued before shared liveness changes, including while the parent is blocked. */

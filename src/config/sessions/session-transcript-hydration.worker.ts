@@ -5,12 +5,9 @@ import { beginEngineStoreReadSnapshot } from "../../infra/database-engine/adapte
 import { jsonArrayElements } from "../../infra/database-engine/json-values.js";
 import { engineTextByteSliceSql } from "../../infra/database-engine/text-bytes.js";
 import {
-  executeSqliteQuerySync,
   iterateSqliteQuerySync,
-  prepareSqliteQuerySync,
   prepareSqliteQueryTakeFirstSync,
 } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection } from "../../infra/sql-connection.js";
 import { sqlitePrimaryResultCode } from "../../infra/sqlite-error-diagnostics.js";
 import { SqliteJsonlReadBudgetExceededError } from "../../infra/sqlite-jsonl-budget-error.js";
 import { assertSqliteJsonlReadBudget } from "../../infra/sqlite-jsonl-budget.js";
@@ -36,7 +33,6 @@ import {
 } from "./session-transcript-hydration-stream.js";
 import type { SessionTranscriptStreamedBoundedResult } from "./session-transcript-hydration.types.js";
 import { SessionTranscriptStorageUnavailableError } from "./session-transcript-projection-error.js";
-import { transcriptEventReadBytesSql } from "./session-transcript-read-bytes.js";
 import { resolveSqliteSessionTranscriptReadFence } from "./session-transcript-read-fence.js";
 import type {
   SessionHistoryWorkerInput,
@@ -217,95 +213,12 @@ export async function streamSessionTranscriptHydration(
           }
           return;
         }
-        if (!isPostgresSqlConnection(database.db)) {
-          control.throwIfCancelled();
-          const afterSeq = selected ? undefined : request.afterSeq;
-          yield* iterateSqliteQuerySync(
-            database.db,
-            afterSeq === undefined ? rowQuery : rowQuery.where("seq", ">", afterSeq),
-          );
-          return;
-        }
-        // Budget initial slices before loading payloads; tiny events can share a bridge trip.
-        const PAGE_BYTES = 4 * 1024 * 1024;
-        const ROW_BYTES = 64;
-        const METADATA_ROWS = PAGE_BYTES / ROW_BYTES;
-        const initialRows = Math.floor(PAGE_BYTES / (SLICE_BYTES + ROW_BYTES));
-        // Short histories stay one trip; this first page fits even if every slice is full.
-        const initial = executeSqliteQuerySync(
+        control.throwIfCancelled();
+        const afterSeq = selected ? undefined : request.afterSeq;
+        yield* iterateSqliteQuerySync(
           database.db,
-          (selected || request.afterSeq === undefined
-            ? rowQuery
-            : rowQuery.where("seq", ">", request.afterSeq)
-          ).limit(initialRows),
-        ).rows;
-        yield* initial;
-        if (initial.length < initialRows) {
-          return;
-        }
-        const readMetadata = prepareSqliteQuerySync<number, { seq: number; slice_bytes: number }>(
-          database.db,
-          (parameter) =>
-            source
-              .where(
-                "seq",
-                ">",
-                parameter((seq) => seq),
-              )
-              .select("seq")
-              .select((eb) =>
-                eb
-                  .fn<number>("least", [
-                    eb.fn.coalesce(transcriptEventReadBytesSql(), eb.val(SLICE_BYTES)),
-                    eb.val(SLICE_BYTES),
-                  ])
-                  .as("slice_bytes"),
-              )
-              .orderBy("seq", "asc")
-              // Empty events still cost bookkeeping and must not create an unbounded row array.
-              .limit(METADATA_ROWS),
+          afterSeq === undefined ? rowQuery : rowQuery.where("seq", ">", afterSeq),
         );
-        const readPage = prepareSqliteQuerySync<
-          { firstSeq: number; lastSeq: number },
-          { seq: number; data: Uint8Array | null }
-        >(database.db, (parameter) =>
-          rowQuery
-            .where(
-              "seq",
-              ">=",
-              parameter((page) => page.firstSeq),
-            )
-            .where(
-              "seq",
-              "<=",
-              parameter((page) => page.lastSeq),
-            ),
-        );
-        let afterSeq = expectDefined(initial.at(-1), "initial transcript page").seq;
-        for (;;) {
-          control.throwIfCancelled();
-          const metadata = readMetadata(afterSeq).rows;
-          // Retain this bounded lookahead so large events do not repeatedly scan the same tail.
-          for (let start = 0; start < metadata.length;) {
-            let end = start + 1;
-            let bytes = metadata[start]!.slice_bytes + ROW_BYTES;
-            while (
-              end < metadata.length &&
-              bytes + metadata[end]!.slice_bytes + ROW_BYTES <= PAGE_BYTES
-            ) {
-              bytes += metadata[end]!.slice_bytes + ROW_BYTES;
-              end++;
-            }
-            control.throwIfCancelled();
-            yield* readPage({ firstSeq: metadata[start]!.seq, lastSeq: metadata[end - 1]!.seq })
-              .rows;
-            start = end;
-          }
-          if (metadata.length < METADATA_ROWS) {
-            return;
-          }
-          afterSeq = expectDefined(metadata.at(-1), "transcript metadata page").seq;
-        }
       }
       const stream = createSessionTranscriptHydrationStream(encoding, consume, control);
       for (const row of readRows()) {

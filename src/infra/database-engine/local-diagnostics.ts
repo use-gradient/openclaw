@@ -42,19 +42,18 @@ const owners: Partial<Record<DatabaseEngineFamily, DiagnosticOwner>> = {
 /** The registry owns enumeration; credentials are intentionally not configurable. */
 export function listLocalDatabaseDiagnosticStores() {
   return [
-    ...listDatabaseEngineStores()
-      .filter((store) => !store.postgres)
-      .map((store) => {
-        const owner = owners[store.id];
-        if (!owner) {
-          throw new Error(`No database diagnostics owner for ${store.id}`);
-        }
-        return {
-          id: store.id,
-          resolvePath: owner.resolvePath,
-          resolveSchemaVersion: owner.resolveSchemaVersion,
-        };
-      }),
+    ...listDatabaseEngineStores().flatMap((store) => {
+      const owner = owners[store.id];
+      return owner
+        ? [
+            {
+              id: store.id,
+              resolvePath: owner.resolvePath,
+              resolveSchemaVersion: owner.resolveSchemaVersion,
+            },
+          ]
+        : [];
+    }),
     {
       id: "credentials",
       async resolveSchemaVersion() {

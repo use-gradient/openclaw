@@ -3,13 +3,7 @@ import { isMainThread } from "node:worker_threads";
 import { isPromiseLike } from "@openclaw/normalization-core/promise-like";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
-import { getPostgresPhysicalFacts } from "./database-engine/physical-facts.js";
-import { tryReservePostgresTransactionSync } from "./postgres-sync/transaction.js";
-import {
-  isPostgresSqlConnection,
-  sqlPublicationAnchor,
-  type EngineConnection,
-} from "./sql-connection.js";
+import { sqlPublicationAnchor, type EngineConnection } from "./sql-connection.js";
 import { runWithSqliteBusyTimeout } from "./sqlite-busy-timeout.js";
 import { isSqliteLockError } from "./sqlite-error-diagnostics.js";
 import { withSqlitePostCommitPublications } from "./sqlite-post-commit.js";
@@ -48,16 +42,6 @@ function bindSqliteSourceFenceDatabase({ database, identity }: SqliteSourceFence
     return;
   }
   const location = sqlPublicationAnchor(database).location();
-  const postgres = isPostgresSqlConnection(database)
-    ? getPostgresPhysicalFacts(database)
-    : undefined;
-  if (
-    isPostgresSqlConnection(database) !== Boolean(identity.postgres) ||
-    postgres?.namespace !== identity.postgres?.namespace ||
-    postgres?.storeId !== identity.postgres?.storeId
-  ) {
-    throw new SqliteWorkerError("Source fence engine identity changed", "closed");
-  }
   if (
     isMainThread ||
     !location ||
@@ -79,9 +63,7 @@ function sameIdentity(
     left.incarnation === right.incarnation &&
     left.physical.key === right.physical.key &&
     left.physical.birthtime === right.physical.birthtime &&
-    left.physical.canonicalPath === right.physical.canonicalPath &&
-    left.postgres?.namespace === right.postgres?.namespace &&
-    left.postgres?.storeId === right.postgres?.storeId
+    left.physical.canonicalPath === right.physical.canonicalPath
   );
 }
 
@@ -143,10 +125,7 @@ function withSqliteWorkerSourceReservations<T>(operation: () => T): T {
 }
 
 function reservationKey({ identity }: SqliteSourceFenceDatabase): string {
-  // The operation retains one engine configuration; aliases of a PG store share one lock.
-  return identity.postgres
-    ? JSON.stringify([identity.postgres.namespace, identity.postgres.storeId])
-    : identity.physical.key;
+  return identity.physical.key;
 }
 
 const reservationBusy = new Error("Source reservation is busy");
@@ -239,20 +218,13 @@ export async function runSqliteSourceFence<T>(
               const reservations: SqliteSourceFenceDatabase[] = [];
               try {
                 for (const source of ordered) {
-                  // A failed PostgreSQL lock attempt still opens a transaction to release.
                   reservations.push(source);
-                  if (isPostgresSqlConnection(source.database)) {
-                    if (!tryReservePostgresTransactionSync(source.database)) {
-                      throw reservationBusy;
-                    }
-                  } else {
-                    runWithSqliteBusyTimeout(source.database, 0, () =>
-                      source.database.exec("BEGIN IMMEDIATE"),
-                    );
-                    const timing = currentSqliteOperationTiming();
-                    if (timing) {
-                      timing.transactions.count += 1;
-                    }
+                  runWithSqliteBusyTimeout(source.database, 0, () =>
+                    source.database.exec("BEGIN IMMEDIATE"),
+                  );
+                  const timing = currentSqliteOperationTiming();
+                  if (timing) {
+                    timing.transactions.count += 1;
                   }
                 }
                 entered = true;

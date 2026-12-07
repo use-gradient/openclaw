@@ -1,10 +1,9 @@
 import { isDeepStrictEqual, toUSVString } from "node:util";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import { executeSqliteQuerySync } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import { type EngineConnection } from "../../infra/sql-connection.js";
 import { createSqliteSchemaEnsurer } from "../../infra/sqlite-schema-ensure.js";
 import type { OpenClawStateDatabase } from "../../state/openclaw-state-db-contract.js";
-import { ensureStatePostgresFragment } from "../../state/openclaw-state-db-engine.js";
 import { tableExists } from "../../state/openclaw-state-db-schema-helpers.js";
 import { getOpenClawStateFeatureSchemaSql } from "../../state/openclaw-state-feature-schema.js";
 import { resolveCronJobConfigRevision } from "../config-revision.js";
@@ -289,11 +288,7 @@ export function replaceCronRuntimeAuthorityRows(params: {
   if (!hasPersistedAuthority && !tableExists(params.db, CRON_RUNTIME_AUTHORITY_TABLE)) {
     return;
   }
-  if (isPostgresSqlConnection(params.db)) {
-    ensureStatePostgresFragment(params.db, CRON_RUNTIME_AUTHORITY_TABLE);
-  } else {
-    ensureCronRuntimeAuthorityTable(params.db);
-  }
+  ensureCronRuntimeAuthorityTable(params.db);
   const database = getCronAuthorityKysely(params.db);
   const existingRowsByJobId = params.preserveExistingForJobIds
     ? new Map(

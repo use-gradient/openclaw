@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { requireNativeDatabaseFile } from "../infra/database-engine/physical-facts.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "../infra/kysely-sync.js";
 import { openNodeSqliteDatabase, resolveImmutableSqliteFileUri } from "../infra/node-sqlite.js";
 import { isPostgresSqlConnection } from "../infra/sql-connection.js";
@@ -79,9 +78,6 @@ export function repairOpenClawAgentDatabasePaths(
       repaired: 0,
       warnings: [`Skipped agent database path repair for ${pending} registration(s) ${deferred}`],
     };
-  }
-  if (postgres) {
-    requireNativeDatabaseFile("postgres", "repair");
   }
 
   const warnings: string[] = [];

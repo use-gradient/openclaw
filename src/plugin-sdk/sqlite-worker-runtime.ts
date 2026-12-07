@@ -1,6 +1,5 @@
 // SQLite backends use native primitives without loading host database lifecycle owners.
 import type { DatabaseSync } from "node:sqlite";
-import type { PostgresSqlConnection } from "../infra/sql-connection.js";
 import type {
   SqliteWorkerTransactionOptions,
   SyncReturnGuard,
@@ -20,7 +19,7 @@ export type {
 } from "../infra/sqlite-transaction-types.js";
 
 type WorkerTransaction = <Result, CommitResult = void>(
-  database: DatabaseSync | PostgresSqlConnection,
+  database: DatabaseSync,
   operation: SynchronousSqliteCallback<Result>,
   options?: SqliteWorkerTransactionOptions<CommitResult>,
 ) => Result;
@@ -36,7 +35,7 @@ export const runSqliteDeferredTransactionSync: WorkerTransaction = runDeferredTr
 export const runSqliteImmediateTransactionSync: WorkerTransaction = runImmediateTransaction;
 export const runSqliteReadSnapshotSync: WorkerTransaction = runReadSnapshot;
 export const runSqliteSingleStatementSync: <Result>(
-  database: DatabaseSync | PostgresSqlConnection,
+  database: DatabaseSync,
   statement: SynchronousSqliteCallback<Result>,
 ) => Result = runSingleStatement;
 

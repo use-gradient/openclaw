@@ -1,7 +1,7 @@
 // Host-owned SQLite leases serialize trusted work across processes.
 import { randomUUID } from "node:crypto";
 import { materializeErrorStack } from "../infra/error-graph-internal.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import { isSqliteLockError } from "../infra/sqlite-error-diagnostics.js";
 import { createSqliteLifecycleAggregateError } from "../infra/sqlite-lifecycle-errors.js";
 import { stageSqliteTransactionState } from "../infra/sqlite-post-commit.js";
@@ -626,7 +626,7 @@ async function runStateLeaseOwnerInScope<T>(
             : {}),
           assertOwnedInTransaction: assertOperationOwned,
           holdWriteFence(database) {
-            if (!workerHeartbeat || isPostgresSqlConnection(database)) {
+            if (!workerHeartbeat) {
               return undefined;
             }
             if (!isManagedStateTransaction(database)) {

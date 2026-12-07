@@ -35,7 +35,6 @@ import { isReservedSystemAgentId } from "../system-agent/agent-id.js";
 import { resolveUserPath } from "../utils.js";
 import { DuplicateAgentError } from "./agent-create-error.js";
 import { writeIdentityFile } from "./agent-create-identity.js";
-import { assertRetainedPostgresAgentStores } from "./agent-create-retained-postgres.js";
 import {
   migrateRetainedAgentStores,
   selectedRecoveryPaths,
@@ -250,17 +249,6 @@ export async function checkAgentCreationGate(rawAgentId: string): Promise<Create
     const gate = await evaluateMainCreationGate(lockedConfig, agentId);
     if (gate) {
       return gate;
-    }
-    try {
-      await assertRetainedPostgresAgentStores({
-        config: applyAgentConfig(lockedConfig, { agentId }),
-        agentId,
-      });
-    } catch (error) {
-      if (error instanceof DuplicateAgentError) {
-        return createError("already-exists", error.message, agentId);
-      }
-      throw error;
     }
     return undefined;
   });
@@ -538,11 +526,6 @@ export async function createAgent(params: CreateAgentParams): Promise<CreateAgen
             : undefined;
           nextConfig = bindingResult?.config ?? nextConfig;
 
-          await assertRetainedPostgresAgentStores({
-            config: nextConfig,
-            agentId,
-            assertCurrent: beforePersistentApply,
-          });
           if (restoringRetained) {
             await migrateRetainedAgentStores({
               agentId,

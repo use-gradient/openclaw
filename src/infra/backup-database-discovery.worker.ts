@@ -8,7 +8,6 @@ import type {
 import { discoverBackupDatabasePaths } from "./backup-sqlite-snapshot.js";
 import { resolveDatabaseEngineSelection } from "./database-engine/config.js";
 import { withDatabaseEngineSelection } from "./database-engine/context.js";
-import { listDatabaseEngineStores } from "./database-engine/registry.js";
 import { statePortProvider } from "./database-engine/state-port.js";
 import { serveWorkerTasks } from "./worker-task-server.js";
 
@@ -20,11 +19,7 @@ serveWorkerTasks<BackupDatabaseDiscoveryReply, BackupDatabaseDiscoveryInput>(asy
   return withDatabaseEngineSelection(selected, async () => {
     const paths = await discoverBackupDatabasePaths(input);
     const plugins = resolvePluginMetadataSnapshot(input);
-    const families = new Set<string>(
-      listDatabaseEngineStores()
-        .filter((store) => store.postgres)
-        .map((store) => store.id),
-    );
+    const families = new Set<string>(["state", "agent", "workboard", "logbook", "team-reports"]);
     const pluginOwners = Object.fromEntries(
       plugins.plugins.map(({ id, rootDir, source, origin }) => [
         id,

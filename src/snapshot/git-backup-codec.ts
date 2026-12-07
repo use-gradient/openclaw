@@ -58,9 +58,8 @@ const GIT_BACKUP_PROJECTION_TABLES = [
 export type GitBackupIdentity = import("./snapshot-provider.js").SnapshotDatabaseIdentity;
 
 export type GitBackupManifest = {
-  schemaVersion: 1 | 2;
+  schemaVersion: 1;
   identity: GitBackupIdentity;
-  postgresSource?: { storeId: string; namespace: string };
   userVersion: number;
   excludedTables: string[];
   excludedConfigStateKeyPrefixes: string[];
@@ -242,14 +241,8 @@ export async function dumpGitBackupDatabase(params: {
   outputPath: string;
   identity: GitBackupIdentity;
   excludeSecrets?: boolean;
-  physicalEngine?: "sqlite" | "postgres";
 }): Promise<GitBackupManifest> {
   const identity = normalizeIdentity(params.identity);
-  const { captureGitPostgresBackup } = await import("./database-backup.js");
-  const postgres = await captureGitPostgresBackup({ ...params, identity });
-  if (postgres) {
-    return postgres;
-  }
   const database = openNodeSqliteDatabase(params.snapshotPath, { readOnly: true });
   try {
     const entries = readSchemaEntries(database);
@@ -338,7 +331,7 @@ export function parseGitBackupManifest(value: string, source: string): GitBackup
   }
   const manifest = parsed as Partial<GitBackupManifest>;
   if (
-    (manifest.schemaVersion !== 1 && manifest.schemaVersion !== 2) ||
+    manifest.schemaVersion !== 1 ||
     !manifest.identity ||
     (manifest.identity.role !== "global" &&
       manifest.identity.role !== "agent" &&
@@ -349,15 +342,7 @@ export function parseGitBackupManifest(value: string, source: string): GitBackup
       (!Array.isArray(manifest.excludedConfigStateKeyPrefixes) ||
         manifest.excludedConfigStateKeyPrefixes.some((prefix) => typeof prefix !== "string"))) ||
     !manifest.tables ||
-    typeof manifest.tables !== "object" ||
-    (manifest.postgresSource !== undefined &&
-      (!manifest.postgresSource ||
-        typeof manifest.postgresSource !== "object" ||
-        Array.isArray(manifest.postgresSource) ||
-        typeof manifest.postgresSource.storeId !== "string" ||
-        !manifest.postgresSource.storeId ||
-        typeof manifest.postgresSource.namespace !== "string" ||
-        !manifest.postgresSource.namespace))
+    typeof manifest.tables !== "object"
   ) {
     throw new Error(`Git backup manifest has unsupported fields: ${source}`);
   }
@@ -580,20 +565,6 @@ export async function restoreGitBackupDirectory(params: {
     JSON.stringify(normalizeIdentity(manifest.identity)) !== JSON.stringify(restoreIdentity)
   ) {
     throw new Error("Git backup manifest database identity does not match the requested scope.");
-  }
-  if (manifest.schemaVersion === 2) {
-    const { createLocalSnapshotProvider } = await import("./local-repository.js");
-    await createLocalSnapshotProvider({
-      repositoryPath: params.sourcePath,
-      expectedPostgresSource: manifest.postgresSource,
-    }).restoreFresh({ path: path.join(params.sourcePath, "postgres") }, targetPath);
-    return {
-      manifest,
-      targetPath,
-      tables: [],
-      excludedTables: manifest.excludedTables,
-      excludedConfigStateKeyPrefixes: manifest.excludedConfigStateKeyPrefixes,
-    };
   }
   const schema = await fs.readFile(path.join(params.sourcePath, GIT_BACKUP_SCHEMA), "utf8");
   const statements = splitSchemaStatements(schema);

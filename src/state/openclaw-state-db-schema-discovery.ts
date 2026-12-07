@@ -6,7 +6,6 @@ import type {
   OpenClawStateDatabaseOptions,
   OpenClawStateDatabaseSchemaMigration,
 } from "./openclaw-state-db-contract.js";
-import { isStatePostgres } from "./openclaw-state-db-engine.js";
 import {
   withExistingOpenClawStateDatabaseArtifactPreservingReadOnly,
   withExistingOpenClawStateDatabaseArtifactPreservingReadOnlyAsync,
@@ -38,18 +37,10 @@ export function detectOpenClawStateDatabaseSchemaMigrations(
   if (!existsSync(pathname)) {
     return [];
   }
-  if (
-    isStatePostgres() ||
-    behavior.artifactPreservingReadOnly ||
-    hasUpdateDoctorMigrationCapture()
-  ) {
+  if (behavior.artifactPreservingReadOnly || hasUpdateDoctorMigrationCapture()) {
     return (
       withExistingOpenClawStateDatabaseArtifactPreservingReadOnly(
         ({ db }) => {
-          if (isPostgresSqlConnection(db)) {
-            // PostgreSQL's engine owner admits its migrations; these inspect legacy SQLite layouts.
-            return [];
-          }
           return detectOpenClawStateDatabaseSchemaMigrationsFromDatabase(db, pathname);
         },
         { ...options, path: pathname },

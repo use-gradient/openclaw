@@ -3,8 +3,6 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { resolveStateDir } from "../config/paths.js";
 import { openRootFileSync } from "../infra/boundary-file-read.js";
-import { getDatabaseEngineInput } from "../infra/database-engine/context.js";
-import type { DatabaseEngineId } from "../infra/database-engine/types.js";
 import { hasErrnoCode } from "../infra/errno.js";
 import { executeSqliteQueryTakeFirstSync, getNodeSqliteKysely } from "../infra/kysely-sync.js";
 import { openNodeSqliteDatabase, resolveExistingSqliteFileUri } from "../infra/node-sqlite.js";
@@ -227,71 +225,4 @@ export function readDaemonRuntimePinValue(db: DatabaseSync, key: string): unknow
       .where("state_key", "=", key),
   );
   return row ? JSON.parse(row.value_json) : undefined;
-}
-
-const unshippedMigrations = new Set<string>();
-
-function pendingUnshippedRuntimePinMigration(
-  env: NodeJS.ProcessEnv,
-  stateEngine: DatabaseEngineId = getDatabaseEngineInput("state") ? "postgres" : "sqlite",
-): false | string | undefined {
-  if (stateEngine !== "postgres") {
-    return false;
-  }
-  const pathname = resolveDaemonRuntimePinStorePath(env);
-  if (!unshippedMigrations.has(pathname)) {
-    const receipt = readDaemonRuntimePinMigrationReceipt(env);
-    if (receipt?.phase === "complete" && receipt.source_state === "none/unshipped") {
-      unshippedMigrations.add(pathname);
-    } else {
-      return pathname;
-    }
-  }
-  return undefined;
-}
-
-function completeUnshippedReceipt(db: DatabaseSync): void {
-  db.prepare(`INSERT INTO daemon_runtime_pin_migration VALUES (1, 'none/unshipped', 'complete', ?)
-    ON CONFLICT(version) DO UPDATE SET source_state='none/unshipped', phase='complete', updated_at=excluded.updated_at`).run(
-    Date.now(),
-  );
-}
-
-export function completeUnshippedDaemonRuntimePinMigration(
-  env: NodeJS.ProcessEnv,
-  stateEngine?: DatabaseEngineId,
-): boolean {
-  const pending = pendingUnshippedRuntimePinMigration(env, stateEngine);
-  if (pending === false) {
-    return false;
-  }
-  if (pending !== undefined) {
-    withDaemonRuntimePinStore(env, true, completeUnshippedReceipt);
-    unshippedMigrations.add(pending);
-  }
-  return true;
-}
-
-export async function completeUnshippedDaemonRuntimePinMigrationAsync(
-  env: NodeJS.ProcessEnv,
-): Promise<boolean> {
-  const pending = pendingUnshippedRuntimePinMigration(env);
-  if (pending === false) {
-    return false;
-  }
-  if (pending !== undefined) {
-    await withPreparedDaemonRuntimePinStore(env, (owner) =>
-      runUpdateSqliteMigrationAsync(
-        owner.database,
-        owner.path,
-        () =>
-          runSqliteImmediateTransactionSync(owner.database, () =>
-            completeUnshippedReceipt(owner.database),
-          ),
-        { retainExclusive: true },
-      ),
-    );
-    unshippedMigrations.add(pending);
-  }
-  return true;
 }

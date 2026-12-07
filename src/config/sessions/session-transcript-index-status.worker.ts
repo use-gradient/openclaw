@@ -10,7 +10,7 @@ import {
   prepareSqliteQuerySync,
   sqliteStringSetEntries,
 } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import { type EngineConnection } from "../../infra/sql-connection.js";
 import {
   readSqliteDatabaseSiblingWriteRevision,
   sqliteSessionIdWriteScope,
@@ -23,11 +23,7 @@ import {
 } from "../../infra/sqlite-schema-facts.js";
 import type { DB } from "../../state/openclaw-agent-db.generated.js";
 import type { TranscriptIndexProgress } from "./session-transcript-index-maintenance.js";
-import {
-  deleteOrphanedTranscriptIndexRowsInTransaction,
-  listSessionsNeedingTranscriptIndexReconcile,
-  selectSessionTranscriptIndexStatus,
-} from "./session-transcript-index.js";
+import { selectSessionTranscriptIndexStatus } from "./session-transcript-index.js";
 
 const projectionTables = [
   "session_transcript_active_events",
@@ -147,15 +143,6 @@ export function maintainSessionTranscriptIndexStatus(
 ): TranscriptIndexProgress & { sessionIds: string[] } {
   if (!db.isTransaction) {
     throw new Error("Transcript projection status requires its writer transaction");
-  }
-  if (isPostgresSqlConnection(db)) {
-    deleteOrphanedTranscriptIndexRowsInTransaction(db);
-    const sessionIds = listSessionsNeedingTranscriptIndexReconcile(db, MAX_SESSIONS + 1);
-    return {
-      sessionIds: sessionIds.slice(0, readinessOnly ? 1 : MAX_SESSIONS),
-      hasMore: sessionIds.length > MAX_SESSIONS,
-      traversalComplete: true,
-    };
   }
   const siblingWriteRevision = readSqliteDatabaseSiblingWriteRevision(db);
   const schema = getAdmittedSqliteSchemaFacts(db);

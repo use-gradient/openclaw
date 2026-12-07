@@ -1,4 +1,3 @@
-import { getPostgresPhysicalFactsForPath } from "../../infra/database-engine/physical-facts.js";
 import {
   getSqliteDatabaseAdmissionIdentityForPath,
   sqliteSessionIdWriteScope,
@@ -18,22 +17,12 @@ export function* sessionActorReplicaCellsForPath(cells: Iterable<ReplicaCell>, p
   if (!identity) {
     return;
   }
-  const postgres = getPostgresPhysicalFactsForPath(path);
   for (const cell of cells) {
     const { database } = cell.target;
     if (database.kind !== "file") {
       continue;
     }
-    if (postgres) {
-      // A retired replica must not discover or admit its old pathname while reading.
-      if (!getSqliteDatabaseAdmissionIdentityForPath(database.nativeLocation)) {
-        continue;
-      }
-      const candidate = getPostgresPhysicalFactsForPath(database.nativeLocation);
-      if (candidate?.namespace === postgres.namespace && candidate.storeId === postgres.storeId) {
-        yield cell;
-      }
-    } else if (
+    if (
       identity.key === `file:${database.physicalIdentity}` &&
       identity.birthtime === database.birthtime
     ) {

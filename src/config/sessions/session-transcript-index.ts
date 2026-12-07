@@ -6,14 +6,14 @@
 // same transaction, anything ambiguous (leaf controls, branch switches)
 // marks the session dirty for its write or maintenance owner to rebuild from
 // the canonical visible-path resolver.
-import { sql, type Expression } from "kysely";
+import { type Expression, type UpdateQueryBuilder, type UpdateResult } from "kysely";
 import {
   executeSqliteQuerySync,
   executeSqliteQueryTakeFirstSync,
   getNodeSqliteKysely,
   prepareSqliteQuerySync,
 } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import type { EngineConnection } from "../../infra/sql-connection.js";
 import {
   sqliteSessionIdWriteScope,
   withSqliteDatabaseWriteScope,
@@ -29,11 +29,6 @@ import {
   createSessionTranscriptFtsInserter,
   deleteSessionTranscriptFtsRowsInTransaction,
 } from "./session-transcript-fts.js";
-import {
-  createPostgresProjectionFlusher,
-  type TranscriptWindowPostimage,
-  type TranscriptWindowUpdate,
-} from "./session-transcript-index-postgres.js";
 import {
   prepareSessionTranscriptProjectionAppend,
   type SessionTranscriptProjectionState,
@@ -54,6 +49,15 @@ type TranscriptIndexDatabase = Pick<
   | "session_transcript_index_state"
   | "transcript_events"
 >;
+
+export type TranscriptWindowUpdate = UpdateQueryBuilder<
+  OpenClawAgentKyselyDatabase,
+  "session_windows",
+  "session_windows",
+  UpdateResult
+>;
+
+export type TranscriptWindowPostimage = { sessionKey: string; updatedAt: number | null };
 
 export type { SessionTranscriptProjectionState } from "./session-transcript-projection-append.js";
 
@@ -181,8 +185,7 @@ export function selectSessionTranscriptIndexStatus(
   sessionId: string | Expression<string>,
 ) {
   const kysely = getIndexKysely(db);
-  const postgres = isPostgresSqlConnection(db);
-  const distinct = postgres ? "is distinct from" : "is not";
+  const distinct = "is not";
   return kysely
     .selectFrom(
       kysely
@@ -202,7 +205,7 @@ export function selectSessionTranscriptIndexStatus(
         .or([
           eb("state.needs_rebuild", distinct, 0),
           eb("state.indexed_seq", distinct, eb.ref("latest.seq")),
-          eb("state.has_unclassified", "=", postgres ? sql.lit(true) : 1),
+          eb("state.has_unclassified", "=", 1),
         ])
         .as("needs_reconcile"),
     );
@@ -326,16 +329,7 @@ export function createTranscriptIndexAppenderInTransaction(
   let pendingUpdatedAt: number | undefined;
   const pendingActiveRows: PreparedSessionTranscriptProjection["activeRows"] = [];
   const pendingFtsRows: TranscriptIndexEntry[] = [];
-  const flushPostgres = isPostgresSqlConnection(db)
-    ? createPostgresProjectionFlusher(db, sessionId)
-    : undefined;
   const flushRows = () => {
-    if (flushPostgres) {
-      flushPostgres({ activeRows: pendingActiveRows, ftsRows: pendingFtsRows }, persisted);
-      pendingActiveRows.length = 0;
-      pendingFtsRows.length = 0;
-      return;
-    }
     if (pendingActiveRows.length > 0) {
       insertActiveEvent ??= createActiveEventInserter(db, sessionId);
       insertActiveEvent(pendingActiveRows);
@@ -416,25 +410,7 @@ export function createTranscriptIndexAppenderInTransaction(
   return {
     append: appendEvent,
     flushRows,
-    flush(windowUpdate) {
-      if (flushPostgres) {
-        const next =
-          pendingUpdatedAt !== undefined && watermark
-            ? { ...watermark, updatedAt: pendingUpdatedAt }
-            : undefined;
-        const postimage = flushPostgres(
-          { activeRows: pendingActiveRows, ftsRows: pendingFtsRows, watermark: next },
-          persisted,
-          windowUpdate,
-        );
-        pendingActiveRows.length = 0;
-        pendingFtsRows.length = 0;
-        if (next) {
-          persisted = true;
-          pendingUpdatedAt = undefined;
-        }
-        return postimage;
-      }
+    flush() {
       flushRows();
       if (pendingUpdatedAt === undefined || !watermark) {
         return undefined;

@@ -14,7 +14,6 @@ import type {
   GitHubToolIdentityConfig,
   MediaUnderstandingModelConfig,
 } from "../config/types.tools.js";
-import { resolveDatabaseFamilyEngines } from "../infra/database-engine/registry.js";
 import {
   resolveConfiguredMediaEntryCapabilities,
   resolveEffectiveMediaEntryCapabilities,
@@ -482,25 +481,6 @@ export function collectCoreConfigAssignments(params: {
   context: ResolverContext;
   agentId?: string;
 }): void {
-  const database = params.config.database;
-  if (database?.postgres) {
-    createConfigSecretInputCollector(params)(
-      database.postgres,
-      "connection",
-      "database.postgres.connection",
-      {
-        active: Object.values(resolveDatabaseFamilyEngines(params.config)).includes("postgres"),
-        inactiveReason: "No database family selects postgres.",
-        owner: {
-          ownerKind: "gateway",
-          ownerId: "database",
-          requiredForGateway: true,
-          disposition: "fail-closed",
-          contract: database,
-        },
-      },
-    );
-  }
   const providers = params.config.models?.providers as Record<string, ProviderLike> | undefined;
   if (providers) {
     collectModelOrSkillAssignments({

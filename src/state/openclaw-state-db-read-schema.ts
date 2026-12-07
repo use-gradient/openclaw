@@ -1,5 +1,4 @@
-import { requireNativeDatabaseFile } from "../infra/database-engine/physical-facts.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import type { SqliteSchemaErrorContext } from "../infra/sqlite-user-version.js";
 import { getSqliteWorkerStateIntegrityAdmission } from "../infra/sqlite-worker-state-context.js";
 import { assertExistingOpenClawStateRuntimeSchema } from "./openclaw-state-db-existing-schema.js";
@@ -17,19 +16,6 @@ export function assertStateReadSchemaForPolicy(
   readContentVersionRow?: StateSchemaContentVersionRowReader,
   context: SqliteSchemaErrorContext = "runtime",
 ): void {
-  if (isPostgresSqlConnection(database)) {
-    if (integrityPolicy !== undefined) {
-      requireNativeDatabaseFile("postgres", "integrity");
-    }
-    assertSupportedStateSchemaVersion(
-      database,
-      pathname,
-      undefined,
-      readContentVersionRow,
-      context,
-    );
-    return;
-  }
   if (existingSchema) {
     assertExistingOpenClawStateRuntimeSchema(
       database,

@@ -11,7 +11,7 @@ import {
 } from "./session-accessor.sqlite-scope-helpers.js";
 import { projectTranscriptNavigationSql } from "./session-model-context-projection.js";
 import type { SessionTranscriptAuthority } from "./session-transcript-authority.types.js";
-import type { TranscriptWindowUpdate } from "./session-transcript-index-postgres.js";
+import type { TranscriptWindowUpdate } from "./session-transcript-index.js";
 import { selectSessionTranscriptProjectionState } from "./session-transcript-index.js";
 import { foldedSessionKeyAliasCandidates, normalizeStoreSessionKey } from "./store-entry.js";
 import { transcriptEventNavigationSql } from "./transcript-payload.js";

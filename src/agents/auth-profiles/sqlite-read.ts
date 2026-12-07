@@ -3,10 +3,6 @@ import { isMainThread, MessagePort } from "node:worker_threads";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import type { Result } from "@openclaw/normalization-core/result";
 import { cloneEnvWithPlatformSemantics } from "../../config/config-env-vars.js";
-import {
-  getDatabaseEngineSelection,
-  withDatabaseEngineSelection,
-} from "../../infra/database-engine/context.js";
 import { captureSqliteAuthSchema } from "../../infra/sqlite-readonly-auth-schema.js";
 import { runSqliteReadOnlyWorker } from "../../infra/sqlite-readonly-worker.js";
 import { getArtifactPreservingSqliteRead } from "../../infra/sqlite-snapshot-source.js";
@@ -15,12 +11,10 @@ import {
   type DatabasePathIdentity,
 } from "../../infra/sqlite-worker-identity.js";
 import { createSqliteWorkerOperationAdmission } from "../../infra/sqlite-worker-operation-admission.js";
-import { withFreshOpenClawAgentDatabaseReadOnly } from "../../state/openclaw-agent-db-readonly-open.js";
 import {
   registerOpenClawAgentDatabaseAsyncResource,
   registerOpenClawAgentDatabaseReadCandidateResource,
 } from "../../state/openclaw-agent-db-resources.js";
-import { captureOpenClawAgentDatabaseExecutionAsync } from "../../state/openclaw-agent-execution.js";
 import { registerOpenClawStateDatabaseAsyncResource } from "../../state/openclaw-state-db-cache.js";
 import {
   executeExistingOpenClawStateRead,
@@ -39,7 +33,6 @@ import {
 import { captureAuthProfileFileIdentityAsync } from "./file-state.js";
 import { mergePersistedAuthProfileState } from "./persisted.js";
 import { runtimeAuthProfileRowsCache } from "./runtime-persisted-rows.js";
-import { readAuthProfileRows } from "./sqlite-json.js";
 import { resolveAuthProfileDatabaseOwnerIdAsync } from "./sqlite.js";
 import { AuthProfileStoreUnreadableError } from "./store-unreadable-error.js";
 import { receiveAuthProfileUpdateValue } from "./store-update-transfer.js";
@@ -104,9 +97,6 @@ export async function prepareAgentAuthProfileRowsRead(options: {
 }> {
   const databasePath = path.resolve(options.databasePath);
   const env = cloneEnvWithPlatformSemantics(options.env);
-  const selection = getDatabaseEngineSelection();
-  const postgres =
-    selection?.effectiveEngines.agent === "postgres" ? selection.postgres : undefined;
   let captured: Result<OpenClawStateWorkerContext, unknown> = (() => {
     try {
       return {
@@ -118,16 +108,6 @@ export async function prepareAgentAuthProfileRowsRead(options: {
     }
   })();
   const maintenance = captured.ok ? captured.value.maintenanceScope : undefined;
-  const runMaintenanceRead =
-    maintenance?.ownsSchemaMaintenance && selection && postgres
-      ? <T>(read: () => T) =>
-          maintenance.run(() =>
-            withDatabaseEngineSelection(
-              { ...selection, postgres: { ...postgres, readOnly: true } },
-              read,
-            ),
-          )
-      : undefined;
   // Discovered candidates pin the read to their captured physical file.
   const uncached =
     options.databaseIdentity !== undefined ||
@@ -224,21 +204,14 @@ export async function prepareAgentAuthProfileRowsRead(options: {
       return missing;
     }
     const inspection = getArtifactPreservingSqliteRead(databasePath);
-    const rows = postgres
-      ? await readAgentAuthProfileRows(
-          { path: databasePath, agentId, env },
-          assertCurrent,
-          controller.signal,
-          runMaintenanceRead,
-        )
-      : await runSqliteReadOnlyWorker(inspection?.canonicalPath ?? databasePath, {
-          mode: "auth-profile-rows",
-          source: inspection ? "snapshot" : "canonical",
-          expectedIdentity: inspection?.key ?? identity.key,
-          expectedBirthtime: inspection ? inspection.birthtime : identity.birthtime,
-          env,
-          signal: controller.signal,
-        });
+    const rows = await runSqliteReadOnlyWorker(inspection?.canonicalPath ?? databasePath, {
+      mode: "auth-profile-rows",
+      source: inspection ? "snapshot" : "canonical",
+      expectedIdentity: inspection?.key ?? identity.key,
+      expectedBirthtime: inspection ? inspection.birthtime : identity.birthtime,
+      env,
+      signal: controller.signal,
+    });
     controller.signal.throwIfAborted();
     assertCurrent();
     if (!isInspection(rows.store) || !isInspection(rows.state)) {
@@ -317,8 +290,7 @@ export async function prepareAgentAuthProfileRowsRead(options: {
         databasePath,
         agentId,
         identity: identity?.key,
-        schema:
-          identity && !postgres ? captureSqliteAuthSchema(databasePath, identity.key) : undefined,
+        schema: identity ? captureSqliteAuthSchema(databasePath, identity.key) : undefined,
       });
     },
     captureCredentialAuthority(profileId) {
@@ -341,79 +313,6 @@ export async function prepareAgentAuthProfileRowsRead(options: {
     assertCurrent,
     dispose,
   };
-}
-
-async function readAgentAuthProfileRows(
-  options: { path: string; agentId: string; env: NodeJS.ProcessEnv },
-  assertCurrent: () => void,
-  signal: AbortSignal,
-  runMaintenanceRead?: <T>(read: () => T) => T,
-): Promise<AuthProfileRowRead> {
-  if (runMaintenanceRead) {
-    return runMaintenanceRead(() => {
-      const result = withFreshOpenClawAgentDatabaseReadOnly(
-        ({ db }) => readAuthProfileRows(db, options.path, "agent"),
-        options,
-        { snapshot: true },
-      );
-      return result.found ? result.value : missing;
-    });
-  }
-  const execution = await captureOpenClawAgentDatabaseExecutionAsync(options);
-  let rows: AuthProfileRowRead | undefined;
-  try {
-    const result = await execution.runExisting(
-      {
-        assertCurrent,
-        createAdmission: (binding) => () => ({
-          nativeLocations: binding.nativeLocations,
-          admission: createSqliteWorkerOperationAdmission((request, grant) => {
-            binding.authorize(request);
-            assertCurrent();
-            const publication = isRecord(request.facts) ? request.facts.publication : undefined;
-            if (
-              request.stage === "prepare" &&
-              isRecord(publication) &&
-              publication.kind === "auth-store-read"
-            ) {
-              rows = receiveAuthProfileReadRows(publication.port, rows);
-            }
-            if (!grant()) {
-              throw new Error("Auth profile read authority expired");
-            }
-          }, binding.attachment),
-        }),
-      },
-      async (scope) => {
-        await scope.execute({ type: "authProfiles.read", input: undefined }, { signal });
-        return true;
-      },
-    );
-    assertCurrent();
-    if (result && !rows) {
-      throw new Error("Auth profile read completed without its rows");
-    }
-    return rows ?? missing;
-  } finally {
-    await execution.release();
-  }
-}
-
-function receiveAuthProfileReadRows(
-  port: unknown,
-  previous: AuthProfileRowRead | undefined,
-): AuthProfileRowRead {
-  if (!(port instanceof MessagePort)) {
-    throw new Error("Auth profile read returned no field transport");
-  }
-  try {
-    if (previous) {
-      throw new Error("Auth profile read requested an invalid field transfer");
-    }
-    return decodeAuthProfileReadRows(receiveAuthProfileUpdateValue(port));
-  } finally {
-    port.close();
-  }
 }
 
 function decodeAuthProfileReadRows(value: unknown): AuthProfileRowRead {

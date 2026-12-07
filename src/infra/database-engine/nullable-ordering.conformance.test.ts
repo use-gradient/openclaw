@@ -8,7 +8,6 @@ import { participantRecordsBySessionKey } from "../../config/sessions/session-ac
 import { hydrateSessionActorState } from "../../config/sessions/session-actor-hydration.worker.js";
 import { sessionActorFileTarget } from "../../config/sessions/session-actor-worker.test-support.js";
 import { listSessionTranscriptInstances } from "../../config/sessions/session-history-read.js";
-import { queryDebugProxyCapturePreset } from "../../proxy-capture/store-readonly.js";
 import { openOpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
 import { openOpenClawStateDatabase } from "../../state/openclaw-state-db.js";
 import { runSqliteImmediateTransactionSync } from "../sqlite-transaction.js";
@@ -28,40 +27,6 @@ describe.each(mixedAgentConnection ? (["sqlite", "postgres"] as const) : (["sqli
   "%s nullable result ordering",
   (engine) => {
     useMixedAgentPair(engine, engine);
-
-    it("puts missing hosts first among tied proxy preset counts", () =>
-      withEngineStoreAdmission(() => {
-        const { db } = openOpenClawStateDatabase();
-        runSqliteImmediateTransactionSync(db, () => {
-          db.prepare(
-            "INSERT INTO capture_sessions (id, started_at, mode, source_scope, source_process) VALUES ('nullable-hosts', 1, 'test', 'test', 'test')",
-          ).run();
-          const insert = db.prepare(
-            "INSERT INTO capture_events (session_id, ts, source_scope, source_process, protocol, direction, kind, flow_id, method, host, path, status, data_sha256) VALUES ('nullable-hosts', 1, 'test', 'test', 'http', 'outbound', ?, 'flow', 'GET', ?, '/x?v=1', 429, 'same')",
-          );
-          for (const kind of ["request", "response", "ws-frame", "error"]) {
-            for (const host of ["b.example", null, "top.example", "a.example"]) {
-              for (let index = 0; index < (host === "top.example" ? 3 : 2); index++) {
-                insert.run(kind, host);
-              }
-            }
-          }
-        });
-        for (const preset of [
-          "double-sends",
-          "retry-storms",
-          "cache-busting",
-          "ws-duplicate-frames",
-          "error-bursts",
-        ] as const) {
-          expect
-            .soft(
-              queryDebugProxyCapturePreset(db, preset, "nullable-hosts").map((row) => row.host),
-              preset,
-            )
-            .toEqual(["top.example", null, "a.example", "b.example"]);
-        }
-      }));
 
     it("includes undated dead letters first before applying the listing limit", () =>
       withEngineStoreAdmission(() => {

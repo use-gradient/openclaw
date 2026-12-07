@@ -1,6 +1,5 @@
 import { lstatSync, statSync } from "node:fs";
 import path from "node:path";
-import { requireNativeDatabaseFile } from "../infra/database-engine/physical-facts.js";
 import { hasErrnoCode } from "../infra/errno.js";
 import {
   executeSqliteQuerySync,
@@ -8,7 +7,6 @@ import {
   getNodeSqliteKysely,
 } from "../infra/kysely-sync.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { resolveSqliteDatabaseFilePaths } from "../infra/sqlite-files.js";
 import {
   getAdmittedSqliteSchemaFacts,
@@ -17,7 +15,6 @@ import {
 import { normalizeAgentId } from "../routing/session-key.js";
 import type { OpenClawRegisteredAgentDatabase } from "./openclaw-agent-db-contract.js";
 import { getStateRuntimeSchemaAdmission } from "./openclaw-state-db-admission.js";
-import { tableExists } from "./openclaw-state-db-schema-helpers.js";
 import {
   assertCanonicalAgentDatabasesPrimaryKey,
   detectOpenClawStateDatabaseSchemaMigrationsFromDatabase,
@@ -78,22 +75,18 @@ export function readOpenClawAgentDatabaseRegistryRows(
 ) {
   const db = getNodeSqliteKysely<OpenClawAgentRegistryDatabase>(database);
   const schema = getAdmittedSqliteSchemaFacts(database);
-  const registryTable = isPostgresSqlConnection(database)
-    ? tableExists(database, "agent_databases")
+  const registryTable = schema
+    ? schema.tables.has("agent_databases")
       ? { type: "table" }
-      : undefined
-    : schema
-      ? schema.tables.has("agent_databases")
-        ? { type: "table" }
-        : schema.views.has("agent_databases") ||
-            schema.indexes.has("agent_databases") ||
-            schema.triggers.has("agent_databases")
-          ? { type: "invalid" }
-          : undefined
-      : executeSqliteQueryTakeFirstSync(
-          database,
-          db.selectFrom("sqlite_master").select("type").where("name", "=", "agent_databases"),
-        );
+      : schema.views.has("agent_databases") ||
+          schema.indexes.has("agent_databases") ||
+          schema.triggers.has("agent_databases")
+        ? { type: "invalid" }
+        : undefined
+    : executeSqliteQueryTakeFirstSync(
+        database,
+        db.selectFrom("sqlite_master").select("type").where("name", "=", "agent_databases"),
+      );
   if (!registryTable) {
     return [];
   }
@@ -127,11 +120,7 @@ export function readRegisteredAgentDatabaseRows(
   pathname: string,
   artifactPreserving: boolean,
 ): OpenClawRegisteredAgentDatabase[] {
-  if (isPostgresSqlConnection(database)) {
-    if (artifactPreserving) {
-      requireNativeDatabaseFile("postgres", "file-snapshot");
-    }
-  } else if (!getStateRuntimeSchemaAdmission(database)) {
+  if (!getStateRuntimeSchemaAdmission(database)) {
     if (artifactPreserving) {
       assertCanonicalAgentDatabasesPrimaryKey(database, pathname);
     } else {

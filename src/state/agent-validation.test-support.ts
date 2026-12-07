@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import type {
   OpenClawAgentDatabase,
@@ -15,15 +13,7 @@ import {
   openOpenClawAgentDatabase,
 } from "./openclaw-agent-db.js";
 
-type NativeAgentDatabase = OpenClawAgentDatabase & { db: DatabaseSync };
-
-function assertNativeAgentDatabase(
-  database: OpenClawAgentDatabase,
-): asserts database is NativeAgentDatabase {
-  if (isPostgresSqlConnection(database.db)) {
-    throw new Error("Native validation fixture requires SQLite");
-  }
-}
+type NativeAgentDatabase = OpenClawAgentDatabase;
 
 export async function withReceiptFixture(
   populated: boolean,
@@ -35,7 +25,6 @@ export async function withReceiptFixture(
   await withOpenClawTestState({ scenario: "minimal" }, async ({ env }) => {
     const options = { agentId: "main", env };
     let database = openOpenClawAgentDatabase(options);
-    assertNativeAgentDatabase(database);
     if (populated) {
       database.db.exec(`INSERT INTO session_nodes
         (session_key, current_session_id, entry_json, updated_at)
@@ -45,7 +34,6 @@ export async function withReceiptFixture(
       invalidateOpenClawAgentDatabaseValidation(database.path);
       closeOpenClawAgentDatabaseByPath(database.path);
       database = openOpenClawAgentDatabase(options);
-      assertNativeAgentDatabase(database);
     }
     await run(database, options);
   });

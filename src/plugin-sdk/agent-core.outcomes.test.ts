@@ -8,7 +8,6 @@ import {
 import { attachInternalToolExecutionPreparer } from "../../packages/agent-core/src/internal-hooks.js";
 import { toToolDefinitions } from "../agents/agent-tool-definition-adapter.js";
 import { wrapToolDefinition } from "../agents/sessions/tools/tool-definition-wrapper.js";
-import { decodePostgresError } from "../infra/postgres-sync/protocol.js";
 import { SqliteWorkerError } from "../infra/sqlite-worker-contract.js";
 import { createAssistantMessageEventStream } from "../llm/utils/event-stream.js";
 import { Agent, type AgentEvent } from "./agent-core.js";
@@ -138,11 +137,6 @@ Object.defineProperty(unreadableAggregate.errors, Symbol.iterator, {
 it.each([
   ["unknown outcome", uncertainWrite(), true],
   [
-    "database cancellation",
-    decodePostgresError({ name: "error", code: "57014", message: "Cancelled" }),
-    true,
-  ],
-  [
     "disk failure with uncertain cleanup",
     new AggregateError([diskFailure, uncertainWrite()], "Cleanup", { cause: diskFailure }),
     true,
@@ -241,28 +235,28 @@ it("preserves ordinary caller abort behavior", async () => {
   );
 });
 
-it.each([
-  new SqliteWorkerError("Synthetic unacknowledged write", "outcome-unknown"),
-  decodePostgresError({ name: "error", code: "57014", message: "Synthetic cancellation" }),
-])("retains local database failures through the agent loop", async (failure) => {
-  const agent = new Agent({
-    transformContext: async () => {
-      throw failure;
-    },
-    streamFn: vi.fn(() => {
-      throw new Error("Unexpected provider request");
-    }),
-  });
-  const events: AgentEvent[] = [];
-  agent.subscribe((event) => {
-    events.push(event);
-  });
-  await expect(agent.prompt("Synthetic turn")).rejects.toBe(failure);
-  expect(agent.state.isStreaming).toBe(false);
-  expect(
-    events.some((event) => event.type === "message_end" && event.message.role === "assistant"),
-  ).toBe(false);
-});
+it.each([new SqliteWorkerError("Synthetic unacknowledged write", "outcome-unknown")])(
+  "retains local database failures through the agent loop",
+  async (failure) => {
+    const agent = new Agent({
+      transformContext: async () => {
+        throw failure;
+      },
+      streamFn: vi.fn(() => {
+        throw new Error("Unexpected provider request");
+      }),
+    });
+    const events: AgentEvent[] = [];
+    agent.subscribe((event) => {
+      events.push(event);
+    });
+    await expect(agent.prompt("Synthetic turn")).rejects.toBe(failure);
+    expect(agent.state.isStreaming).toBe(false);
+    expect(
+      events.some((event) => event.type === "message_end" && event.message.role === "assistant"),
+    ).toBe(false);
+  },
+);
 
 it.each(["before-provider", "after-provider-abort"] as const)(
   "retains a local abort reason %s",

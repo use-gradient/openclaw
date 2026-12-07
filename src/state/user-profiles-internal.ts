@@ -1,7 +1,6 @@
 import { err, ok, type Result } from "@openclaw/normalization-core/result";
 import { expressionBuilder, type Compilable, type SelectQueryBuilder } from "kysely";
 import { GATEWAY_OWNER_PROFILE_ID } from "../../packages/gateway-protocol/src/schema/user-profile-constants.js";
-import { getPostgresPhysicalFacts } from "../infra/database-engine/physical-facts.js";
 import {
   createSqliteQueryCache,
   executeSqliteQuerySync,
@@ -392,9 +391,7 @@ export function formatUserProfileAvatarEtag(sha256: string, mime: UserProfileAva
 }
 
 function selectProfileAvatarMetadata(db: EngineConnection, profileId: string) {
-  const schema = isPostgresSqlConnection(db)
-    ? getPostgresPhysicalFacts(db)
-    : getAdmittedSqliteSchemaFacts(db);
+  const schema = getAdmittedSqliteSchemaFacts(db);
   if (!schema) {
     throw new Error("Profile avatar reads require admitted schema facts");
   }

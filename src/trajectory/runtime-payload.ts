@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
 import { sql, type RawBuilder } from "kysely";
 import { getNodeSqliteKysely } from "../infra/kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import { getAdmittedSqliteSchemaFacts } from "../infra/sqlite-schema-facts.js";
 
 const MAX_COMPRESSED_TRAJECTORY_EVENT_BYTES = 256 * 1024;
@@ -20,9 +20,6 @@ export type TrajectoryPayloadRecord = {
 };
 
 export function readTrajectoryStorageEncoding(database: EngineConnection): string {
-  if (isPostgresSqlConnection(database)) {
-    return "UTF-8";
-  }
   const facts = getAdmittedSqliteSchemaFacts(database);
   if (!facts) {
     throw new Error("Trajectory payload preparation requires admitted SQLite schema facts");
@@ -46,7 +43,6 @@ export function prepareTrajectoryPayload(
   };
   // PostgreSQL owns physical compression through TOAST; UTF-16 retains native byte accounting.
   if (
-    isPostgresSqlConnection(database) ||
     !utf8 ||
     rawBytes < MIN_COMPRESS_BYTES ||
     rawBytes > MAX_COMPRESSED_TRAJECTORY_EVENT_BYTES ||
@@ -105,9 +101,6 @@ export function trajectoryEventJsonSql(
     /* kysely-allow-raw: closed trajectory aliases identify the original event text. */ sql.ref<string>(
       `${alias}.event_json`,
     );
-  if (isPostgresSqlConnection(database)) {
-    return identity;
-  }
   if (!registeredDecoders.has(database)) {
     database.function(DECODE_FUNCTION, { deterministic: true, directOnly: true }, decodePayload);
     registeredDecoders.add(database);

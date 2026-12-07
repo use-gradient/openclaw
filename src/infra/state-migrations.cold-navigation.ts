@@ -1,9 +1,7 @@
 import fs from "node:fs";
 import { performance } from "node:perf_hooks";
-import { backupDoctorPostgresMigration } from "../commands/doctor-postgres-migration.js";
 import { backfillSessionColdNavigationInTransaction } from "../config/sessions/session-cold-storage-navigation.js";
 import { readSessionColdTranscript } from "../config/sessions/session-cold-storage-state.js";
-import { agentEngineInput, openAgentEngineStore } from "../state/openclaw-agent-db-engine.js";
 import { assertAgentDatabaseMaintenanceAuthority } from "../state/openclaw-agent-db-maintenance-authority.js";
 import { withAgentDatabaseMaintenanceLease } from "../state/openclaw-agent-db-maintenance-lease.js";
 import { assertOpenClawAgentDatabaseForMaintenance } from "../state/openclaw-agent-db-maintenance.js";
@@ -81,9 +79,6 @@ export async function migrateSessionColdNavigation(
           using anchor = openNodeSqliteDatabase(target.path);
           enableNodeSqliteKyselyStatementCache(anchor);
           const native = withEngineStoreAdmission(() => {
-            if (agentEngineInput()) {
-              return openAgentEngineStore(anchor, target.agentId, target.path, true);
-            }
             assertOpenClawAgentDatabaseForMaintenance(anchor, {
               agentId: target.agentId,
               pathname: target.path,
@@ -141,17 +136,9 @@ export async function migrateSessionColdNavigation(
               }
               cursor = next.session_id;
               if (!backedUp) {
-                const postgres = agentEngineInput();
-                if (postgres) {
-                  const backup = await backupDoctorPostgresMigration(target.path, postgres, {
-                    assertAdmission: assertCurrent,
-                  });
-                  changes.push(...backup.changes);
-                } else {
-                  changes.push(
-                    `Saved pre-repair SQLite backup: ${await backupDoctorSqliteRepair(target.path, "cold-navigation")}`,
-                  );
-                }
+                changes.push(
+                  `Saved pre-repair SQLite backup: ${await backupDoctorSqliteRepair(target.path, "cold-navigation")}`,
+                );
                 backedUp = true;
               }
               // Share one archive-work budget across databases, excluding their backups.

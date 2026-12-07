@@ -24,7 +24,6 @@ import {
   registerOpenClawStateDatabaseAsyncResource,
   registerOpenClawStatePathAsyncResource,
 } from "../../state/openclaw-state-db-cache.js";
-import { isStatePostgres } from "../../state/openclaw-state-db-engine.js";
 import { isArtifactPreservingStateRead } from "../../state/openclaw-state-db-readonly.js";
 import { resolveOpenClawStateSqlitePath } from "../../state/openclaw-state-db.paths.js";
 import { captureOpenClawStateWorkerContext } from "../../state/openclaw-state-worker-context.js";
@@ -146,8 +145,7 @@ async function readCronState({
     return { ok: true };
   }
   // Doctor's all-partition inventory must not create WAL/SHM files beside the source.
-  const preserveArtifacts =
-    !isStatePostgres() && (storeKey === undefined || isArtifactPreservingStateRead());
+  const preserveArtifacts = storeKey === undefined || isArtifactPreservingStateRead();
   const admission = captureOpenClawStateDatabaseReadAdmission(statePath);
   const identity = admission.identity;
   const canonicalPath = identity.canonicalPath;

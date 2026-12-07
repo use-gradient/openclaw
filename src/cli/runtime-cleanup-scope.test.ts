@@ -1,7 +1,6 @@
 import "../test-utils/prepare-compiled-subprocesses.js";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PREPARED_MODEL_RUNTIME_LIFETIMES_KEY } from "../agents/prepared-model-runtime.types.js";
-import * as postgres from "../infra/postgres-sync/pool-state.js";
 import {
   captureRuntimeWorkerSource,
   withRuntimeWorkerGeneration,
@@ -29,7 +28,6 @@ const resetDatabase = database.closeOpenClawStateDatabaseAsync;
 const resetWorkers = workers.closeDefaultRetainedNativeWorkerSource;
 const closeDatabase = vi.spyOn(database, "closeOpenClawStateDatabaseAsync");
 const closeWorkers = vi.spyOn(workers, "closeDefaultRetainedNativeWorkerSource");
-const closePostgres = vi.spyOn(postgres, "closePostgresPool");
 const events: string[] = [];
 
 beforeEach(() => {
@@ -37,7 +35,6 @@ beforeEach(() => {
   events.length = 0;
   closeDatabase.mockReset().mockImplementation(async () => void events.push("database"));
   closeWorkers.mockReset().mockImplementation(async () => void events.push("workers"));
-  closePostgres.mockReset().mockImplementation(async () => void events.push("postgres"));
   resolveGlobalSingleton(
     STATE_DATABASE_LIFECYCLE_KEY,
     () => ({}),
@@ -69,7 +66,7 @@ const runCommand = <T>(run: () => T | Promise<T>) =>
     }),
   );
 
-it("keeps PostgreSQL services through generation settlement and native backend close", async () => {
+it("keeps shared services through generation settlement and native backend close", async () => {
   const settlement = lifecycle.createLifecycleGate();
   const backendClose = lifecycle.createLifecycleGate();
   const closing = runCommand(() =>
@@ -96,20 +93,11 @@ it("keeps PostgreSQL services through generation settlement and native backend c
   );
   try {
     await settlement.entered;
-    expect(closePostgres).not.toHaveBeenCalled();
     settlement.release();
     await backendClose.entered;
-    expect(closePostgres).not.toHaveBeenCalled();
     backendClose.release();
     await closing;
-    expect(events).toEqual([
-      "settled",
-      "backend-close",
-      "released",
-      "database",
-      "workers",
-      "postgres",
-    ]);
+    expect(events).toEqual(["settled", "backend-close", "released", "database", "workers"]);
   } finally {
     settlement.release();
     backendClose.release();
@@ -157,15 +145,7 @@ it("releases prepared model custody before retiring the CLI root plugin registry
     }),
   );
 
-  expect(events).toEqual([
-    "harness",
-    "claim",
-    "models",
-    "registry",
-    "database",
-    "workers",
-    "postgres",
-  ]);
+  expect(events).toEqual(["harness", "claim", "models", "registry", "database", "workers"]);
 });
 
 it("closes shared resources in order after an overdue prepared model fails to close", async () => {
@@ -191,7 +171,7 @@ it("closes shared resources in order after an overdue prepared model fails to cl
     model.release();
     await waitForPendingCliDisposers();
   }
-  expect(events).toEqual(["models", "database", "workers", "postgres"]);
+  expect(events).toEqual(["models", "database", "workers"]);
   expect(console.error).toHaveBeenCalledWith(expect.stringContaining("model shutdown failed"));
 });
 
@@ -203,8 +183,6 @@ it.each(["database", "workers"] as const)(
     close.mockRejectedValueOnce(failure);
 
     await expect(runCommand(() => "command-result")).resolves.toBe("command-result");
-
-    expect(closePostgres).not.toHaveBeenCalled();
     expect(closeWorkers).toHaveBeenCalledTimes(stage === "database" ? 0 : 1);
     expect(console.error).toHaveBeenCalledWith(
       `CLI cleanup failed: shared-state: ${failure.message}`,
@@ -240,15 +218,7 @@ it("defers shared-state closure until expired disposal and its late write settle
     await lifecycle.advanceWithoutCalls(5_000, closeDatabase);
     write.release();
     await waitForPendingCliDisposers();
-    expect(events).toEqual([
-      "write",
-      "database",
-      "workers",
-      "postgres",
-      "database",
-      "workers",
-      "postgres",
-    ]);
+    expect(events).toEqual(["write", "database", "workers", "database", "workers"]);
   } finally {
     parent.release();
     write.release();
@@ -257,12 +227,11 @@ it("defers shared-state closure until expired disposal and its late write settle
   }
 });
 
-it.each(["database", "workers", "postgres"] as const)("bounds %s cleanup", async (stage) => {
+it.each(["database", "workers"] as const)("bounds %s cleanup", async (stage) => {
   const stalled = lifecycle.createLifecycleGate();
   const commandError = new Error("command failed");
   const completed = vi.fn();
-  const close =
-    stage === "database" ? closeDatabase : stage === "workers" ? closeWorkers : closePostgres;
+  const close = stage === "database" ? closeDatabase : closeWorkers;
   close.mockImplementationOnce(stalled.wait);
   const closing = runCommand(() => {
     if (stage === "database") {
@@ -285,5 +254,4 @@ it.each(["database", "workers", "postgres"] as const)("bounds %s cleanup", async
     await waitForPendingCliDisposers();
   }
   expect(closeWorkers).toHaveBeenCalledOnce();
-  expect(closePostgres).toHaveBeenCalledOnce();
 });

@@ -31,14 +31,6 @@ export type GitBackupRepositoryState = {
 };
 
 export function gitBackupArtifactFiles(manifest: GitBackupManifest): string[] {
-  if (manifest.schemaVersion === 2) {
-    return [
-      GIT_BACKUP_MANIFEST,
-      ...["manifest.json", "anchor.sqlite", "database.sqlite"].map((name) =>
-        path.join("postgres", name),
-      ),
-    ];
-  }
   return [
     GIT_BACKUP_MANIFEST,
     GIT_BACKUP_SCHEMA,
@@ -177,9 +169,6 @@ export async function prepareScopeUpdate(
     return undefined;
   }
   await assertBackupDirectory(repositoryPath, path.join(relative, GIT_BACKUP_TABLES), state);
-  if (manifest?.schemaVersion === 2 || previous?.schemaVersion === 2) {
-    await assertBackupDirectory(repositoryPath, path.join(relative, "postgres"), state);
-  }
   const previousFiles = previous ? gitBackupArtifactFiles(previous) : [];
   const files = manifest ? gitBackupArtifactFiles(manifest) : [];
   const owned = new Set(previousFiles);

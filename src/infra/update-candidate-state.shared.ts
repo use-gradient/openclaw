@@ -220,14 +220,6 @@ export async function readUpdateStoreSchemaVersion(
     input.preserveSourceArtifacts,
     { cleanupFailure: "warn" },
   );
-  if (userVersion === 0) {
-    const { readBackupEngine } = await import("./database-engine/physical-store.js");
-    if (readBackupEngine(file).engine === "postgres") {
-      const { readUpdatePostgresStoreVersion } =
-        await import("./update-candidate-state.postgres.js");
-      return { userVersion: await readUpdatePostgresStoreVersion(input, file) };
-    }
-  }
   return { userVersion };
 }
 

@@ -1,5 +1,4 @@
 import { note } from "../../packages/terminal-core/src/note.js";
-import { getPostgresPool } from "../infra/postgres-sync/pool.js";
 import { runtimeProcessEntrypoints } from "../infra/runtime-process-entrypoints.js";
 import { captureRuntimeWorkerSource } from "../infra/runtime-worker-generation.js";
 import { resolveRuntimeWorkerUrl } from "../infra/runtime-worker-url.js";
@@ -41,9 +40,6 @@ function describeBloat(label: string, stats: SqliteBloatStats): string | null {
 
 export async function noteSqliteDatabaseBloat(deps?: { env?: NodeJS.ProcessEnv }): Promise<void> {
   const context = captureOpenClawStateReadWorkerContext({ env: deps?.env });
-  if (Object.values(context.databaseEngineSelection?.effectiveEngines ?? {}).includes("postgres")) {
-    getPostgresPool();
-  }
   const pool = new WorkerTaskPool<DoctorDatabaseBloatInput, DoctorDatabaseBloatResult>({
     workerUrl: captureRuntimeWorkerSource(
       resolveRuntimeWorkerUrl(runtimeProcessEntrypoints.doctorDatabaseBloat),

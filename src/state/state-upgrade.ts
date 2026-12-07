@@ -46,12 +46,8 @@ import {
   throwIfDoctorStateMigrationRefused,
 } from "../infra/state-migrations.messages.js";
 import type { LegacyStateDetection } from "../infra/state-migrations.types.js";
-import {
-  recordDoctorMigrationFullBackup,
-  runWithDoctorMigrationBackup,
-} from "../infra/update-doctor-migration-attribution.js";
+import { runWithDoctorMigrationBackup } from "../infra/update-doctor-migration-attribution.js";
 import { prepareLegacySessionSurfaces } from "../plugins/legacy-session-surfaces.js";
-import { preflightPostgresUpgrade } from "../snapshot/database-backup.js";
 import { resolveRuntimeServiceBuildId, VERSION } from "../version.js";
 import { withArtifactPreservingStateReads } from "./artifact-preserving-state-reads.js";
 import { openAgentEngineStore } from "./openclaw-agent-db-engine.js";
@@ -71,17 +67,9 @@ import {
   expectedVersion,
   floorRaisingDatabases,
   hasLegacyStateSources,
-  isUpgradeRestorePath,
   outdatedDatabases,
-  stateUpgradeRefusal,
   type DatabaseTarget,
 } from "./state-upgrade-databases.js";
-import {
-  beginStateUpgradeRestore,
-  pruneGenerations,
-  publishStateUpgradeRestore,
-  type StateUpgradeRestore,
-} from "./state-upgrade-restore.js";
 
 export type StateUpgradeResult =
   | { status: "current" | "upgraded" }
@@ -150,9 +138,7 @@ export async function upgradeStateDirectory(params: {
       const inventory = await discoverDatabases(stateDir, config, env);
       const outdated = outdatedDatabases(inventory.targets);
       const protectedTargets = floorRaisingDatabases(inventory.targets);
-      let restore: StateUpgradeRestore | undefined;
       try {
-        restore = await beginStateUpgradeRestore(env);
         const legacySources = await hasLegacyStateSources(stateDir, config, env, inventory.targets);
         const cronTarget = inventory.targets.find(
           (target) =>
@@ -194,17 +180,6 @@ export async function upgradeStateDirectory(params: {
                 if (selectedChanges.length === 0) {
                   return undefined;
                 }
-                if (
-                  restore &&
-                  (!isUpgradeRestorePath(stateDir, cronTarget.path) ||
-                    (restore.existing &&
-                      !restore.existing.files.some(({ live }) => live === cronTarget.path)))
-                ) {
-                  log.warn(
-                    "Cron scheduled authority repair needs a restore image; run openclaw doctor --fix after the update.",
-                  );
-                  return undefined;
-                }
                 return { target: cronTarget, inspected, changes: selectedChanges };
               })().catch((error: unknown) => {
                 log.warn(
@@ -222,7 +197,6 @@ export async function upgradeStateDirectory(params: {
           !legacySources &&
           !cronAuthorityRepair
         ) {
-          (await publishStateUpgradeRestore(restore, { targets: [], config }))?.();
           return { status: "current" };
         }
         if (process.platform === "linux" && (configRepair || includeRepair)) {
@@ -243,50 +217,11 @@ export async function upgradeStateDirectory(params: {
             };
           }
         }
-        if (restore) {
-          if (includeTarget && !isUpgradeRestorePath(stateDir, includeTarget)) {
-            return {
-              status: "refused",
-              reason: `The release trial cannot restore changed included config ${includeTarget}. Run openclaw doctor --fix before retrying the update. Nothing live was changed.`,
-            };
-          }
-          const refusal = stateUpgradeRefusal(inventory, stateDir);
-          if (refusal) {
-            return { status: "refused", reason: refusal };
-          }
-        }
-        const restoreTargets = cronAuthorityRepair
-          ? [...protectedTargets, cronAuthorityRepair.target]
-          : protectedTargets;
         await closeOpenClawStateDatabaseAsync();
-        if (restore) {
-          const postgres = restoreTargets.filter((target) => target.engine === "postgres");
-          if (postgres.length > 0) {
-            await preflightPostgresUpgrade(
-              postgres.map((target) => target.path),
-              config,
-            );
-          }
-        }
-        const completeRestore = await publishStateUpgradeRestore(restore, {
-          targets: [
-            ...restoreTargets,
-            ...(configRepair || includeRepair
-              ? [{ path: snapshot.path, engine: "file" as const }]
-              : []),
-            ...(includeTarget ? [{ path: includeTarget, engine: "file" as const }] : []),
-          ],
-          config,
-        });
         const migrationResult = await runWithDoctorMigrationBackup(
           captureFreshDoctorMigrationTables,
           async (): Promise<StateUpgradeResult> => {
-            for (const file of restore?.existing?.files ?? []) {
-              if (file.preimage !== null) {
-                recordDoctorMigrationFullBackup(file.live, { path: file.preimage });
-              }
-            }
-            // Outside a launcher trial, the same Doctor owner backs up this one
+            // The same Doctor owner backs up this one
             // credential-bearing database before the cutover can retire its rows.
             const credentialMigrations = outdated.filter(
               (target) =>
@@ -294,7 +229,7 @@ export async function upgradeStateDirectory(params: {
                 target.engine === "sqlite" &&
                 target.version < CLIENT_CREDENTIAL_CUTOVER_SCHEMA_VERSION,
             );
-            if (!restore && credentialMigrations.length > 0) {
+            if (credentialMigrations.length > 0) {
               const paths = credentialMigrations.map((target) => target.path);
               const backup = await backupDoctorMigrationDatabases({
                 env,
@@ -472,27 +407,9 @@ export async function upgradeStateDirectory(params: {
             } finally {
               await closeOpenClawStateDatabaseAsync();
             }
-            if (restore) {
-              await pruneGenerations(
-                stateDir,
-                restore.generation,
-                readPinnedVersions(path.join(stateDir, "state", "openclaw.sqlite")),
-                new Set(
-                  restore.existing?.files
-                    .filter((file) => file.preimage !== null)
-                    .map((file) => file.live),
-                ),
-                {
-                  config,
-                  activeAnchors: inventory.targets.map((target) => target.path),
-                  warn: log.warn,
-                },
-              );
-            }
             return { status: "upgraded" };
           },
         );
-        completeRestore?.();
         return migrationResult;
       } catch (error) {
         return { status: "refused", reason: formatErrorMessage(error) };
@@ -523,23 +440,6 @@ export async function upgradeStateDirectory(params: {
       await closeOpenClawStateDatabaseAsync();
     }
   });
-}
-
-/** Pins written by released generic rebuilds remain an operator recovery contract. */
-function readPinnedVersions(statePath: string): Set<string> {
-  try {
-    using db = openNodeSqliteDatabase(statePath, { readOnly: true });
-    return new Set(
-      (
-        db
-          .prepare("SELECT event_key FROM diagnostic_events WHERE scope = ?")
-          // SAFETY: the statement fixes the column names and types of each row.
-          .all("upgrade.pin") as Array<{ event_key: string }>
-      ).map((row) => row.event_key),
-    );
-  } catch {
-    return new Set();
-  }
 }
 
 /** Never claim earlier committed database steps were undone after an I/O failure. */

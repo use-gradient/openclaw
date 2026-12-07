@@ -1,5 +1,5 @@
 import { expressionBuilder, sql, type ExpressionBuilder, type RawBuilder } from "kysely";
-import { jsonRemovePaths, jsonValid } from "../../../infra/database-engine/json-values.js";
+import { jsonValid } from "../../../infra/database-engine/json-values.js";
 import {
   executeSqliteQuerySync,
   getNodeSqliteKysely,
@@ -121,20 +121,7 @@ const subagentRetainedPayloadPaths = [
 
 // Keep duplicate envelopes for JSON.parse. The byte-length check rejects literal NUL
 // without instr's character-by-character scan of every retained result.
-function subagentMetadataPayload(db: EngineConnection): RawBuilder<string | null> {
-  if (isPostgresSqlConnection(db)) {
-    // JSON text can retain values jsonb cannot represent; maintenance keeps its full-reader fallback.
-    return /* kysely-allow-raw: Guard the engine's JSON mutation without changing stored payload bytes. */ sql<
-      string | null
-    >`CASE WHEN pg_input_is_valid(payload_json, 'jsonb') THEN ${jsonRemovePaths(
-      db,
-      expressionBuilder<SubagentRegistryDatabase, "subagent_runs">().ref("payload_json"),
-      subagentRetainedPayloadPaths.flatMap((path) => [
-        sql.val(path),
-        sql.val(`$.parentCompletion${path.slice(1)}`),
-      ]),
-    )} ELSE NULL END`;
-  }
+function subagentMetadataPayload(_db: EngineConnection): RawBuilder<string | null> {
   return (
     /* kysely-allow-raw: omit retained bodies without selecting the first duplicate envelope. */
     sql<string | null>`CASE WHEN json_valid(payload_json)
@@ -219,27 +206,6 @@ function projectSessionListJsonMembers(
     );
   const cursor =
     /* kysely-allow-raw: this recursive projection owns every generated alias. */ sql.id(alias);
-  if (isPostgresSqlConnection(db)) {
-    const valueType = sql`json_typeof(${value})`;
-    const ordinal =
-      /* kysely-allow-raw: depth aliases belong to this static metadata projection. */ sql.ref(
-        `${alias}.ordinality`,
-      );
-    const nested = [...members].flatMap(([name, children]) =>
-      children.length
-        ? [
-            sql`WHEN ${key} = ${name} AND ${valueType} = 'object' THEN ${projectSessionListJsonMembers(db, value, children, depth + 1)}::json`,
-          ]
-        : [],
-    );
-    // Keep duplicate envelopes ordered for the canonical parser's last-key selection.
-    return /* kysely-allow-raw: PostgreSQL's JSON member projection preserves the bounded metadata contract. */ sql<string>`(SELECT coalesce(json_object_agg(${key}, CASE
-      ${sql.join(nested, sql` `)}
-      WHEN ${valueType} = 'object' THEN '{}'::json WHEN ${valueType} = 'array' THEN '[]'::json
-      ELSE ${value} END ORDER BY ${ordinal})::text, '{}')
-      FROM json_each(${payload}::json) WITH ORDINALITY AS ${cursor}
-      WHERE ${key} IN (${sql.join([...members.keys()])}))`;
-  }
   const nested = [...members].flatMap(([name, children]) =>
     children.length
       ? [

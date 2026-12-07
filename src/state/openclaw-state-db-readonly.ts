@@ -30,7 +30,6 @@ import type {
   OpenClawStateDatabaseOptions,
   OpenClawStateSchemaReadAdmission,
 } from "./openclaw-state-db-contract.js";
-import { assertStateFileSnapshotAllowed, isStatePostgres } from "./openclaw-state-db-engine.js";
 import {
   assertStateReadSchema,
   openOpenClawStateReadOnlyLocation,
@@ -47,7 +46,6 @@ import {
   getOpenClawDatabaseMaintenanceScope,
   hasAdmittedMaintenanceLiveAuthorityReads,
 } from "./openclaw-state-maintenance-context.js";
-import { postgresStateReadSnapshot } from "./openclaw-state-postgres-snapshot-context.js";
 import {
   isStateReadReply,
   startOpenClawStateReadOperation,
@@ -88,7 +86,7 @@ const stateSnapshotReads = resolveGlobalSingleton(
 );
 
 function exitStateReadSnapshot<T>(operation: () => T): T {
-  return stateSnapshotReads.exit(() => postgresStateReadSnapshot.exit(operation));
+  return stateSnapshotReads.exit(operation);
 }
 
 function resolveStateReadCallerSignal(): AbortSignal | undefined {
@@ -157,7 +155,6 @@ export async function withOpenClawStateDatabaseReadSnapshot<T>(
       ? AbortSignal.any([options.signal, inheritedSignal])
       : (options.signal ?? inheritedSignal);
   callerSignal?.throwIfAborted();
-  const postgres = isStatePostgres();
   const pathname = resolveOpenClawStateReadPath(options);
   const current = stateSnapshotReads.getStore();
   if (current?.active && current.path === pathname) {
@@ -168,9 +165,8 @@ export async function withOpenClawStateDatabaseReadSnapshot<T>(
     isLiveStateRead() ||
     Boolean(maintenance && hasAdmittedMaintenanceLiveAuthorityReads(maintenance, pathname)) ||
     (options.preferLiveOwner === true &&
-      !postgres &&
       hasVerifiedLiveSqliteOwner(pathname, { unknownOwner: "return-false" }));
-  const lazy = options.lazy === true && !postgres && !live;
+  const lazy = options.lazy === true && !live;
   if (!lazy && !existingPathOrUndefined(pathname)) {
     return await operation();
   }
@@ -181,7 +177,6 @@ export async function withOpenClawStateDatabaseReadSnapshot<T>(
     const source = await prepareOpenClawStateReadSnapshotSource({
       pathname,
       env,
-      postgres,
       lazy,
       controller,
       callerSignal,
@@ -202,9 +197,7 @@ export async function withOpenClawStateDatabaseReadSnapshot<T>(
       },
     );
     const bind = () => stateSnapshotReads.run(snapshot, () => bindRetainedReadScope(snapshot));
-    const lifecycle = source.postgresSnapshot
-      ? postgresStateReadSnapshot.run({ path: pathname, snapshot: source.postgresSnapshot }, bind)
-      : bind();
+    const lifecycle = bind();
     closeSnapshotWork = lifecycle.abort;
     const closeFromCaller = () => lifecycle.abort(callerSignal?.reason);
     callerSignal?.addEventListener("abort", closeFromCaller, { once: true });
@@ -257,8 +250,7 @@ export async function withDisposableOpenClawStateReads<T>(
 }
 
 function requiresArtifactPreservingSnapshot(pathname: string): boolean {
-  // PostgreSQL reads use the admitted connection's read-only transaction, never a copied anchor.
-  if (isStatePostgres() || isLiveStateRead()) {
+  if (isLiveStateRead()) {
     return false;
   }
   const maintenance = getOpenClawDatabaseMaintenanceScope();
@@ -272,9 +264,6 @@ function requiresArtifactPreservingSnapshot(pathname: string): boolean {
     !isUpdateRehearsalPrivateDatabase(pathname, process.env) &&
     !disposableStateReads.getStore()?.some((scope) => scope.active && scope.path === pathname) &&
     !hasVerifiedLiveSqliteOwner(pathname, { unknownOwner: "return-false" });
-  if (required) {
-    assertStateFileSnapshotAllowed();
-  }
   return required;
 }
 
@@ -362,10 +351,9 @@ function withOpenClawStateDatabaseReadOnlyIfOpen<T>(
     }
   }
   if (
-    (isArtifactPreservingStateRead("agent", pathname) &&
-      (requiresArtifactPreservingSnapshot(pathname) ||
-        isUpdateRehearsalPrivateDatabase(pathname, process.env))) ||
-    (isStatePostgres() && !currentAuthority)
+    isArtifactPreservingStateRead("agent", pathname) &&
+    (requiresArtifactPreservingSnapshot(pathname) ||
+      isUpdateRehearsalPrivateDatabase(pathname, process.env))
   ) {
     return { reused: false };
   }
@@ -682,14 +670,11 @@ export function withExistingOpenClawStateDatabaseCurrentReadOnly<T>(
       options.env ?? process.env,
     );
     const directRead =
-      (isStatePostgres() || options.allowNativeRead || isLiveStateRead()) &&
+      (options.allowNativeRead || isLiveStateRead()) &&
       (!isArtifactPreservingStateRead() || isLiveStateRead()) &&
       // Admission still gets a fresh reader. Host guards repeat throughout an
       // update, so they must not copy the whole database for each check.
       (!openStateSchemaReadAdmission || options.allowNativeRead === true);
-    if (!directRead) {
-      assertStateFileSnapshotAllowed();
-    }
     return withOpenClawStateReadOnlyLocation(
       operation,
       pathname,
@@ -707,7 +692,7 @@ export function withExistingOpenClawStateDatabaseArtifactPreservingReadOnlyAsync
   return withArtifactPreservingStateReads(async () => {
     const pathname = resolveOpenClawStateReadPath(options);
     const snapshot = stateSnapshotReads.getStore();
-    if (snapshot?.path === pathname && snapshot.prepareSource && !isStatePostgres()) {
+    if (snapshot?.path === pathname && snapshot.prepareSource) {
       return snapshot.work.track(async () => {
         await snapshot.prepareSource!();
         resolveStateReadCallerSignal()?.throwIfAborted();

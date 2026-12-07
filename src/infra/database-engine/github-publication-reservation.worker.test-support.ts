@@ -4,7 +4,6 @@ import {
   createSqliteWorkerBackend as createBackend,
   openExistingSqliteWorkerBackend as openBackend,
 } from "../../state/openclaw-state.worker.js";
-import { isPostgresSqlConnection } from "../sql-connection.js";
 import { isSqliteLockError } from "../sqlite-error-diagnostics.js";
 import { SQLITE_WORKER_SOURCE_FENCE } from "../sqlite-source-fence-contract.js";
 import { SQLITE_WORKER_OPERATION_CLEANUP } from "../sqlite-worker-contract.js";
@@ -61,26 +60,6 @@ function observeRetries(backend: ReturnType<typeof createBackend>) {
         restore.push(() => {
           database.exec = exec;
         });
-        if (isPostgresSqlConnection(database)) {
-          const prepare = database.prepare.bind(database);
-          database.prepare = (sql) => {
-            const statement = prepare(sql);
-            if (sql === "SELECT pg_try_advisory_xact_lock(?) AS acquired") {
-              const get = statement.get.bind(statement);
-              statement.get = (...parameters) => {
-                const result = get(...parameters);
-                if (result?.acquired === 0) {
-                  busy = true;
-                }
-                return result;
-              };
-            }
-            return statement;
-          };
-          restore.push(() => {
-            database.prepare = prepare;
-          });
-        }
       }
       return fence;
     },

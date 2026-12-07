@@ -27,8 +27,6 @@ export const runtimeProcessDeclarationEntries = {
 export const vitestWorkerDeclarationEntries = {
   "talk/client-voice-session-runtime.test-support":
     "src/talk/client-voice-session-runtime.test-support.ts",
-  "infra/postgres-sync/locks-runtime.test-support":
-    "src/infra/postgres-sync/locks-runtime.test-support.ts",
   "worker/native-worker-entrypoints.test-support":
     "src/worker/native-worker-entrypoints.test-support.ts",
   "extensions/acpx/src/runtime.admission-retention-entrypoint.test-support":
@@ -53,8 +51,6 @@ export const vitestWorkerDeclarationEntries = {
   "config/sessions/native-process-runtime.test-support":
     "src/config/sessions/native-process-runtime.test-support.ts",
   "media/native-process-runtime.test-support": "src/media/native-process-runtime.test-support.ts",
-  "proxy-capture/native-process-runtime.test-support":
-    "src/proxy-capture/native-process-runtime.test-support.ts",
   "daemon/service-process-env-runtime.test-support":
     "src/daemon/service-process-env-runtime.test-support.ts",
   "shared/worker-bundle-archive-runtime.test-support":
@@ -69,18 +65,12 @@ export const vitestWorkerDeclarationEntries = {
     "src/gateway/worker-environments/workspace-process-runtime.test-support.ts",
   "wizard/clack-prompter-process-runtime.test-support":
     "src/wizard/clack-prompter-process-runtime.test-support.ts",
-  "extensions/qa-lab/bus-server-runtime.test-support":
-    "extensions/qa-lab/src/bus-server-runtime.test-support.ts",
-  "extensions/qa-lab/agent-run-identity-runtime.test-support":
-    "extensions/qa-lab/src/agent-run-identity-runtime.test-support.ts",
   "extensions/memory-core/manager-search-knn-runtime.test-support":
     "extensions/memory-core/src/memory/manager-search-knn-runtime.test-support.ts",
   "test-support/qa-otel-smoke-entrypoint.test-support":
     "test/e2e/qa-lab/runtime/qa-otel-smoke-entrypoint.test-support.ts",
   "extensions/matrix/src/matrix/config-update-runtime.test-support":
     "extensions/matrix/src/matrix/config-update-runtime.test-support.ts",
-  "extensions/openai/realtime-audio-worker-entrypoints.test-support":
-    "extensions/openai/realtime-audio-worker-entrypoints.test-support.ts",
   "extensions/code-mode-quickjs/src/worker-entrypoint.test-support":
     "extensions/code-mode-quickjs/src/worker-entrypoint.test-support.ts",
   "process/spawn-broker/context-runtime.test-support":
@@ -116,8 +106,6 @@ export const vitestWorkerDeclarationEntries = {
     "packages/ai/src/providers/tool-schema-depth-runtime.test-support.ts",
   "packages/terminal-core/table-runtime.test-support":
     "packages/terminal-core/src/table-runtime.test-support.ts",
-  "extensions/discord/src/voice/audio-worker-entrypoints.test-support":
-    "extensions/discord/src/voice/audio-worker-entrypoints.test-support.ts",
   "extensions/codex/doctor-closed-stdin.test-support":
     "extensions/codex/src/doctor-closed-stdin.test-support.ts",
   "extensions/codex/doctor-closed-stdin-entrypoint.test-support":
@@ -162,12 +150,8 @@ export const vitestWorkerDeclarationEntries = {
     "src/commands/doctor-config-runtime.test-support.ts",
   "test-support/channel-ingress-gateway-restart-entrypoint":
     "test/fixtures/channel-ingress-gateway-restart-entrypoint.ts",
-  "extensions/qa-lab/gateway-child-artifacts-runtime.test-support":
-    "extensions/qa-lab/src/gateway-child-artifacts-runtime.test-support.ts",
   "plugins/loader-sdk-bridge-artifacts.test-support":
     "src/plugins/loader-sdk-bridge-artifacts.test-support.ts",
-  "infra/database-engine/update-preflight.runtime.test-support":
-    "src/infra/database-engine/update-preflight.runtime.test-support.ts",
   "plugins/runtime-retention-entrypoint.test-support":
     "src/plugins/runtime-retention-entrypoint.test-support.ts",
   "system-agent/setup-inference-groq-sdk.test-support":

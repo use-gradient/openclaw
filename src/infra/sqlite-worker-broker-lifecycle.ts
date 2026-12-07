@@ -5,7 +5,6 @@ import { runInDetachedAsyncContext } from "../shared/detached-async-context.js";
 import { racePromiseWithAbortSignal } from "./abort-signal.js";
 import { ensureSqliteLibrarySelected } from "./bun-sqlite-library.js";
 import { resolveNodeCompileCacheEnv } from "./node-compile-cache-env.js";
-import { createPostgresPoolEndpoints, postgresPoolTransferList } from "./postgres-sync/pool.js";
 import type { RuntimeWorkerGeneration } from "./runtime-worker-generation.js";
 import { resolveRuntimeWorkerThreadExecArgv } from "./runtime-worker-url.js";
 import {
@@ -226,8 +225,6 @@ export function createSqliteWorkerLifecycle({
       hostedKey !== "" &&
       explicitSqliteCloseReleasesNativeResources &&
       claimsSharedHostSlot(carrierUrl, hostedKey);
-    // Only native carriers inherit workerData. Hosted carriers bind the pool on open.
-    const postgresPool = hosted ? undefined : createPostgresPoolEndpoints();
     const { worker, exited } = runInDetachedAsyncContext(() => ({
       worker: hosted
         ? createHostedWorker(carrierUrl, {}, { key: hostedKey, ready: false })
@@ -238,8 +235,6 @@ export function createSqliteWorkerLifecycle({
               resourceLimits: { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 16 },
               env: resolveNodeCompileCacheEnv(),
               execArgv: resolveRuntimeWorkerThreadExecArgv(carrierUrl),
-              workerData: { postgresPool },
-              transferList: postgresPoolTransferList(postgresPool),
             },
             () => slot.current?.observation.requestClass,
           ),
@@ -253,7 +248,6 @@ export function createSqliteWorkerLifecycle({
     }
     const slot: Slot = {
       carrierClass: options.carrierClass,
-      postgresPoolSent: postgresPool !== undefined,
       custody: new SqliteWorkerSlotCustody(),
       databaseAdmissionCursor,
       runtimeGeneration: options.runtimeGeneration,

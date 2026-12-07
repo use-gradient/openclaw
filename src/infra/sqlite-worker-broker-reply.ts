@@ -19,7 +19,6 @@ import {
 import { runWithMainThreadTask } from "./main-thread-stall.js";
 import { installSqliteNativeRuntimeAdmission } from "./node-sqlite.js";
 import { resolveIdentityPathViaExistingAncestor } from "./path-existence.js";
-import { createPostgresPoolEndpoints, postgresPoolTransferList } from "./postgres-sync/pool.js";
 import {
   captureSqliteDatabaseAdmissions,
   createSqliteDatabaseAdmissionCursor,
@@ -271,11 +270,6 @@ export async function dispatchSqliteWorkerJob(
     job.request.requestCustody = job.custody.descriptor;
     const request = prepareSqliteWorkerRequest(job);
     assertDispatchable();
-    const selection = request.stateContext?.databaseEngineSelection;
-    if (!slot.postgresPoolSent && (request.type === "open" || selection)) {
-      // An existing process pool can outlive the selection that created it.
-      request.postgresPool = createPostgresPoolEndpoints(selection);
-    }
     assertStateAccess?.();
     job.custody.accept();
     job.detach();
@@ -289,15 +283,11 @@ export async function dispatchSqliteWorkerJob(
     }
     // Serialized commands are owned by this dispatch; custody keeps their byte charge until settlement.
     slot.worker.postMessage(request, [
-      ...postgresPoolTransferList(request.postgresPool),
       ...(request.operationAdmission ? [request.operationAdmission] : []),
       ...("input" in request ? [request.input.buffer] : []),
       ...new Set(Object.values(request.transferredInput ?? {}).map((value) => value.buffer)),
       ...(request.type === "open" && request.preparation ? [request.preparation.buffer] : []),
     ]);
-    if (request.postgresPool) {
-      slot.postgresPoolSent = true;
-    }
     if (actor && deliveredStateContext) {
       actor.deliveredStateContext = deliveredStateContext;
     }

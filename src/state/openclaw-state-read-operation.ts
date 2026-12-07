@@ -1,13 +1,11 @@
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { RetainedOperation } from "@openclaw/worker-runtime/lifecycle";
-import { requireNativeDatabaseFile } from "../infra/database-engine/physical-facts.js";
 import {
   getStateDatabaseSchemaLease,
   prepareStateDatabaseReadAccess,
 } from "../infra/gateway-state-owner.js";
 import { statIfExists } from "../infra/path-existence.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { readSqliteDatabaseCleanClose } from "../infra/sqlite-database-admission.js";
 import { throwSqliteLifecycleErrors } from "../infra/sqlite-lifecycle-errors.js";
 import { hasVerifiedLiveSqliteOwner } from "../infra/sqlite-live-owner.js";
@@ -37,7 +35,6 @@ import {
   openClawStateDatabaseCache,
   registerOpenClawStateDatabaseAsyncResource,
 } from "./openclaw-state-db-cache.js";
-import { isStatePostgres } from "./openclaw-state-db-engine.js";
 import { canReadWarmNativeSourceIndependently } from "./openclaw-state-db-readonly-reuse.js";
 import { captureOpenClawStateReadSource } from "./openclaw-state-read-worker.js";
 import type {
@@ -283,7 +280,6 @@ export function startOpenClawStateReadOperation(
             ? context.admission.identity.key
             : undefined,
         snapshotRoot: prepared?.cleanupRoot ?? snapshot?.cleanupRoot,
-        postgresSnapshot: snapshot?.postgresSnapshot,
       },
       authority,
     );
@@ -342,7 +338,6 @@ export function startOpenClawStateReadOperation(
       // External and sealed readers still need the isolated startup inspection.
       const ownedPluginRead = context.liveStateReads && stateAccess?.role === "gateway";
       const currentMetadata =
-        !isStatePostgres() &&
         ((command.type === "plugins.metadata.read" && !ownedPluginRead) ||
           command.type === "config.health.read" ||
           isUpdateRunAdmissionReadCommand(command)) &&
@@ -350,12 +345,11 @@ export function startOpenClawStateReadOperation(
         !context.maintenanceScope &&
         !getStateDatabaseSchemaLease(pathname) &&
         (!native ||
-          (!isPostgresSqlConnection(native.database.db) &&
-            canReadWarmNativeSourceIndependently(
-              native.database,
-              pathname,
-              context.admission.identity.key,
-            ))) &&
+          canReadWarmNativeSourceIndependently(
+            native.database,
+            pathname,
+            context.admission.identity.key,
+          )) &&
         (hasVerifiedLiveSqliteOwner(pathname) || readSqliteDatabaseCleanClose(pathname));
       if (preserveArtifacts && (!native || currentMetadata)) {
         await selectedTransport.startValidateFresh(context, authority);
@@ -397,9 +391,6 @@ export function startOpenClawStateReadOperation(
       }
     }
     if (native && !independentWarmSource) {
-      if (isPostgresSqlConnection(native.database.db)) {
-        requireNativeDatabaseFile("postgres", "file-snapshot");
-      }
       prepared = await prepareOwnedStateReadImage(
         native.database.db,
         pathname,

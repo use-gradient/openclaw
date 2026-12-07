@@ -47,7 +47,6 @@ import type { CronRuntimeAuthority } from "../../cron/runtime-authority.js";
 import { CronService } from "../../cron/service.js";
 import { loadCronJobsStore, saveCronJobsStore } from "../../cron/store.js";
 import { makeStore } from "../../cron/store.test-support.js";
-import { createWorkerSessionPlacementStore } from "../../gateway/worker-environments/placement-store.js";
 import {
   withPluginLifecycleLeaseAsync,
   type PluginMetadataLeaseContext,
@@ -124,33 +123,6 @@ conformance("post-ready storage consumers", (fixture) => {
       profileId: profile.id,
       entries: { accent: "green" },
     });
-  });
-
-  it("reads cold placement projections and committed turn claims", async () => {
-    admit(() => openOpenClawStateDatabase());
-    const store = createWorkerSessionPlacementStore();
-    const claimInput = {
-      agentId: "main",
-      sessionKey: "agent:main:placement-projection",
-      sessionId: "placement-projection",
-      owner: { kind: "local" as const },
-      runId: "projection-run",
-      claimId: "projection-claim",
-    };
-    const sessionId = claimInput.sessionId;
-    expect((await store.readProjection([sessionId])).placements.size).toBe(0);
-    const claim = await store.claimTurn(claimInput);
-    try {
-      expect(await store.claimTurn(claimInput)).toEqual(claim);
-      const projection = await store.readProjection([sessionId], { current: true });
-      expect(projection.placements.get(sessionId)).toMatchObject({
-        state: "local",
-        turnClaim: { claimId: "projection-claim", runId: "projection-run" },
-      });
-      expect([projection.environments.size, projection.pendingResults.size]).toEqual([0, 0]);
-    } finally {
-      await store.releaseTurn(claim);
-    }
   });
 
   it("reads refreshed provider catalogs through the selected agent owner", async () => {

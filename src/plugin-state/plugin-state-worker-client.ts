@@ -271,11 +271,10 @@ async function executeAdmitted<Key extends keyof PluginStateWorkerOperations>(
           assertStateDatabaseReadAllowed(databasePath);
           assertAdmission?.();
           const view = rows[0]!;
-          const postgres = context.databaseEngineSelection?.effectiveEngines.state === "postgres";
           switch (typedCommand.type) {
             case "pluginState.registerIfAbsent":
               if (
-                canRejectResidentPluginStateClaim(view, typedCommand.input, databasePath, postgres)
+                canRejectResidentPluginStateClaim(view, typedCommand.input, databasePath, false)
               ) {
                 // SAFETY: Earlier writes settled above; an occupied claim returns false unchanged.
                 return false as PluginStateWorkerRequests[Key]["output"];
@@ -329,8 +328,8 @@ async function executeAdmitted<Key extends keyof PluginStateWorkerOperations>(
                   ? typedCommand.input
                   : undefined;
               if (range) {
-                assertPluginStateKey(postgres, range.keyStartInclusive, "entries");
-                assertPluginStateKey(postgres, range.keyEndExclusive, "entries");
+                assertPluginStateKey(false, range.keyStartInclusive, "entries");
+                assertPluginStateKey(false, range.keyEndExclusive, "entries");
               }
               const entries = listResidentPluginStateEntries(view, databasePath, range);
               // SAFETY: Both enumeration commands return the same entry envelope.
@@ -343,7 +342,7 @@ async function executeAdmitted<Key extends keyof PluginStateWorkerOperations>(
               return count as PluginStateWorkerRequests[Key]["output"];
             }
             case "pluginState.observe": {
-              assertPluginStateKey(postgres, typedCommand.input.key, "lookup");
+              assertPluginStateKey(false, typedCommand.input.key, "lookup");
               const row = livePluginStateRow(view.get(toUSVString(typedCommand.input.key)));
               const observation = {
                 ...createPluginStateObservation(
@@ -364,7 +363,7 @@ async function executeAdmitted<Key extends keyof PluginStateWorkerOperations>(
                   ? typedCommand.input.keys
                   : [typedCommand.input.key];
               for (const key of keys) {
-                assertPluginStateKey(postgres, key, "lookup");
+                assertPluginStateKey(false, key, "lookup");
               }
               const now = Date.now();
               const values = decodePluginStateLookups(

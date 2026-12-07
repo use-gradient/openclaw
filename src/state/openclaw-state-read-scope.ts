@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isPromiseLike } from "@openclaw/normalization-core/promise-like";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import {
   SqliteCoordinatorError,
   throwSqliteLifecycleErrors,
@@ -10,7 +9,6 @@ import type { DatabasePathIdentity } from "../infra/sqlite-worker-identity.js";
 import { AsyncWorkScope } from "../shared/async-work-scope.js";
 import { StateDatabaseReadAdmissionInvalidatedError } from "./openclaw-state-db-async-lifecycle.js";
 import { registerOpenClawStateDatabaseAsyncResource } from "./openclaw-state-db-cache.js";
-import { isStatePostgres } from "./openclaw-state-db-engine.js";
 import {
   openOpenClawStateReadOnlyLocation,
   withOpenClawStateReadOnlyLocation,
@@ -27,9 +25,6 @@ export function readRetainedStateSnapshot<T>(
   operation: (database: OpenClawStateReadOnlyDatabase) => T,
 ): T {
   const { location } = source;
-  if (isStatePostgres()) {
-    return withOpenClawStateReadOnlyLocation(operation, scope.path, location);
-  }
   if (!scope.reader) {
     const reader = openOpenClawStateReadOnlyLocation(scope.path, location);
     let closed = false;
@@ -43,9 +38,7 @@ export function readRetainedStateSnapshot<T>(
         }
       },
     });
-    if (!isPostgresSqlConnection(reader.database.db)) {
-      configureSqliteSnapshotReadCache(reader.database.db);
-    }
+    configureSqliteSnapshotReadCache(reader.database.db);
     scope.reader = reader;
   }
   return withOpenClawStateReadOnlyLocation(operation, scope.path, {

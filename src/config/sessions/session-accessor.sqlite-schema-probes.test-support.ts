@@ -2,7 +2,7 @@ import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { MessagePort } from "node:worker_threads";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { requireNodeSqlite } from "../../infra/node-sqlite.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import { type EngineConnection } from "../../infra/sql-connection.js";
 import { publishSqliteDatabaseAdmission } from "../../infra/sqlite-database-admission.js";
 import { getAdmittedSqliteSchemaFacts } from "../../infra/sqlite-schema-facts.js";
 import type { SqliteWorkerBackend } from "../../infra/sqlite-worker-contract.js";
@@ -20,9 +20,6 @@ export function measureSessionSchemaProbes(
   label?: string,
 ) {
   const native = database.db;
-  if (isPostgresSqlConnection(native)) {
-    throw new Error("SQLite schema probe measurement requires a native SQLite handle");
-  }
   const reads = {
     cache: () => {
       const entry = readSessionEntryCache(database, {

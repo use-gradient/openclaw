@@ -56,7 +56,7 @@ import {
 } from "./session-actor-transaction.js";
 import type { PriorWorkspaceRewriteRows } from "./session-prior-workspace-boundary.js";
 import { SessionTranscriptColdError } from "./session-transcript-cold-error.js";
-import type { TranscriptWindowUpdate } from "./session-transcript-index-postgres.js";
+import type { TranscriptWindowUpdate } from "./session-transcript-index.js";
 import {
   createTranscriptIndexAppenderInTransaction,
   deleteSessionTranscriptIndexInTransaction,

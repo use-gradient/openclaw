@@ -1,10 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import { sql, type Expression, type RawBuilder } from "kysely";
-import { isPostgresSqlConnection, type PostgresSqlConnection } from "../sql-connection.js";
+import { isPostgresSqlConnection } from "../sql-connection.js";
 
 /** Slice encoded bytes on the server; SQLite retains its physical text encoding. */
 export function engineTextByteSliceSql(
-  db: DatabaseSync | PostgresSqlConnection,
+  db: DatabaseSync,
   value: Expression<string>,
   offset: number | Expression<number>,
   length: number,
@@ -16,7 +16,7 @@ export function engineTextByteSliceSql(
 
 /** Preserve byte-order comparisons for text keys using each engine's encoding. */
 export function engineTextHexSql(
-  db: DatabaseSync | PostgresSqlConnection,
+  db: DatabaseSync,
   value: Expression<string | null>,
 ): RawBuilder<string> {
   return isPostgresSqlConnection(db)

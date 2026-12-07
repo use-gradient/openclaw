@@ -6,7 +6,6 @@ import { createLazyRuntimeModule } from "../shared/lazy-runtime.js";
 import { captureDeletedAgentDatabaseFences } from "./agent-database-readers.js";
 import { getDatabaseEngineSelection } from "./database-engine/context.js";
 import { resolveNodeCompileCacheEnv } from "./node-compile-cache-env.js";
-import { createPostgresPoolEndpoints, postgresPoolTransferList } from "./postgres-sync/pool.js";
 import { resolveRuntimeWorkerThreadExecArgv } from "./runtime-worker-url.js";
 import {
   claimsSharedHostSlot,
@@ -72,7 +71,6 @@ const admissions = resolveGlobalSingleton(
         owner: SqliteWorkerOperationAdmission;
         sent: boolean;
         retiring: boolean;
-        postgresSent?: boolean;
       }
     >(),
 );
@@ -169,20 +167,13 @@ export function createWorkerTaskHost(
         databaseAdmissionDeadlineAtMs: readSqliteDatabaseAdmissionDeadline(),
         ...(!admission.sent ? { databaseAdmissionPort: admission.owner.port } : {}),
       };
-      if (!admission.postgresSent) {
-        context.postgresPool = createPostgresPoolEndpoints();
-        admission.postgresSent = context.postgresPool !== undefined;
-      }
       admission.sent = true;
       return context;
     },
     taskContextTransferList(context) {
       // SAFETY: The pool passes the context returned by this host's capture method.
       const captured = context as WorkerTaskContext;
-      const transfers = postgresPoolTransferList(captured.postgresPool);
-      return captured.databaseAdmissionPort
-        ? [captured.databaseAdmissionPort, ...transfers]
-        : transfers;
+      return captured.databaseAdmissionPort ? [captured.databaseAdmissionPort] : [];
     },
     createTaskObserver(url) {
       const kind = workerRequestKind(url);

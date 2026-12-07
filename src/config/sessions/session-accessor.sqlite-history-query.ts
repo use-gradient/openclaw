@@ -11,7 +11,7 @@ import {
 import { registerNodeSqliteDisposeCallback } from "../../infra/kysely-sync-cache-state.js";
 import { executeSqliteQuerySync } from "../../infra/kysely-sync.js";
 import { pruneMapToMaxSize } from "../../infra/map-size.js";
-import { isPostgresSqlConnection, sqlPublicationAnchor } from "../../infra/sql-connection.js";
+import { sqlPublicationAnchor } from "../../infra/sql-connection.js";
 import { hasUncommittedSqliteWrites } from "../../infra/sqlite-schema-facts.js";
 import {
   boundHistoryAnchorPageRange,
@@ -434,7 +434,6 @@ export function readRecentSessionTranscriptHistoryEventsFromProjection(
   if (
     !projection.generation ||
     hasUncommittedSqliteWrites(projection.database.db) ||
-    isPostgresSqlConnection(projection.database.db) ||
     projection.database.db.location() === null ||
     options.expectedReadWindow ||
     resolveSessionTranscriptReadFence(projection.resolved)

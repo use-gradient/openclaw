@@ -3,7 +3,7 @@ import { computeBackoff } from "../infra/backoff.js";
 import { withEngineStoreAdmission } from "../infra/database-engine/admission-scope.js";
 import { isStateDatabaseMaintenanceContention } from "../infra/gateway-state-owner-record.js";
 import { captureStateDatabaseAccess } from "../infra/gateway-state-owner.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import { prepareSqliteDatabaseScopedWriteRevisionForPath } from "../infra/sqlite-database-admission.js";
 import { isSqliteLockError } from "../infra/sqlite-error-diagnostics.js";
 import { extractSqliteTableSchema } from "../infra/sqlite-schema-sql.js";
@@ -14,7 +14,6 @@ import {
   OPENCLAW_SQLITE_BUSY_TIMEOUT_MS,
   type OpenClawStateDatabase,
 } from "./openclaw-state-db-contract.js";
-import { isStatePostgres } from "./openclaw-state-db-engine.js";
 import { runExistingOpenClawStateWriteTransaction } from "./openclaw-state-db-existing-write.js";
 import { withOpenClawStateDatabaseReadOnly } from "./openclaw-state-db-readonly.js";
 import {
@@ -40,7 +39,6 @@ import {
   stateLeaseWriteScope,
 } from "./openclaw-state-lease-store.js";
 import type { OpenClawStateLeaseIdentity } from "./openclaw-state-lease.types.js";
-import { getOpenClawDatabaseMaintenanceScope } from "./openclaw-state-maintenance-context.js";
 import { OPENCLAW_STATE_SCHEMA_SQL } from "./openclaw-state-schema.js";
 import type { OpenClawStateWorkerContext } from "./openclaw-state-worker-context.types.js";
 
@@ -112,8 +110,7 @@ export function withLeaseWriteTransaction<T>(
       { ...database.options, database: stateDatabase },
       {
         ...transactionOptions,
-        singleStatement:
-          singleStatement && !isPostgresSqlConnection(stateDatabase.db) ? true : undefined,
+        singleStatement: singleStatement ? true : undefined,
       },
     );
   });
@@ -211,11 +208,6 @@ export function verifyOpenClawStateLeaseOwnership(
     }
     const read = () =>
       readLeaseDatabase(database, (db) => assertOpenClawStateLeaseOwnedInDatabase(db, params));
-    const maintenance = getOpenClawDatabaseMaintenanceScope();
-    if (isStatePostgres() && maintenance?.ownsSchemaMaintenance) {
-      // Doctor's synchronous lease check remains inside its admitted maintenance lifetime.
-      maintenance.assertAdmission();
-    }
     // Admit only the synchronous lease check; protected operations retain their own SQL boundary.
     return withEngineStoreAdmission(read);
   } catch (error) {
@@ -230,7 +222,7 @@ export async function prepareOpenClawStateLeaseVerification(
 ) {
   const opened = native?.database;
   // Existing-schema acquisition has no retained handle; maintenance keeps durable checks.
-  if (!native || !opened || native.context.maintenanceScope || isPostgresSqlConnection(opened.db)) {
+  if (!native || !opened || native.context.maintenanceScope) {
     return undefined;
   }
   const database = opened.db;

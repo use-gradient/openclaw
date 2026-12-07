@@ -1,12 +1,11 @@
 import { sql } from "kysely";
-import { beginEngineStoreReadSnapshot } from "../../infra/database-engine/adapters.js";
 import { jsonPickObject, jsonValid } from "../../infra/database-engine/json-values.js";
 import {
   executeSqliteQuerySync,
   getNodeSqliteKysely,
   iterateSqliteQuerySync,
 } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import { type EngineConnection } from "../../infra/sql-connection.js";
 import { normalizeSqliteNumber } from "../../infra/sqlite-number.js";
 import type { DB } from "../../state/openclaw-state-db.generated.js";
 import {
@@ -47,7 +46,6 @@ const RESPONSE_KEYS = [
   "usage",
 ];
 const TRACE_KEYS = ["diagnostics", "delivery", "failureNotificationDelivery"];
-const CANDIDATE_BATCH_SIZE = 512;
 
 function historyQuery(db: EngineConnection, keys: string[], search: boolean) {
   const query = getNodeSqliteKysely<Pick<DB, "task_runs">>(db);
@@ -97,37 +95,8 @@ function* readHistoryCandidateRows(
   db: EngineConnection,
   select: ReturnType<typeof historyQuery>,
 ): IterableIterator<HistoryRow> {
-  if (!isPostgresSqlConnection(db)) {
-    // One native statement owns the snapshot and releases each row's search payload.
-    yield* iterateSqliteQuerySync(db, select);
-    return;
-  }
-  // The PostgreSQL bridge buffers each result; keep large search details batch-bounded.
-  const bounded = select.limit(CANDIDATE_BATCH_SIZE);
-  const snapshot = beginEngineStoreReadSnapshot(db);
-  try {
-    let cursor: { createdAt: number; id: string } | undefined;
-    for (;;) {
-      const after = cursor;
-      const rows = executeSqliteQuerySync(
-        db,
-        after
-          ? bounded.where((eb) =>
-              eb(eb.refTuple("created_at", "task_id"), ">", eb.tuple(after.createdAt, after.id)),
-            )
-          : bounded,
-      ).rows;
-      yield* rows;
-      if (rows.length < CANDIDATE_BATCH_SIZE) {
-        return;
-      }
-      const last = rows[rows.length - 1]!;
-      // The cursor uses stored index values; the released codec can normalize createdAt.
-      cursor = { createdAt: last.created_at, id: last.task_id };
-    }
-  } finally {
-    snapshot.close();
-  }
+  // One native statement owns the snapshot and releases each row's search payload.
+  yield* iterateSqliteQuerySync(db, select);
 }
 
 /** Exact totals and completion-time ordering need metadata, never every response payload. */
