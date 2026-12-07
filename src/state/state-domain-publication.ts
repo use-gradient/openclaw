@@ -16,6 +16,7 @@ import {
   stageSqliteTransactionState,
   type SqliteCommittedPublication,
 } from "../infra/sqlite-post-commit.js";
+import { inSqliteStoreBackend } from "../infra/sqlite-store-thread.js";
 import { SQLITE_WORKER_MAX_MESSAGE_BYTES } from "../infra/sqlite-worker-contract.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 import { notifyListeners, registerListener } from "../shared/listeners.js";
@@ -180,6 +181,11 @@ export function createKeyedStateDomainPublication<T>(codec: {
       }
     }
     const next = publication(receiptFor(db, facts));
+    // ponytail: a store backend's own publication stayed in its worker isolate; the host
+    // installs these facts once, from the operation's commit receipt.
+    if (inSqliteStoreBackend()) {
+      next.installFacts = () => {};
+    }
     if (!stageSqliteCommittedPublication(db, next) && !db.isTransaction) {
       publishSqliteCommittedState(next);
     }
@@ -235,6 +241,16 @@ export function createKeyedStateDomainPublication<T>(codec: {
       owner: { identity: string | symbol; assertCurrent(): void; publishPending?: boolean },
       isFact = codec.isFact,
     ) {
+      if (inSqliteStoreBackend()) {
+        // ponytail: a backend's publication owner lived in its worker isolate; the host's
+        // owner for the same operation installs pending, committed and settled facts.
+        return {
+          committed(this: void, _value: unknown, publish?: () => void) {
+            publish?.();
+          },
+          finish(_confirmed: boolean, _rolledBack = false) {},
+        };
+      }
       const operationId = randomUUID();
       const superseded = new Set<string>();
       let installing = false;
