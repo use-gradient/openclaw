@@ -110,6 +110,7 @@ import {
   assertSupportedAgentSchemaVersion,
   readExistingAgentSchemaMeta,
 } from "./openclaw-agent-db-schema-helpers.js";
+import { refreshOpenClawAgentDatabaseSchema } from "./openclaw-agent-db-schema-refresh.js";
 import { ensureOpenClawAgentSchema } from "./openclaw-agent-db-schema.js";
 import { revalidateAgentDatabaseTerminalOpen } from "./openclaw-agent-db-terminal.js";
 import {
@@ -209,9 +210,12 @@ function* openOpenClawAgentDatabaseSteps(
   if (opened) {
     assertCurrent(opened);
     // Stores run on the Gateway thread: a prepared lease adopts the live handle that
-    // already holds this database's lease.
-    if (pending?.workerPrepared || preparedLease) {
-      adoptOpenClawAgentDatabaseSchema(opened, true, true);
+    // already holds this database's lease, revalidating it when its schema proof was revoked.
+    if (
+      (pending?.workerPrepared || preparedLease) &&
+      !adoptOpenClawAgentDatabaseSchema(opened, true, false)
+    ) {
+      refreshOpenClawAgentDatabaseSchema(opened, () => assertCurrent(opened));
     }
     return opened;
   }

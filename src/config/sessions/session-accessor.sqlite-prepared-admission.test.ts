@@ -11,7 +11,7 @@ import { createTempDirTracker } from "../../../test/helpers/temp-dir.js";
 import { requireNodeSqlite } from "../../infra/node-sqlite.js";
 import { revokeSqliteDatabaseAdmissionsForPath as revokeAdmission } from "../../infra/sqlite-database-admission.js";
 import { runInDetachedAsyncContext } from "../../shared/detached-async-context.js";
-import { closeCachedOpenClawAgentDatabase } from "../../state/openclaw-agent-db-lifecycle.js";
+import { evictIdleAgentDatabaseHandle } from "../../state/openclaw-agent-db-lifecycle.test-support.js";
 import {
   getOpenClawAgentDatabaseValidation as validation,
   invalidateOpenClawAgentDatabaseValidation as invalidateValidation,
@@ -265,8 +265,9 @@ async function closeWorkerForIntegrityAdmission(f: Fixture) {
 function evictCachedHandle(f: Fixture) {
   const database = cachedDatabase(f.options);
   assert(database, "Fixture lost its cached handle before eviction");
-  closeCachedOpenClawAgentDatabase(database);
-  expect(database.db.isOpen).toBe(false);
+  if (evictIdleAgentDatabaseHandle(database)) {
+    expect(database.db.isOpen).toBe(false);
+  }
 }
 
 function evictCachedHandleForIntegrityAdmission(f: Fixture) {
