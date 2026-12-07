@@ -38,7 +38,6 @@
   },
   "publishConfig": {
     "executableFiles": [
-      "dist/crabbox-wrapper.js",
       "dist/entry.js",
       "dist/index.js",
       "dist/mac-node-worker.js",

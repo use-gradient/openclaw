@@ -29,17 +29,6 @@ const PLAYWRIGHT_PACKAGE_INIT = `    packageRoot = import_path8.default.join(__d
     binPath = import_path8.default.join(packageRoot, "bin");`;
 const PLAYWRIGHT_BROWSER_REGISTRY_INIT =
   '    registry = new Registry(require(import_path19.default.join(packageRoot, "browsers.json")));';
-// Keep Browser and Playwright initialization behind the admitted Browser factory.
-const WORKER_BROWSER_RUNTIME_COMPOSITION = `export default {
-  async createAttachedBrowserToolRuntime(params) {
-    const { createAttachedBrowserToolRuntime } = await import("../../extensions/browser/runtime-api.js");
-    return createAttachedBrowserToolRuntime(params);
-  }
-};`;
-const WORKER_PLAYWRIGHT_RUNTIME = `import * as playwrightCore from "playwright-core";
-import { getUserAgent } from "playwright-core/lib/coreBundle";
-export function getPlaywrightCore() { return playwrightCore; }
-export function getPlaywrightUserAgent() { return getUserAgent(); }`;
 const UNDICI_REQUIRE_BOOTSTRAP = [
   'import { createRequire } from "node:module";',
   "const requireUndici = createRequire(import.meta.url);\n",
@@ -122,13 +111,7 @@ export function createWorkerDeployBuildPlugin(rootDir = process.cwd()) {
   const photonRuntimePath = fs.realpathSync(
     path.resolve(rootDir, "node_modules/@silvia-odwyer/photon-node/photon_rs.js"),
   );
-  const browserRuntimeBridgePath = fs.realpathSync(
-    path.resolve("src/worker/worker-deploy-browser-runtime.ts"),
-  );
   const facadeRuntimePath = fs.realpathSync(path.resolve("src/plugin-sdk/facade-runtime.ts"));
-  const playwrightRuntimePath = fs.realpathSync(
-    path.resolve("extensions/browser/src/browser/playwright-core.runtime.ts"),
-  );
   const undiciDispatcherOptionsPath = fs.realpathSync(
     path.resolve("src/infra/net/undici-dispatcher-options.ts"),
   );
@@ -221,11 +204,9 @@ export function createWorkerDeployBuildPlugin(rootDir = process.cwd()) {
         resolveFsSafeNativePath(rootDir),
         fsSafeWatchWorkerPath,
         sealedBootstrapPath,
-        browserRuntimeBridgePath,
         fsSafeWatchIoPath,
         fsSafeWindowsSecurityPath,
         facadeRuntimePath,
-        playwrightRuntimePath,
         photonRuntimePath,
         highlightRuntimePath,
         treeSitterRuntimePath,
@@ -270,24 +251,6 @@ export function createWorkerDeployBuildPlugin(rootDir = process.cwd()) {
             'configureFsSafeNative({ mode: process.platform === "darwin" ? "require" : "off" });',
           );
         }
-        if (resolvedId === browserRuntimeBridgePath) {
-          if (this.meta?.openclawStandaloneSource === true) {
-            const placeholder = `  async createAttachedBrowserToolRuntime() {
-    throw new Error("worker deploy Browser runtime was not composed by the build");
-  }`;
-            if (code.split(placeholder).length !== 2) {
-              this.error("Browser runtime placeholder changed; update the worker deploy transform");
-            }
-            return code.replace(
-              placeholder,
-              `  async createAttachedBrowserToolRuntime(params) {
-    const { createAttachedBrowserToolRuntime } = await import("../../extensions/browser/runtime-api.js");
-    return createAttachedBrowserToolRuntime(params);
-  }`,
-            );
-          }
-          return WORKER_BROWSER_RUNTIME_COMPOSITION;
-        }
         if (resolvedId === fsSafeWatchIoPath) {
           if (code.split(FS_SAFE_WATCH_WORKER).length !== 2) {
             this.error(
@@ -330,29 +293,6 @@ export function createWorkerDeployBuildPlugin(rootDir = process.cwd()) {
   }
 }`,
           );
-        }
-        if (resolvedId === playwrightRuntimePath) {
-          if (this.meta?.openclawStandaloneSource !== true) {
-            return WORKER_PLAYWRIGHT_RUNTIME;
-          }
-          // The source compiler needs the loader's opaque CommonJS types, not inferred named exports.
-          const replacements: readonly (readonly [string, string])[] = [
-            [
-              'import { createRequire } from "node:module";',
-              'import * as playwrightCore from "playwright-core";\nimport coreBundle from "playwright-core/lib/coreBundle";',
-            ],
-            ["const require = createRequire(import.meta.url);", ""],
-            ['require("playwright-core")', "playwrightCore"],
-            ['require("playwright-core/lib/coreBundle")', "coreBundle"],
-          ];
-          let transformed = code;
-          for (const [before, after] of replacements) {
-            if (transformed.split(before).length !== 2) {
-              this.error("Playwright loader changed; update the worker deploy transform");
-            }
-            transformed = transformed.replace(before, after);
-          }
-          return transformed;
         }
         if (resolvedId === photonRuntimePath) {
           if (!code.includes(PHOTON_WASM_INIT)) {

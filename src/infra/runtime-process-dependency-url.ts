@@ -1,10 +1,8 @@
-import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { isEmbeddedStandaloneModule, resolveStandaloneNpmCliPath } from "../../cli-invocation.mjs";
+import { resolveStandaloneNpmCliPath } from "../../cli-invocation.mjs";
 import { runtimeProcessDependencyEntrypoints } from "./runtime-process-dependency-manifest.ts";
-import { pluginRuntimeProcessManifest } from "./runtime-process-manifest.ts";
 
 /** Resolve dependency programs from the calling package, preserving its installed dependencies. */
 export function resolveRuntimeDependencyEntrypointUrl(
@@ -25,43 +23,3 @@ export function resolveRuntimeDependencyEntrypointUrl(
 }
 
 export { resolveRuntimeDependencyEntrypointUrlFromDirectory } from "../../runtime-process-bootstrap.generated.mjs";
-
-type PluginAssetEntrypointName = {
-  [
-    Name in keyof typeof pluginRuntimeProcessManifest
-  ]: (typeof pluginRuntimeProcessManifest)[Name] extends {
-    build: "static-asset";
-  }
-    ? Name
-    : never;
-}[keyof typeof pluginRuntimeProcessManifest];
-
-/** Copied plugin programs retain their source, bundled, and installed package layouts. */
-export function resolvePluginRuntimeProcessAssetUrl(
-  name: PluginAssetEntrypointName,
-  packageRoot: string,
-): URL {
-  const entry = pluginRuntimeProcessManifest[name];
-  const pluginSourceRoot = `extensions/${entry.plugin}`;
-  const candidates = [
-    path.join(
-      packageRoot,
-      path.posix.relative(
-        pluginSourceRoot,
-        path.posix.join(
-          path.posix.dirname(entry.ownerSource),
-          `${entry.sourceWorkerName}${entry.sourceExtension}`,
-        ),
-      ),
-    ),
-    path.join(packageRoot, path.posix.relative(pluginSourceRoot, entry.distWorkerPath)),
-    path.join(packageRoot, "dist", entry.package.distWorkerPath),
-  ];
-  const selected =
-    candidates.find((candidate) => isEmbeddedStandaloneModule(candidate)) ??
-    candidates.find((candidate) => fs.existsSync(candidate));
-  if (!selected) {
-    throw new Error(`[${entry.plugin}] launcher not found; searched ${candidates.join(", ")}`);
-  }
-  return pathToFileURL(selected);
-}

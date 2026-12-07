@@ -481,22 +481,11 @@ function withExternalPackageSubpaths(options: { neverBundle: string[] }) {
 
 const rootDependencyOptions = withExternalPackageSubpaths({
   neverBundle: [
-    "@anthropic-ai/vertex-sdk",
-    "@discordjs/voice",
-    "@larksuiteoapi/node-sdk",
-    "@matrix-org/matrix-sdk-crypto-nodejs",
     "@openclaw/ai",
     // Native loaders resolve optional platform packages from their package scopes.
     "@openclaw/fs-safe",
     "@openclaw/proc-safe",
-    "@slack/bolt",
-    "@slack/web-api",
     "@vitest/expect",
-    // LanceDB's serializer and plugin schemas must share Arrow's CJS type identity.
-    "apache-arrow",
-    "jimp",
-    "matrix-js-sdk",
-    "prism-media",
     // Extensions and external tool validation must share Format and Settings registries.
     "typebox",
     "typescript",
@@ -579,7 +568,6 @@ function buildCoreDistEntries(pluginIds: readonly string[]): Record<string, stri
     "gateway-prewarm": "src/gateway/server-start.ts",
     "infra/package-lifecycle": "src/infra/package-lifecycle.ts",
     "commands/doctor-update-schema-guard": "src/commands/doctor-update-schema-guard.ts",
-    "crabbox-wrapper": "scripts/crabbox-wrapper.mts",
     "docker-healthcheck": "src/docker-healthcheck.ts",
     // Ensure this module is bundled as an entry so legacy CLI shims can resolve its exports.
     "cli/daemon-cli": "src/cli/daemon-cli.ts",
@@ -629,12 +617,6 @@ function buildCoreDistEntries(pluginIds: readonly string[]): Record<string, stri
     "legacy-config-binding-repair.runtime":
       "src/commands/doctor/shared/legacy-config-binding-repair.runtime.ts",
     "infra/warning-filter": "src/infra/warning-filter.ts",
-    "telegram-ingress-worker.runtime": bundledPluginFile(
-      "telegram",
-      "src/telegram-ingress-worker.runtime.ts",
-    ),
-    "telegram/audit": bundledPluginFile("telegram", "src/audit.ts"),
-    "telegram/token": bundledPluginFile("telegram", "src/token.ts"),
     "plugins/build-smoke-entry": "src/plugins/build-smoke-entry.ts",
     "plugins/runtime/index": "src/plugins/runtime/index.ts",
     "mcp/plugin-tools-serve": "src/mcp/plugin-tools-serve.ts",
