@@ -22,39 +22,19 @@ type AgentDatabaseExecutionCloseState = {
 
 /** Keep the native receipt and both cleanup modes with the same retirement owner. */
 export function createAgentDatabaseExecutionCloser(
-  capture: () => AgentDatabaseExecutionCloseState & {
-    sharedBorrow: { release(): void; releaseAsync(): Promise<void> } | undefined;
-  },
+  capture: () => AgentDatabaseExecutionCloseState,
 ) {
   let receipt: SqliteWorkerCloseReceipt | undefined;
+  const close = () => {
+    const state = capture();
+    receipt = undefined;
+    receipt = closeAgentDatabaseExecution(state);
+  };
   return {
     [SQLITE_WORKER_CLOSE_RECEIPT]: () => receipt,
-    closeAfterFailedOpen() {
-      const { sharedBorrow, ...state } = capture();
-      receipt = undefined;
-      receipt = closeAgentDatabaseExecution({
-        ...state,
-        releaseSharedBorrow: () => sharedBorrow?.release(),
-      });
-    },
+    closeAfterFailedOpen: close,
     async close() {
-      const { sharedBorrow, ...state } = capture();
-      receipt = undefined;
-      const errors: unknown[] = [];
-      try {
-        receipt = closeAgentDatabaseExecution({
-          ...state,
-          releaseSharedBorrow: () => {},
-        });
-      } catch (error) {
-        errors.push(error);
-      }
-      try {
-        await sharedBorrow?.releaseAsync();
-      } catch (error) {
-        errors.push(error);
-      }
-      throwSqliteLifecycleErrors(errors, "Agent database cleanup failed");
+      close();
     },
   };
 }
@@ -64,12 +44,9 @@ function closeAgentDatabaseExecution({
   releasePreparations,
   closeDomain,
   releaseBorrow,
-  releaseSharedBorrow,
-}: AgentDatabaseExecutionCloseState & {
-  releaseSharedBorrow: () => void;
-}): SqliteWorkerCloseReceipt | undefined {
+}: AgentDatabaseExecutionCloseState): SqliteWorkerCloseReceipt | undefined {
   const errors = collectSynchronousErrors(
-    [...releasePreparations, closeDomain, () => releaseBorrow?.(), releaseSharedBorrow],
+    [...releasePreparations, closeDomain, () => releaseBorrow?.()],
     (cleanup) => cleanup(),
   );
   throwSqliteLifecycleErrors(errors, "Agent database cleanup failed");

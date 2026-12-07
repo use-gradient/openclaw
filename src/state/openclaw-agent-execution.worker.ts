@@ -82,10 +82,7 @@ import {
 } from "./openclaw-agent-execution-preparation.js";
 import { prepareAgentTranscript } from "./openclaw-agent-execution-transcript.worker.js";
 import type { AgentWorkerOperationContext } from "./openclaw-agent-operation-context.js";
-import {
-  requireOpenClawStateDatabaseIdentity,
-  retainOpenClawStateDatabase,
-} from "./openclaw-state-db-cache.js";
+import { requireOpenClawStateDatabaseIdentity } from "./openclaw-state-db-cache.js";
 import {
   openOpenClawStateDatabase,
   runOpenClawStateWriteTransaction,
@@ -177,7 +174,6 @@ function openAgentDatabaseBackend(
   };
   let database: OpenClawAgentDatabase | undefined;
   let shared: ReturnType<typeof openOpenClawStateDatabase> | undefined;
-  let sharedBorrow: ReturnType<typeof retainOpenClawStateDatabase> | undefined;
   let releaseBorrow: (() => void) | undefined;
   let identity: AgentDatabaseFileExecutionIdentity | undefined;
   let openingFailure: { error: unknown } | undefined;
@@ -530,7 +526,6 @@ function openAgentDatabaseBackend(
         releasePreparations: maintenance.getPreparationReleases(),
         closeDomain: () => domain.close(),
         releaseBorrow,
-        sharedBorrow,
       };
     }),
     prepare(command) {
