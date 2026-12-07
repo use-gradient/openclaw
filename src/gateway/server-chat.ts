@@ -1,6 +1,5 @@
 // Gateway chat runtime projects agent events into chat/session subscriber
 // streams, lifecycle persistence, and live UI updates.
-import { performance } from "node:perf_hooks";
 import { readStringValue } from "@openclaw/normalization-core/string-coerce";
 import { GATEWAY_CLIENT_CAPS } from "../../packages/gateway-protocol/src/client-info.js";
 import {
@@ -64,7 +63,6 @@ import {
 } from "./server-chat-live-text.js";
 import { isChatAbortMarkerCurrent } from "./server-chat-state.js";
 import type {
-  ChatRunEntry,
   ChatRunState,
   SessionEventSubscriberRegistry,
   SessionMessageSubscriberRegistry,
@@ -72,7 +70,6 @@ import type {
 import { createAgentToolEventDelivery } from "./server-chat-tool-delivery.js";
 import type { ToolEventRecipientRegistry } from "./server-chat-tool-recipients.js";
 import { createChatTranscriptPublication } from "./server-chat-transcript-publication.js";
-import { roundedChatSendTimingMs } from "./server-methods/chat-server-timing.js";
 import { persistGatewaySessionLifecycleEvent } from "./session-lifecycle-state.js";
 import { tryResolveSessionCompatibilityOwnerAgentId } from "./session-request-agent.js";
 import type { SessionRowProjection } from "./session-row-projection.js";
@@ -209,7 +206,6 @@ type ChatDelivery = {
   sourceRunId: string;
   seq: number;
   controlUiVisible?: boolean;
-  firstAssistantTimingEntry?: ChatRunEntry;
 };
 
 export function createAgentEventHandler({
@@ -317,33 +313,6 @@ export function createAgentEventHandler({
       ? resolveSessionSubscriptionKeys(sessionKey, deliveryAgentId, compatibilityOwnerAgentId)
       : [];
   };
-  const emitFirstAssistantChatSendTiming = (chatLink: ChatRunEntry | undefined) => {
-    const timing = chatLink?.chatSendTiming;
-    if (!timing || timing.firstAssistantEventSent) {
-      return;
-    }
-    timing.firstAssistantEventSent = true;
-    const nowMs = performance.now();
-    broadcastToConnIds(
-      "chat.send_timing",
-      {
-        phase: "first-assistant-event",
-        runId: chatLink.clientRunId,
-        sessionKey: chatLink.sessionKey,
-        ...(chatLink.agentId ? { agentId: chatLink.agentId } : {}),
-        ackToPhaseMs: roundedChatSendTimingMs(nowMs - timing.ackedAtMs),
-        receivedToPhaseMs: roundedChatSendTimingMs(nowMs - timing.receivedAtMs),
-        ...(timing.dispatchStartedAtMs !== undefined
-          ? {
-              dispatchStartedToPhaseMs: roundedChatSendTimingMs(nowMs - timing.dispatchStartedAtMs),
-            }
-          : {}),
-      },
-      new Set([timing.connId]),
-      { dropIfSlow: true },
-    );
-  };
-
   const finalizeLifecycleEvent = (
     evt: AgentEventRuntimePayload,
     opts?: TerminalLifecycleOptions,
@@ -439,7 +408,6 @@ export function createAgentEventHandler({
             seq: evt.seq,
             agentId: terminalAgentId,
             controlUiVisible: isControlUiVisible,
-            firstAssistantTimingEntry: finished,
           };
           const terminalError = terminalOutcome.error ?? evt.data?.error;
           const terminalStopReason = terminalOutcome.stopReason;
@@ -513,9 +481,6 @@ export function createAgentEventHandler({
                 ...(terminalState === "done" && terminalYielded ? { yielded: true as const } : {}),
                 message,
               };
-              if (payload.message) {
-                emitFirstAssistantChatSendTiming(terminalDelivery.firstAssistantTimingEntry);
-              }
               sendLivePayload("chat", terminalSessionKey, payload, terminalDelivery);
               return;
             }
@@ -680,9 +645,6 @@ export function createAgentEventHandler({
         canvasBlocks ?? [],
       ),
     };
-    emitFirstAssistantChatSendTiming(
-      delivery.firstAssistantTimingEntry ?? chatRunState.registry.peek(sourceRunId),
-    );
     sendLivePayload("chat", sessionKey, payload, {
       agentId,
       controlUiVisible: delivery.controlUiVisible ?? true,

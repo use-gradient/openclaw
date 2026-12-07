@@ -76,8 +76,6 @@ it.each([
   ["memory.search", { version: 2, query: "x", sources: "memory" }],
   ["memory.search", { version: 2, query: "x", sources: ["unknown"] }],
   ["memory.search", { version: 2, query: "x", sources: [] }],
-  ["memory.get", { reference: { id: "claim:42" } }],
-  ["memory.get", { reference, from: -1 }],
 ])("rejects invalid %s input before provider admission", async (method, params) => {
   expectRpcError(await invoke(method, params), { code: "INVALID_REQUEST" });
   expect(mocks.acquire).not.toHaveBeenCalled();
@@ -88,7 +86,11 @@ it.each([
   ["an agent run without operator authority", "synthetic"],
 ] as const)("refuses %s before provider admission", async (_name, caller) => {
   mocks.capture.mockResolvedValueOnce(undefined);
-  const denied = await invoke("memory.status", {}, caller === null ? null : syntheticClient());
+  const denied = await invoke(
+    "memory.search",
+    { version: 2, query: "record" },
+    caller === null ? null : syntheticClient(),
+  );
   expect(mocks.acquire).not.toHaveBeenCalled();
   expectRpcError(denied, { code: "UNAVAILABLE" });
 });

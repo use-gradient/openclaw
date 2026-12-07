@@ -242,17 +242,12 @@ function chatPayload() {
   return { sessionKey: "agent:main:main", message: "secret" };
 }
 
-function chatSideResultPayload() {
-  return { sessionKey: "agent:main:main", text: "tool output" };
-}
-
 function broadcastChatClassEvents(
   broadcast: ReturnType<typeof createGatewayBroadcaster>["broadcast"],
 ) {
   broadcast("chat", chatPayload());
   broadcast("agent", { type: "status", sessionKey: "agent:main:main" });
-  broadcast("chat.send_timing", { phase: "dispatch-started", runId: "run-1" });
-  broadcast("chat.side_result", chatSideResultPayload());
+  broadcast("chat.metadata.changed", {});
 }
 
 describe("gateway broadcaster", () => {
@@ -469,10 +464,10 @@ describe("gateway broadcaster", () => {
 
     expect(pairingSocket.send).not.toHaveBeenCalled();
     expect(nodeSocket.send).not.toHaveBeenCalled();
-    expect(readSocket.send).toHaveBeenCalledTimes(4);
-    expect(writeSocket.send).toHaveBeenCalledTimes(4);
-    expect(adminSocket.send).toHaveBeenCalledTimes(4);
-    const expectedEvents = ["chat", "agent", "chat.send_timing", "chat.side_result"];
+    expect(readSocket.send).toHaveBeenCalledTimes(3);
+    expect(writeSocket.send).toHaveBeenCalledTimes(3);
+    expect(adminSocket.send).toHaveBeenCalledTimes(3);
+    const expectedEvents = ["chat", "agent", "chat.metadata.changed"];
     expectSentEvents(readSocket, expectedEvents);
     expectSentEvents(writeSocket, expectedEvents);
     expectSentEvents(adminSocket, expectedEvents);
@@ -563,7 +558,6 @@ describe("gateway broadcaster", () => {
     broadcast("cron", { jobId: "job-1" });
     broadcast("talk.mode", { enabled: true });
     broadcast("voicewake.changed", { triggers: ["hello"] });
-    broadcast("voicewake.routing.changed", { config: { routes: [] } });
     broadcast("heartbeat", { ts: 1 });
     broadcast("presence", { presence: [] });
     broadcast("health", { ok: true });
@@ -583,7 +577,6 @@ describe("gateway broadcaster", () => {
     expectSentEvents(readSocket, [
       "cron",
       "voicewake.changed",
-      "voicewake.routing.changed",
       "heartbeat",
       "presence",
       "health",
@@ -596,7 +589,6 @@ describe("gateway broadcaster", () => {
       "cron",
       "talk.mode",
       "voicewake.changed",
-      "voicewake.routing.changed",
       "heartbeat",
       "presence",
       "health",
@@ -626,7 +618,7 @@ describe("gateway broadcaster", () => {
     broadcast("presence", { presence: [] });
     broadcastToConnIds("presence", { presence: [] }, new Set(["c-pairing", "c-read"]));
     broadcast("heartbeat", { ts: 1 });
-    broadcast("chat.side_result", chatSideResultPayload());
+    broadcast("session.tool", { sessionKey: "agent:main:main" });
     broadcast("tick", { ts: 2 });
     broadcast("shutdown", { reason: "restart" });
 
@@ -639,7 +631,7 @@ describe("gateway broadcaster", () => {
       ["presence", 2],
       ["presence", 3],
       ["heartbeat", 4],
-      ["chat.side_result", 5],
+      ["session.tool", 5],
       ["tick", 6],
       ["shutdown", 7],
     ]);

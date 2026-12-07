@@ -81,7 +81,7 @@ beforeEach(() => {
 afterEach(resetPluginRuntimeStateForTest);
 
 describe("memory provider reads through Gateway dispatch", () => {
-  it("serves v2 search, get, and status to a token-authenticated operator.read client", async () => {
+  it("serves v2 search to a token-authenticated operator.read client", async () => {
     const client = cliClient();
     const search = await call("memory.search", { ...searchParams, sources: ["memory"] }, client);
     expect(provider.search).toHaveBeenCalledExactlyOnceWith({
@@ -92,17 +92,7 @@ describe("memory provider reads through Gateway dispatch", () => {
       sources: ["memory"],
     });
     expectRpcResult(search, { version: 2, agentId: "main", providerId: "records", ...searchPage });
-    const get = await call("memory.get", { reference, from: 2, lines: 10 }, client);
-    expect(provider.get).toHaveBeenCalledWith({ reference, from: 2, lines: 10 });
-    expectRpcResult(get, expect.objectContaining({ status: "ok", reference, text: "Record body" }));
-    const status = await call("memory.status", {}, client);
-    expectRpcResult(status, {
-      version: 2,
-      agentId: "main",
-      providerId: "records",
-      status: "ready",
-    });
-    expect(provider.close).toHaveBeenCalledTimes(3);
+    expect(provider.close).toHaveBeenCalledTimes(1);
     expect(open.mock.calls[0]?.[0].context.authority).toEqual({
       kind: "operator",
       scopes: ["operator.read"],
@@ -113,9 +103,7 @@ describe("memory provider reads through Gateway dispatch", () => {
   it("requires an administrator for content reads on a shared Gateway", async () => {
     sharedGateway = true;
     await expectDenied("memory.search", searchParams, "requires an administrator");
-    await expectDenied("memory.get", { reference }, "requires an administrator");
     expect(open).not.toHaveBeenCalled();
-    expectRpcResult(await call("memory.status", {}), expect.objectContaining({ status: "ready" }));
     const admin = await call("memory.search", searchParams, cliClient(["operator.admin"]));
     expectRpcResult(admin, expect.objectContaining({ agentId: "main" }));
   });
@@ -123,12 +111,12 @@ describe("memory provider reads through Gateway dispatch", () => {
   it.each([
     { method: "memory.search", client: () => cliClient([]), message: "operator.read" },
     {
-      method: "memory.status",
+      method: "memory.search",
       client: () => ({ ...cliClient(), internal: { syntheticClient: true } }) as Client,
       message: "operator authority",
     },
   ])("refuses $method without $message", async ({ method, client, message }) => {
-    expectRpcError(await call(method, method === "memory.search" ? searchParams : {}, client()), {
+    expectRpcError(await call(method, searchParams, client()), {
       message: expect.stringContaining(message),
     });
     expect(open).not.toHaveBeenCalled();

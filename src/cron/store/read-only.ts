@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { inspectCronRowsForDoctor } from "../../commands/doctor/cron/store-inventory.js";
 import {
@@ -12,7 +11,6 @@ import { isArtifactPreservingStateRead } from "../../state/openclaw-state-db-rea
 import { tableExists } from "../../state/openclaw-state-db-schema-helpers.js";
 import { resolveOpenClawStateSqlitePath } from "../../state/openclaw-state-db.paths.js";
 import { captureOpenClawStateWorkerContext } from "../../state/openclaw-state-worker-context.js";
-import { cronRunRecordToRunLogEntry } from "../run-history-detail.js";
 import { loadCronStoreFromDatabase } from "./load.kernel.js";
 import { resolveCronStoreKeyAsync } from "./paths.js";
 import {
@@ -22,14 +20,6 @@ import {
 } from "./run-history-read.js";
 import type { CronRunRecord } from "./run-history.types.js";
 import type { LoadedCronStore } from "./types.js";
-
-export type CronRunHistorySelector = { runId?: string; runAtMs?: number };
-export type CronRunHistoryBinding = {
-  binding: string;
-  sessionKey: string;
-  sessionId: string;
-  agentId?: string;
-};
 
 /**
  * Doctor and backup reads must not leave WAL/SHM files beside a stopped Gateway's database.
@@ -151,72 +141,3 @@ export async function readCronRunHistoryRecords(
   );
 }
 
-export async function readCronRunHistoryBinding(
-  storeKey: string,
-  jobId: string,
-  transcript: CronRunHistorySelector,
-): Promise<CronRunHistoryBinding | undefined> {
-  return await readCronStateDatabase(
-    process.env,
-    (db) =>
-      selectTranscriptBinding(
-        readCronRunHistoryCandidatesInDatabase(db, storeKey, jobId).records,
-        storeKey,
-        transcript,
-      ),
-    { schema: true },
-  );
-}
-
-function selectTranscriptBinding(
-  records: CronRunRecord[],
-  storeKey: string,
-  selector: CronRunHistorySelector,
-): CronRunHistoryBinding | undefined {
-  let selected:
-    | { record: CronRunRecord; entry: NonNullable<ReturnType<typeof cronRunRecordToRunLogEntry>> }
-    | undefined;
-  for (const record of records) {
-    const entry = cronRunRecordToRunLogEntry(record);
-    if (
-      !entry ||
-      (selector.runId && entry.runId !== selector.runId) ||
-      (selector.runAtMs !== undefined && entry.runAtMs !== selector.runAtMs)
-    ) {
-      continue;
-    }
-    // A matching row without transcript identity still makes the selector ambiguous.
-    if (selected) {
-      return undefined;
-    }
-    selected = { record, entry };
-  }
-  if (!selected) {
-    return undefined;
-  }
-  const { record, entry } = selected;
-  if (!entry.sessionKey || !entry.sessionId) {
-    return undefined;
-  }
-  return {
-    // Keep cursor identity bytes stable, including both internal and public run IDs.
-    binding: createHash("sha256")
-      .update(
-        JSON.stringify([
-          storeKey,
-          record.id,
-          record.runId,
-          entry.jobId,
-          entry.runId,
-          entry.runAtMs,
-          entry.sessionKey,
-          entry.sessionId,
-          record.agentId,
-        ]),
-      )
-      .digest("base64url"),
-    sessionKey: entry.sessionKey,
-    sessionId: entry.sessionId,
-    agentId: record.agentId,
-  };
-}

@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import {
   clearRuntimeConfigSnapshot,
   setRuntimeConfigSnapshot,
@@ -11,13 +11,8 @@ import {
   upsertSessionEntryCore,
 } from "../../config/sessions/session-accessor.js";
 import { memorySessionActorOwners } from "../../config/sessions/session-actor-memory-owner.js";
-import * as projectClone from "../../projects/project-clone.js";
 import { ensureProfileForEmail } from "../../state/user-profiles.js";
-import {
-  clonedProject,
-  expectCheckoutInUse,
-  projectConfig,
-} from "./projects-shard.test-support.js";
+import { projectConfig } from "./projects-shard.test-support.js";
 import {
   invokeProjectMethod,
   listRegistryRecords,
@@ -37,25 +32,6 @@ function putSession(
   );
 }
 
-function observeSecondRemovalCheck(afterCheck: () => Promise<unknown>) {
-  const remove = projectClone.removeClonedProjectCheckout;
-  let checks = 0;
-  return vi
-    .spyOn(projectClone, "removeClonedProjectCheckout")
-    .mockImplementation((selected, check, options) =>
-      remove(
-        selected,
-        async () => {
-          await check();
-          if (++checks === 2) {
-            await afterCheck();
-          }
-        },
-        options,
-      ),
-    );
-}
-
 beforeEach(() => {
   listRegistryRecords.mockClear();
   resolveRepositoryIdentity.mockClear();
@@ -65,53 +41,6 @@ afterEach(() => {
   clearRuntimeConfigSnapshot();
   memorySessionActorOwners.reset();
 });
-
-test.each(["durable", "memory", "memory-after-check", "other-existing", "other-after-check"])(
-  "projects.remove preserves a checkout referenced by a %s session",
-  async (mode) => {
-    return withProjectState(async (state) => {
-      const { repo, project } = await clonedProject(state, "session-project", "Session project");
-      const cfg = projectConfig(state.workspaceDir);
-      setRuntimeConfigSnapshot(cfg);
-      const otherAgent = mode.startsWith("other-");
-      const afterCheck = mode.endsWith("after-check");
-      const sessionKey =
-        mode === "durable"
-          ? "agent:main:project-session"
-          : "agent:main:dashboard:incognito-project-session";
-      const referenceKey = otherAgent
-        ? "agent:other:dashboard:incognito-reference"
-        : afterCheck
-          ? `${sessionKey}-new`
-          : sessionKey;
-      await putSession(
-        state,
-        sessionKey,
-        {
-          ...(!otherAgent && !afterCheck && { spawnedCwd: repo }),
-          incognito: mode === "durable" ? undefined : true,
-        },
-        "main",
-      );
-      const addReference = () =>
-        putSession(
-          state,
-          referenceKey,
-          { spawnedCwd: repo, updatedAt: 2 },
-          otherAgent ? "other" : "main",
-        );
-      if (otherAgent && !afterCheck) {
-        await addReference();
-      }
-      using _ = observeSecondRemovalCheck(async () => {
-        if (afterCheck) {
-          await addReference();
-        }
-      });
-      await expectCheckoutInUse(repo, project.id, cfg, referenceKey);
-    });
-  },
-);
 
 test.each(["unchanged", "unrelated visibility", "contributing visibility"])(
   "projects.list checks contributing unbound memory recents after %s",

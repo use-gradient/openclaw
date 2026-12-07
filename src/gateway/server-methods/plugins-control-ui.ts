@@ -5,11 +5,9 @@ import {
   validatePluginsControlUiListParams,
   validatePluginsControlUiReloadParams,
   validatePluginsControlUiReportParams,
-  validatePluginsControlUiStatusParams,
 } from "../../../packages/gateway-protocol/src/index.js";
 import {
   listControlUiPluginCatalog,
-  listControlUiPluginActivations,
   reportControlUiPluginActivation,
   reloadControlUiPluginCatalog,
 } from "../control-ui-plugin-assets.js";
@@ -47,32 +45,6 @@ export const pluginsControlUiHandlers: GatewayRequestHandlers = {
         return;
       }
       respond(true, { ok: true });
-    },
-  ),
-  "plugins.controlUi.status": defineValidatedGatewayHandler(
-    "plugins.controlUi.status",
-    validatePluginsControlUiStatusParams,
-    ({ params, respond, context }) => {
-      const clients: Array<{
-        connId: string;
-        activations: ReturnType<typeof listControlUiPluginActivations>;
-      }> = [];
-      context.getClientConnIds?.((client) => {
-        if (client.connId && isControlUiClient(client.connect.client)) {
-          clients.push({
-            connId: client.connId,
-            activations: listControlUiPluginActivations(client, params.pluginId),
-          });
-        }
-        return false;
-      });
-      if (clients.length > 128) {
-        respondError(respond, ErrorCodes.UNAVAILABLE, "Too many connected Control UI clients");
-        return;
-      }
-      respond(true, {
-        clients: clients.toSorted((left, right) => left.connId.localeCompare(right.connId)),
-      });
     },
   ),
   // In-flight catalogs may finish with their selected record; asset reads recheck authority.

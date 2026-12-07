@@ -4,7 +4,6 @@ import {
   resolveCurrentPairedDeviceNodeBinding,
 } from "../infra/device-pairing-node-state.js";
 import { recordPairedNodeHostStats } from "../infra/device-pairing-node.js";
-import type { VoiceWakeRoutingConfig } from "../infra/voicewake-routing.js";
 import { getOrCreateWeakOwnerMap } from "../shared/weak-owner-map.js";
 import { GATEWAY_EVENT_NODE_RUNNER_INVENTORY_CHANGED } from "./events.js";
 import { isLiveTextAppend } from "./live-text-continuity.js";
@@ -484,10 +483,6 @@ export function createGatewayNodeSessionRuntime(params: {
     params.broadcast("voicewake.changed", { triggers }, { dropIfSlow: true });
     sendVoiceWakeEventToCurrentNodes("voicewake.changed", { triggers });
   };
-  const broadcastVoiceWakeRoutingChanged = (config: VoiceWakeRoutingConfig) => {
-    params.broadcast("voicewake.routing.changed", { config }, { dropIfSlow: true });
-    sendVoiceWakeEventToCurrentNodes("voicewake.routing.changed", { config });
-  };
   // Talk node detection accepts either the explicit talk capability or talk.*
   // commands so older and newer node clients both enable talk routing.
   const hasTalkNodeConnected = async () => {
@@ -513,7 +508,6 @@ export function createGatewayNodeSessionRuntime(params: {
     nodeUnsubscribe,
     nodeUnsubscribeAll: unsubscribeAll,
     broadcastVoiceWakeChanged,
-    broadcastVoiceWakeRoutingChanged,
     hasTalkNodeConnected,
   };
 }

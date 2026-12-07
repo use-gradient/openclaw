@@ -3,50 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ExecutionDecisionCursorError } from "../../audit/execution-decision-receipts.js";
 import { auditHandlers } from "./audit.js";
 
-const { inspectExecutionIdentityRun, listAuditEvents } = vi.hoisted(() => ({
+const { inspectExecutionIdentityRun } = vi.hoisted(() => ({
   inspectExecutionIdentityRun: vi.fn(),
-  listAuditEvents: vi.fn(),
 }));
 
-vi.mock("../../audit/audit-event-store.js", () => ({ listAuditEvents }));
 vi.mock("../../audit/execution-identity-context.js", () => ({ inspectExecutionIdentityRun }));
 
-const accountRef = `hmac-sha256:v1:${"a".repeat(32)}:${"b".repeat(64)}`;
-const eventMetadata = { schemaVersion: 1, redaction: "metadata_only" };
-const runEvent = {
-  ...eventMetadata,
-  eventId: "event-1",
-  sequence: 10,
-  sourceSequence: 2,
-  occurredAt: 100,
-  kind: "agent_run",
-  action: "agent.run.finished",
-  status: "succeeded",
-  agentId: "main",
-  runId: "run-1",
-};
-const messageMetadata = {
-  ...eventMetadata,
-  kind: "message",
-  status: "succeeded",
-  channel: "telegram",
-  conversationKind: "direct",
-};
-const messageEvent = {
-  ...messageMetadata,
-  eventId: "event-message-1",
-  sequence: 11,
-  sourceSequence: 3,
-  occurredAt: 101,
-  action: "message.outbound.finished",
-  direction: "outbound",
-  outcome: "sent",
-  deliveryKind: "text",
-  durationMs: 12,
-  resultCount: 1,
-  accountRef,
-  targetRef: accountRef,
-};
 const unknownIdentity = {
   state: "unknown",
   reasonCode: "run_not_found",
@@ -74,10 +36,7 @@ function expectInvalid(respond: ReturnType<typeof vi.fn>, message?: unknown) {
   );
 }
 
-async function runAuditHandler(
-  method: "audit.activity.list" | "audit.list" | "audit.run.inspect",
-  params: object,
-) {
+async function runAuditHandler(method: "audit.run.inspect", params: object) {
   const respond = vi.fn();
   await expectDefined(auditHandlers[method], "audit handler")({ params, respond } as never);
   return respond;
@@ -90,113 +49,8 @@ async function expectInspection(params: object, selected: object = params) {
 
 describe("audit gateway methods", () => {
   beforeEach(() => {
-    listAuditEvents.mockReset().mockReturnValue({
-      events: [{ ...runEvent, actorType: "agent", actorId: "main" }],
-      nextCursor: 10,
-    });
     inspectExecutionIdentityRun.mockReset().mockReturnValue(unknownInspection);
   });
-
-  it("preserves the exact shipped audit.list request and result shape", async () => {
-    const respond = await runAuditHandler("audit.list", {
-      agentId: " main ",
-      kind: "agent_run",
-      sessionKey: " agent:main:main ",
-      runId: " run-1 ",
-      after: 50,
-      before: 150,
-      limit: 25,
-      cursor: " 11 ",
-    });
-
-    expect(listAuditEvents).toHaveBeenCalledWith({
-      limit: 25,
-      cursor: 11,
-      filters: {
-        agentId: "main",
-        kind: "agent_run",
-        sessionKey: "agent:main:main",
-        runId: "run-1",
-        after: 50,
-        before: 150,
-      },
-    });
-    const { schemaVersion: _schemaVersion, ...legacyEvent } = runEvent;
-    expect(respond).toHaveBeenCalledWith(true, {
-      events: [{ ...legacyEvent, actor: { type: "agent", id: "main" } }],
-      nextCursor: "10",
-    });
-  });
-
-  it("keeps message filters invalid on the shipped audit.list method", async () => {
-    const respond = await runAuditHandler("audit.list", { kind: "message" });
-
-    expectInvalid(respond);
-    expect(listAuditEvents).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    { event: messageEvent, actor: { type: "system", id: "gateway" }, channel: "telegram" },
-    {
-      event: {
-        ...messageMetadata,
-        eventId: "event-message-2",
-        sequence: 12,
-        sourceSequence: 4,
-        occurredAt: 102,
-        action: "message.inbound.processed",
-        direction: "inbound",
-        outcome: "completed",
-      },
-      actor: { type: "channel_sender", id: accountRef },
-    },
-  ])(
-    "projects versioned $event.direction activity with its validated actor",
-    async ({ event, actor, channel }) => {
-      listAuditEvents.mockReturnValue({
-        events: [{ ...event, actorType: actor.type, actorId: actor.id }],
-      });
-      const filters = {
-        kind: "message",
-        direction: event.direction,
-        ...(channel ? { channel } : {}),
-      };
-      const respond = await runAuditHandler("audit.activity.list", filters);
-      expect(listAuditEvents).toHaveBeenCalledWith({
-        limit: 100,
-        filters: { includeMessages: true, ...filters },
-      });
-      const projected = { eventType: `${event.direction}_message`, actor };
-      expect(respond).toHaveBeenCalledWith(true, {
-        events: [channel ? { ...event, ...projected } : expect.objectContaining(projected)],
-      });
-    },
-  );
-
-  it.each([
-    { kind: "agent_run", direction: "inbound" },
-    { kind: "agent_run", channel: "telegram" },
-    { kind: "message", sessionKey: "agent:main:main" },
-    { sessionKey: "agent:main:main", direction: "inbound" },
-    { sessionKey: "agent:main:main", channel: "telegram" },
-  ])(
-    "rejects impossible activity filters before storage: $kind $direction $channel",
-    async (params) => {
-      const respond = await runAuditHandler("audit.activity.list", params);
-
-      expectInvalid(respond, expect.stringContaining("invalid audit.activity.list filters"));
-      expect(listAuditEvents).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each(["audit.list", "audit.activity.list"] as const)(
-    "rejects malformed cursors and inverted ranges for %s",
-    async (method) => {
-      expectInvalid(await runAuditHandler(method, { cursor: "bad" }));
-      expectInvalid(await runAuditHandler(method, { after: 2, before: 1 }));
-      expect(listAuditEvents).not.toHaveBeenCalled();
-    },
-  );
 
   it("projects bounded run discovery and exact execution selection", async () => {
     const page = {

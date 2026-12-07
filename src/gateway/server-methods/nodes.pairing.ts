@@ -6,14 +6,12 @@ import {
   validateNodePairListParams,
   validateNodePairRejectParams,
   validateNodePairRemoveParams,
-  validateNodeRenameParams,
 } from "../../../packages/gateway-protocol/src/index.js";
 import {
   approveNodePairing,
   getPendingNodePairing,
   listNodePairing,
   rejectNodePairing,
-  renamePairedNode,
 } from "../../infra/device-pairing-node.js";
 import {
   getPairedDevice,
@@ -42,7 +40,7 @@ import { assertValidParams } from "./validation.js";
 function emitNodePairingDeniedSecurityEvent(params: {
   authz: DeviceManagementAuthz;
   nodeId: string;
-  controlId: "node.pair.approve" | "node.pair.reject" | "node.rename";
+  controlId: "node.pair.approve" | "node.pair.reject";
 }): void {
   emitDeviceManagementSecurityEvent({
     action: "device.pairing.denied",
@@ -334,38 +332,6 @@ export const nodePairingHandlers: GatewayRequestHandlers = {
           });
         });
       }
-    });
-  },
-  "node.rename": async ({ params, respond, context, client }) => {
-    if (!assertValidParams(params, validateNodeRenameParams, "node.rename", respond)) {
-      return;
-    }
-    const { nodeId, displayName } = params;
-    await respondUnavailableOnThrow(respond, async () => {
-      const authz = resolveDeviceManagementAuthz(client, nodeId);
-      if (deniesCrossDeviceManagement(authz)) {
-        context.logGateway.warn(
-          `node rename denied node=${authz.normalizedTargetDeviceId} reason=device-ownership-mismatch`,
-        );
-        emitNodePairingDeniedSecurityEvent({
-          authz,
-          nodeId: authz.normalizedTargetDeviceId,
-          controlId: "node.rename",
-        });
-        respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "node rename denied"));
-        return;
-      }
-      const trimmed = displayName.trim();
-      if (!trimmed) {
-        respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "displayName required"));
-        return;
-      }
-      const updated = await renamePairedNode(nodeId, trimmed);
-      if (!updated) {
-        respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "unknown nodeId"));
-        return;
-      }
-      respond(true, { nodeId: updated.nodeId, displayName: updated.displayName }, undefined);
     });
   },
 };

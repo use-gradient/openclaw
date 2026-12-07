@@ -15,19 +15,10 @@ import {
   type ChatRunToolRecipientState,
 } from "./server-chat-tool-recipients.js";
 
-export type ChatRunTiming = {
-  ackedAtMs: number;
-  connId: string;
-  dispatchStartedAtMs?: number;
-  firstAssistantEventSent?: boolean;
-  receivedAtMs: number;
-};
-
 export type ChatRunRegistration = {
   sessionKey: string;
   agentId?: string;
   clientRunId: string;
-  chatSendTiming?: ChatRunTiming;
 };
 
 export type ChatRunEntry = ChatRunRegistration & {

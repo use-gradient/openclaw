@@ -127,7 +127,6 @@ export function makeContextParams(
       wizardRunner: vi.fn(async () => undefined),
       channelWizardRunner: vi.fn(async () => undefined),
       broadcastVoiceWakeChanged: vi.fn(),
-      broadcastVoiceWakeRoutingChanged: vi.fn(),
       kernel: {
         applyPluginLifecycleChange: vi.fn(async () => ({
           operationId: "fixture",

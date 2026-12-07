@@ -7,9 +7,12 @@ import {
   createDeferred,
   withinTest,
 } from "../../../test/helpers/promise.js";
+import { clearRuntimeAuthProfileStoreSnapshots } from "../../agents/auth-profiles/runtime-snapshots.js";
 import * as preparedModelCatalog from "../../agents/prepared-model-catalog.js";
+import { getRuntimeConfig } from "../../config/config.js";
 import * as tmpDirOwner from "../../infra/tmp-openclaw-dir.js";
 import { createSuiteTempRootTracker } from "../../test-helpers/temp-dir.js";
+import { refreshModelAuthStateAfterMutation } from "../model-auth-refresh.js";
 import { waitForCatalogPublication } from "./models-auth-catalog.test-support.js";
 import {
   catalogAgents,
@@ -22,6 +25,12 @@ import {
   serveModelsEndpoint,
   startModelsGateway,
 } from "./models-integration.test-support.js";
+
+// Applies persisted credential changes in process, the way a completed auth flow does.
+async function refreshModelAuth() {
+  clearRuntimeAuthProfileStoreSnapshots();
+  await refreshModelAuthStateAfterMutation(getRuntimeConfig, "main");
+}
 
 const modelRow = (provider: string, id: string) => expect.objectContaining({ provider, id });
 
@@ -307,7 +316,7 @@ it.for([false, true])(
           const beforeOpaqueReload = requests.length;
           nativeReleased = createDeferred();
           nativeRequested = createDeferred();
-          await client.request("models.authRefresh", { agentId: "main", operation: "logout" });
+          await refreshModelAuth();
           expect(requests.slice(beforeOpaqueReload)).not.toContain("/native/models");
           const firstOpaqueRead = await list();
           await withinTest(nativeRequested.promise, signal);
@@ -350,7 +359,7 @@ it.for([false, true])(
           const beforeRenewal = requests.length;
           nativeReleased = createDeferred();
           await saveAccount("native-renewed");
-          await client.request("models.authRefresh", { agentId: "main", operation: "update" });
+          await refreshModelAuth();
           expect((await list()).models.some((row) => row.id === "provider-account")).toBe(true);
           await expect
             .poll(() => nativeRequests(beforeRenewal).length, { timeout: 15_000 })

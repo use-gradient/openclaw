@@ -275,8 +275,6 @@ it.each(
       calls.clear();
       for (const [method, params] of [
         ["users.setRole", { profileId: person.id, role: null }],
-        ["users.linkEmail", { email: "other@example.test", targetProfileId: person.id }],
-        ["users.merge", { sourceProfileId: replacement.id, targetProfileId: person.id }],
       ] as const) {
         expect(await rpc(method, person.id, [scope], params)).toHaveBeenCalledWith(...forbidden);
       }

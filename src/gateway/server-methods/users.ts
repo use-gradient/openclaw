@@ -3,8 +3,6 @@ import {
   ErrorCodes,
   GatewayErrorDetailCodes,
   errorShape,
-  validateUsersLinkEmailParams,
-  validateUsersMergeParams,
   validateUsersListParams,
   validateUsersPrefsGetParams,
   validateUsersPrefsSetParams,
@@ -23,10 +21,6 @@ import {
   validateUsersUnlinkAuthProfileParams,
   validateUsersListModelAccountsParams,
   validateUsersSelectModelAccountParams,
-  type UsersLinkChannelIdentityParams,
-  validateUsersLinkChannelIdentityParams,
-  validateUsersListChannelIdentitiesParams,
-  validateUsersUnlinkChannelIdentityParams,
   validateUsersGitHubStatusParams,
   validateUsersGitHubAuthorizeStartParams,
   validateUsersGitHubAuthorizePollParams,
@@ -43,11 +37,6 @@ import { resolveConfiguredGitHubHost } from "../../agents/github-host.js";
 import { resolveSystemGitHubIdentityStatus } from "../../agents/github-tool-identity.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import { getActiveSecretsRuntimeConfigSnapshot } from "../../secrets/runtime-state.js";
-import { UserChannelIdentityConflictError } from "../../state/user-channel-identities.js";
-import {
-  changeCanonicalUserChannelIdentity,
-  listCanonicalUserChannelIdentities,
-} from "../../state/user-channel-identity-operations.js";
 import {
   getCanonicalUserPreferences,
   setCanonicalUserPreferences,
@@ -59,8 +48,6 @@ import {
   readResidentUserProfileRevision,
 } from "../../state/user-profile-list.js";
 import {
-  linkCanonicalUserProfileEmail,
-  mergeCanonicalUserProfiles,
   setCanonicalUserProfileAvatar,
   setCanonicalUserProfileDisplayName,
 } from "../../state/user-profile-writes.js";
@@ -72,9 +59,6 @@ import {
   ModelAccountConnectAuthorityError,
   ModelAccountConnectInputError,
 } from "../model-account-connect-errors.js";
-import { invalidateOperatorRolePolicy } from "../operator-role-policy.js";
-import { broadcastChatMetadataChanged } from "../server-chat-metadata-lifecycle.js";
-import { holdGatewayPolicyResponse } from "../server/ws-policy-close.js";
 import { SessionMutationAuthorizationChangedError } from "../session-mutation-authorization-error.js";
 import {
   authenticatedProfileUnavailableError,
@@ -97,14 +81,12 @@ import {
   prepareAuthenticatedProfile,
   preparePersonalPreferences,
   prepareProfileMutationAccess,
-  prepareUserProfileAdministration,
 } from "./users-profile-access.js";
 import { handleUsersSetRole, listUserProfiles } from "./users-role.js";
 import {
   assertValidParams,
   defineValidatedGatewayHandler,
   defineValidatedGatewayMethod,
-  type Validator,
 } from "./validation.js";
 
 function refreshConnectedProfile(
@@ -168,40 +150,6 @@ function connectHandler<P extends { profileId?: string }>(
               ErrorCodes.UNAVAILABLE,
               "Model account connect is unavailable right now; try again shortly.",
             ),
-  );
-}
-
-function identityError(error: unknown) {
-  return errorShape(
-    error instanceof UserChannelIdentityConflictError ||
-      error instanceof UserProfileNotFoundError ||
-      error instanceof UserProfileOwnerError
-      ? ErrorCodes.INVALID_REQUEST
-      : ErrorCodes.UNAVAILABLE,
-    formatErrorMessage(error),
-  );
-}
-
-function identityMutationHandler(
-  method: "users.linkChannelIdentity" | "users.unlinkChannelIdentity",
-  validate: Validator<UsersLinkChannelIdentityParams>,
-  action: "link" | "unlink",
-) {
-  return defineValidatedGatewayMethod(
-    method,
-    validate,
-    async (options) => {
-      const { params, respond } = options;
-      const assertCurrent = await prepareUserProfileAdministration(options);
-      const result = await changeCanonicalUserChannelIdentity(
-        action,
-        params.profileId,
-        params.identity,
-        { assertCurrent },
-      );
-      respond(true, result.kind === "linked" ? result.link : { removed: result.removed });
-    },
-    identityError,
   );
 }
 
@@ -288,28 +236,6 @@ export const usersHandlers: GatewayRequestHandlers = {
     "users.authConnect.catalog",
     validateUsersAuthConnectCatalogParams,
     (service, action) => service.catalog(action),
-  ),
-  "users.linkChannelIdentity": identityMutationHandler(
-    "users.linkChannelIdentity",
-    validateUsersLinkChannelIdentityParams,
-    "link",
-  ),
-  "users.unlinkChannelIdentity": identityMutationHandler(
-    "users.unlinkChannelIdentity",
-    validateUsersUnlinkChannelIdentityParams,
-    "unlink",
-  ),
-  "users.listChannelIdentities": defineValidatedGatewayMethod(
-    "users.listChannelIdentities",
-    validateUsersListChannelIdentitiesParams,
-    async (options) => {
-      const { params, respond } = options;
-      const assertCurrent = await prepareUserProfileAdministration(options);
-      const links = await listCanonicalUserChannelIdentities(params.profileId);
-      assertCurrent();
-      respond(true, { links });
-    },
-    identityError,
   ),
   "users.github.status": defineValidatedGatewayMethod(
     "users.github.status",
@@ -556,65 +482,6 @@ export const usersHandlers: GatewayRequestHandlers = {
       respond(false, undefined, profileError(error));
     }
   },
-  "users.linkEmail": async (options) => {
-    const { context, params, respond } = options;
-    if (!assertValidParams(params, validateUsersLinkEmailParams, "users.linkEmail", respond)) {
-      return;
-    }
-    const email = params.email.trim();
-    if (!email) {
-      respondError(respond, ErrorCodes.INVALID_REQUEST, "email must not be empty");
-      return;
-    }
-    const targetProfileId = params.targetProfileId;
-    try {
-      const assertCurrent = await prepareUserProfileAdministration(options);
-      const { profile } = await linkCanonicalUserProfileEmail(email, targetProfileId, {
-        assertCurrent,
-      });
-      assertCurrent();
-      refreshConnectedProfile(context, profile.id);
-      broadcastChatMetadataChanged(context);
-      respond(true, { profile });
-    } catch (error) {
-      respond(false, undefined, profileError(error));
-    }
-  },
-  "users.merge": defineValidatedGatewayHandler(
-    "users.merge",
-    validateUsersMergeParams,
-    async (options) => {
-      const { context, params, respond } = options;
-      const assertCurrent = await prepareUserProfileAdministration(options);
-      holdGatewayPolicyResponse(respond);
-      const { profile, movedAliasKinds } = await mergeCanonicalUserProfiles(
-        params.sourceProfileId,
-        params.targetProfileId,
-        {
-          assertCurrent,
-          onCommitted: (profileIds) => {
-            for (const profileId of profileIds) {
-              invalidateOperatorRolePolicy(profileId);
-              context.disconnectClientsForUserProfile?.(profileId);
-            }
-          },
-        },
-      );
-      let canPublish = true;
-      try {
-        assertCurrent();
-      } catch {
-        // A committed merge can revoke its requester; its receipt still completes the held response.
-        canPublish = false;
-      }
-      if (canPublish) {
-        refreshConnectedProfile(context, profile.id);
-        broadcastChatMetadataChanged(context);
-      }
-      respond(true, { profile, movedAliasKinds });
-    },
-    profileError,
-  ),
   "users.setDisplayName": defineValidatedGatewayHandler(
     "users.setDisplayName",
     validateUsersSetDisplayNameParams,

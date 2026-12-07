@@ -1,8 +1,8 @@
 import { expectDefined } from "@openclaw/normalization-core";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from "vitest";
 import { awaitGateBeforeSettlement } from "../../test/helpers/promise.js";
-import { createGatewayHostLifecycle } from "../cli/gateway-cli/host-lifecycle.js";
 import {
+  getGatewaySuspendStatus,
   resetGatewaySuspendCoordinatorForLifecycleRestart,
   resumeGatewaySuspend,
 } from "../infra/gateway-suspend-coordinator.js";
@@ -10,7 +10,6 @@ import {
   beginGatewayRestartSignalAdmission,
   captureGatewayRootWorkAdmissionContinuationScope,
   getActiveGatewayRootWorkCount,
-  isGatewayRestartDraining,
   markGatewayRestartDraining,
   resetGatewayWorkAdmission,
   retainGatewayRootWorkAdmissionContinuation,
@@ -23,14 +22,9 @@ import { getAsyncWorkSignal, trackAsyncWork } from "../shared/async-work-scope.j
 import { createDeferredCore } from "../shared/deferred.js";
 import { createPluginGatewayMethodDescriptor } from "./methods/descriptor.js";
 import { createGatewayMethodRegistry } from "./methods/registry.js";
-import { getGatewayProcessInstanceId } from "./process-instance.js";
 import { runWithGatewayRequestEnvelope } from "./server-methods.js";
 import { createRequestGate, expectRejected } from "./server-methods.request-gate.test-support.js";
 import { dispatchSuspensionRequest } from "./server-methods.suspension-admission.test-support.js";
-import {
-  registerSuspensionHandoffLifecycleTests,
-  registerSuspensionHandoffAuthorizationTests,
-} from "./server-methods.suspension-handoff.test-support.js";
 import { createLazyCoreHandlers } from "./server-methods/lazy-core-handlers.js";
 import { suspendHandlers } from "./server-methods/suspend.js";
 import type { GatewayRequestContext, GatewayRequestHandler } from "./server-methods/types.js";
@@ -91,13 +85,13 @@ function createSuspendContext(
 
 async function suspensionRpc(
   context: GatewayRequestContext,
-  action: "prepare" | "status" | "resume",
+  action: "prepare" | "resume",
   requestParams: unknown,
   core = false,
 ) {
   const method = `gateway.suspend.${action}` as const;
   const result = dispatch(method, expectDefined(suspendHandlers[method], method), {
-    scope: action === "status" ? "operator.read" : "operator.admin",
+    scope: "operator.admin",
     requestParams,
     context,
     core,
@@ -177,110 +171,6 @@ describe("gateway request suspension admission", () => {
     },
   );
 
-  it.each(["settles", "leaked", "resumed", "read-only"] as const)(
-    "waits within the original drain budget for late terminal writes: %s",
-    async (outcome) => {
-      vi.useFakeTimers();
-      const log = { warn: vi.fn(), info: vi.fn() };
-      const { context } = createSuspendContext({ size: 0 }, log);
-      const host = createGatewayHostLifecycle({
-        processOwner: { ownsProcessLifecycle: true, supervisor: "external" },
-        isCurrent: () => true,
-        isServing: () => true,
-        acceptStop: () => {},
-        commitExternalStop: () => markGatewayRestartDraining(),
-      });
-      context.hostLifecycle = host.capability;
-      const prepared = await suspensionRpc(context, "prepare", {
-        requestId: "late-final-writes",
-        drain: true,
-      });
-      const { suspensionId } = prepared.mock.calls[0]![1] as { suspensionId: string };
-      expect(prepared).toHaveBeenCalledWith(true, expect.objectContaining({ status: "ready" }));
-      const writes = await Promise.all(
-        Array.from({ length: 10 }, (_, index) =>
-          registerTerminalPersistenceFixture(
-            `run-${index}\n\u001b${index === 0 ? "password=synthetic-secret" : "x".repeat(300)}`,
-            {
-              sessionId: `session-${index}`,
-              sessionKey: `agent:main:private-session-${index}`,
-            },
-          ),
-        ),
-      );
-      for (const [index, write] of writes.entries()) {
-        write.source.adapter.projectSessionTerminalObservedAt = Date.now() - index * 1_000;
-      }
-      await vi.advanceTimersByTimeAsync(6_000);
-      const clientScopes = [outcome === "read-only" ? "operator.read" : "operator.admin"];
-      const handoff = dispatch(
-        "gateway.suspend.handoff",
-        suspendHandlers["gateway.suspend.handoff"]!,
-        {
-          context,
-          core: true,
-          clientScopes,
-          requestParams: {
-            suspensionId,
-            commit: true,
-            target: { pid: process.pid, processInstanceId: getGatewayProcessInstanceId() },
-          },
-        },
-      );
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(isGatewayRestartDraining()).toBe(false);
-      if (outcome !== "read-only") {
-        expect(handoff.respond).not.toHaveBeenCalled();
-      }
-      if (outcome === "resumed") {
-        resumeGatewaySuspend(suspensionId);
-      } else if (outcome === "settles") {
-        await Promise.all(writes.map((write) => write.settle()));
-      }
-      await vi.advanceTimersByTimeAsync(outcome === "leaked" ? 23_000 : 250);
-      await handoff.request;
-      if (outcome === "settles") {
-        expect(handoff.respond).toHaveBeenCalledWith(
-          true,
-          expect.objectContaining({ status: "committed" }),
-        );
-        expect(isGatewayRestartDraining()).toBe(true);
-      } else {
-        expect(isGatewayRestartDraining()).toBe(false);
-        expect(handoff.respond).toHaveBeenCalledWith(
-          false,
-          undefined,
-          expect.objectContaining({
-            code: outcome === "read-only" ? "FORBIDDEN" : "UNAVAILABLE",
-          }),
-        );
-        if (outcome === "leaked") {
-          const error = handoff.respond.mock.calls[0]![2];
-          expect(error.details).toMatchObject({
-            terminalPersistence: {
-              count: 10,
-              oldestAgeMs: 39_000,
-              runIds: expect.any(Array),
-            },
-          });
-          expect(error.details.terminalPersistence.runIds).toHaveLength(8);
-          const diagnostic = JSON.stringify(error);
-          expect(diagnostic).toContain("run-0");
-          expect(diagnostic).not.toContain("synthetic-secret");
-          expect(diagnostic).not.toContain("private-session");
-          expect(
-            error.details.terminalPersistence.runIds.every(
-              (id: string) => id.length <= 256 && !/\p{Cc}/u.test(id),
-            ),
-          ).toBe(true);
-          expect(log.warn).toHaveBeenCalledWith(expect.stringContaining(error.message));
-        }
-      }
-      await Promise.all(writes.map((write) => write.settle()));
-      await host.retire();
-    },
-  );
-
   it("refuses a committed service-stop read when close overtakes lazy preparation", async () => {
     markGatewayRestartDraining("stop (SIGTERM)");
     using gate = createRequestGate();
@@ -349,9 +239,6 @@ describe("gateway request suspension admission", () => {
     expectRejected(await reply("update.runs.get", handler, { core: true }));
     expect(handler).not.toHaveBeenCalled();
   });
-
-  registerSuspensionHandoffLifecycleTests();
-  registerSuspensionHandoffAuthorizationTests();
 
   it("keeps a facade continuation on the same admitted root", async () => {
     const methodRegistry = createGatewayMethodRegistry([
@@ -603,8 +490,8 @@ describe("gateway request suspension admission", () => {
         }
 
         const lease = { suspensionId: result.suspensionId };
-        const pending = await suspensionRpc(context, "status", lease);
-        expect(pending).toHaveBeenCalledWith(true, {
+        // The status RPC is gone; the coordinator still reports custody directly.
+        expect(getGatewaySuspendStatus(result.suspensionId)).toEqual({
           status: "draining",
           expiresAtMs: result.expiresAtMs,
           retryAfterMs: 5_000,
@@ -614,8 +501,7 @@ describe("gateway request suspension admission", () => {
         });
 
         await terminalPersistence.settle();
-        const ready = await suspensionRpc(context, "status", lease);
-        expect(ready).toHaveBeenCalledWith(true, {
+        expect(getGatewaySuspendStatus(result.suspensionId)).toEqual({
           status: "ready",
           expiresAtMs: result.expiresAtMs,
           writeCustody: [],

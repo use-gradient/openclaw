@@ -4,20 +4,14 @@ import {
   errorShape,
   validateGatewaySuspendPrepareParams,
   validateGatewaySuspendResumeParams,
-  validateGatewaySuspendStatusParams,
-  validateGatewaySuspendHandoffParams,
 } from "../../../packages/gateway-protocol/src/index.js";
 import {
-  requestGatewaySuspendHandoff,
-  getGatewaySuspendStatus,
   prepareGatewaySuspend,
   resumeGatewaySuspend,
 } from "../../infra/gateway-suspend-coordinator.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
-import { getGatewayProcessInstanceId } from "../process-instance.js";
 import { createGatewayServerActiveWorkInspectors } from "../server-active-work.js";
 import { respondError } from "./response.js";
-import { readGatewayRequestMutationAuthority } from "./session-mutation-guards.js";
 import type { GatewayRequestContext } from "./shared-types.js";
 import type { GatewayClient, GatewayRequestHandlers, RespondFn } from "./types.js";
 
@@ -32,7 +26,7 @@ function invalidParams(method: string) {
 }
 
 function respondSuspendStatus(
-  result: ReturnType<typeof prepareGatewaySuspend> | ReturnType<typeof getGatewaySuspendStatus>,
+  result: ReturnType<typeof prepareGatewaySuspend>,
   context: GatewayRequestContext,
   respond: RespondFn,
   conflictMessage: string,
@@ -58,42 +52,6 @@ function respondSuspendStatus(
 }
 
 export const suspendHandlers: GatewayRequestHandlers = {
-  "gateway.suspend.handoff": async (options) => {
-    const { respond, params, context, client } = options;
-    if (!validateGatewaySuspendHandoffParams(params)) {
-      respond(false, undefined, invalidParams("gateway.suspend.handoff"));
-      return;
-    }
-    if (
-      params.target.pid !== process.pid ||
-      params.target.processInstanceId !== getGatewayProcessInstanceId()
-    ) {
-      respondError(respond, ErrorCodes.UNAVAILABLE, "gateway process changed after preflight");
-      return;
-    }
-    const owner = context.hostLifecycle?.externalRestart;
-    if (!owner) {
-      respondError(respond, ErrorCodes.UNAVAILABLE, "gateway host does not own process exit");
-      return;
-    }
-    const result = await requestGatewaySuspendHandoff({
-      suspensionId: params.suspensionId.trim(),
-      owner,
-      commit: params.commit,
-      assertCurrent: readGatewayRequestMutationAuthority(options).assertCurrent,
-    });
-    if (!result.ok) {
-      context.logGateway.warn(`gateway.suspend.handoff refused: ${result.error.message}`);
-      respondError(respond, ErrorCodes.UNAVAILABLE, result.error.message, {
-        details: result.error.details,
-      });
-      return;
-    }
-    suspendLog.info(
-      `gateway.suspend.handoff leaseId=${JSON.stringify(params.suspensionId)} caller=${callerDescription(client)} result=${result.value.status}`,
-    );
-    respond(true, result.value);
-  },
   "gateway.suspend.prepare": async ({ respond, params, context, client }) => {
     if (!validateGatewaySuspendPrepareParams(params)) {
       respond(false, undefined, invalidParams("gateway.suspend.prepare"));
@@ -116,16 +74,6 @@ export const suspendHandlers: GatewayRequestHandlers = {
       respond,
       "another gateway suspension is already prepared",
     );
-  },
-  "gateway.suspend.status": async ({ respond, params, context }) => {
-    if (!validateGatewaySuspendStatusParams(params)) {
-      respond(false, undefined, invalidParams("gateway.suspend.status"));
-      return;
-    }
-    const suspensionId = params.suspensionId.trim();
-    // Polling reports custody; only the handoff owner decides whether it can stop.
-    const result = getGatewaySuspendStatus(suspensionId, params.includeLifecycle === true);
-    respondSuspendStatus(result, context, respond, "a different gateway suspension is prepared");
   },
   "gateway.suspend.resume": async ({ respond, params, client }) => {
     if (!validateGatewaySuspendResumeParams(params)) {

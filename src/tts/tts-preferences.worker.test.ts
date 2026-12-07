@@ -2,7 +2,6 @@ import fs, { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expectDefined } from "@openclaw/normalization-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ttsHandlers } from "../gateway/server-methods/tts.js";
 import { closeDefaultRetainedNativeWorkerSource } from "../infra/worker-native-lifecycle.js";
 import { withPluginRuntimePluginScope } from "../plugins/runtime/gateway-request-scope.js";
 import { createPluginRuntime } from "../plugins/runtime/index.js";
@@ -50,23 +49,14 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it("persists TTS RPC changes without main-thread flushes and preserves queued settings", async () => {
+it("persists TTS preference changes without main-thread flushes and preserves queued settings", async () => {
   const prefsPath = path.join(root, "settings", "tts.json");
   vi.stubEnv("OPENCLAW_TTS_PREFS", prefsPath);
   const flush = vi.mocked(fs.fsyncSync).mockClear();
   const { default: nativeFs } = await vi.importActual<{ default: typeof fs }>("node:fs");
   // Cover native-loaded and Vitest-imported main-thread calls with the same observer.
   vi.spyOn(nativeFs, "fsyncSync").mockImplementation(flush);
-  const respond = vi.fn();
-  await expectDefined(
-    ttsHandlers["tts.enable"],
-    "enable TTS",
-  )({
-    params: {},
-    respond,
-    context: { getRuntimeConfig: () => ({}) },
-  } as never);
-  expect(respond).toHaveBeenCalledWith(true, { enabled: true });
+  await updateTtsPrefsAsync(prefsPath, { auto: "always" });
   expect(JSON.parse(fs.readFileSync(prefsPath, "utf8"))).toEqual({ tts: { auto: "always" } });
   await Promise.all([
     updateTtsPrefsAsync(prefsPath, { maxLength: 2000 }),

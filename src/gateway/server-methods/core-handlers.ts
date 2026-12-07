@@ -28,7 +28,6 @@ const CORE_GATEWAY_HANDLER_MODULES = {
   users: () => import("./users.js").then((module) => module.usersHandlers),
   "users-mentionable": () =>
     import("./users-mentionable.js").then((module) => module.usersMentionableHandlers),
-  attach: () => import("./attach.js").then((module) => module.attachHandlers),
   channels: () => import("./channels.js").then((module) => module.channelsHandlers),
   "channel-pairing": () =>
     import("./channel-pairing.js").then((module) => module.channelPairingHandlers),
@@ -88,8 +87,6 @@ const CORE_GATEWAY_HANDLER_MODULES = {
   "web-search": () => import("./web-search.js").then((module) => module.webSearchHandlers),
   "native-hook-relay": () =>
     import("./native-hook-relay.js").then((module) => module.nativeHookRelayHandlers),
-  "nodes-pending": () =>
-    import("./nodes.pending-work.js").then((module) => module.nodePendingWorkHandlers),
   nodes: () => import("./nodes.js").then((module) => module.nodeHandlers),
   "plugin-host-hooks": () =>
     import("./plugin-host-hooks.js").then((module) => module.pluginHostHookHandlers),
@@ -159,7 +156,6 @@ const CORE_GATEWAY_HANDLER_MODULES = {
     import("../session-observer-rpc.js").then((module) => module.sessionObserverHandlers),
   "session-companion-rpc": () =>
     import("../session-companion-rpc.js").then((module) => module.sessionCompanionHandlers),
-  "hooks-status": () => import("./hooks-status.js").then((module) => module.hooksStatusHandlers),
   skills: () => import("./skills.js").then((module) => module.skillsHandlers),
   system: () => import("./system.js").then((module) => module.systemHandlers),
   presence: () => import("./presence.js").then((module) => module.presenceHandlers),
@@ -168,7 +164,6 @@ const CORE_GATEWAY_HANDLER_MODULES = {
   "talk-mode": () => import("../talk/handlers/mode.js").then((module) => module.talkModeHandlers),
   "task-suggestions": () =>
     import("./task-suggestions.js").then((module) => module.taskSuggestionsHandlers),
-  "tool-usage": () => import("./tool-usage.js").then((module) => module.toolUsageHandlers),
   "tools-catalog": () => import("./tools-catalog.js").then((module) => module.toolsCatalogHandlers),
   "tools-github": () => import("./tools-github.js").then((module) => module.toolsGitHubHandlers),
   "tools-effective": () =>
@@ -183,8 +178,6 @@ const CORE_GATEWAY_HANDLER_MODULES = {
   tts: () => import("./tts.js").then((module) => module.ttsHandlers),
   update: () => import("./update.js").then((module) => module.updateHandlers),
   usage: () => import("./usage.js").then((module) => module.usageHandlers),
-  "voicewake-routing": () =>
-    import("./voicewake-routing.js").then((module) => module.voicewakeRoutingHandlers),
   voicewake: () => import("./voicewake.js").then((module) => module.voicewakeHandlers),
   web: () => import("./web.js").then((module) => module.webHandlers),
   "system-agent": () => import("./system-agent.js").then((module) => module.systemAgentHandlers),
@@ -219,7 +212,6 @@ export function gatewayRouterUploadPolicyError(
     case "agent":
     case "chat.send":
     case "sessions.send":
-    case "sessions.steer":
     case "sessions.create":
     case "send":
     case "message.action":

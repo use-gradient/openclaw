@@ -7,7 +7,6 @@ import {
 } from "../../../infra/device-pairing-node.js";
 import { getPairedDevice } from "../../../infra/device-pairing.js";
 import { normalizeNodeApprovalSurfaceList } from "../../../infra/node-pairing-surface.js";
-import { loadVoiceWakeRoutingConfig } from "../../../infra/voicewake-routing.js";
 import { loadVoiceWakeConfig } from "../../../infra/voicewake.js";
 import { recordRemoteNodeInfo, refreshRemoteNodeBins } from "../../../skills/runtime/remote.js";
 import { AUTH_RATE_LIMIT_SCOPE_NODE_PAIRING } from "../../auth-rate-limit.js";
@@ -299,15 +298,5 @@ export function registerGatewayNodeSession(
     },
     (err) =>
       logGateway.warn(`voicewake snapshot failed for ${nodeSession.nodeId}: ${formatForLog(err)}`),
-  );
-  runDetachedConnectWork(
-    async () => {
-      const routing = await loadVoiceWakeRoutingConfig();
-      await sendConnectSnapshot("voicewake.routing.changed", { config: routing });
-    },
-    (err) =>
-      logGateway.warn(
-        `voicewake routing snapshot failed for ${nodeSession.nodeId}: ${formatForLog(err)}`,
-      ),
   );
 }

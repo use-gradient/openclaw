@@ -46,7 +46,6 @@ import {
 } from "./cron-caller-scope.js";
 import { prepareCronCreatorSession } from "./cron-creator-session.js";
 import { isCronInvalidRequestError } from "./cron-error-classification.js";
-import { cronHistoryHandler } from "./cron-history.js";
 import {
   assertHumanCronJobAccess,
   assertHumanCronExecutionAccess,
@@ -612,7 +611,6 @@ export const cronHandlers: GatewayRequestHandlers = {
     { allowCurrentJob: true },
   ),
   "cron.run": cronRunHandler,
-  "cron.history": cronHistoryHandler,
   "cron.runs": cronRunsHandler,
 };
 
@@ -631,12 +629,7 @@ for (const [method, handler] of Object.entries(cronHandlers)) {
         respond: (...response) => {
           // Reads release data here; mutations already checked at commit. A late
           // acknowledgement must not turn a committed effect into a retryable denial.
-          if (
-            method === "cron.list" ||
-            method === "cron.get" ||
-            method === "cron.runs" ||
-            method === "cron.history"
-          ) {
+          if (method === "cron.list" || method === "cron.get" || method === "cron.runs") {
             getCronManagementAuthority(identity)?.();
           }
           succeeded = response[0];

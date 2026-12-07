@@ -121,18 +121,6 @@ export function createInspectorProfileCapture<Profile>(
   };
 }
 
-export function createNativeCpuProfileCapture(
-  intervalMicros: number,
-): ProfileCapture<Profiler.Profile> {
-  let handle: v8.SyncCPUProfileHandle | undefined;
-  return {
-    // Node shares its native profiler with the stall recorder's overlapping windows.
-    start: () => (handle = v8.startCpuProfile({ sampleInterval: intervalMicros / 1_000 })),
-    stop: () => handle && { profile: parseNativeCpuProfile(handle.stop()) },
-    close: () => handle?.[Symbol.dispose](),
-  };
-}
-
 export function hasProfilerConflict() {
   const options = parseNodeOptionsEnvVar(process.env.NODE_OPTIONS);
   return (

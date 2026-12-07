@@ -11,8 +11,6 @@ import {
 } from "./method-scopes.js";
 import { createPluginGatewayMethodDescriptor } from "./methods/descriptor.js";
 import { createExpectedBroadOperatorScopes } from "./scope-expectations.test-support.js";
-import { listGatewayMethods } from "./server-methods-list.js";
-import { coreGatewayHandlers } from "./server-methods.js";
 import type { GatewayRequestHandler } from "./server-methods/types.js";
 import { createSyntheticPluginRuntimeClient } from "./server-plugin-runtime-client.js";
 
@@ -199,9 +197,9 @@ describe("method scope resolution and authorization", () => {
     (method, params, scope, denied?: string) => expectAccess(scope, method, params, denied),
   );
 
-  it("leaves node-only pending drain outside operator scopes", () => {
-    expect(isGatewayMethodClassified("node.pending.drain")).toBe(true);
-    required("node.pending.drain").toStrictEqual([]);
+  it("leaves node-only pending pulls outside operator scopes", () => {
+    expect(isGatewayMethodClassified("node.pending.pull")).toBe(true);
+    required("node.pending.pull").toStrictEqual([]);
   });
 
   it("accepts dedicated Talk access and preserves operator.write compatibility", () => {
@@ -293,23 +291,6 @@ describe("method scope resolution and authorization", () => {
 
     expectScope(ADMIN, RESERVED_ADMIN_PLUGIN_METHOD);
     deny(ADMIN, RESERVED_ADMIN_PLUGIN_METHOD, [READ]);
-  });
-
-  it("exposes skill proposal methods through the core gateway registry", () => {
-    for (const [scope, names] of [
-      [READ, ["list", "events.list", "inspect", "historyStatus"]],
-      [
-        ADMIN,
-        ["create", "update", "revise", "evaluate", "historyScan", "apply", "reject", "quarantine"],
-      ],
-    ] as const) {
-      for (const name of names) {
-        const method = `skills.proposals.${name}`;
-        expect(listGatewayMethods()).toContain(method);
-        expect(coreGatewayHandlers).toHaveProperty(method);
-        expectAccess(scope, method, undefined, scope === ADMIN ? WRITE : undefined);
-      }
-    }
   });
 });
 

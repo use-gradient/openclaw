@@ -37,7 +37,7 @@ function createFixture() {
   const client = createOperatorWsClient({ socket: { close: socketClose } });
   client.usesSharedGatewayAuth = true;
   const harness = createDispatchTestHarness();
-  const dispatch = async (id: string, method = "secrets.reload", expectedProfileId?: string) =>
+  const dispatch = async (id: string, method = "secrets.store.set", expectedProfileId?: string) =>
     await harness.dispatcher.dispatch(
       { ...requestFrame(id, method), ...(expectedProfileId ? { expectedProfileId } : {}) },
       client,
@@ -210,22 +210,21 @@ describe("policy writer response ownership", () => {
   );
 
   it.each([false, true])(
-    "delivers a secrets activation result before closing (failed=%s)",
+    "delivers a secret store write result before closing (failed=%s)",
     async (failed) => {
       const fixture = createFixture();
       const gate = createRequestGate();
       const handlers = createSecretsHandlers({
-        reloadSecrets: async () => {
-          fixture.invalidate();
-          await gate.wait();
-          if (failed) {
-            throw new Error("activation failed");
-          }
-          return { warningCount: 0 };
-        },
         storeWriteService: {
           resolveUpdatedBy: () => "test",
-          write: vi.fn(),
+          write: vi.fn(async () => {
+            fixture.invalidate();
+            await gate.wait();
+            if (failed) {
+              throw new Error("activation failed");
+            }
+            return "secret" as const;
+          }),
           reloadReference: async () => ({ reloaded: false }),
         },
         resolveSecrets: async () => ({ assignments: [], diagnostics: [], inactiveRefPaths: [] }),
@@ -234,7 +233,7 @@ describe("policy writer response ownership", () => {
         await expectDefined(
           handlers[options.req.method],
           options.req.method,
-        )({ ...options, params: {} });
+        )({ ...options, params: { name: "SERVICE_API_KEY", value: "next", kind: "secret" } });
       });
       const dispatch = fixture.dispatch("writer");
       await gate.during(dispatch, async () => {
@@ -246,7 +245,7 @@ describe("policy writer response ownership", () => {
         gate.release();
         expect(await fixture.harness.awaitResponseFrame("writer")).toMatchObject({
           ok: !failed,
-          ...(failed ? { error: { message: "secrets.reload failed" } } : {}),
+          ...(failed ? { error: { message: "secrets.store.set failed" } } : {}),
         });
         await fixture.closed.promise;
         expect(fixture.socketClose).toHaveBeenCalledExactlyOnceWith(4001, "gateway auth changed");

@@ -15,7 +15,6 @@ vi.mock("../secrets/store/secret-store.js", () => {
     writeSecretStoreEntry: secretStoreMocks.writeEntry,
   };
 });
-import { createDeferred } from "../../test/helpers/promise.js";
 import {
   getRuntimeAuthProfileStoreSnapshotCore,
   setRuntimeAuthProfileStoreSnapshot,
@@ -38,6 +37,7 @@ import type { GatewayReloadPlan } from "./config-reload.js";
 import { createGatewayAuxHandlers } from "./server-aux-handlers.js";
 import { createHotTailPlan } from "./server-reload-handlers.config.test-support.js";
 import * as modelRuntimeReload from "./server-reload-model-runtime-scope.js";
+import { createGatewaySecretsReloader } from "./server-secrets-reload.js";
 import {
   registerGatewaySecretCredentialReloadCases,
   type CredentialReloadHarnessOptions,
@@ -99,28 +99,11 @@ function mockResolvedSecrets(config: OpenClawConfig) {
   return vi.fn().mockResolvedValue(createSnapshot(config));
 }
 
-type AuxHandlers = ReturnType<typeof createGatewayAuxHandlers>["extraHandlers"];
-async function invokeRpc(
-  handlers: AuxHandlers,
-  respond: ReturnType<typeof vi.fn>,
-  method: "secrets.reload" | "secrets.store.set",
-  payload = {},
-) {
-  await handlers[method]({
-    req: { type: "req", id: method === "secrets.reload" ? "1" : "store-1", method },
-    params: payload,
-    client: null,
-    isWebchatConnect: () => false,
-    respond: respond as Parameters<AuxHandlers["secrets.reload"]>[0]["respond"],
-    context: {} as never,
-  });
-}
-
 function expectReloadFailure(respond: ReturnType<typeof vi.fn>) {
   expect(respond).toHaveBeenCalledExactlyOnceWith(
     false,
     undefined,
-    expect.objectContaining({ message: "secrets.reload failed" }),
+    expect.objectContaining({ message: "secrets reload failed" }),
   );
 }
 
@@ -160,10 +143,7 @@ function createSecretsReloadHarness(params: SecretsReloadHarnessParams) {
     params.startChannel ?? vi.fn<GatewayChannelManager["startChannel"]>(async () => new Map());
   const stopChannel =
     params.stopChannel ?? vi.fn<GatewayChannelManager["stopChannel"]>(async () => {});
-  const gatewayAux = createGatewayAuxHandlers({
-    scheduler: createTestGatewayScheduler(),
-    log: {},
-    getNativeApprovalRouteCoordinator: () => undefined,
+  const reloaderParams = {
     activateRuntimeSecrets: createTestRuntimeSecretsActivator(params.prepareRuntimeSecretsSnapshot),
     sharedGatewaySessionGenerationState:
       params.sharedGatewaySessionGenerationState ??
@@ -183,16 +163,31 @@ function createSecretsReloadHarness(params: SecretsReloadHarnessParams) {
     },
     getChannelAutostartSuppression: params.getChannelAutostartSuppression,
     logChannels: { info: vi.fn() },
+  };
+  const gatewayAux = createGatewayAuxHandlers({
+    ...reloaderParams,
+    scheduler: createTestGatewayScheduler(),
+    log: {},
+    getNativeApprovalRouteCoordinator: () => undefined,
   });
   auxiliaries.push(gatewayAux);
-  const { extraHandlers } = gatewayAux;
+  // The secrets.reload RPC is gone; drive the same reloader the store writes use and keep
+  // its old response contract so the reload assertions stay readable.
+  const reloadSecrets = createGatewaySecretsReloader(reloaderParams);
 
   return {
     ...gatewayAux,
     respond,
     startChannel,
     stopChannel,
-    reload: () => invokeRpc(extraHandlers, respond, "secrets.reload"),
+    reload: async () => {
+      try {
+        const result = await reloadSecrets();
+        respond(true, { ok: true, warningCount: result.warningCount });
+      } catch {
+        respond(false, undefined, { code: "UNAVAILABLE", message: "secrets reload failed" });
+      }
+    },
   };
 }
 
@@ -293,7 +288,7 @@ describe("gateway aux handlers", () => {
       expect(startChannel).not.toHaveBeenCalled();
       expect(respond).toHaveBeenCalledExactlyOnceWith(false, undefined, {
         code: "UNAVAILABLE",
-        message: "secrets.reload failed",
+        message: "secrets reload failed",
       });
       expect(getActiveSecretsRuntimeSnapshot()?.config).toEqual(slackConfig("old-slack-secret"));
     },
@@ -340,54 +335,6 @@ describe("gateway aux handlers", () => {
     expect(startChannel.mock.calls).toEqual([["slack", undefined, { reason: "secrets-reload" }]]);
     expect(respond).toHaveBeenNthCalledWith(1, true, { ok: true, warningCount: 0 });
     expect(respond).toHaveBeenNthCalledWith(2, true, { ok: true, warningCount: 0 });
-  });
-
-  it("runs a trailing refresh when a referenced store mutation overlaps reload", async () => {
-    const sourceConfig = asConfig({
-      models: {
-        providers: {
-          test: {
-            apiKey: { source: "store", provider: "default", id: "SERVICE_API_KEY" },
-            models: [],
-          },
-        },
-      },
-    });
-    activateSecretsRuntimeSnapshot(createSourceSnapshot(sourceConfig));
-    const { promise: firstBlocked, resolve: releaseFirst } = createDeferred();
-    const { promise: firstEntered, resolve: firstStarted } = createDeferred();
-    const prepareRuntimeSecretsSnapshot = vi
-      .fn()
-      .mockImplementationOnce(async () => {
-        firstStarted?.();
-        await firstBlocked;
-        return createSourceSnapshot(sourceConfig);
-      })
-      .mockResolvedValue(createSourceSnapshot(sourceConfig));
-    const { extraHandlers, reload } = createSecretsReloadHarness({ prepareRuntimeSecretsSnapshot });
-    const reloadPromise = reload();
-    await firstEntered;
-
-    const setRespond = vi.fn();
-    const setPromise = invokeRpc(extraHandlers, setRespond, "secrets.store.set", {
-      name: "SERVICE_API_KEY",
-      value: "next-value",
-      kind: "secret",
-    });
-    await vi.waitFor(() => expect(secretStoreMocks.writeEntry).toHaveBeenCalledOnce());
-    expect(prepareRuntimeSecretsSnapshot).toHaveBeenCalledTimes(1);
-    releaseFirst?.();
-    await Promise.all([reloadPromise, setPromise]);
-
-    expect(prepareRuntimeSecretsSnapshot).toHaveBeenCalledTimes(2);
-    expect(prepareRuntimeSecretsSnapshot.mock.calls[1]?.[0]).toMatchObject({
-      forceColdRefKeys: new Set(["store:default:SERVICE_API_KEY"]),
-    });
-    expect(setRespond).toHaveBeenCalledWith(true, {
-      ok: true,
-      reloaded: true,
-      warningCount: 0,
-    });
   });
 
   it("retries from the canonical source when it changes during secrets.reload preparation", async () => {

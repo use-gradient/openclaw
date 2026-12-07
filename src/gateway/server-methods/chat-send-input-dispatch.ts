@@ -1,4 +1,3 @@
-import { performance } from "node:perf_hooks";
 import { runOutsidePreparedModelRuntimePluginGenerationScope } from "../../agents/prepared-model-runtime-generation-scope.js";
 import { createAgentRunRestartAbortError } from "../../agents/run-termination.js";
 import { withoutGatewayToolCallerIdentity } from "../../agents/tools/gateway-caller-context.js";
@@ -571,7 +570,7 @@ export async function handleChatSendWithStorage(
           : assertInputAdmissionCurrent,
     });
     phase?.mark("effects");
-    const { serverTiming, chatSendTiming, ackReadyEvent } = prepareChatSendAckTiming({
+    const { serverTiming, ackReadyEvent } = prepareChatSendAckTiming({
       client,
       request,
       session,
@@ -606,7 +605,6 @@ export async function handleChatSendWithStorage(
       sessionKey,
       agentId: selectedAgent.agentId,
       clientRunId,
-      ...(chatSendTiming ? { chatSendTiming } : {}),
     });
     // Only the recorder can attest transcript placement; custody and a started ACK cannot.
     const receipt = userTurnRecorder.getAdmissionReceipt?.();
@@ -637,7 +635,6 @@ export async function handleChatSendWithStorage(
     diagnostics.acknowledge();
     using dispatchHandoff = diagnostics.scope("detail.dispatch.accepted_handoff");
     context.recordClientActivity?.(client);
-    const chatSendAckedAtMs = chatSendTiming?.ackedAtMs ?? performance.now();
     // Dispatch owns execution from this point, including deferred and collected turns.
     releaseBeforeDispatch = undefined;
     const dispatch: StartChatDispatchParams = {
@@ -672,10 +669,6 @@ export async function handleChatSendWithStorage(
       injection: {
         beginCapturedMessageInjection,
         replyContextFieldsPromise,
-      },
-      timing: {
-        chatSendAckedAtMs,
-        chatSendTiming,
       },
       turn: preparedUserTurn,
       userTurn: {

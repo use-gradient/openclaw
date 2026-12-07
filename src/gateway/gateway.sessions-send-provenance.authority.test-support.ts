@@ -14,6 +14,7 @@ import {
   isRpcSourceQueued,
   listRpcSourceEntries,
 } from "../sessions/session-controller.rpc-sources.js";
+import { changeCanonicalUserChannelIdentity } from "../state/user-channel-identity-operations.js";
 import { ensureCanonicalUserProfileForEmail } from "../state/user-profile-writes.js";
 import {
   createScenario,
@@ -56,14 +57,12 @@ export async function verifyLinkedPrincipalDelivery(signal: AbortSignal) {
     owner,
   );
   const link = async (profileId: string) => {
-    await gateway.client.request("users.linkChannelIdentity", { profileId, identity });
+    // The admin link RPC is gone; drive the same canonical identity owner directly.
+    await changeCanonicalUserChannelIdentity("link", profileId, identity);
     linkedProfileId = profileId;
   };
   const unlink = async () => {
-    await gateway.client.request("users.unlinkChannelIdentity", {
-      profileId: linkedProfileId,
-      identity,
-    });
+    await changeCanonicalUserChannelIdentity("unlink", linkedProfileId!, identity);
     linkedProfileId = undefined;
   };
   await runQaGatewayFixture(

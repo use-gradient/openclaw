@@ -105,7 +105,7 @@ async function invoke(options: ReturnType<typeof request>, req = options.req) {
   return respond;
 }
 
-it.each(["chat.send", "sessions.send", "sessions.steer", "sessions.create"] as const)(
+it.each(["chat.send", "sessions.send", "sessions.create"] as const)(
   "replays accepted %s uploads after disable without admitting fresh bytes",
   async (method) => {
     await using f = await prepare();

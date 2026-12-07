@@ -8,7 +8,6 @@ import {
   errorShape,
   validateTemplatesDraftsCreateParams,
   validateTemplatesDraftsReadParams,
-  validateTemplatesDraftsSaveParams,
   validateTemplatesDraftsReviewParams,
   validateTemplatesDraftsPublishParams,
 } from "../../../packages/gateway-protocol/src/index.js";
@@ -30,9 +29,7 @@ import {
   prepareTemplateDraft,
   createTemplateDraft,
   readTemplateDraft,
-  templateDraftRelativePath,
   templateDraftRevision,
-  MAX_TEMPLATE_DRAFT_BYTES,
 } from "../../templates/draft.js";
 import { TemplateProjectError } from "../../templates/project.js";
 import {
@@ -44,7 +41,6 @@ import { resolveSessionMutationAuthorizationAsync } from "../session-sharing-aut
 import { hasCurrentPersonalGatewaySource } from "./gateway-personal-caller.js";
 import type { GatewayRequestHandlerOptions, GatewayRequestHandlers } from "./types.js";
 import { defineValidatedGatewayMethod } from "./validation.js";
-import { updateWorkspaceFile } from "./workspace-fs.js";
 
 type DraftTarget = { workspaceDir: string; draftId: string; choices?: TemplateDraftReviewChoices };
 
@@ -445,40 +441,6 @@ export const templatesDraftsHandlers: GatewayRequestHandlers = {
       const draft = await readTemplateDraft(authority.workspaceDir, params.draftId);
       authority.assertCurrent();
       options.respond(true, draft);
-    },
-    draftError,
-  ),
-  "templates.drafts.save": defineValidatedGatewayMethod(
-    "templates.drafts.save",
-    validateTemplatesDraftsSaveParams,
-    async (options) => {
-      const { params } = options;
-      const authority = draftAuthority(options, params.agentId);
-      if (Buffer.byteLength(params.content, "utf8") > MAX_TEMPLATE_DRAFT_BYTES) {
-        throw new TemplateProjectError(
-          "draft_too_large",
-          "The Template draft exceeds the 1 MB size limit.",
-        );
-      }
-      const result = await updateWorkspaceFile(
-        authority.workspaceDir,
-        templateDraftRelativePath(params.draftId),
-        params.content,
-        params.expectedRevision,
-        authority.assertCurrent,
-        { maxBytes: MAX_TEMPLATE_DRAFT_BYTES },
-      );
-      if (result.status !== "updated") {
-        throw new TemplateProjectError(
-          "draft_changed",
-          "The draft changed or could not be safely saved. Reload it before saving again.",
-        );
-      }
-      authority.assertCurrent();
-      options.respond(true, {
-        content: params.content,
-        revision: templateDraftRevision(params.content),
-      });
     },
     draftError,
   ),

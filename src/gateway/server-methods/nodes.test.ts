@@ -29,7 +29,6 @@ import {
   createOpenClawTestState,
   type OpenClawTestState,
 } from "../../test-utils/openclaw-test-state.js";
-import { drainNodePendingWork, enqueueNodePendingWork } from "../node-pending-work.js";
 import { createNodeRegistryRuntime } from "../node-registry-private.js";
 import { NodeRegistry } from "../node-registry.js";
 import { captureNodeWakeLifecycle } from "../node-wake-state.js";
@@ -485,7 +484,6 @@ describe("nodeHandlers node.pair.remove", () => {
     const { nodeId } = await createNodeState("disconnected-ios-node");
     await registerApns(nodeId);
     await seedNodeWakeState(nodeId);
-    enqueueNodePendingWork({ nodeId, type: "location.request" });
     const wakeLifecycle = captureNodeWakeLifecycle(nodeId);
 
     const { opts } = createOptions({ nodeId });
@@ -495,7 +493,6 @@ describe("nodeHandlers node.pair.remove", () => {
     expectSuccess(opts, { nodeId });
     expect(getNodeWakeStateSnapshot(nodeId)).toBeUndefined();
     expect(wakeLifecycle.aborted).toBe(true);
-    expect(drainNodePendingWork(nodeId).items.map((item) => item.id)).toEqual(["baseline-status"]);
     await expect(loadApnsRegistration(nodeId)).resolves.toBeNull();
   });
 

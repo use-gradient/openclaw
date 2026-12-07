@@ -3,7 +3,10 @@ import { text as readText } from "node:stream/consumers";
 import { expect, it, vi } from "vitest";
 import type { ModelsListResult } from "../../../packages/gateway-protocol/src/schema/agents-models-skills.js";
 import { createDeferred, withTestTimeout } from "../../../test/helpers/promise.js";
+import { clearRuntimeAuthProfileStoreSnapshots } from "../../agents/auth-profiles/runtime-snapshots.js";
+import { getRuntimeConfig } from "../../config/config.js";
 import { upsertSessionEntryCore } from "../../config/sessions/session-accessor.sqlite-entry.js";
+import { refreshModelAuthStateAfterMutation } from "../model-auth-refresh.js";
 import { waitForCatalogPublication } from "./models-auth-catalog.test-support.js";
 import {
   catalogTransportModels,
@@ -22,6 +25,12 @@ import {
   settleModelsWork,
   startModelsGateway,
 } from "./models-integration.test-support.js";
+
+// Applies persisted credential changes in process, the way a completed auth flow does.
+async function refreshModelAuth() {
+  clearRuntimeAuthProfileStoreSnapshots();
+  await refreshModelAuthStateAfterMutation(getRuntimeConfig, "main");
+}
 
 type DispatchRequest = {
   authorization: string | undefined;
@@ -360,7 +369,7 @@ it("models.list retains executable rows on failed refresh and replaces them afte
   });
 }, 180_000);
 
-it("models.authRefresh revokes old executable rows before discovery and config.patch applies current policy and transport", async ({
+it("auth refresh revokes old executable rows before discovery and config.patch applies current policy and transport", async ({
   signal,
 }) => {
   await withDispatchLifecycle(signal, async (fixture) => {
@@ -371,7 +380,7 @@ it("models.authRefresh revokes old executable rows before discovery and config.p
     const held = fixture.holdDiscovery();
     try {
       await fixture.saveAccount("account-b-key");
-      await fixture.client.request("models.authRefresh", { agentId: "main", operation: "login" });
+      await refreshModelAuth();
       await withTestTimeout(held.started, 30_000, "Replacement account discovery did not start");
       expect((await fixture.list()).models).not.toContainEqual(
         expect.objectContaining({ provider: "opencode", id: "account-a-only" }),

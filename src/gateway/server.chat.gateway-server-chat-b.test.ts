@@ -2063,127 +2063,87 @@ describe("gateway server chat", () => {
     },
   );
 
-  test.each([false, true])("chat.send emits operator-only timing (native=%s)", async (native) => {
-    await withDirectChatSession(async () => {
-      await writeStoredMainSession({});
-      const broadcast = vi.fn();
-      const broadcastToConnIds = vi.fn();
-      const context = createDirectChatContext({
-        getRuntimeConfig,
-        broadcast,
-        broadcastToConnIds,
-        loadGatewayModelCatalog: vi.fn<GatewayRequestContext["loadGatewayModelCatalog"]>(),
-      });
-      dispatchInboundMessageMock.mockImplementationOnce(async (args: unknown) => {
-        const { replyOptions, dispatcher } = args as {
-          replyOptions?: GetReplyOptions;
-          dispatcher?: import("../auto-reply/reply/reply-dispatcher.types.js").ReplyDispatcher;
-        };
-        if (native) {
-          replyOptions?.onModelSelected?.({
-            provider: "openai",
-            model: "gpt-5.5",
-            thinkLevel: undefined,
-          });
-          replyOptions?.onAgentRunStart?.("agent-run-1");
-        } else {
-          dispatcher?.sendFinalReply({ text: "direct reply" });
-          dispatcher?.markComplete();
-          await dispatcher?.waitForIdle();
-        }
-        return {};
-      });
-      const runId = "idem-server-timing";
-      const responses = await requestChat(
-        "chat.send",
-        context,
-        makeChatSendParams({ message: "measure", idempotencyKey: runId }),
-        {
-          client: createControlUiClient(["operator.write"], { connId: "conn-control-ui" }),
-          isWebchatConnect: () => true,
-        },
-      );
-      expect(responses).toEqual([
-        chatResponse(
-          true,
-          expect.objectContaining({
-            runId,
-            status: "started",
-            serverTiming: {
-              receivedToAckMs: expect.any(Number),
-              loadSessionMs: expect.any(Number),
-            },
-          }),
-        ),
-      ]);
-      const timingPayloads = () => broadcastToConnIds.mock.calls.map(([, payload]) => payload);
-      await waitForFast(
-        () => {
-          expect(timingPayloads().map((payload) => payload.phase)).toEqual(
-            expect.arrayContaining([
-              "dispatch-started",
-              "dispatch-completed",
-              "post-dispatch-completed",
-              ...(native ? ["model-selected", "agent-run-started"] : ["first-assistant-event"]),
-            ]),
-          );
-        },
-        { timeout: 2_000, interval: 5 },
-      );
-      for (const [event, payload, connIds, opts] of broadcastToConnIds.mock.calls) {
-        expect(event).toBe("chat.send_timing");
-        expect(connIds).toEqual(new Set(["conn-control-ui"]));
-        expect(opts).toEqual({ dropIfSlow: true });
-        expect(payload).toMatchObject({
-          runId,
-          sessionKey: "agent:main:main",
-          ackToPhaseMs: expect.any(Number),
-          receivedToPhaseMs: expect.any(Number),
+  test.each([false, true])(
+    "chat.send acks operator-only server timing (native=%s)",
+    async (native) => {
+      await withDirectChatSession(async () => {
+        await writeStoredMainSession({});
+        const broadcast = vi.fn();
+        const broadcastToConnIds = vi.fn();
+        const context = createDirectChatContext({
+          getRuntimeConfig,
+          broadcast,
+          broadcastToConnIds,
+          loadGatewayModelCatalog: vi.fn<GatewayRequestContext["loadGatewayModelCatalog"]>(),
         });
-      }
-      if (native) {
-        expect(timingPayloads()).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({
-              phase: "model-selected",
+        dispatchInboundMessageMock.mockImplementationOnce(async (args: unknown) => {
+          const { replyOptions, dispatcher } = args as {
+            replyOptions?: GetReplyOptions;
+            dispatcher?: import("../auto-reply/reply/reply-dispatcher.types.js").ReplyDispatcher;
+          };
+          if (native) {
+            replyOptions?.onModelSelected?.({
               provider: "openai",
               model: "gpt-5.5",
-            }),
+              thinkLevel: undefined,
+            });
+            replyOptions?.onAgentRunStart?.("agent-run-1");
+          } else {
+            dispatcher?.sendFinalReply({ text: "direct reply" });
+            dispatcher?.markComplete();
+            await dispatcher?.waitForIdle();
+          }
+          return {};
+        });
+        const runId = "idem-server-timing";
+        const responses = await requestChat(
+          "chat.send",
+          context,
+          makeChatSendParams({ message: "measure", idempotencyKey: runId }),
+          {
+            client: createControlUiClient(["operator.write"], { connId: "conn-control-ui" }),
+            isWebchatConnect: () => true,
+          },
+        );
+        expect(responses).toEqual([
+          chatResponse(
+            true,
             expect.objectContaining({
-              phase: "agent-run-started",
-              agentRunId: "agent-run-1",
-              dispatchStartedToPhaseMs: expect.any(Number),
+              runId,
+              status: "started",
+              serverTiming: {
+                receivedToAckMs: expect.any(Number),
+                loadSessionMs: expect.any(Number),
+              },
             }),
-          ]),
+          ),
+        ]);
+        if (!native) {
+          await waitForFast(
+            () => {
+              expect(broadcast).toHaveBeenCalledWith(
+                "chat",
+                expect.objectContaining({
+                  runId,
+                  state: "final",
+                  message: expect.objectContaining({
+                    content: expect.arrayContaining([
+                      expect.objectContaining({ text: "direct reply" }),
+                    ]),
+                  }),
+                }),
+                { sessionKeys: ["agent:main:main"] },
+              );
+            },
+            { timeout: 2_000, interval: 5 },
+          );
+        }
+        expect(broadcastToConnIds.mock.calls.map(([event]) => event)).not.toContain(
+          "chat.send_timing",
         );
-      } else {
-        expect(timingPayloads()).toContainEqual(
-          expect.objectContaining({
-            phase: "first-assistant-event",
-            dispatchStartedToPhaseMs: expect.any(Number),
-          }),
-        );
-        expect(broadcast).toHaveBeenCalledWith(
-          "chat",
-          expect.objectContaining({
-            runId,
-            state: "final",
-            message: expect.objectContaining({
-              content: expect.arrayContaining([expect.objectContaining({ text: "direct reply" })]),
-            }),
-          }),
-          { sessionKeys: ["agent:main:main"] },
-        );
-        const firstAssistantIndex = timingPayloads().findIndex(
-          (payload) => payload.phase === "first-assistant-event",
-        );
-        expect(firstAssistantIndex).toBeGreaterThanOrEqual(0);
-        expect(broadcastToConnIds.mock.invocationCallOrder[firstAssistantIndex]).toBeLessThan(
-          expectDefined(broadcast.mock.invocationCallOrder[0], "final broadcast order"),
-        );
-      }
-    });
-  });
+      });
+    },
+  );
 
   test("chat.history offset pages backfill after filtering stale announce replies", async () => {
     await withGatewayChatHarness(async ({ ws, createSessionDir }) => {

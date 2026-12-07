@@ -420,9 +420,6 @@ type GatewayResidentBridgeContext = {
     accountId?: string,
   ) => void;
   broadcastVoiceWakeChanged: (triggers: string[]) => void;
-  broadcastVoiceWakeRoutingChanged: (
-    config: import("../../infra/voicewake-routing.js").VoiceWakeRoutingConfig,
-  ) => void;
 };
 
 export type GatewayContextResolver = () => GatewayRequestContext | undefined;

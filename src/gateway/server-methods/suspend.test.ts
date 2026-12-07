@@ -4,13 +4,11 @@ import { suspendHandlers } from "./suspend.js";
 
 const coordinator = vi.hoisted(() => ({
   prepare: vi.fn(),
-  status: vi.fn(),
   resume: vi.fn(),
 }));
 
 vi.mock("../../infra/gateway-suspend-coordinator.js", () => ({
   prepareGatewaySuspend: coordinator.prepare,
-  getGatewaySuspendStatus: coordinator.status,
   resumeGatewaySuspend: coordinator.resume,
 }));
 
@@ -63,28 +61,20 @@ describe("gateway suspend handlers", () => {
     ]);
   });
 
-  it.each([
-    ["gateway.suspend.prepare", false],
-    ["gateway.suspend.status", true],
-  ] as const)("passes through %s draining results (custody=%s)", async (method, held) => {
-    const params = held
-      ? { suspensionId: "suspension-draining" }
-      : { requestId: "request-draining", drain: true };
+  it("passes through prepare draining results", async () => {
+    const params = { requestId: "request-draining", drain: true };
     const blockers = [{ kind: "terminal-persistence", count: 1, message: "pending write" }];
     const result = {
       status: "draining",
-      ...(!held ? { suspensionId: "suspension-draining" } : {}),
+      suspensionId: "suspension-draining",
       activeCount: blockers.length,
       blockers,
-      ...(held ? { writeCustody: [{ phase: "terminal-persistence", count: 1 }] } : {}),
     };
-    coordinator[held ? "status" : "prepare"].mockReturnValue(result);
-    const { respond } = await invoke(method, params);
-    if (!held) {
-      expect(coordinator.prepare).toHaveBeenCalledWith(
-        expect.objectContaining({ ...params, terminalPolicy: "preserve" }),
-      );
-    }
+    coordinator.prepare.mockReturnValue(result);
+    const { respond } = await invoke("gateway.suspend.prepare", params);
+    expect(coordinator.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ ...params, terminalPolicy: "preserve" }),
+    );
     expect(respond).toHaveBeenCalledWith(true, result);
   });
 

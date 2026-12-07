@@ -14,7 +14,6 @@ import { readSessionQueuedInputPage } from "../src/config/sessions/session-pendi
 import type { GatewayClient } from "../src/gateway/client.js";
 import { buildMockOpenAiResponsesProvider } from "../src/gateway/test-openai-responses-model.js";
 import { readActiveGatewayLockIdentity } from "../src/infra/gateway-lock.js";
-import { writeGatewayRestartIntentSync } from "../src/infra/restart-intent.js";
 import { readSqliteCleanCloseSeal } from "../src/infra/sqlite-clean-close-seal.js";
 import { closeOpenClawAgentDatabasesAsync } from "../src/state/openclaw-agent-db.js";
 import { resolveOpenClawAgentSqlitePath } from "../src/state/openclaw-agent-db.paths.js";
@@ -1469,10 +1468,7 @@ it.skipIf(process.platform === "win32").for([true, false])(
         }
         client = await connectRestartClient(instance, {}, signal);
         const { profile } = await client.request<{ profile: { id: string } }>("users.self", {});
-        for (const [cycle, mode] of (suspended
-          ? ["suspend-reopened"]
-          : ["SIGTERM", "managed"]
-        ).entries()) {
+        for (const [cycle, mode] of (suspended ? ["suspend-reopened"] : ["SIGTERM"]).entries()) {
           const cases: readonly Case[] = suspended
             ? ["stream"]
             : CASES.filter((name) => name !== "compact" || cycle === 1);
@@ -1563,44 +1559,6 @@ it.skipIf(process.platform === "win32").for([true, false])(
           ).not.toHaveProperty("resumeAfterRestart");
           provider.restart();
           const started = Date.now();
-          if (mode === "managed") {
-            const target = await client.request<{ pid: number; processInstanceId: string }>(
-              "system.info",
-              {},
-            );
-            expect(target.pid).toBe(child.pid);
-            const { suspensionId } = await race(
-              vi.waitFor(
-                async () => {
-                  const prepared = await client!.request<{
-                    status: string;
-                    suspensionId: string;
-                  }>("gateway.suspend.prepare", {
-                    requestId: "restart-resume-managed",
-                    drain: true,
-                    terminalPolicy: "terminate",
-                  });
-                  expect(prepared.status).toBe("ready");
-                  return prepared;
-                },
-                { timeout: 2_000 },
-              ),
-            );
-            expect(
-              writeGatewayRestartIntentSync({
-                env: instance.env,
-                targetPid: child.pid,
-                intent: { reason: "gateway.restart", force: true, waitMs: 100 },
-              }),
-            ).toBe(true);
-            expect(
-              await client.request("gateway.suspend.handoff", {
-                suspensionId,
-                target: { pid: target.pid, processInstanceId: target.processInstanceId },
-                commit: true,
-              }),
-            ).toMatchObject({ status: "committed", suspensionId });
-          }
           if (mode === "suspend-reopened") {
             const held = await client.request<{ suspensionId: string }>("gateway.suspend.prepare", {
               requestId: "restart-resume-reopened",
@@ -1617,20 +1575,17 @@ it.skipIf(process.platform === "win32").for([true, false])(
           if (mode === "SIGTERM") {
             expect(runLeases(), instance.logs()).toHaveLength(1);
           }
-          const blockedStore =
-            mode === "managed"
-              ? undefined
-              : new DatabaseSync(
-                  mode === "suspend-reopened"
-                    ? resolveOpenClawStateSqlitePath(instance.env)
-                    : sharedStore!,
-                );
+          const blockedStore = new DatabaseSync(
+            mode === "suspend-reopened"
+              ? resolveOpenClawStateSqlitePath(instance.env)
+              : sharedStore!,
+          );
           try {
-            blockedStore?.exec("PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE");
+            blockedStore.exec("PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE");
             expect(child.kill("SIGTERM")).toBe(true);
             if (mode === "SIGTERM") {
               await delay(1_400);
-            } else if (blockedStore) {
+            } else {
               await vi.waitFor(
                 () =>
                   expect(instance.logs()).toContain("restart signal settlement exceeded 1000ms"),
@@ -1638,7 +1593,7 @@ it.skipIf(process.platform === "win32").for([true, false])(
               );
             }
           } finally {
-            blockedStore?.close();
+            blockedStore.close();
           }
           if (mode === "SIGTERM") {
             await awaitGateBeforeSettlement(

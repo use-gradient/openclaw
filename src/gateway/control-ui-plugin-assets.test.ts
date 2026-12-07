@@ -21,7 +21,6 @@ import { registerPluginCompilerLifecycleTests } from "./control-ui-plugin-assets
 import {
   handleControlUiPluginAssetRequest,
   listControlUiPluginCatalog,
-  listControlUiPluginActivations,
   reportControlUiPluginActivation,
   reloadControlUiPluginCatalog,
 } from "./control-ui-plugin-assets.js";
@@ -236,7 +235,6 @@ it("omits settings-only presentations from activation while keeping ordinary plu
     settingsViews: [{ section: "memory", panel: "overview" }],
   };
   expect((await listControlUiPluginCatalog()).plugins).toEqual([]);
-  expect(listControlUiPluginActivations({})).toEqual([]);
 });
 
 it.each([
@@ -280,12 +278,10 @@ it.each([
     liveClient = client;
     client.connect.client.id = GATEWAY_CLIENT_IDS.CLI;
     expect((await call("plugins.controlUi.report", { reports: [report] }))[0]).toBe(false);
-    expect(listControlUiPluginActivations(client)).toEqual([]);
     client.connect.client.id = id;
     if (id !== GATEWAY_CLIENT_IDS.CONTROL_UI) {
       client.connect.client.mode = "node";
       expect((await call("plugins.controlUi.report", { reports: [report] }))[0]).toBe(false);
-      expect((await call("plugins.controlUi.status", {}))[1]).toEqual({ clients: [] });
       client.connect.client.mode = mode;
     }
     const [ok, , error] = await call("plugins.controlUi.report", {
@@ -295,9 +291,6 @@ it.each([
     expect(error).toMatchObject({
       code: "INVALID_REQUEST",
       details: { rejectedPluginIds: ["retired-ui"] },
-    });
-    expect((await call("plugins.controlUi.status", {}))[1]).toEqual({
-      clients: [{ connId: client.connId, activations: [report] }],
     });
     expect((await call("plugins.controlUi.report", { reports: [report] }))[0]).toBe(true);
   },
@@ -353,7 +346,6 @@ it("hot-applies the native UI opt-out without replacing the backend plugin", asy
     expect(listControlUiPluginTabAuthGrants(["operator.read"])).toEqual([]);
     expect(listControlUiPluginWidgetKinds(["operator.read"])).not.toContainEqual(matchingPlugin);
     expect(reportControlUiPluginActivation(browser, report)).toBe(false);
-    expect(listControlUiPluginActivations(browser)).toEqual([]);
     const credentials: Record<string, string>[] = [
       { cookie },
       { authorization: "Bearer test-token" },
@@ -369,9 +361,7 @@ it("hot-applies the native UI opt-out without replacing the backend plugin", asy
     expect((await listControlUiPluginCatalog()).plugins).toEqual([entry]);
     expect(listControlUiPluginTabAuthGrants(["operator.read"])).toContainEqual(matchingPlugin);
     expect(listControlUiPluginWidgetKinds(["operator.read"])).toContainEqual(matchingPlugin);
-    expect(listControlUiPluginActivations(browser)).toEqual([]);
     expect(reportControlUiPluginActivation(browser, report)).toBe(true);
-    expect(listControlUiPluginActivations(browser)).toEqual([report]);
     for (const asset of [entry.entryUrl, ...entry.styles]) {
       await expectStatus(fetchAsset(server, asset, { headers: { cookie } }), 200);
     }
@@ -771,17 +761,14 @@ it("retains advertised revisions and receipts only for the exact backend owner",
       await withPluginRuntimeRegistryScope(registry, async () => {
         await expectStatus(read(), 404);
         expect(reportControlUiPluginActivation(browser, report)).toBe(false);
-        expect(listControlUiPluginActivations(browser)).toEqual([]);
       });
     }
     fixture.unlink("index.js");
     expect(await listControlUiPluginCatalog()).toEqual(second);
-    expect(listControlUiPluginActivations(browser)).toEqual([report]);
     expect(reportControlUiPluginActivation(browser, report)).toBe(true);
 
     publishOwner(fixture, [createPluginRecord({ ...fixture.record })]);
     await expectStatus(read(), 404);
-    expect(listControlUiPluginActivations(browser)).toEqual([]);
     expect(reportControlUiPluginActivation(browser, report)).toBe(false);
     const replacementCatalog = await listControlUiPluginCatalog();
     expectCatalogFailure(replacementCatalog, []);
@@ -931,7 +918,6 @@ it("refreshes UI declarations and retires receipts when browser bytes stay uncha
   const next = await reloadControlUiPluginCatalog(fixture.record.id);
   expect(next.plugins[0]!.uiCapabilities).toEqual([]);
   expect(next.plugins[0]!.revision).not.toBe(first.plugins[0]!.revision);
-  expect(listControlUiPluginActivations(browser)).toEqual([]);
   expect(reportControlUiPluginActivation(browser, report)).toBe(false);
   fixture.manifest(undefined);
   const undeclared = await reloadControlUiPluginCatalog(fixture.record.id);

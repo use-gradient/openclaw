@@ -7,7 +7,6 @@ import {
   type ArtifactsListParams,
   type ArtifactsListResult,
   validateArtifactsDownloadParams,
-  validateArtifactsGetParams,
   validateArtifactsListParams,
 } from "../../../packages/gateway-protocol/src/index.js";
 import { AgentSelectionRequiredError } from "../../agents/agent-scope-config.js";
@@ -456,32 +455,6 @@ export const artifactsHandlers: GatewayRequestHandlers = {
         ...(nextCursor ? { nextCursor } : {}),
         ...(omittedOversized ? { omittedOversized: true } : {}),
       });
-    }
-  },
-  "artifacts.get": async (request) => {
-    const { params } = request;
-    using access = createArtifactRequestAccess(request);
-    const { respond } = access;
-    if (!assertValidParams(params, validateArtifactsGetParams, "artifacts.get", respond)) {
-      return;
-    }
-    if (!requireQueryable(params, respond)) {
-      return;
-    }
-    const query = { ...params };
-    const found = await runArtifactSessionOperation(respond, () =>
-      findArtifact(query, access, { includeDownloadData: false }),
-    );
-    if (!found.ok) {
-      return;
-    }
-    const { artifact } = found.value;
-    if (!artifact) {
-      respondArtifactNotFound(respond, query.artifactId);
-      return;
-    }
-    if (artifactResponseIsCurrent(found.value, respond)) {
-      respond(true, { artifact: toArtifactSummary(artifact) });
     }
   },
   "artifacts.download": async (request) => {

@@ -1,7 +1,6 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import {
   ErrorCodes,
-  validatePushTestParams,
   validateWebPushSubscribeParams,
   validateWebPushPreferencesGetParams,
   validateWebPushPreferencesSetParams,
@@ -9,13 +8,6 @@ import {
   validateWebPushUnsubscribeParams,
   validateWebPushVapidPublicKeyParams,
 } from "../../../packages/gateway-protocol/src/index.js";
-import {
-  clearApnsRegistrationIfCurrent,
-  loadApnsRegistration,
-  normalizeApnsEnvironment,
-  sendApnsAlert,
-  shouldClearStoredApnsRegistration,
-} from "../../infra/push-apns.js";
 import {
   WEB_PUSH_USER_PREFERENCES_KEY,
   normalizeWebPushDevicePreferences,
@@ -44,7 +36,6 @@ import {
 import { prepareUserProfileCatalog } from "../../state/user-profile-list.js";
 import { prepareDeviceTokenBindingLookup } from "../openclaw-id/device-token-binding.js";
 import { isNamedOperatorRoleEnforcementEnabled } from "../operator-role-enforcement.js";
-import { resolveNodePushTransport } from "./node-push-transport.js";
 import { respondError, respondUnavailableOnThrow } from "./response.js";
 import { readGatewayRequestMutationAuthority } from "./session-mutation-guards.js";
 import type { GatewayRequestHandlers, GatewayRequestHandlerOptions } from "./types.js";
@@ -194,61 +185,6 @@ function withAuthorizedWebPushSubscription<T>(
 }
 
 export const pushHandlers = {
-  "push.test": defineValidatedGatewayHandler(
-    "push.test",
-    validatePushTestParams,
-    async ({ params, respond, context }) => {
-      const nodeId = normalizeOptionalString(params.nodeId) ?? "";
-      if (!nodeId) {
-        respondError(respond, ErrorCodes.INVALID_REQUEST, "nodeId required");
-        return;
-      }
-
-      const title = normalizeOptionalString(params.title) ?? "OpenClaw";
-      const body = normalizeOptionalString(params.body) ?? `Push test for node ${nodeId}`;
-
-      await respondUnavailableOnThrow(respond, async () => {
-        const registration = await loadApnsRegistration(nodeId);
-        if (!registration) {
-          respondError(
-            respond,
-            ErrorCodes.INVALID_REQUEST,
-            `node ${nodeId} has no APNs registration (connect iOS node first)`,
-          );
-          return;
-        }
-
-        const overrideEnvironment = normalizeApnsEnvironment(params.environment);
-        const transport = await resolveNodePushTransport(
-          registration.transport === "direct"
-            ? { ...registration, environment: overrideEnvironment ?? registration.environment }
-            : registration,
-          registration.transport === "relay" ? context.getRuntimeConfig() : undefined,
-        );
-        if (!transport.ok) {
-          respondError(respond, ErrorCodes.INVALID_REQUEST, transport.error);
-          return;
-        }
-        const result = await sendApnsAlert({ ...transport.transport, nodeId, title, body });
-        if (
-          shouldClearStoredApnsRegistration({
-            registration,
-            result,
-            overrideEnvironment,
-          })
-        ) {
-          // Clear only the exact registration we tested; a reconnect may have
-          // written a newer token while the push request was in flight.
-          await clearApnsRegistrationIfCurrent({
-            nodeId,
-            registration,
-          });
-        }
-        respond(true, result, undefined);
-      });
-    },
-  ),
-
   "push.web.vapidPublicKey": defineValidatedGatewayHandler(
     "push.web.vapidPublicKey",
     validateWebPushVapidPublicKeyParams,

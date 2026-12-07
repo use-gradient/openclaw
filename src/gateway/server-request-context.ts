@@ -91,7 +91,6 @@ type GatewayRequestContextRuntime = Pick<
   | "wizardRunner"
   | "channelWizardRunner"
   | "broadcastVoiceWakeChanged"
-  | "broadcastVoiceWakeRoutingChanged"
   | "unavailableGatewayMethods"
 > &
   Pick<
@@ -556,7 +555,6 @@ export function createGatewayRequestContext(
     wizardRunner: runtime.wizardRunner,
     channelWizardRunner: runtime.channelWizardRunner,
     broadcastVoiceWakeChanged: runtime.broadcastVoiceWakeChanged,
-    broadcastVoiceWakeRoutingChanged: runtime.broadcastVoiceWakeRoutingChanged,
     unavailableGatewayMethods: runtime.unavailableGatewayMethods,
   };
   return bindSessionRowProjection(context, runtime.getSessionRowProjection);

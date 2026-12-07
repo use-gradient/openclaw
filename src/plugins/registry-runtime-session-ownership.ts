@@ -57,12 +57,10 @@ const PLUGIN_GATEWAY_SESSION_MUTATION_METHODS = new Set([
   "sessions.pluginPatch",
   "sessions.reset",
   "sessions.send",
-  "sessions.steer",
   "wake",
 ]);
 
 const PLUGIN_GATEWAY_GLOBAL_SESSION_MUTATION_METHODS = new Set([
-  "sessions.cleanup",
   "sessions.groups.delete",
   "sessions.groups.rename",
 ]);

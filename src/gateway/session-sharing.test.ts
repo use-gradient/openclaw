@@ -229,7 +229,6 @@ describe("session sharing policy", () => {
         ["send", { sessionKey }, false],
         ["sessions.dispatch", { key: sessionKey }, false],
         ["sessions.send", { key: sessionKey }, false],
-        ["sessions.steer", { key: sessionKey }, false],
         ["talk.client.create", { sessionKey }, false],
         ["talk.session.create", { sessionKey }, false],
         ["tools.invoke", { sessionKey }, false],
