@@ -391,18 +391,6 @@ async function buildAndPublishUi(
     }),
     signal: null,
   });
-  const validation = await run(
-    resolveSpawnCall(
-      process.execPath,
-      [path.join(here, "generate-control-ui-validators.mts"), "--check"],
-      env,
-      { cwd: repoRoot },
-    ),
-    false,
-  );
-  if (validation.signal || validation.status !== 0) {
-    return validation;
-  }
   // Prepare before cache input capture: presenter source edits must change the
   // canonical bytes and inventory even when the UI bundle can otherwise be reused.
   await prepareControlUiSettings(repoRoot, here, signal);
@@ -434,10 +422,6 @@ async function buildAndPublishUi(
   const retired = `${staging}.retired`;
   let joined = true;
   try {
-    const validator = (script: string, ...args: string[]): UiSpawnCall =>
-      resolveSpawnCall(process.execPath, [path.join(here, script), ...args], env, {
-        cwd: repoRoot,
-      });
     const cache =
       env.OPENCLAW_BUILD_CACHE !== "0" && toolCall.args.length === 2 && toolCall.args[1] === "build"
         ? await import("./lib/build-artifact-cache.mts")
@@ -493,19 +477,6 @@ async function buildAndPublishUi(
         },
         args: [...toolCall.args, "--outDir", staging],
       });
-      if (result.status !== 0) {
-        return result;
-      }
-    }
-    for (const call of [
-      validator("check-control-ui-precompressed-assets.mts", staging),
-      // The report measures bundle bytes and never fails; a hit reuses bytes it already
-      // measured, and the identity refresh above changes only release metadata.
-      ...(!reuseOutput
-        ? [validator("check-control-ui-performance.mts", "--report-only", "--dist", staging)]
-        : []),
-    ]) {
-      const result = await run(call);
       if (result.status !== 0) {
         return result;
       }

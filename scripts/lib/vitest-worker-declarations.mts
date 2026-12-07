@@ -36,13 +36,6 @@ export const vitestWorkerDeclarationEntries = {
   "extensions/diagnostics-prometheus/src/install-runtime-entrypoints.test-support":
     "extensions/diagnostics-prometheus/src/install-runtime-entrypoints.test-support.mts",
   ...runtimeProcessDeclarationEntries,
-  "test-support/bench-session-history-runtime":
-    "scripts/bench-session-history-runtime.test-support.ts",
-  "scripts/script-process-runtime.test-support": "scripts/script-process-runtime.test-support.ts",
-  "scripts/script-module-runtime.test-support": "scripts/script-module-runtime.test-support.mts",
-  "test-support/tooling-mts-runtime.test-support":
-    "test/scripts/tooling-mts-runtime.test-support.mts",
-  "test-support/tooling-ts-runtime.test-support": "test/scripts/tooling-ts-runtime.test-support.ts",
   "logging/diagnostic-profile-runtime.test-support":
     "src/logging/diagnostic-profile-runtime.test-support.ts",
   "infra/sqlite-maintenance-runtime.test-support":
@@ -87,8 +80,6 @@ export const vitestWorkerDeclarationEntries = {
     "src/process/spawn-broker/context-runtime.test-support.ts",
   "commands/sessions-cleanup-runtime.test-support":
     "src/commands/sessions-cleanup-runtime.test-support.ts",
-  "test/scripts/tooling-probe-runtime.test-support":
-    "test/scripts/tooling-probe-runtime.test-support.mts",
   "test/scripts/tooling-native-runtime.test-support":
     "test/scripts/tooling-native-runtime.test-support.ts",
   "infra/native-process-runtime.test-support": "src/infra/native-process-runtime.test-support.ts",

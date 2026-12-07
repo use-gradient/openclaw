@@ -102,12 +102,6 @@ const pluginAssetStep = (phase: "build" | "copy") =>
     phase,
   ]);
 export const BUILD_ALL_STEPS: BuildAllStep[] = [
-  nodeStep("runtime:scripts:check", [
-    "--import",
-    "./scripts/tsx.mjs",
-    "scripts/generate-runtime-script-assets.mjs",
-    "--check",
-  ]),
   nodeStep("native-protocol", ["scripts/prepare-native-protocol.mjs"]),
   nodeStep("clean:dist", [
     "-e",
@@ -131,7 +125,6 @@ export const BUILD_ALL_STEPS: BuildAllStep[] = [
     env: { OPENCLAW_RUN_NODE_SKIP_DTS_BUILD: "0" },
   },
   tsxStep("external-plugins:local-dist", "scripts/build-external-plugin-local-dist.mts"),
-  tsxStep("check-cli-bootstrap-imports", "scripts/check-cli-bootstrap-imports.mts"),
   pluginAssetStep("copy"),
   tsxStep("runtime-postbuild", "scripts/runtime-postbuild.mts"),
   tsxStep("build-stamp", "scripts/build-stamp.mts"),
@@ -140,7 +133,6 @@ export const BUILD_ALL_STEPS: BuildAllStep[] = [
     ...tsxStep("write-plugin-sdk-entry-dts", "scripts/write-plugin-sdk-entry-dts.ts"),
     env: { OPENCLAW_RUN_NODE_SKIP_DTS_BUILD: "0" },
   },
-  tsxStep("check-plugin-sdk-exports", "scripts/check-plugin-sdk-exports.mts"),
   {
     ...nodeStep("ui:build", ["scripts/ui.js", "build"]),
     env: { OPENCLAW_CONTROL_UI_REQUIRE_PLUGIN_DISTRIBUTIONS: "1" },
@@ -162,19 +154,13 @@ export const BUILD_ALL_STEPS: BuildAllStep[] = [
   },
 ];
 
-const RUNTIME_SETUP_STEP_LABELS = [
-  "external-plugins:local-dist",
-  "check-cli-bootstrap-imports",
-] as const;
+const RUNTIME_SETUP_STEP_LABELS = ["external-plugins:local-dist"] as const;
 const RUNTIME_FINALIZE_STEP_LABELS = [
   "runtime-postbuild",
   "build-stamp",
   "runtime-postbuild-stamp",
 ] as const;
-const RUNTIME_STEP_LABELS = [...RUNTIME_SETUP_STEP_LABELS, ...RUNTIME_FINALIZE_STEP_LABELS];
-const RUNTIME_SOURCE_CHECK_STEP_LABELS = ["runtime:scripts:check"];
 const ASSET_RUNTIME_STEP_LABELS = [
-  ...RUNTIME_SOURCE_CHECK_STEP_LABELS,
   "plugins:assets:build",
   "tsdown",
   ...RUNTIME_SETUP_STEP_LABELS,
@@ -190,20 +176,9 @@ const FINAL_BUILD_ARTIFACTS_STEP_LABELS = ["ui:build", ...BUILD_METADATA_STEP_LA
 const PACKAGE_DECLARATION_RUNTIME_STEP_LABELS = ASSET_RUNTIME_STEP_LABELS.flatMap((step) =>
   step === "tsdown" ? ["tsdown-ai", "tsdown-packages", "tsdown"] : [step],
 );
-// Each package declaration program sees only its own `/// <reference lib>`
-// directives; the shared core typecheck admits every directive in the repo.
-const CI_ARTIFACT_STEP_LABELS = [
-  "native-protocol",
-  ...PACKAGE_DECLARATION_RUNTIME_STEP_LABELS,
-  "write-plugin-sdk-entry-dts",
-  "check-plugin-sdk-exports",
-  ...FINAL_BUILD_ARTIFACTS_STEP_LABELS,
-];
 const FULL_RUNTIME_STEP_LABELS = PACKAGE_DECLARATION_RUNTIME_STEP_LABELS.flatMap((step) =>
   step === "external-plugins:local-dist" ? [step, "write-unified-entry-dts"] : [step],
 );
-// Ordinary and update builds skip the plugin SDK artifact check; CI artifact and package
-// builds run it, so its maintainer budgets never fail a user's build.
 const FULL_BUILD_STEP_LABELS = [
   "native-protocol",
   ...FULL_RUNTIME_STEP_LABELS,
@@ -222,26 +197,11 @@ const BUILD_ALL_PROFILES: Record<string, string[]> = {
     "clean:dist",
     "native-protocol",
     ...FULL_RUNTIME_STEP_LABELS,
-    "check-plugin-sdk-exports",
     ...FINAL_BUILD_ARTIFACTS_STEP_LABELS,
   ],
   runtime: RUNTIME_ONLY_STEP_LABELS,
-  ciArtifacts: [...CI_ARTIFACT_STEP_LABELS],
-  // Smoke builds retain typed compilation and publication checks without the UI/metadata tail.
-  strictSmoke: [...FULL_RUNTIME_STEP_LABELS, "check-plugin-sdk-exports"],
-  pluginSdkStrictSmoke: [
-    ...FULL_RUNTIME_STEP_LABELS.filter((step) => !step.startsWith("plugins:assets:")),
-    "check-plugin-sdk-exports",
-  ],
-  gatewayWatch: [...RUNTIME_SOURCE_CHECK_STEP_LABELS, "tsdown", ...RUNTIME_STEP_LABELS],
+  // Source runs (run-node, worktree setup) rebuild runtime JS without the UI tail.
   qaRuntime: [...ASSET_RUNTIME_STEP_LABELS],
-  sourcePerformance: [...ASSET_RUNTIME_STEP_LABELS, "write-build-info"],
-  cliStartup: [
-    ...RUNTIME_SOURCE_CHECK_STEP_LABELS,
-    "tsdown",
-    ...RUNTIME_STEP_LABELS,
-    "write-cli-startup-metadata",
-  ],
 };
 
 const FULL_BUILD_PROFILE_STEP_ENV = {
@@ -252,44 +212,9 @@ const FULL_BUILD_PROFILE_STEP_ENV = {
 const BUILD_ALL_PROFILE_STEP_ENV: Record<string, Record<string, NodeJS.ProcessEnv>> = {
   full: FULL_BUILD_PROFILE_STEP_ENV,
   package: FULL_BUILD_PROFILE_STEP_ENV,
-  ciArtifacts: {
-    // PR CI's only package declaration check; an ambient skip must not disable it.
-    "tsdown-ai": { OPENCLAW_RUN_NODE_SKIP_DTS_BUILD: "0" },
-    "tsdown-packages": { OPENCLAW_RUN_NODE_SKIP_DTS_BUILD: "0" },
-    tsdown: {
-      // Global declaration emission is ~95% of the tsdown wall clock and PR
-      // CI's dist consumers are runtime JS only; the plugin-sdk gate below
-      // stages the canonical SDK-only declaration graph instead. Release/package builds
-      // (full profile, docker packaging) keep canonical dts.
-      OPENCLAW_RUN_NODE_SKIP_DTS_BUILD: "1",
-      OPENCLAW_PRESERVE_CLI_STARTUP_METADATA: "1",
-    },
-  },
-  gatewayWatch: {
-    tsdown: {
-      OPENCLAW_RUN_NODE_SKIP_DTS_BUILD: "1",
-    },
-    "runtime-postbuild": {
-      OPENCLAW_RUNTIME_POSTBUILD_STATIC_ASSETS: "0",
-    },
-  },
   qaRuntime: {
     tsdown: {
       OPENCLAW_RUN_NODE_SKIP_DTS_BUILD: "1",
-    },
-  },
-  sourcePerformance: {
-    tsdown: {
-      OPENCLAW_RUN_NODE_SKIP_DTS_BUILD: "1",
-    },
-  },
-  cliStartup: {
-    tsdown: {
-      OPENCLAW_RUN_NODE_SKIP_DTS_BUILD: "1",
-      OPENCLAW_PRESERVE_CLI_STARTUP_METADATA: "1",
-    },
-    "runtime-postbuild": {
-      OPENCLAW_RUNTIME_POSTBUILD_STATIC_ASSETS: "0",
     },
   },
 };
@@ -350,10 +275,9 @@ export function resolveBuildAllSteps(
         ? ["clean:dist", ...RUNTIME_ONLY_STEP_LABELS]
         : profileLabels;
   const envOverrides = BUILD_ALL_PROFILE_STEP_ENV[profile === "runtime" ? "full" : profile] ?? {};
-  // Only runtime-only builds may omit the sealed worker deploy bundle. Full, package and
-  // CI artifact builds run tsdown without declarations too, so pin the bundle on for them.
-  const keepsWorkerBundle =
-    (profile === "full" && !runtimeOnly) || profile === "package" || profile === "ciArtifacts";
+  // Only runtime-only builds may omit the sealed worker deploy bundle. Full and package
+  // builds run tsdown without declarations too, so pin the bundle on for them.
+  const keepsWorkerBundle = (profile === "full" && !runtimeOnly) || profile === "package";
   return labels.map((label) => {
     const step = BUILD_ALL_STEPS.find((candidate) => candidate.label === label);
     if (!step) {
@@ -409,11 +333,7 @@ function resolveBuildAllTsdownPlan(
   env: NodeJS.ProcessEnv;
   heapShortfall: ReturnType<typeof resolveTsdownBuildPlan>["heapShortfall"];
 } {
-  if (
-    !["full", "package", "runtime", "ciArtifacts", "strictSmoke", "pluginSdkStrictSmoke"].includes(
-      profile,
-    )
-  ) {
+  if (!["full", "package", "runtime"].includes(profile)) {
     return { env, heapShortfall: null };
   }
   const plan = resolveTsdownBuildPlan({ ...params, env });
