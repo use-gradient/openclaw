@@ -24,7 +24,6 @@ const model = vi.hoisted(() => ({ run: vi.fn(), embedded: vi.fn() }));
 // mock-isolation: command-owner stand-in; registration, admission and selector stay real.
 vi.mock("../../agents/agent-command.js", () => ({ agentCommandFromGatewayIngress: model.run }));
 // mock-isolation: detects any direct embedded-runner call, which Talk must never make.
-vi.mock("../../agents/embedded-agent.js", () => ({ runEmbeddedAgent: model.embedded }));
 afterEach(() => {
   testing.resetSessionControllerForTest();
   model.run.mockReset();

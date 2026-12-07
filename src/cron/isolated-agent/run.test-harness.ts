@@ -316,9 +316,6 @@ vi.mock("./run-auth-profile.runtime.js", () => ({
 }));
 
 // mock-isolation: Keep the provider-executing runner graph out of unit tests; the cron adapter stays real.
-vi.mock("../../agents/run-shared/run.js", () => ({
-  runEmbeddedAgent: runEmbeddedAgentMock,
-}));
 
 // mock-isolation: Supply fixed descendant snapshots without opening the process-wide registry database.
 vi.mock("./run-subagent-registry.runtime.js", () => ({

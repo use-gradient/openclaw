@@ -23,10 +23,6 @@ import { createTypingSignaler } from "./typing-mode.js";
 // mock-isolation: Isolate model execution, compaction, delivery, and plugins; retain queue/transcript admission.
 vi.mock("./agent-runner-execution.js", () => ({ executeAgentTurn: vi.fn() }));
 // mock-isolation: Compaction is outside this source-admission race.
-vi.mock("./agent-runner-memory.js", () => ({
-  runSessionCompactionIfNeeded: async (params: { sessionEntry: InternalSessionEntry }) =>
-    params.sessionEntry,
-}));
 // mock-isolation: No follow-up or outbound delivery is started by this admission fixture.
 vi.mock("./followup-runner.js", () => ({ createFollowupRunner: () => async () => {} }));
 // mock-isolation: The test ends after the runtime-owned transcript and reply boundary.

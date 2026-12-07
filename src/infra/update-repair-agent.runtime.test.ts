@@ -45,7 +45,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   mocks.handoff = undefined;
 });
-vi.mock("../agents/embedded-agent.js", () => ({ runEmbeddedAgent: mocks.run }));
 vi.mock("../agents/run-shared/run-entry.js", () => ({
   runEmbeddedAgentEntry: mocks.entry,
 }));

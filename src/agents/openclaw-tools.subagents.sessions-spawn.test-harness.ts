@@ -441,7 +441,3 @@ vi.mock("../config/sessions.js", async () => ({
 }));
 
 // Same module, different specifier (used by tools under src/agents/tools/*).
-vi.mock("../../config/config.js", () => ({
-  getRuntimeConfig: () => hoisted.state.configOverride,
-  resolveGatewayPort: () => 18789,
-}));

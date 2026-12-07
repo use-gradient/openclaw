@@ -133,9 +133,6 @@ vi.mock("../plugins/hook-runner-global.js", () => ({
 }));
 
 // mock-isolation: Cancellation targets the fixture run, never the process-global agent registry.
-vi.mock("../agents/embedded-agent.js", () => ({
-  abortAndDrainEmbeddedAgentRun: abortAndDrainEmbeddedAgentRunMock,
-}));
 
 // mock-isolation: Deletion authority is fixture-controlled, independent of the process-global registry.
 vi.mock("../agents/agent-lifecycle-registry.js", () => ({

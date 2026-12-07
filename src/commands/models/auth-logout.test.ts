@@ -65,10 +65,6 @@ vi.mock("./auth-refresh.js", () => ({
   refreshRunningGatewayAuthState: mocks.refreshRunningGatewayAuthState,
 }));
 
-vi.mock("../../gateway/server-methods/models-auth-refresh.js", () => ({
-  modelsAuthRefreshHandlers: {},
-}));
-
 vi.mock("../../gateway/model-auth-refresh.js", () => ({
   refreshModelAuthStateAfterMutation: vi.fn(async () => undefined),
 }));

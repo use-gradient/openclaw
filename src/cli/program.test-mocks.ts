@@ -92,4 +92,3 @@ vi.mock("../commands/doctor-config-flow.js", () => ({
 vi.mock("./program/config-guard.js", () => ({
   ensureConfigReady: programMocks.ensureConfigReady,
 }));
-vi.mock("./preaction.js", () => ({ registerPreActionHooks: () => {} }));

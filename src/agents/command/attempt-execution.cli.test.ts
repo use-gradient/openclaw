@@ -126,10 +126,6 @@ vi.mock("../model-runtime-aliases.js", async () => {
   };
 });
 
-vi.mock("../embedded-agent.js", () => ({
-  runEmbeddedAgent: runEmbeddedAgentMock,
-}));
-
 type TranscriptReadTarget =
   | string
   | { agentId: string; sessionId: string; sessionKey: string; storePath: string };

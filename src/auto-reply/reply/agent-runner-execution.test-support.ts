@@ -92,10 +92,6 @@ export function makeTestModel(id: string, contextTokens: number) {
   });
 }
 
-vi.mock("../../agents/embedded-agent.js", () => ({
-  runEmbeddedAgent: (params: unknown) => state.runEmbeddedAgentMock(params),
-}));
-
 vi.mock("../../agents/run-shared/run-entry.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../agents/run-shared/run-entry.js")>();
   return {
