@@ -13,6 +13,7 @@ import {
 } from "../../state/openclaw-agent-db.js";
 import { requireNativeSqliteDatabase } from "../../test-utils/native-sqlite.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
+import * as nativeEntries from "./session-accessor.sqlite-entry-read.js";
 import { patchSessionEntryCore, replaceSessionEntrySync } from "./session-accessor.sqlite-entry.js";
 import {
   prepareChatDeliveryLease,
@@ -24,6 +25,7 @@ import {
   composeSessionSourceAssertion,
   prepareSessionSourceEffect,
 } from "./session-source-authority.js";
+import * as storeCandidates from "./session-store-read-candidates.js";
 import * as workerResources from "./session-transcript-worker-resources.js";
 
 const original = {
