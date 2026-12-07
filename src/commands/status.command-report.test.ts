@@ -33,7 +33,6 @@ it.each([true, false])("orders and trims report sections (full=%s)", async (full
       pluginCompatibility: [],
       pairingRecovery: null,
       health: undefined,
-      securityAudit: undefined,
     });
     params.summary.sessions.recent = [];
   }
@@ -43,7 +42,6 @@ it.each([true, false])("orders and trims report sections (full=%s)", async (full
     "# OpenClaw status",
     "# Overview",
     ...(full ? ["# Plugin compatibility"] : []),
-    "# Security audit",
     "# Channels",
     "# Sessions",
     ...(full ? ["# System events", "# Health", "# Usage"] : []),

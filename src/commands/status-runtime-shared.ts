@@ -25,25 +25,6 @@ import type { StatusUsageSummaryOptions } from "./status-usage.runtime.js";
 import { formatDaemonRuntimeShort } from "./status.format.js";
 import { resolveStatusGatewayProbeTimeoutMs } from "./status.gateway-probe-budget.js";
 
-/** Runs the lightweight security audit used by status JSON/all output. */
-export async function resolveStatusSecurityAudit(params: {
-  config: OpenClawConfig;
-  sourceConfig: OpenClawConfig;
-  timeoutMs?: number;
-}) {
-  const { runSecurityAudit } = await import("../security/audit.runtime.js");
-  // The audit owns setup-backed capabilities; inventory projections can name
-  // accounts without carrying their channel security adapters.
-  return await runSecurityAudit({
-    config: params.config,
-    sourceConfig: params.sourceConfig,
-    deep: false,
-    ...(params.timeoutMs !== undefined ? { deepTimeoutMs: params.timeoutMs } : {}),
-    includeFilesystem: true,
-    loadPluginSecurityCollectors: false,
-  });
-}
-
 /** Loads optional usage and its credential resolver only when requested. */
 export async function resolveStatusUsageSummary(params: StatusUsageSummaryOptions) {
   return (await import("./status-usage.runtime.js")).resolveStatusUsageSummary(params);
@@ -291,7 +272,6 @@ export async function resolveStatusServiceSummaries(timeoutMs?: number) {
 
 type StatusUsageSummary = Awaited<ReturnType<typeof resolveStatusUsageSummary>>;
 type StatusGatewayHealth = Awaited<ReturnType<typeof resolveStatusGatewayHealth>>;
-type StatusSecurityAudit = Awaited<ReturnType<typeof resolveStatusSecurityAudit>>;
 
 export async function resolveStatusRuntimeSnapshot(params: {
   config: OpenClawConfig;
@@ -304,13 +284,7 @@ export async function resolveStatusRuntimeSnapshot(params: {
   gatewayReachable: boolean;
   gatewayStartupPhase?: string;
   gatewayProbeError?: string | null;
-  includeSecurityAudit?: boolean;
   suppressHealthErrors?: boolean;
-  resolveSecurityAudit?: (input: {
-    config: OpenClawConfig;
-    sourceConfig: OpenClawConfig;
-    timeoutMs?: number;
-  }) => Promise<StatusSecurityAudit>;
   resolveUsage?: (input: StatusUsageSummaryOptions) => Promise<StatusUsageSummary>;
   resolveHealth?: (input: {
     config: OpenClawConfig;
@@ -320,13 +294,6 @@ export async function resolveStatusRuntimeSnapshot(params: {
 }) {
   const signal = getAsyncWorkSignal();
   signal?.throwIfAborted();
-  const securityAudit = params.includeSecurityAudit
-    ? await (params.resolveSecurityAudit ?? resolveStatusSecurityAudit)({
-        config: params.config,
-        sourceConfig: params.sourceConfig,
-        timeoutMs: params.timeoutMs,
-      })
-    : undefined;
   const resolveUsageSummary = params.resolveUsage ?? resolveStatusUsageSummary;
   const resolveGatewayHealthSummary = params.resolveHealth ?? resolveStatusGatewayHealth;
   const usage = params.usage
@@ -370,7 +337,6 @@ export async function resolveStatusRuntimeSnapshot(params: {
   // An interrupt landed while local probes ran; never publish a half-built snapshot.
   signal?.throwIfAborted();
   return {
-    securityAudit,
     usage,
     health,
     lastHeartbeat,

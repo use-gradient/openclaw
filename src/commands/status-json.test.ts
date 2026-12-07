@@ -7,7 +7,6 @@ import { createTestRuntime } from "./test-runtime-config-helpers.js";
 
 const mocks = vi.hoisted(() => ({
   scanStatusJsonFast: vi.fn(),
-  runSecurityAudit: vi.fn(),
   loadProviderUsageSummary: vi.fn(),
   callGateway: vi.fn(),
   resolveGatewayService: vi.fn(),
@@ -32,10 +31,6 @@ vi.mock("./status-database-engines.js", async (importOriginal) => ({
     reason:
       "Physical stores unknown: admitted facts unavailable. Run openclaw doctor for recovery steps.",
   }),
-}));
-
-vi.mock("../security/audit.runtime.js", () => ({
-  runSecurityAudit: mocks.runSecurityAudit,
 }));
 
 vi.mock("../infra/provider-usage.js", () => ({
@@ -102,19 +97,14 @@ describe("statusJsonCommand", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.scanStatusJsonFast.mockResolvedValue(createScanResult());
-    mocks.runSecurityAudit.mockResolvedValue({
-      summary: { critical: 1, warn: 0, info: 0 },
-      findings: [],
-    });
     mocks.resolveGatewayService.mockReturnValue(createMockGatewayService());
     mocks.resolveNodeService.mockReturnValue(createMockGatewayService());
     mocks.loadProviderUsageSummary.mockResolvedValue({ providers: [] });
     mocks.callGateway.mockResolvedValue({});
   });
 
-  it("keeps plain status --json off the security audit fast path", async () => {
+  it("keeps plain status --json off the gateway fast path", async () => {
     const payload = JSON.parse(await runJson()) as Record<string, unknown>;
-    expect(mocks.runSecurityAudit).not.toHaveBeenCalled();
     expect(mocks.loadProviderUsageSummary).not.toHaveBeenCalled();
     expect(mocks.callGateway).not.toHaveBeenCalled();
     expect(payload.gateway).toEqual({
@@ -128,7 +118,6 @@ describe("statusJsonCommand", () => {
       error: null,
       authWarning: null,
     });
-    expect(payload).not.toHaveProperty("securityAudit");
     expect(payload).not.toHaveProperty("pluginCompatibility");
   });
 
@@ -162,7 +151,7 @@ describe("statusJsonCommand", () => {
     });
   });
 
-  it("includes security audit and plugin compatibility details when --all is requested", async () => {
+  it("includes plugin compatibility details when --all is requested", async () => {
     const compatibilityNotice = {
       pluginId: "legacy-plugin",
       code: "hook-only",
@@ -176,22 +165,14 @@ describe("statusJsonCommand", () => {
 
     const payload = JSON.parse(await runJson({ all: true })) as Record<string, unknown>;
 
-    expect({
-      securityAudit: payload.securityAudit,
-      pluginCompatibility: payload.pluginCompatibility,
-    }).toEqual({
-      securityAudit: {
-        summary: { critical: 1, warn: 0, info: 0 },
-        findings: [],
-      },
-      pluginCompatibility: {
-        count: 1,
-        warnings: [compatibilityNotice],
-      },
+    expect(payload.pluginCompatibility).toEqual({
+      count: 1,
+      warnings: [compatibilityNotice],
     });
+    expect(payload).not.toHaveProperty("securityAudit");
   });
 
-  it("reports deep gateway probe failures and runs the documented security audit", async () => {
+  it("reports deep gateway probe failures", async () => {
     mocks.scanStatusJsonFast.mockResolvedValueOnce({
       ...createScanResult(),
       gatewayReachable: true,
@@ -205,11 +186,8 @@ describe("statusJsonCommand", () => {
 
     const payload = JSON.parse(await runJson({ deep: true })) as {
       health?: { error?: string };
-      securityAudit?: { summary?: { critical?: number } };
     };
-    expect(mocks.runSecurityAudit).toHaveBeenCalledOnce();
     expect(payload.health).toEqual({ error: "Error: gateway health probe timed out" });
-    expect(payload.securityAudit?.summary?.critical).toBe(1);
   });
 });
 

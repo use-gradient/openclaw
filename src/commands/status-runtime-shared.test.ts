@@ -13,7 +13,6 @@ import { createStatusGatewayProbeBudget } from "./status.gateway-probe-budget.js
 
 const mocks = vi.hoisted(() => ({
   loadProviderUsageSummary: vi.fn(),
-  runSecurityAudit: vi.fn(),
   callGateway: vi.fn(),
   resolveGatewayService: vi.fn(),
   resolveNodeService: vi.fn(),
@@ -27,10 +26,6 @@ vi.mock("../infra/provider-usage.js", () => ({
 // mock-isolation: Usage status uses fixture auth labels without loading host profiles or CLI keys.
 vi.mock("../agents/model-auth-label.js", () => ({
   resolveModelAuthLabelAsync: mocks.resolveModelAuthLabelAsync,
-}));
-
-vi.mock("../security/audit.runtime.js", () => ({
-  runSecurityAudit: mocks.runSecurityAudit,
 }));
 
 vi.mock("../gateway/call.js", () => ({
@@ -127,7 +122,6 @@ describe("status-runtime-shared", () => {
     vi.clearAllMocks();
     vi.spyOn(performance, "now").mockReturnValue(0);
     mocks.loadProviderUsageSummary.mockResolvedValue({ providers: [] });
-    mocks.runSecurityAudit.mockResolvedValue({ summary: { critical: 0 }, findings: [] });
     mocks.callGateway.mockResolvedValue({ ok: true });
     mocks.resolveGatewayService.mockReturnValue(createMockGatewayService());
     mocks.resolveNodeService.mockReturnValue(createMockGatewayService({ label: "node" }));
@@ -283,16 +277,14 @@ describe("status-runtime-shared", () => {
     });
   });
 
-  it("resolves the shared runtime snapshot with security audit and runtime details", async () => {
+  it("resolves the shared runtime snapshot with runtime details", async () => {
     await expect(
       snapshot({
         sourceConfig: { gateway: { mode: "local" } },
         ...createStatusGatewayProbeBudget(1234),
         usage: true,
-        includeSecurityAudit: true,
       }),
     ).resolves.toEqual({
-      securityAudit: { summary: { critical: 0 }, findings: [] },
       usage: { providers: [] },
       health: { ok: true },
       lastHeartbeat: { ok: true },
@@ -300,14 +292,6 @@ describe("status-runtime-shared", () => {
       nodeService: expect.objectContaining({ label: "node" }),
     });
     expectGatewayCall("health", { probe: true }, { timeoutMs: 1234 });
-    expect(mocks.runSecurityAudit).toHaveBeenCalledWith({
-      config: { gateway: {} },
-      sourceConfig: { gateway: { mode: "local" } },
-      deep: false,
-      deepTimeoutMs: 1234,
-      includeFilesystem: true,
-      loadPluginSecurityCollectors: false,
-    });
   });
 
   it("keeps failed deep health probes visible in nonthrowing status snapshots", async () => {

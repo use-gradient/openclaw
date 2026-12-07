@@ -15,7 +15,6 @@ import { assertStatusUsageAgentScope, runStatusJsonCommand } from "./status-json
 import {
   reportStatusScanFailureUnlessInterrupted,
   resolveStatusGatewayHealth,
-  resolveStatusSecurityAudit,
   resolveStatusRuntimeSnapshot,
   resolveStatusUsageSummary,
 } from "./status-runtime-shared.ts";
@@ -106,8 +105,6 @@ export async function statusCommand(
     gatewayReachable,
     ...(gatewayProbe?.startupPhase ? { gatewayStartupPhase: gatewayProbe.startupPhase } : {}),
     ...(gatewayProbe?.error ? { gatewayProbeError: gatewayProbe.error } : {}),
-    includeSecurityAudit: opts.all === true || opts.deep === true,
-    resolveSecurityAudit: withStatusProgress("Running security audit…", resolveStatusSecurityAudit),
     resolveUsage: withStatusProgress("Fetching usage snapshot…", resolveStatusUsageSummary),
     resolveHealth: withStatusProgress("Checking gateway health…", resolveStatusGatewayHealth),
   }).catch((error: unknown) =>
@@ -117,7 +114,6 @@ export async function statusCommand(
     return;
   }
   const {
-    securityAudit,
     usage,
     health,
     lastHeartbeat,
@@ -239,7 +235,6 @@ export async function statusCommand(
     env: env ?? {},
     opts,
     surface: overviewSurface,
-    securityAudit,
     health,
     usageLines,
     lastHeartbeat,

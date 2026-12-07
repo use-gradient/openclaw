@@ -28,7 +28,6 @@ const mocks = vi.hoisted(() => ({
     vi.fn<
       (params: Parameters<typeof import("../gateway/call.js").callGateway>[0]) => Promise<unknown>
     >(),
-  audit: vi.fn(),
   nodeConfig: vi.fn(),
   gatewayService: vi.fn(),
   nodeService: vi.fn(),
@@ -125,7 +124,6 @@ vi.mock("../state/backup-run-records.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/backup-run-records.js")>()),
   readBackupRunFreshness: async () => ({}),
 }));
-vi.mock("../security/audit.runtime.js", () => ({ runSecurityAudit: mocks.audit }));
 vi.mock("../node-host/config.js", () => ({ loadNodeHostConfig: mocks.nodeConfig }));
 
 Object.assign(mocks.runtime, createTestRuntime());
@@ -192,21 +190,6 @@ describe("status commands", () => {
     mocks.callGateway.mockReset().mockResolvedValue(null);
     mocks.usage.mockReset().mockResolvedValue(summaries.default);
     mocks.nodeConfig.mockReset().mockResolvedValue(null);
-    mocks.audit.mockReset().mockResolvedValue({
-      ts: 0,
-      summary: { critical: 1, warn: 1, info: 1 },
-      findings: [
-        {
-          checkId: "critical",
-          severity: "critical",
-          title: "Critical",
-          detail: "Details\ncontinued",
-          remediation: "Repair",
-        },
-        { checkId: "warn", severity: "warn", title: "Warning", detail: "Details" },
-        { checkId: "info", severity: "info", title: "Info", detail: "Details" },
-      ],
-    });
     vi.spyOn(performance, "now").mockReturnValue(0);
     currentScan = structuredClone(
       createStatusScanResultFixture({
@@ -295,11 +278,6 @@ describe("status commands", () => {
     async (mode) => {
       const clock = vi.spyOn(performance, "now").mockReturnValue(0);
       try {
-        mocks.audit.mockResolvedValue({
-          ts: 0,
-          summary: { critical: 0, warn: 0, info: 0 },
-          findings: [],
-        });
         const scan = await mocks.scan(createStatusGatewayProbeBudget());
         const remoteConfig: OpenClawConfig = {
           ...config,
@@ -455,9 +433,6 @@ describe("status commands", () => {
       } else {
         mocks.callGateway.mockResolvedValueOnce(healthyGateway());
         const text = stripAnsi(await runStatusOutput({ deep: true }));
-        for (const expected of ["Critical", "Warning", "Fix: Repair"]) {
-          expect(text).toContain(expected);
-        }
         const repairCommand =
           mode === "container text"
             ? "openclaw --container staging doctor --fix"
@@ -512,11 +487,9 @@ describe("status commands", () => {
       "read 2.0k",
       "write 500",
       "legacy-plugin is hook-only",
-      "Skipped in fast status",
     ]) {
       expect(text).toContain(token);
     }
-    expect(mocks.audit).not.toHaveBeenCalled();
   });
 
   it("bounds the cache rate for legacy sessions with undersized totals", async () => {

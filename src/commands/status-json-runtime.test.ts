@@ -32,7 +32,6 @@ const compatibilityWarning = {
   message: "warn",
 } satisfies PluginCompatibilityNotice;
 const runtimeSnapshot = {
-  securityAudit: { summary: { critical: 1 } },
   usage: { providers: [] },
   health: { ok: true },
   lastHeartbeat: { status: "ok" },
@@ -128,7 +127,6 @@ function runtimeInput(
     gatewayProbeDeadlineMs: timeoutMs,
     gatewayReachable: true,
     usage: undefined,
-    includeSecurityAudit: false,
     suppressHealthErrors: true,
     ...overrides,
   };
@@ -203,7 +201,7 @@ describe("runStatusJsonCommand", () => {
     });
 
     expect(mocks.resolveStatusRuntimeSnapshot).toHaveBeenCalledWith(
-      runtimeInput(1234, { agentId: "beta", usage: true, deep: true, includeSecurityAudit: true }),
+      runtimeInput(1234, { agentId: "beta", usage: true, deep: true }),
     );
     expect(mocks.readBackupRunFreshness).toHaveBeenCalledWith(scan.env);
     expect(result).toEqual({
@@ -274,23 +272,13 @@ describe("runStatusJsonCommand", () => {
     };
     const result = await runJson(scan, { ...createStatusGatewayProbeBudget(), all: true });
 
-    expect(mocks.resolveStatusRuntimeSnapshot).toHaveBeenCalledWith(
-      expect.objectContaining({ includeSecurityAudit: false }),
-    );
     expect(mocks.readConfigFileSnapshot).not.toHaveBeenCalled();
-    expect(result.securityAudit).toMatchObject({ collected: false });
+    expect(result).not.toHaveProperty("securityAudit");
     expect(result.pluginCompatibility).toEqual({
       count: 0,
       warnings: [],
       collected: false,
       reason: "Local plugin inspection is not collected in online status.",
-    });
-    expect(result).toMatchObject({
-      collection: {
-        notCollected: expect.arrayContaining([
-          expect.objectContaining({ fields: ["securityAudit"] }),
-        ]),
-      },
     });
   });
 
@@ -328,7 +316,6 @@ describe("runStatusJsonCommand", () => {
   it("skips optional sections when flags are off", async () => {
     mocks.resolveStatusRuntimeSnapshot.mockResolvedValueOnce({
       ...runtimeSnapshot,
-      securityAudit: undefined,
       usage: undefined,
       health: undefined,
       lastHeartbeat: null,

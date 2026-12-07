@@ -41,7 +41,6 @@ describe("status cold imports", () => {
     const snapshot = await resolveStatusRuntimeSnapshot(params);
 
     expect(snapshot).toEqual({
-      securityAudit: undefined,
       usage: undefined,
       health: undefined,
       lastHeartbeat: null,
