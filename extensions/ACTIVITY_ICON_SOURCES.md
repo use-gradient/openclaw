@@ -18,8 +18,9 @@ For LiteLLM, the small source stroke widths are unified at 1.35 source units bef
 
 [Simple Icons](https://github.com/simple-icons/simple-icons) assets are copied from the pinned npm packages below and distributed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The original single-path geometry is unchanged except for iMessage: its rounded-square app plate is removed, leaving the original speech-bubble contour. Slack, Microsoft Teams, and Zalo use the most recent pinned package in this table that contains the required mark.
 
-| Plugin | Source package | Icon |
-| ------ | -------------- | ---- |
+| Plugin   | Source package                                                                 | Icon         |
+| -------- | ------------------------------------------------------------------------------ | ------------ |
+| `github` | [`simple-icons@16.31.0`](https://www.npmjs.com/package/simple-icons/v/16.31.0) | `github.svg` |
 
 Exa, Firecrawl, Tavily, and Voyage use the corresponding monochrome `exa.svg`, `firecrawl.svg`, `tavily.svg`, and `voyage.svg` files from [`@lobehub/icons-static-svg@1.95.0`](https://www.npmjs.com/package/@lobehub/icons-static-svg/v/1.95.0). Their geometry is unchanged. Source: [Lobe Icons](https://github.com/lobehub/lobe-icons), MIT license.
 

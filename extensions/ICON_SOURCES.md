@@ -8,17 +8,18 @@ All bundled identities, including native OpenClaw plugins, use a pure-white tile
 
 The complete 159-plugin inventory was refreshed against main `208132c299208871dbda7fe855aa0bbd9107ce9b` before normalization. Prior mixed-brand-square / near-black presentation is superseded. Official standalone vectors are preferred; existing main artwork is retained when already suitable. Where the only supplied raster has a plate, the table identifies its foreground extraction rather than claiming an unchanged official white-tile asset. Foreground geometry and optical sizing were reviewed in the complete inventory, not inferred from background color alone.
 
-| Plugin        | Artwork source                                     | Preparation                                                                                                       |
-| ------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| active-memory | [Shared OpenClaw mascot](../ui/public/favicon.svg) | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
-| anthropic     | [source](https://cdn.simpleicons.org/anthropic)    | Latest-main artwork; remove near-white presentation matte, crop visible mark, center at 76% on opaque white.      |
-| canvas        | [Shared OpenClaw mascot](../ui/public/favicon.svg) | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
-| device-pair   | [Shared OpenClaw mascot](../ui/public/favicon.svg) | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
-| file-transfer | [Shared OpenClaw mascot](../ui/public/favicon.svg) | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
-| linux-node    | [Shared OpenClaw mascot](../ui/public/favicon.svg) | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
-| memory-core   | [Shared OpenClaw mascot](../ui/public/favicon.svg) | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
-| memory-wiki   | [Shared OpenClaw mascot](../ui/public/favicon.svg) | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
-| webhooks      | [Shared OpenClaw mascot](../ui/public/favicon.svg) | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
+| Plugin        | Artwork source                                                 | Preparation                                                                                                       |
+| ------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| active-memory | [Shared OpenClaw mascot](../ui/public/favicon.svg)             | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
+| anthropic     | [source](https://cdn.simpleicons.org/anthropic)                | Latest-main artwork; remove near-white presentation matte, crop visible mark, center at 76% on opaque white.      |
+| canvas        | [Shared OpenClaw mascot](../ui/public/favicon.svg)             | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
+| device-pair   | [Shared OpenClaw mascot](../ui/public/favicon.svg)             | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
+| file-transfer | [Shared OpenClaw mascot](../ui/public/favicon.svg)             | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
+| github        | [GitHub mark][github-artwork], resized from 560×560 to 512×512 | Latest-main artwork; remove near-white presentation matte, crop visible mark, center at 76% on opaque white.      |
+| linux-node    | [Shared OpenClaw mascot](../ui/public/favicon.svg)             | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
+| memory-core   | [Shared OpenClaw mascot](../ui/public/favicon.svg)             | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
+| memory-wiki   | [Shared OpenClaw mascot](../ui/public/favicon.svg)             | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
+| webhooks      | [Shared OpenClaw mascot](../ui/public/favicon.svg)             | Shared red OpenClaw mascot, static pose without the app tile; all native/fallback families share identical bytes. |
 
 [facetime-app]: https://apps.apple.com/us/app/facetime/id1110145091
 [facetime-artwork]: https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/12/dc/9f/12dc9f48-b560-da8c-83af-7c8e80c4e2ee/facetimeCalistoga-0-0-1x_U007epad-0-1-0-85-220.png/512x512bb.jpg
