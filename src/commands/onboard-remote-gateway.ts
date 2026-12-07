@@ -21,7 +21,6 @@ import type {
   ActivateSetupInferenceResult,
   SetupInferenceDetection,
 } from "../system-agent/setup-inference.js";
-import { t } from "../wizard/i18n/index.js";
 import { WizardCancelledError, type WizardPrompter } from "../wizard/prompts.js";
 import { answerGatewayWizardStep } from "./gateway-wizard-step.js";
 
@@ -309,7 +308,6 @@ export async function runRemoteGatewayInferenceOnboarding(
         timeoutMs: GATEWAY_SYSTEM_AGENT_CHAT_TIMEOUT_MS,
       });
 
-      let agentDraft: SystemAgentChatResult["agentDraft"];
       try {
         for (;;) {
           await prompter.note(reply.reply, "OpenClaw");
@@ -318,9 +316,8 @@ export async function runRemoteGatewayInferenceOnboarding(
             return;
           }
           if (reply.action === "open-agent") {
-            agentDraft = reply.agentDraft;
-            await prompter.outro("Opening your agent…");
-            break;
+            await prompter.outro("Open the Control UI to chat with your agent: openclaw dashboard");
+            return;
           }
           const message = await prompter.text({
             message: "Reply to OpenClaw",
@@ -341,22 +338,6 @@ export async function runRemoteGatewayInferenceOnboarding(
         }
         throw error;
       }
-
-      // Keep resolved credentials in-process; child argv is observable to
-      // other local users and must never carry the Gateway secret.
-      const { runTui } = await import("../tui/tui.js");
-      await runTui({
-        config: boundConfig,
-        deliver: false,
-        ...(agentDraft === "hatch" ? { message: t("wizard.finalize.bootstrapHatchMessage") } : {}),
-        boundGateway: {
-          url: target.gatewayUrl,
-          ...(target.configuredRemote ? { configuredRemote: true } : {}),
-          ...(target.token ? { token: target.token } : {}),
-          ...(target.password ? { password: target.password } : {}),
-          ...(target.tlsFingerprint ? { tlsFingerprint: target.tlsFingerprint } : {}),
-        },
-      });
     },
   });
 }

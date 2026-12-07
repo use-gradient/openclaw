@@ -10,12 +10,9 @@ import * as overviewModule from "./overview.js";
 import { runSystemAgent, type RunSystemAgentOptions } from "./system-agent.js";
 import { createSystemAgentTestRuntime } from "./system-agent.runtime.test-support.js";
 import { createSystemAgentVerifiedInferenceTestFixture } from "./system-agent.test-helpers.js";
-import { runSystemAgentTui as runInteractiveTui } from "./tui-backend.js";
 import type { SystemAgentVerifiedInferenceBinding } from "./verified-inference.js";
 
 const plannerMock = vi.hoisted(() => vi.fn());
-// mock-isolation: Runner admission tests must not launch an interactive terminal.
-vi.mock("./tui-backend.js", () => ({ runSystemAgentTui: vi.fn() }));
 vi.mock("./assistant.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./assistant.js")>()),
   planSystemAgentCommand: plannerMock,
@@ -101,7 +98,6 @@ describe("runSystemAgent", () => {
       .mockResolvedValue(overview);
     onTestFinished(() => overviewReader.mockRestore());
     plannerMock.mockReset();
-    vi.mocked(runInteractiveTui).mockReset().mockResolvedValue(undefined);
     const formatter = vi
       .spyOn(overviewModule, "formatSystemAgentOverview")
       .mockReturnValue("Default model: openai/gpt-5.5");
@@ -112,32 +108,6 @@ describe("runSystemAgent", () => {
       .spyOn(configModule, "readConfigFileSnapshot")
       .mockImplementation(configFixture.read);
     onTestFinished(() => reader.mockRestore());
-  });
-  it("rejects a missing inference binding before any runner side effect", async () => {
-    const loadOverview = vi.mocked(overviewModule.loadSystemAgentOverview);
-    const planWithAssistant = plannerMock.mockResolvedValue({ command: "restart gateway" });
-    const common = {
-      input: { isTTY: true } as unknown as NodeJS.ReadableStream,
-      output: { isTTY: true } as unknown as NodeJS.WritableStream,
-    };
-    const withoutBinding = (opts: Omit<RunSystemAgentOptions, "verifiedInference">) =>
-      opts as RunSystemAgentOptions;
-
-    for (const options of [
-      { json: true },
-      { message: "please make things nicer" },
-      { message: "restart gateway", yes: true },
-      {},
-    ]) {
-      await expect(
-        runSystemAgent(withoutBinding({ ...common, ...options }), runtime),
-      ).rejects.toMatchObject({ message: expect.stringContaining("openclaw onboard") });
-    }
-
-    expect(loadOverview).not.toHaveBeenCalled();
-    expect(planWithAssistant).not.toHaveBeenCalled();
-    expect(runDaemonRestart).not.toHaveBeenCalled();
-    expect(runInteractiveTui).not.toHaveBeenCalled();
   });
 
   it("uses the assistant planner only to choose typed operations", async () => {
@@ -246,40 +216,4 @@ describe("runSystemAgent", () => {
     ).rejects.toBeInstanceOf(SystemAgentInferenceUnavailableError);
     expect(lines).not.toContain("stale reply");
   });
-
-  it.each([true, false])("admits the TUI only with stdout TTY=%s", async (isTTY) => {
-    const onReady = vi.fn();
-    const run = runner(runtime)({
-      input: { isTTY: true } as unknown as NodeJS.ReadableStream,
-      output: { isTTY } as unknown as NodeJS.WritableStream,
-      ...(isTTY ? {} : { interactive: true }),
-      onReady,
-    });
-    if (isTTY) {
-      await run;
-      expect(lines.join("\n")).not.toContain("Say: status");
-    } else {
-      await expect(run).rejects.toThrow("exit 1");
-      expect(lines.join("\n")).toContain(
-        "OpenClaw needs an interactive TTY. Use --message for one command.",
-      );
-    }
-    expect(runInteractiveTui).toHaveBeenCalledTimes(isTTY ? 1 : 0);
-    expect(onReady).toHaveBeenCalledTimes(isTTY ? 1 : 0);
-  });
-
-  it.each([{ message: "overview" }, { interactive: false }])(
-    "prints the formatted overview exactly once for %j",
-    async (options) => {
-      const loadOverview = vi.mocked(overviewModule.loadSystemAgentOverview);
-      vi.mocked(overviewModule.formatSystemAgentOverview).mockReturnValue("formatted overview");
-      await runner(runtime)({
-        ...options,
-      });
-
-      expect(loadOverview).toHaveBeenCalledOnce();
-      expect(runInteractiveTui).not.toHaveBeenCalled();
-      expect(lines).toEqual(["formatted overview"]);
-    },
-  );
 });

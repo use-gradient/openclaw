@@ -1,4 +1,3 @@
-import { stdin as defaultStdin, stdout as defaultStdout } from "node:process";
 import { withProgress } from "../cli/progress.js";
 import { defaultRuntime, writeRuntimeJson, type RuntimeEnv } from "../runtime.js";
 import { resolveSystemAgentOperation } from "./dialogue.js";
@@ -24,14 +23,6 @@ export type RunSystemAgentOptions = {
   yes?: boolean;
   json?: boolean;
   interactive?: boolean;
-  /** "onboarding" swaps the greeting for the first-run setup proposal. */
-  welcomeVariant?: "onboarding";
-  /** Workspace override for the proposed first-run setup (from --workspace). */
-  setupWorkspace?: string;
-  setupAgentName?: string;
-  onReady?: () => void;
-  input?: NodeJS.ReadableStream;
-  output?: NodeJS.WritableStream;
   /** Exact live-tested route supplied by the inference gate. */
   readonly verifiedInference: SystemAgentVerifiedInferenceBinding;
 };
@@ -161,24 +152,10 @@ async function runBoundSystemAgent(
     return;
   }
 
-  if (boundOpts.interactive === false) {
-    const overview = await loadSystemAgentOverview();
-    runtime.log(formatSystemAgentOverview(overview));
-    return;
-  }
-
-  const input = boundOpts.input ?? defaultStdin;
-  const output = boundOpts.output ?? defaultStdout;
-  const inputIsTty = (input as { isTTY?: boolean }).isTTY === true;
-  const outputIsTty = (output as { isTTY?: boolean }).isTTY === true;
-  if (!inputIsTty || !outputIsTty) {
-    // Without a TTY, OpenClaw cannot safely ask for confirmation; require --message instead.
-    runtime.error("OpenClaw needs an interactive TTY. Use --message for one command.");
+  const overview = await loadSystemAgentOverview();
+  runtime.log(formatSystemAgentOverview(overview));
+  if (boundOpts.interactive !== false) {
+    runtime.error("Interactive OpenClaw chat is not available. Use --message for one command.");
     runtime.exit(1);
-    return;
   }
-
-  const { runSystemAgentTui } = await import("./tui-backend.js");
-  boundOpts.onReady?.();
-  await runSystemAgentTui(boundOpts, runtime);
 }

@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { restoreTerminalState } from "../../packages/terminal-core/src/restore.js";
 import { acquireGatewayLock } from "../infra/gateway-lock.js";
-import { launchTuiCli } from "../tui/tui-launch.js";
 import { runGuidedOnboardingHandoff } from "./onboard-interactive-runner.js";
 
 vi.mock("node:fs", async (importOriginal) => {
@@ -17,8 +16,6 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 // mock-isolation: Prove the bootstrap lookup without preparing a real agent workspace.
 vi.mock("../agents/workspace.js", () => ({ DEFAULT_BOOTSTRAP_FILENAME: "BOOTSTRAP.md" }));
-// mock-isolation: Observe the handoff without opening an interactive terminal client.
-vi.mock("../tui/tui-launch.js", () => ({ launchTuiCli: vi.fn(async () => {}) }));
 // mock-isolation: Verify terminal restoration order without touching the test process TTY.
 vi.mock("../../packages/terminal-core/src/restore.js", () => ({ restoreTerminalState: vi.fn() }));
 
@@ -44,7 +41,6 @@ const runtime = {
 afterAll(() => {
   vi.doUnmock("node:fs");
   vi.doUnmock("../agents/workspace.js");
-  vi.doUnmock("../tui/tui-launch.js");
   vi.doUnmock("../../packages/terminal-core/src/restore.js");
 });
 
@@ -78,22 +74,4 @@ it.each([
   expect(restoreTerminalState).toHaveBeenNthCalledWith(2, "post guided hatch tui", {
     resumeStdinIfPaused: false,
   });
-});
-
-it("connects a configured rerun's hatch to the running Gateway instead of --local", async () => {
-  // The real lock creates the state database, so this case needs the real filesystem check.
-  const actualFs = await vi.importActual<typeof import("node:fs")>("node:fs");
-  vi.mocked(existsSync).mockImplementation(actualFs.existsSync);
-  const gateway = await acquireGatewayLock({ allowInTests: true, role: "gateway", port: 18789 });
-  try {
-    await runGuidedOnboardingHandoff(
-      { workspace: "/fixture/approved-workspace", next: "hatch", local: true },
-      {},
-      runtime,
-      {},
-    );
-  } finally {
-    await gateway?.release();
-  }
-  expect(launchTuiCli).toHaveBeenCalledExactlyOnceWith({ deliver: false });
 });

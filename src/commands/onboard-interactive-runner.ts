@@ -1,8 +1,6 @@
 // Shared lifecycle handling for interactive onboarding entrypoints.
-import path from "node:path";
 import { restoreTerminalState } from "../../packages/terminal-core/src/restore.js";
 import type { RuntimeEnv } from "../runtime.js";
-import { t } from "../wizard/i18n/index.js";
 import { WizardCancelledError } from "../wizard/prompts.js";
 import type { OnboardOptions } from "./onboard-types.js";
 
@@ -27,36 +25,6 @@ export async function runInteractiveOnboarding(
     if (exitCode !== null) {
       runtime.exit(exitCode);
     }
-  }
-}
-
-async function launchHatchTui(workspace: string, local: boolean, agentId?: string): Promise<void> {
-  const [{ launchTuiCli }, { DEFAULT_BOOTSTRAP_FILENAME }, fs, { readActiveGatewayLockIdentity }] =
-    await Promise.all([
-      import("../tui/tui-launch.js"),
-      import("../agents/workspace.js"),
-      import("node:fs"),
-      import("../infra/gateway-lock.js"),
-    ]);
-  const hasBootstrap = fs.existsSync(path.join(workspace, DEFAULT_BOOTSTRAP_FILENAME));
-  // A configured rerun asks for local mode because its Gateway may be stopped. A running
-  // Gateway owns agent state and refuses `--local`, so the hatch connects to it instead.
-  const useLocal = local && !(await readActiveGatewayLockIdentity());
-  restoreTerminalState("guided hatch tui", { resumeStdinIfPaused: false });
-  try {
-    // Fresh setup already started the Gateway; local mode would contend for its state lock.
-    // No timeoutMs: the run-level TUI timeout overrides the configured agent
-    // timeout for every turn in the session, not just the hatch message.
-    await launchTuiCli({
-      ...(useLocal ? { local: true } : {}),
-      deliver: false,
-      ...(agentId ? { session: `agent:${agentId}:main` } : {}),
-      // Seed the first-run hatch only when the workspace bootstrap exists;
-      // re-runs against an established agent open a plain chat instead.
-      ...(hasBootstrap ? { message: t("wizard.finalize.bootstrapHatchMessage") } : {}),
-    });
-  } finally {
-    restoreTerminalState("post guided hatch tui", { resumeStdinIfPaused: false });
   }
 }
 
@@ -93,28 +61,17 @@ export async function runGuidedOnboardingHandoff(
     });
     return;
   }
-  // Interactive surfaces start only after the wizard lifecycle restores stdin
-  // so the TUI (or recovery chat) receives a clean TTY.
   if (handoff.next === "hatch") {
-    await launchHatchTui(handoff.workspace, handoff.local, handoff.agentId);
+    runtime.log("Open the Control UI to chat with your agent: openclaw dashboard");
     return;
   }
   if (handoff.next === "browser") {
     return;
   }
-  // Chat handoff: legacy remote-gateway flow, or local recovery after a
-  // failed setup apply — the conversational chat can finish interactively.
+  // Chat handoff: the remote-gateway flow finishes setup in its own chat.
   if (deps.runSystemAgentChat) {
     await deps.runSystemAgentChat(handoff.workspace, runtime, true, handoff.agentName);
   } else {
-    const { runConversationalOnboarding } = await import("./onboard-interactive.js");
-    await runConversationalOnboarding(
-      {
-        workspace: handoff.workspace,
-        ...(handoff.agentName ? { agentName: handoff.agentName } : {}),
-        acceptRisk: true,
-      },
-      runtime,
-    );
+    runtime.log("Open the Control UI to finish setup: openclaw dashboard");
   }
 }

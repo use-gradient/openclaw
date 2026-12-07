@@ -249,9 +249,6 @@ function setupDeps(params: {
     createPrompter: () => params.prompter,
     persistAccessMode: vi.fn(async () => undefined),
     applySetup: params.applySetup ?? vi.fn(async () => setupApplyResult()),
-    launchHatchTui: vi.fn<typeof import("../tui/tui-launch.js").launchTuiCli>(
-      async () => undefined,
-    ),
     runForegroundGateway: vi.fn(async () => undefined),
     listManualOptions: vi.fn(async () => ({
       candidates: [],

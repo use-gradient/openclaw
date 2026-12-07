@@ -6,8 +6,7 @@ export type GatewayLaunchTarget = Parameters<typeof runRemoteGatewayInferenceOnb
 export type BareRootLaunchTarget =
   | { kind: "onboarding"; classic?: boolean }
   | { kind: "remote-gateway-inference"; target: GatewayLaunchTarget }
-  | { kind: "tui"; local: true }
-  | ({ kind: "tui"; local: false } & GatewayLaunchTarget);
+  | { kind: "help" };
 
 export type GatewayProbeTarget = {
   url: string;

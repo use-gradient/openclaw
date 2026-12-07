@@ -5,7 +5,6 @@ import type { GuidedOrchestrationFixture as GuidedOnboardingDeps } from "./onboa
 import { setupGuidedCustodianTestSuite } from "./onboard-guided.custodian.test-support.js";
 
 const launchTuiCli = vi.hoisted(() => vi.fn(async (_opts: unknown) => undefined));
-vi.mock("../tui/tui-launch.js", () => ({ launchTuiCli }));
 
 describe("runGuidedOnboarding", () => {
   const {

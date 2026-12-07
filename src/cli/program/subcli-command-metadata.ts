@@ -11,7 +11,6 @@ function command<const N extends string>(
   return { name, description, hasSubcommands: true, ...options };
 }
 const commands = [
-  command("acp", "Run an ACP bridge backed by the Gateway"),
   command("gateway", "Run, inspect, and query the WebSocket Gateway"),
   command("daemon", "Manage the Gateway service (launchd/systemd/schtasks)"),
   command("logs", "Tail gateway file logs via RPC", { hasSubcommands: false }),
@@ -37,7 +36,6 @@ const commands = [
   command("connect", "Connect this machine to an OpenClaw Gateway as a node", {
     hasSubcommands: false,
   }),
-  command("worker", "Run the restricted cloud worker runtime", { hasSubcommands: false }),
   command("sandbox", "Manage sandbox containers (Docker-based agent isolation)"),
   command("worktrees", "Create, inspect, restore, and clean up managed worktrees", {
     parentDefaultHelp: true,
@@ -45,18 +43,11 @@ const commands = [
   command("attach", "Attach Claude Code to a gateway session with scoped MCP tools", {
     hasSubcommands: false,
   }),
-  command("tui", "Open a terminal UI connected to the Gateway", { hasSubcommands: false }),
-  command("resume", "Resume a recent Gateway session in the TUI", { hasSubcommands: false }),
-  command("terminal", "Open a local terminal UI (alias for tui --local)", {
-    hasSubcommands: false,
-  }),
-  command("chat", "Open a local terminal UI (alias for tui --local)", { hasSubcommands: false }),
   command("cron", "Manage automations (via Gateway)", { parentDefaultHelp: true }),
   command("automations", "Manage automations (alias for cron)", { parentDefaultHelp: true }),
   command("dns", "DNS helpers for wide-area discovery (Tailscale + CoreDNS)"),
   command("docs", "Search the live OpenClaw docs", { hasSubcommands: false }),
   command("qa", "Run QA scenarios and launch the private QA debugger UI"),
-  command("proxy", "Run the OpenClaw debug proxy and inspect captured traffic"),
   command("hooks", "Manage internal agent hooks"),
   command("webhooks", "Webhook helpers and integrations"),
   command("qr", "Generate a mobile pairing QR code and setup code", { hasSubcommands: false }),
@@ -69,10 +60,8 @@ const commands = [
     "directory",
     "Lookup contact and group IDs (self, peers, groups) for supported chat channels",
   ),
-  command("security", "Audit local config and state for common security foot-guns"),
   command("secrets", "Secrets runtime controls"),
   command("skills", "List and inspect available skills"),
-  command("update", "Update OpenClaw and inspect update channel status"),
   command("completion", "Generate shell completion script", { hasSubcommands: false }),
 ] as const;
 export type SubCliCommandName = (typeof commands)[number]["name"];

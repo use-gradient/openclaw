@@ -1,8 +1,7 @@
 import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
-import { buildAgentMainSessionKey, normalizeAgentId } from "../routing/session-key.js";
+import { normalizeAgentId } from "../routing/session-key.js";
 import type { RuntimeEnv } from "../runtime.js";
 import { resolveUserPath, shortenHomePath } from "../utils.js";
-import { t } from "../wizard/i18n/index.js";
 import { isReservedSystemAgentId, SYSTEM_AGENT_ID } from "./agent-id.js";
 import { SYSTEM_AGENT_AUDIT_STORE_LABEL } from "./audit.js";
 import { redactSystemAgentConfig, resolveSystemAgentConfigSchema } from "./config-redaction.js";
@@ -584,29 +583,9 @@ export async function executeSystemAgentOperation(
         runtime.log(setupNotice);
         return { applied: false, message: setupNotice };
       }
-      const session = agentId ? buildAgentMainSessionKey({ agentId }) : undefined;
-      const { runTui } = await import("../tui/tui.js");
-      // A reachable Gateway owns the state lock, so embedded mode would fail during hatch.
-      // Keep embedded mode only as the no-Gateway fallback for standalone sessions.
-      const useEmbeddedTui = !overview.gateway.reachable;
-      const result = await runTui({
-        local: useEmbeddedTui,
-        session,
-        deliver: false,
-        historyLimit: 200,
-        ...(operation.agentDraft === "hatch"
-          ? { message: t("wizard.finalize.bootstrapHatchMessage") }
-          : {}),
-      });
-      if (result?.exitReason === "return-to-system-agent") {
-        runtime.log(
-          result.systemAgentMessage
-            ? `[openclaw] returned from agent with request: ${result.systemAgentMessage}`
-            : "[openclaw] returned from agent",
-        );
-        return { applied: false, returnToShell: true, nextInput: result.systemAgentMessage };
-      }
-      return { applied: false, exitsInteractive: true };
+      const message = "Open the Control UI to chat with your agent: openclaw dashboard";
+      runtime.log(message);
+      return { applied: false, message };
     }
     case "set-default-model":
       return await executeSetDefaultModel(operation, runtime, opts);
