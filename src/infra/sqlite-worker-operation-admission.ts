@@ -90,10 +90,21 @@ export function createSqliteWorkerOperationAdmission(
   attachment?: unknown,
   prepare?: (request: SqliteWorkerAdmissionRequest) => Promise<void>,
 ): SqliteWorkerOperationAdmission {
-  const snapshot = AsyncLocalStorage.snapshot();
+  // Finish drops these, so a retained admission keeps its receipts, not the request's closures.
+  let callbacks:
+    | {
+        admit: AdmissionHandler;
+        prepare: typeof prepare;
+        snapshot: ReturnType<typeof AsyncLocalStorage.snapshot>;
+      }
+    | undefined = {
+    admit,
+    prepare,
+    snapshot: AsyncLocalStorage.snapshot(),
+  };
   // Owner callbacks run as the host even when a backend requests them synchronously.
   const inOwnerContext = <A extends unknown[], R>(fn: (...args: A) => R, ...args: A): R =>
-    runAsSqliteStoreHost(() => snapshot(fn, ...args));
+    runAsSqliteStoreHost(() => (callbacks ? callbacks.snapshot(fn, ...args) : fn(...args)));
   const commitObservers: CommitObserver[] = [];
   const cleanupFailures: unknown[] = [];
   let observeRequest: ((request: SqliteWorkerAdmissionRequest) => void) | undefined;
@@ -142,10 +153,14 @@ export function createSqliteWorkerOperationAdmission(
         return true;
       };
       try {
-        if (prepare) {
-          void inOwnerContext(prepare, request).catch(() => undefined);
+        const current = callbacks;
+        if (!current) {
+          throw new SqliteWorkerError("SQLite worker admission is closed", "closed");
         }
-        inOwnerContext(admit, request, grant);
+        if (current.prepare) {
+          void inOwnerContext(current.prepare, request).catch(() => undefined);
+        }
+        inOwnerContext(current.admit, request, grant);
       } catch (error) {
         decided ??= false;
         recordFailure(error, "domain");
@@ -268,6 +283,7 @@ export function createSqliteWorkerOperationAdmission(
       }
       observeRequest = undefined;
       commitObservers.length = 0;
+      callbacks = undefined;
       if (databaseAuthority?.lease) {
         try {
           databaseAuthority.lease.release();
