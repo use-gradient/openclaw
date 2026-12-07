@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { MessageChannel, type MessagePort, receiveMessageOnPort } from "node:worker_threads";
+import type { MessagePort } from "node:worker_threads";
 import { toErrorObject } from "@openclaw/normalization-core/error-coercion";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
-import { runInDetachedAsyncContext } from "../shared/detached-async-context.js";
+import { createSqliteWorkerPortAdmission } from "./sqlite-database-admission-relay-owner.js";
 import { runAsSqliteStoreHost } from "./sqlite-store-thread.js";
 import {
   SqliteWorkerError,
@@ -183,18 +183,21 @@ export function createSqliteWorkerOperationAdmission(
       settlement = value;
     },
   };
-  let channel: { port1: MessagePort; port2: MessagePort } | undefined;
-  const receive = (message: unknown) => {
-    receiveSqliteWorkerAdmissionMessage(host, message);
-  };
+  // A task worker also opens its databases through this port, so the port owner must
+  // answer database-file admissions as well as bridge stage requests to `host`.
+  let files: ReturnType<typeof createSqliteWorkerPortAdmission> | undefined;
   const admission: SqliteWorkerOperationAdmission = {
     host,
     get port() {
-      if (!channel) {
-        channel = runInDetachedAsyncContext(() => new MessageChannel());
-        channel.port1.on("message", receive).unref();
+      if (!files) {
+        files = createSqliteWorkerPortAdmission((message) =>
+          receiveSqliteWorkerAdmissionMessage(host, message),
+        );
+        if (databaseAuthority) {
+          files.bindDatabaseAuthority(databaseAuthority);
+        }
       }
-      return channel.port2;
+      return files.port;
     },
     attachment: attachment === undefined ? undefined : { value: attachment },
     observeRequests(observer) {
@@ -214,15 +217,16 @@ export function createSqliteWorkerOperationAdmission(
         );
       }
       databaseAuthority = { ...authority };
+      files?.bindDatabaseAuthority(authority);
     },
     get failure() {
-      return failure?.error;
+      return failure?.error ?? files?.failure;
     },
     get failureSource() {
-      return failure?.source;
+      return failure?.source ?? files?.failureSource;
     },
     get cleanupFailures() {
-      return cleanupFailures;
+      return files ? [...cleanupFailures, ...files.cleanupFailures] : cleanupFailures;
     },
     get committed() {
       return committed;
@@ -240,16 +244,7 @@ export function createSqliteWorkerOperationAdmission(
       throw new SqliteWorkerError("SQLite worker native settlement is unknown", "outcome-unknown");
     },
     service() {
-      if (!channel) {
-        return;
-      }
-      for (
-        let queued = receiveMessageOnPort(channel.port1);
-        queued;
-        queued = receiveMessageOnPort(channel.port1)
-      ) {
-        receive(queued.message);
-      }
+      files?.service();
     },
     abortConstruction() {
       if (started) {
@@ -266,8 +261,8 @@ export function createSqliteWorkerOperationAdmission(
       }
       admission.service();
       closed = true;
-      channel?.port1.close();
-      channel?.port2.close();
+      // Accepted worker-side file creations finish before the port owner releases.
+      const filesClosed = files?.finish(outcome);
       if (!settlement && outcome === "not-entered" && !committed) {
         settlement = { kind: "completed" };
       }
@@ -281,7 +276,7 @@ export function createSqliteWorkerOperationAdmission(
         }
       }
       databaseAuthority = undefined;
-      return undefined;
+      return filesClosed;
     },
   };
   commitObserverBindings.set(admission, (observer) => {

@@ -49,11 +49,29 @@ export function createSqliteDatabaseAdmissionRelay(assertCurrent: () => void) {
   );
 }
 
+/**
+ * A task worker's private operation port. The worker opens databases through it, so this
+ * owner answers its database-file admissions; `receiveBridged` takes the worker's stage
+ * requests and receipts for the in-process operation owner.
+ */
+export function createSqliteWorkerPortAdmission(receiveBridged: (wire: unknown) => boolean) {
+  return createOperationAdmission(
+    () => {
+      throw new Error("Task worker stages are decided by their in-process owner");
+    },
+    undefined,
+    undefined,
+    undefined,
+    receiveBridged,
+  );
+}
+
 function createOperationAdmission(
   admit: AdmissionHandler,
   attachment?: unknown,
   assertRelayCurrent?: () => void,
   prepare?: (request: SqliteWorkerAdmissionRequest) => Promise<void>,
+  receiveBridged?: (wire: unknown) => boolean,
 ) {
   // Closed Node ports retain their creation context; only the carrier is context-free.
   const { port1, port2 } = runInDetachedAsyncContext(() => new MessageChannel());
@@ -311,7 +329,7 @@ function createOperationAdmission(
       }
       return;
     }
-    if (receipts.receive(wire)) {
+    if (receiveBridged?.(wire) || receipts.receive(wire)) {
       return;
     }
     const receivedDecision = readSqliteWorkerAdmissionDecision(wire);
