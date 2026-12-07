@@ -5,24 +5,14 @@ type AttemptExecutionRuntime = typeof import("./attempt-execution.runtime.js");
 export type AgentAttemptResult = Awaited<ReturnType<AttemptExecutionRuntime["runAgentAttempt"]>>;
 
 export const loadAttemptExecutionRuntime = createLazyPromise(async () => {
-  // Both embedded and ACP attempts must retain result delivery before inference
-  // can outlive an installation replacement.
+  // Attempts must retain result delivery before inference can outlive an
+  // installation replacement.
   const [attempt] = await Promise.all([
     import("./attempt-execution.runtime.js"),
     loadDeliveryRuntime(),
   ]);
   return attempt;
 });
-export const loadAcpManagerRuntime = createLazyPromise(
-  () => import("../../acp/control-plane/manager.js"),
-);
-export const loadAcpPolicyRuntime = createLazyPromise(() => import("../../acp/policy.js"));
-export const loadAcpRuntimeErrorsRuntime = createLazyPromise(
-  () => import("../../acp/runtime/errors.js"),
-);
-export const loadAcpSessionIdentifiersRuntime = createLazyPromise(
-  () => import("@openclaw/acp-core/runtime/session-identifiers"),
-);
 export const loadDeliveryRuntime = createLazyPromise(() => import("./delivery.runtime.js"));
 export const loadSessionStoreRuntime = createLazyPromise(
   () => import("./session-store.runtime.js"),

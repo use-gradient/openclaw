@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import * as acpMetadata from "../../acp/runtime/session-meta-readonly.js";
 import {
   SessionFollowupCompletion,
   withFollowupRequest,
@@ -153,21 +152,6 @@ it("preserves an explicit parent resume without creating a sibling owner", async
   mocks.prepareParentSubagentResume.mockResolvedValue(adoptParentResume);
   await expect(prepare({ client })).resolves.toEqual({ ...native, adoptParentResume });
   expectUnused(adoptParentResume, mocks.registerSubagentRun);
-});
-
-it("does not let inter-session delivery reactivate a completed child", async () => {
-  const readMetadata = vi.spyOn(acpMetadata, "readAcpSessionMetaForEntries");
-  const result = await prepare({
-    inputProvenance: {
-      kind: "inter_session",
-      sourceSessionKey: "agent:main:main",
-      sourceTool: "sessions_send",
-    },
-  });
-  expect(result).toEqual(native);
-  expect(mocks.registerSubagentRun).not.toHaveBeenCalled();
-  await expect(prepare()).resolves.toEqual({ pluginSubagent: false, reactivateSubagent: true });
-  expect(readMetadata).not.toHaveBeenCalled();
 });
 
 it.each([true, false])(

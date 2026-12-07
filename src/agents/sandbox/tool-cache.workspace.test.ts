@@ -3,12 +3,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import { readActualWorkspaceManifestImpl } from "../../gateway/worker-environments/workspace-actual-manifest.js";
+import { readActualWorkspaceManifestImpl } from "../../gateway/workspace/workspace-actual-manifest.js";
 import {
   parseChangedWorkspaceResult,
   workspaceSizeRecoveryPaths,
-} from "../../gateway/worker-environments/workspace-manifest-comparison.js";
-import { MAX_RECONCILIATION_FILE_BYTES } from "../../gateway/worker-environments/workspace-manifest.js";
+} from "../../gateway/workspace/workspace-manifest-comparison.js";
+import { MAX_RECONCILIATION_FILE_BYTES } from "../../gateway/workspace/workspace-manifest.js";
 import { buildSandboxEnv } from "../bash-tools.shared.js";
 import { resolveSandboxDependencyStore } from "./config-contract.js";
 import { resolveSandboxConfigForAgent } from "./config.js";

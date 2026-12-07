@@ -32,7 +32,6 @@ import type {
   SessionMutationAuthorization,
 } from "./server-methods/shared-types.js";
 import type { SessionCreatePhase } from "./session-create-diagnostics.js";
-import type { SessionWorkerPlacementContext } from "./session-worker-placement-context.js";
 
 type TrustedCatalogSessionTarget = {
   model: string;
@@ -300,7 +299,6 @@ export type GatewaySessionResetParams = {
   authorizedPluginId?: string;
   /** Arms local checkout attribution in the authoritative reset commit. */
   armSessionDiffBaselineCapture?: boolean;
-  workerPlacementContext?: SessionWorkerPlacementContext;
   assertCurrent?: () => void;
   assertAuthorizedInstance?: () => void;
   /** Optional caller-observed session ID that must still be current at lifecycle admission. */

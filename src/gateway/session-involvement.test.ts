@@ -23,7 +23,7 @@ import { listSessionFixture } from "./session-list.test-support.js";
 import {
   resolveLocalWorkspaceOwner,
   withLocalWorkspaceProjection,
-} from "./worker-environments/local-workspace-projection.js";
+} from "./workspace/local-workspace-projection.js";
 
 const { SESSION_KEY, SESSION_ID } = mentionInbox;
 type InboxFixture = Parameters<Parameters<typeof mentionInbox.withMentionInbox>[0]>[0];

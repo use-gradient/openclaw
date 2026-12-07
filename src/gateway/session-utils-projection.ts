@@ -20,6 +20,7 @@ import {
 import type { PluginMetadataSnapshot } from "../plugins/plugin-metadata-snapshot.types.js";
 import { parseAgentSessionKey } from "../routing/session-key.js";
 import { getOrCreateWeakOwnerMap } from "../shared/weak-owner-map.js";
+import { resolveSessionModelRuntime } from "./session-agent-runtime.js";
 import type { SessionRuntimeResolution } from "./session-runtime-resolution.js";
 import type { SessionTranscriptUsageSnapshot } from "./session-transcript-derived-readers.js";
 import {
@@ -28,7 +29,6 @@ import {
   type SessionListRowContext,
 } from "./session-utils-contracts.js";
 import { resolveEstimatedSessionCostUsd, type SessionChildLink } from "./session-utils-core.js";
-import { resolveWorkerPlacementModelRuntime } from "./worker-environments/placement-session-runtime.js";
 
 export function buildSessionListRowMetadataContext(params: {
   now: number;
@@ -268,7 +268,7 @@ export function resolveGatewaySessionRuntimeProjection(params: {
   if (agentRuntime.id === "auto" && entry) {
     agentRuntime = {
       ...agentRuntime,
-      id: resolveWorkerPlacementModelRuntime({
+      id: resolveSessionModelRuntime({
         ...params,
         entry,
         resolveEmbeddedRuntime: runtimeResolution

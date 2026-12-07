@@ -12,7 +12,6 @@ export function runReplyDispatchHook(
   options: {
     shouldSendToolSummaries: () => boolean;
     shouldSendToolSummariesAsync: () => Promise<boolean>;
-    isTailDispatch?: true;
   },
 ) {
   const { hookRunner, params } = state;
@@ -26,8 +25,7 @@ export function runReplyDispatchHook(
   const run = () =>
     state.runWithDispatchLifecycleAdmission(async () => {
       return await runWithDispatchAbortSignal(
-        // Reset tails have entered dispatch admission; initial takeover still owns the pre-dispatch lease.
-        options.isTailDispatch ? state.getDispatchAbortSignal() : state.getPreDispatchAbortSignal(),
+        state.getPreDispatchAbortSignal(),
         async () => {
           const shouldSendFullToolDetails = await state.shouldEmitFullVerboseProgressAsync();
           state.assertProgressCurrent();
@@ -55,7 +53,6 @@ export function runReplyDispatchHook(
               shouldSendFullToolDetails,
               shouldSendFullToolDetailsAsync: state.shouldEmitFullVerboseProgressAsync,
               sendPolicy: state.sendPolicy,
-              ...(options.isTailDispatch ? { isTailDispatch: true } : {}),
             }),
             withClaimingHookAdmission(
               {
@@ -74,7 +71,7 @@ export function runReplyDispatchHook(
                 markIdle: state.markIdle,
               },
               {
-                ...(!options.isTailDispatch ? { prepare: state.assertCurrentBindingRoute } : {}),
+                prepare: state.assertCurrentBindingRoute,
                 assertCurrent: state.turnAdoption?.assertCurrent,
               },
             ),
@@ -84,5 +81,5 @@ export function runReplyDispatchHook(
         state.trackDispatchLifecycleWork,
       );
     });
-  return options.isTailDispatch ? run() : state.traceReplyPhase("reply.reply_dispatch_hooks", run);
+  return state.traceReplyPhase("reply.reply_dispatch_hooks", run);
 }

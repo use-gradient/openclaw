@@ -130,7 +130,6 @@ export const SESSIONS_SPAWN_COLLECTOR_GUIDANCE =
 
 /** Describes the sessions_spawn tool for model-facing instructions. */
 export function describeSessionsSpawnTool(options?: {
-  acpAvailable?: boolean;
   threadAvailable?: boolean;
   subagentThreadAvailable?: boolean;
   swarmEnabled?: boolean;
@@ -144,30 +143,23 @@ export function describeSessionsSpawnTool(options?: {
   const visibilityLine = options?.sessionToolsVisibility
     ? `Session listing/addressing obeys \`tools.sessions.visibility\` (${options.sessionToolsVisibility}: ${describeSessionVisibilityScope(options.sessionToolsVisibility, { spawnRestricted: options.spawnRestricted })}).`
     : `Session listing/addressing obeys \`tools.sessions.visibility\` (\`all\` default: ${describeSessionVisibilityScope("all")}).`;
-  const runtimeDescription =
-    options?.acpAvailable === false
-      ? 'Spawn child session; default `runtime="subagent"`.'
-      : 'Spawn child session; default `runtime="subagent"`; ACP needs explicit `runtime="acp"`.';
   // Keep the base sentence verbatim: the agents_list availability rewrite matches it.
   const agentIdTargets = options?.agentIdGuidance
     ? ` \`agentId\` targets: ${options.agentIdGuidance}`
     : "";
   return [
-    runtimeDescription,
+    'Spawn child session; default `runtime="subagent"`.',
     options?.threadAvailable
       ? '`mode="run"` one-shot; `mode="session"` persistent/thread-bound only on supporting requester channel.'
       : '`mode="run"` one-shot background.',
     `\`agentId\` targets a configured agent; \`model\` overrides its model; \`cleanup\` delete|keep hidden child session; \`sandbox\` inherit|require.${agentIdTargets}`,
     "Execute work directly by default. Delegate a bounded, independent task only when parallel execution or an independent review provides a concrete benefit. Keep dependent steps with the same owner. Once delegation is appropriate, use a hidden subagent unless the user needs to revisit or steer deliberately supervised child work. This includes substantial, bounded API/service investigations that can be handed off with the needed context and capabilities. For hidden subagents, omit `visible` or set it false, and report results through the parent.",
-    "Native hidden or visible children support `worktree=true` with optional `projectId`, `worktreeName`, and `worktreeBaseRef`. Hidden `projectId` requires `worktree=true`; name/base always require it. Preparation is asynchronous; the first turn waits for the managed checkout. Hidden `cleanup=delete` uses session snapshot/removal; `keep` retains it. ACP does not support managed-worktree parameters. `group`, `projectGitUrl`, cloud profiles, and paired devices require `visible=true`.",
+    "Native hidden or visible children support `worktree=true` with optional `projectId`, `worktreeName`, and `worktreeBaseRef`. Hidden `projectId` requires `worktree=true`; name/base always require it. Preparation is asynchronous; the first turn waits for the managed checkout. Hidden `cleanup=delete` uses session snapshot/removal; `keep` retains it. `group`, `projectGitUrl`, cloud profiles, and paired devices require `visible=true`.",
     '`visible=true`: durable visible supervised child session. Use when the user needs to revisit or steer delegated child work; an explicit request for a new independent session is not child delegation. Shows in web UI sidebar; works without UI: announcing runs report back, progress checkable. `group` places it in a custom sidebar group (a new name creates the group); omission or an empty string leaves it ungrouped. Subagent only; omit `mode` (`mode="run"` is also accepted), `thread`, `thinking`, and `lightContext`; `attachments=[]` and omitted/blank `attachAs.mountPath` are accepted, but nonempty attachment staging is unsupported; inherits the caller tool-policy ceiling except for configured deny-only `delegateToolsTo` grants (not tool arguments); select a registered project with `projectId` or a managed GitHub clone with `projectGitUrl` (mutually exclusive with each other and `cwd`); may check out a git worktree via `worktree`/`worktreeName`/`worktreeBaseRef`. When its accepted result includes `sessionUrl`, channel acknowledgements put the session URL on the first line and `Owner: <label>` on the second line.',
     'Omit `placement` or use `{kind:"local"}` for local execution. `{kind:"profile",profileId,os?,machineClass?}` selects a configured cloud profile; `{kind:"device",deviceId}` selects one paired device by node ID. Both require `visible=true` and `worktree=true`. Placement creates first, dispatches, then starts the task; an unavailable or incompatible target fails, retains the child for inspection, and never falls back locally.',
     visibilityLine,
     ...(options?.swarmEnabled ? [SESSIONS_SPAWN_COLLECTOR_GUIDANCE] : []),
     "Inherits parent workspace. Native task arrives in the child's initial `[Subagent Task]` message.",
-    ...(options?.acpAvailable === false || options?.agentIdGuidance
-      ? []
-      : ['`runtime="acp"` ids: codex, claude, gemini, opencode, or configured ACP.']),
     describeSubagentSpawnContext(options?.subagentThreadAvailable === true),
     "A PR/report, long runtime, or isolated worktree alone does not justify a sidebar session. A request for a subagent does not request a separate session. No spawn for quick lookup/single read.",
     "After spawn, do non-overlap work; follow the receipt's completion mode.",

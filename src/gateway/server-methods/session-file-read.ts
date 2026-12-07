@@ -52,8 +52,7 @@ export async function prepareSessionFileReadPath(
   let backingRoot = sandbox?.hostRoot;
   let readRoot: string | undefined;
   if (sandbox && params.worktreeId && params.root && !params.historical) {
-    const { readLocalWorkspacePath } =
-      await import("../worker-environments/local-workspace-read.js");
+    const { readLocalWorkspacePath } = await import("../workspace/local-workspace-read.js");
     const backing = await readLocalWorkspacePath({
       cwd: params.root,
       worktreeId: params.worktreeId,

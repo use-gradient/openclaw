@@ -12,7 +12,6 @@ import type {
   PluginRegistry,
 } from "../../plugins/registry-types.js";
 import { createDeferredCore } from "../../shared/deferred.js";
-import { parseNodeWorkerComputerInput } from "../../worker/node-computer-protocol.js";
 import { computerRunOwner } from "./computer-owner.js";
 import { startComputerHostProcess, type ComputerHostProcess } from "./computer-process.js";
 import {
@@ -21,6 +20,7 @@ import {
 } from "./computer-protocol.js";
 import type { HostDesktopService } from "./host-source.js";
 import type { DesktopComputerLease } from "./managed-linux.js";
+import { parseNodeWorkerComputerInput } from "./node-computer-protocol.js";
 
 const log = createSubsystemLogger("gateway/computer");
 

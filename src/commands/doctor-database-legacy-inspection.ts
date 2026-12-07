@@ -20,7 +20,8 @@ export async function inspectDoctorDatabaseLegacyMigrations(params: {
   env: NodeJS.ProcessEnv;
   stateDir: string;
 }): Promise<Partial<Record<DatabaseEngineFamily, DoctorDatabaseLegacyInspection>>> {
-  const families = listDatabaseEngineStores().filter((store) => store.postgres);
+  const configurable = new Set(["state", "agent", "workboard", "logbook", "team-reports"]);
+  const families = listDatabaseEngineStores().filter((store) => configurable.has(store.id));
   const result: Partial<Record<DatabaseEngineFamily, DoctorDatabaseLegacyInspection>> = {};
   for (const family of families) {
     result[family.id] = { state: "none", pending: [] };

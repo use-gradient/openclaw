@@ -32,7 +32,7 @@ const graph = createRuntimeImportGraph(
     "src/gateway/server-close.runtime.ts",
     "src/gateway/server-methods/sessions-create.ts",
     "src/gateway/server-methods/chat-send-external-entry.ts",
-    "src/gateway/worker-environments/local-workspace-prewarm.ts",
+    "src/gateway/workspace/local-workspace-prewarm.ts",
     "src/agents/embedded-agent-runner/run/attempt-setup.ts",
     "src/worker/inference-stream.runtime.ts",
     "src/agents/embedded-agent-runner/run/attempt.ts",
@@ -172,8 +172,7 @@ console.log(JSON.stringify({ utilityModel: result.utilityModel, setupComplete: r
     await withOpenClawTestState(
       { label: "prewarm-cold-import", applyEnv: false },
       async (state) => {
-        const entry = new URL("./worker-environments/local-workspace-prewarm.ts", import.meta.url)
-          .href;
+        const entry = new URL("./workspace/local-workspace-prewarm.ts", import.meta.url).href;
         const result = await runNodeScript(
           [
             "--import",
@@ -279,16 +278,14 @@ console.log("prewarm-cold-selection-ok");`,
   });
 
   it("keeps sandbox workspace preparation out of the prewarm selection graph", () => {
-    const modules = collectStaticValueImports(
-      "src/gateway/worker-environments/local-workspace-prewarm.ts",
-    );
+    const modules = collectStaticValueImports("src/gateway/workspace/local-workspace-prewarm.ts");
     for (const file of [
       "src/agents/worktrees/allocation.ts",
       "src/agents/worktrees/base-ref.ts",
       "src/agents/worktrees/repository-paths.ts",
       "src/agents/worktrees/run-end-lifecycle.ts",
       "src/agents/worktrees/service-preparation.ts",
-      "src/gateway/worker-environments/local-workspace-template.ts",
+      "src/gateway/workspace/local-workspace-template.ts",
     ]) {
       expect(modules).not.toContain(path.normalize(file));
     }

@@ -40,7 +40,6 @@ import { createSessionRowProjection } from "../session-row-projection.js";
 import { resolveSessionMutationAuthorizationAsync } from "../session-sharing-authorization-async.js";
 import { SessionMutationFactsUnavailableError } from "../session-sharing-preparation.js";
 import { authorizeResolvedSessionMutationAsync } from "../session-sharing.js";
-import { createWorkerSessionPlacementStore } from "../worker-environments/placement-store.js";
 import {
   initializeSessionReadContext,
   identifiedClient as preparedClient,
@@ -163,51 +162,6 @@ it("admits current profiles and non-human creators, rejecting orphan human prove
     expect((await invoke("session.members.add", { identityId: legacyId }))[0]?.[0]).toBe(false);
     expect((await invoke("session.members.remove", { identityId: legacyId }))[0]?.[0]).toBe(true);
     expect((await readSessionMembersInWorker({ agentId: "main", sessionKey })).members).toEqual([]);
-  }));
-
-it("lists sharing evidence and adds members independently of placement display failures", () =>
-  withState(async () => {
-    const sessionKey = "agent:main:sharing-display-failure";
-    const member = ensureProfileForEmail("sharing-display-member@example.test");
-    seedSync(sessionKey);
-    addSessionMember(
-      { agentId: "main", sessionKey },
-      { identityId: "guest", addedBy: "owner", addedAt: 1 },
-    );
-    const requestContext = context(vi.fn());
-    const placements = createWorkerSessionPlacementStore();
-    const projection = await createSessionRowProjection({
-      cfg: requestContext.getRuntimeConfig(),
-      modelCatalog: [],
-      placementFactsReader: placements,
-    });
-    bindSessionRowProjection(requestContext, () => projection);
-    try {
-      await projection.ensureMaterialized();
-      const expectedEvidence = await call(
-        "session.members.listEvidence",
-        { sessionKey },
-        requestContext,
-      );
-      expect(expectedEvidence[0]?.[1]).toMatchObject({
-        members: [{ identityId: "guest", addedBy: "owner", addedAt: 1 }],
-      });
-      vi.spyOn(placements, "readProjection").mockRejectedValue(
-        new Error("placement display unavailable"),
-      );
-      sessionChanges.emit({ all: true, scope: "worker-placements" });
-      expect(await call("session.members.listEvidence", { sessionKey }, requestContext)).toEqual(
-        expectedEvidence,
-      );
-      expect(
-        await call("session.members.add", { sessionKey, identityId: member.id }, requestContext),
-      ).toEqual([[true, { ok: true, sessionKey, identityId: member.id }, undefined]]);
-      expect((await readSessionMembersInWorker({ agentId: "main", sessionKey })).members).toEqual(
-        expect.arrayContaining([expect.objectContaining({ identityId: member.id })]),
-      );
-    } finally {
-      projection.dispose();
-    }
   }));
 
 it("limits creators to the current combined-store scope across configuration changes", () =>

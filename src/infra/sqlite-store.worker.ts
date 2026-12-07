@@ -10,12 +10,8 @@ import {
   encodeOpenClawStateWorkerError,
   type OpenClawStateWorkerErrorPayload,
 } from "../state/openclaw-state-worker-error.js";
-import {
-  getDatabaseEngineSelection,
-  installDatabaseEngineSelection,
-} from "./database-engine/context.js";
+import { installDatabaseEngineSelection } from "./database-engine/context.js";
 import { captureSqliteNativeRuntimeAdmission } from "./node-sqlite.js";
-import { bindPostgresPool, postgresPoolWorkerFailure } from "./postgres-sync/pool-state.js";
 import {
   isSharedWorkerHostIsolate,
   type HostedWorkerEndpoint,
@@ -88,12 +84,9 @@ export function startHostedWorker(endpoint?: HostedWorkerEndpoint): void {
   }
   // Results use the host port; diagnostics must preserve the caller's structured stdout.
   routeLogsToStderr();
-  type PreparedPostgresBridge = ReturnType<
-    typeof import("./database-engine/bridge-prestart.js").prepareAdmittedPostgresBridge
-  >;
   const actors = new Map<
     number,
-    { backend: SqliteWorkerPreparedBackend<SqliteWorkerOperations>; bridge: PreparedPostgresBridge }
+    { backend: SqliteWorkerPreparedBackend<SqliteWorkerOperations> }
   >();
   const transfers = createSqliteWorkerTransferOwner();
   let pendingResult:
@@ -120,9 +113,7 @@ export function startHostedWorker(endpoint?: HostedWorkerEndpoint): void {
 
   function runWithActorFacts<T>(actor: number, operation: () => T): T {
     const context = stateContexts.get(actor);
-    const run = () => (context ? runWithSqliteWorkerStateContext(context, operation) : operation());
-    const bridge = actors.get(actor)?.bridge;
-    return bridge ? bridge.run(run) : run();
+    return context ? runWithSqliteWorkerStateContext(context, operation) : operation();
   }
 
   function runInActorContext<T>(actor: number, operation: () => T): T {
@@ -211,9 +202,6 @@ export function startHostedWorker(endpoint?: HostedWorkerEndpoint): void {
     let openNotEntered = false;
     let commandAdmissionRefused = false;
     try {
-      if (request.postgresPool) {
-        bindPostgresPool(request.postgresPool);
-      }
       if (request.databaseAdmissions) {
         installSqliteDatabaseAdmissions(request.databaseAdmissions);
       }
@@ -479,15 +467,7 @@ export function startHostedWorker(endpoint?: HostedWorkerEndpoint): void {
         if (request.existingIdentity) {
           assertExistingDatabaseIdentity(request.databasePath, request.existingIdentity);
         }
-        const selection = getDatabaseEngineSelection();
-        const bridge = selection?.postgres
-          ? (await import("./database-engine/bridge-prestart.js")).prepareAdmittedPostgresBridge(
-              request.databasePath,
-              selection,
-            )
-          : undefined;
-        let retained = false;
-        try {
+        {
           if (timing) {
             timing.backendLoadStarted = performance.now();
           }
@@ -539,28 +519,20 @@ export function startHostedWorker(endpoint?: HostedWorkerEndpoint): void {
                 ...(request.existingIdentity ? { existingIdentity: request.existingIdentity } : {}),
               });
             };
-            return bridge ? bridge.run(open) : open();
+            return open();
           });
           if (timing) {
             timing.factoryFinished = performance.now();
           }
           assertSqliteWorkerBackend(backend);
-          actors.set(request.actor, {
-            backend,
-            bridge,
-          });
-          retained = true;
-        } finally {
-          if (!retained) {
-            await bridge?.[Symbol.asyncDispose]();
-          }
+          actors.set(request.actor, { backend });
         }
       } else if (request.type === "close") {
         const actor = actors.get(request.actor);
         if (!actor) {
           throw new Error("SQLite worker actor is closed");
         }
-        const { backend, bridge } = actor;
+        const { backend } = actor;
         try {
           // Cleanup owns its bounded fact exchange, without borrowing an expired operation grant.
           await closeInActorContext(request.actor, () => backend.close());
@@ -570,17 +542,11 @@ export function startHostedWorker(endpoint?: HostedWorkerEndpoint): void {
         } catch (error) {
           retire = true;
           throw error;
-        } finally {
-          await bridge?.[Symbol.asyncDispose]();
         }
         actors.delete(request.actor);
         stateContexts.delete(request.actor);
       } else {
         await executeCommand(deserialize(request.input));
-      }
-      const poolFailure = postgresPoolWorkerFailure();
-      if (poolFailure) {
-        throw poolFailure;
       }
       const serialized = serialize(value);
       if (timing && !inputNext && request.type !== "result-next") {
@@ -633,7 +599,6 @@ export function startHostedWorker(endpoint?: HostedWorkerEndpoint): void {
       const sharedState = !executed
         ? encodeOpenClawStateWorkerError(failure, { includeOrdinary: Boolean(errorContext) })
         : undefined;
-      retire ||= Boolean(postgresPoolWorkerFailure());
       reply = {
         id: request.id,
         ok: false,

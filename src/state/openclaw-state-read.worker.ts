@@ -9,7 +9,6 @@ import {
 } from "../infra/database-engine/context.js";
 import { withStateDatabaseColdAdmission } from "../infra/gateway-state-owner.js";
 import { bunSqliteNativeCleanupPending } from "../infra/node-sqlite.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { withSqliteReaderOwner } from "../infra/sqlite-reader-lifecycle.js";
 import { runWithSqliteWorkerStateContext } from "../infra/sqlite-worker-state-context.js";
 import { serveOwnedWorkerTasks } from "../infra/worker-task-server.js";
@@ -21,12 +20,10 @@ import { OPENCLAW_SQLITE_BUSY_TIMEOUT_MS } from "./openclaw-state-db-contract.js
 import { openDoctorStateSchemaReadAdmission } from "./openclaw-state-db-doctor-schema.js";
 import {
   closeRetainedOpenClawStateReadConnections,
-  openOpenClawStateReadConnection,
   readOpenClawStateReadOnlyLocation,
   withOpenClawStateReadOnlyLocation,
 } from "./openclaw-state-db-read-connection.js";
 import { resolveQuarantineStorePath } from "./openclaw-state-db.paths.js";
-import { postgresStateReadSnapshot } from "./openclaw-state-postgres-snapshot-context.js";
 import { stateReadRegistry } from "./openclaw-state-read-operation-registry.js";
 import { prepareStateStream } from "./openclaw-state-read-stream.js";
 import type {
@@ -65,7 +62,7 @@ const read: WorkerTaskHandler<OpenClawStateReadReply> = async function read(
         : undefined;
     const manifestReader =
       input.command.type === "localWorkspace.manifest"
-        ? await import("../gateway/worker-environments/local-workspace-manifest-scan.js")
+        ? await import("../gateway/workspace/local-workspace-manifest-scan.js")
         : undefined;
     const sessionListReader =
       input.command.type === "subagents.sessionList"
@@ -105,17 +102,9 @@ const read: WorkerTaskHandler<OpenClawStateReadReply> = async function read(
       dedicatedRead || stateReadRegistry.has(input.command)
         ? undefined
         : await import("./openclaw-state-read-handlers.js");
-    const metadataRead =
-      input.command.type === "acpSessions.metadata"
-        ? (
-            await import("../acp/runtime/session-meta-read.worker.js")
-          ).prepareAcpSessionMetadataRead(input.command)
-        : undefined;
     const preparedRead =
       statusRead?.readUpdateRunStatusSnapshot ??
-      (handlers
-        ? await handlers.prepareOpenClawStateRead(input, input.command, metadataRead)
-        : undefined);
+      (handlers ? await handlers.prepareOpenClawStateRead(input, input.command) : undefined);
     const executeRead = async (): Promise<OpenClawStateReadReply> => {
       const quarantineStorePath = resolveQuarantineStorePath(input.context.environment);
       if (input.checkFreshAdmission) {
@@ -138,39 +127,6 @@ const read: WorkerTaskHandler<OpenClawStateReadReply> = async function read(
       }
       const { command } = input;
       if (command.type === "admit") {
-        if (input.exportPostgresSnapshot) {
-          if (!channel) {
-            throw new Error("PostgreSQL discovery snapshot requires its retained receiver");
-          }
-          const connection = openOpenClawStateReadConnection(
-            input.databasePath,
-            input.location,
-            input.expectedIdentity,
-          );
-          const db = connection.database.db;
-          try {
-            if (!isPostgresSqlConnection(db)) {
-              throw new Error("PostgreSQL discovery snapshot requires PostgreSQL state");
-            }
-            // sqlite-allow-raw: This PostgreSQL transaction must outlive the asynchronous snapshot consumer.
-            db.exec("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-            const snapshot =
-              /* sqlite-allow-raw: PostgreSQL exports the retained transaction's MVCC snapshot. */ db
-                .prepare("SELECT pg_export_snapshot() AS snapshot")
-                .get()?.snapshot;
-            const response = await channel.request(snapshot);
-            response.consumed();
-          } finally {
-            try {
-              if (db.isTransaction) {
-                // sqlite-allow-raw: Release the exporting PostgreSQL transaction after its consumer settles.
-                db.exec("ROLLBACK");
-              }
-            } finally {
-              connection.close();
-            }
-          }
-        }
         return { ok: true, type: "admit" };
       }
       const locationArgs = [
@@ -329,7 +285,7 @@ const read: WorkerTaskHandler<OpenClawStateReadReply> = async function read(
           return preparedRead(db);
         },
         ...locationArgs,
-        metadataRead?.readContentVersionRow,
+        undefined,
         quarantineStorePath,
       );
       return { ok: true, sourceAdmitted: true, ...result };
@@ -342,14 +298,7 @@ const read: WorkerTaskHandler<OpenClawStateReadReply> = async function read(
         undefined,
         log,
       );
-    const run = () =>
-      input.postgresSnapshot
-        ? postgresStateReadSnapshot.run(
-            { path: input.databasePath, snapshot: input.postgresSnapshot },
-            execute,
-          )
-        : execute();
-    const reply = await (selection ? withDatabaseEngineSelection(selection, run) : run());
+    const reply = await (selection ? withDatabaseEngineSelection(selection, execute) : execute());
     if (
       !getSqliteRuntimeCapabilities().explicitSqliteCloseReleasesNativeResources &&
       bunSqliteNativeCleanupPending
@@ -371,19 +320,7 @@ const read: WorkerTaskHandler<OpenClawStateReadReply> = async function read(
 
 export const startHostedWorker = serveOwnedWorkerTasks(
   async (message, channel, control) => {
-    // SAFETY: The typed state-read pool owns this private task input.
-    const input = message as OpenClawStateReadRequest;
-    const selection = input.context.databaseEngineSelection ?? getDatabaseEngineSelection();
-    await using bridge =
-      selection?.postgres &&
-      !(packagedReader && input.command.type === "updateRuns.status") &&
-      (input.command.type !== "admit" || input.exportPostgresSnapshot)
-        ? (
-            await import("../infra/database-engine/bridge-prestart.js")
-          ).prepareAdmittedPostgresBridge(input.databasePath, selection, { reuse: true })
-        : undefined;
-    const run = () => read(message, channel, control);
-    return await (bridge ? bridge.run(run) : run());
+    return await read(message, channel, control);
   },
   {
     closeResource: closeRetainedOpenClawStateReadConnections,

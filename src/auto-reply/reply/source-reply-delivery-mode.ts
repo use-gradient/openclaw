@@ -168,7 +168,6 @@ export function resolveSourceReplyVisibilityPolicy(params: {
   requested?: SourceReplyDeliveryMode;
   strictMessageToolOnly?: boolean;
   sendPolicy: SessionSendPolicyDecision;
-  suppressAcpChildUserDelivery?: boolean;
   explicitSuppressTyping?: boolean;
   shouldSuppressTyping?: boolean;
   messageToolAvailable?: boolean;
@@ -230,8 +229,8 @@ export function resolveSourceReplyVisibilityPolicy(params: {
     sendPolicyDenied,
     suppressAutomaticSourceDelivery,
     suppressDelivery,
-    suppressHookUserDelivery: params.suppressAcpChildUserDelivery === true || suppressDelivery,
-    suppressHookReplyLifecycle: suppressTyping || params.suppressAcpChildUserDelivery === true,
+    suppressHookUserDelivery: suppressDelivery,
+    suppressHookReplyLifecycle: suppressTyping,
     suppressTyping,
     deliverySuppressionReason,
   };

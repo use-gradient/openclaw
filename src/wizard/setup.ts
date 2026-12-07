@@ -727,7 +727,7 @@ async function runSetupWizardOnce(
   }
 
   const { finalizeSetupWizard } = await import("./setup.finalize.js");
-  const finalizeResult = await finalizeSetupWizard({
+  await finalizeSetupWizard({
     flow: wizardFlow,
     opts,
     baseConfig,
@@ -739,7 +739,4 @@ async function runSetupWizardOnce(
     runtime,
   });
   await acknowledgeMigrationPromotion?.();
-  if (finalizeResult.launchedTui) {
-    runtime.exit(0);
-  }
 }

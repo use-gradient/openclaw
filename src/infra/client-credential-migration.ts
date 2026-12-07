@@ -61,44 +61,10 @@ export type ClientCredentialMigrationCapture = {
   assertCurrent(): void;
 };
 
-function postgresBootstrapProvenance(
-  source: EngineConnection,
-): NonNullable<ClientCredentialReceipt["source"]> | undefined {
-  const postgres = isPostgresSqlConnection(source);
-  const rows = readEngineAnchor(postgres ? source.anchor : source, "identity", postgres);
-  if (!rows) {
-    return undefined;
-  }
-  const row = rows[0];
-  if (
-    rows.length !== 1 ||
-    !row ||
-    row.engine !== "postgres" ||
-    typeof row.store_id !== "string" ||
-    !row.store_id.trim() ||
-    typeof row.schema !== "string" ||
-    !row.schema.trim()
-  ) {
-    throw new Error("Invalid PostgreSQL anchor identity during client credential bootstrap.");
-  }
-  return {
-    kind: "canonical",
-    engine: "postgres",
-    identity: row.store_id,
-    generation: `bootstrap:${row.store_id}`,
-    sha256: hashClientCredentialRows({ identities: [], tokens: [], origins: [], approvals: [] }),
-    destinationVersion: CLIENT_CREDENTIAL_SCHEMA_VERSION,
-  };
-}
-
 export function readClientCredentialBootstrapSource(
   source: EngineConnection,
   pathname: string,
 ): NonNullable<ClientCredentialReceipt["source"]> {
-  const postgres = postgresBootstrapProvenance(source);
-  if (postgres) {
-    return postgres;
-  }
   const metadata = source
     .prepare("SELECT created_at FROM schema_meta WHERE meta_key = 'primary'")
     .get();
@@ -210,8 +176,6 @@ export function bindFreshClientCredentialStore(
   if (!env) {
     return;
   }
-  // A fresh PG anchor exists before its first network connection or schema metadata.
-  const postgres = postgresBootstrapProvenance(source);
   const target =
     options.custody === undefined
       ? openClientCredentialCustody(env, {
@@ -242,20 +206,10 @@ export function bindFreshClientCredentialStore(
     const previousSource = previous?.receipt.source;
     const previousFile = previous?.receipt.sharedFile;
     const sameSharedFile = isSameClientCredentialFile(previousFile, sharedFile);
-    const samePostgresBootstrap =
-      postgres &&
-      previousSource?.kind === postgres.kind &&
-      previousSource.engine === postgres.engine &&
-      previousSource.identity === postgres.identity &&
-      previousSource.generation === postgres.generation &&
-      previousSource.sha256 === postgres.sha256 &&
-      previousSource.destinationVersion === postgres.destinationVersion &&
-      sameSharedFile;
     // An untouched empty SQLite bootstrap has no credentials or consumed imports to reassign.
-    const pristineSqliteBootstrap =
-      !postgres && isPristineSqliteBootstrap(target.database, previous);
+    const pristineSqliteBootstrap = isPristineSqliteBootstrap(target.database, previous);
     if (
-      (previousSource && !samePostgresBootstrap && !pristineSqliteBootstrap) ||
+      (previousSource && !pristineSqliteBootstrap) ||
       (previousFile && !sameSharedFile && !pristineSqliteBootstrap)
     ) {
       throw new Error(
@@ -627,11 +581,7 @@ export function prepareClientCredentialMigration(
         commit() {
           try {
             // Fresh SQLite bootstrap has its durable identity only after this commit.
-            if (
-              nativeBootstrap &&
-              !isPostgresSqlConnection(source) &&
-              tableExists(source, "schema_meta")
-            ) {
+            if (nativeBootstrap && tableExists(source, "schema_meta")) {
               const committedMetadata = source
                 .prepare("SELECT created_at FROM schema_meta WHERE meta_key = 'primary'")
                 .get();

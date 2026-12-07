@@ -66,19 +66,4 @@ describe("experimental admitted search capabilities", () => {
     first.close();
     expect(() => owner.fullText!.rank(owner.text.notes!)).toThrow("not admitted");
   });
-
-  it("refuses unadmitted PostgreSQL descriptors", () => {
-    expect(() =>
-      admitStoreSearch(
-        {
-          databasePath: "/synthetic/anchor.sqlite",
-          input: {
-            connection: "postgresql://localhost/synthetic",
-            schemaPrefix: "fixture",
-          },
-        },
-        indexes,
-      ),
-    ).toThrow("admitted worker connection");
-  });
 });

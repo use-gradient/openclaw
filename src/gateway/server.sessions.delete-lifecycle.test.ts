@@ -11,8 +11,6 @@ import {
   createDeferred,
   withinTest,
 } from "../../test/helpers/promise.js";
-import { seedCanonicalAcpSessionMeta } from "../acp/runtime/session-meta-fixture.test-support.js";
-import { readAcpSessionEntry } from "../acp/runtime/session-meta.js";
 import {
   loadSessionEntry,
   loadTranscriptEvents,
@@ -55,7 +53,6 @@ import {
   sessionStoreEntry,
   directSessionReq,
 } from "./test/server-sessions.test-helpers.js";
-import { createWorkerInferenceDrainService } from "./worker-environments/inference-control.test-helpers.js";
 
 const {
   createConfiguredGlobalAgentSessionStore,
@@ -529,41 +526,6 @@ test("sessions.patch waits for an in-flight session lifecycle mutation", async (
   expect(session.read()?.label).toBe("after lifecycle mutation");
 });
 
-test("sessions.delete keeps lifecycle admission blocked through session unbinding", async () => {
-  const session = await seedSession();
-  const hold = lifecycleHold([]);
-  unbind.mockImplementationOnce(hold.run);
-  const releaseDrain = vi.fn();
-  const workerEnvironmentService = createWorkerInferenceDrainService(() => ({
-    drained: Promise.resolve(),
-    hasWork: () => false,
-    release: releaseDrain,
-  }));
-  const deletion = deleteSession({ key: session.key }, { context: { workerEnvironmentService } });
-  await hold.started;
-  let replacementAdmitted = false;
-  const replacement = beginSessionEffect({
-    scope: session.storePath,
-    identities: [session.key, session.id],
-    assertAllowed: () => {
-      expect(releaseDrain).toHaveBeenCalled();
-    },
-  }).then((lease) => {
-    replacementAdmitted = true;
-    return lease;
-  });
-  await Promise.resolve();
-  expect(replacementAdmitted).toBe(false);
-  hold.release();
-  const [deleted, replacementAdmission] = await Promise.all([deletion, replacement]);
-  try {
-    expect(deleted).toMatchObject({ ok: true, payload: { deleted: true } });
-    expect(replacementAdmitted).toBe(true);
-  } finally {
-    replacementAdmission.release();
-  }
-});
-
 test("sessions.delete limits plugin-runtime cleanup to sessions owned by that plugin", async () => {
   const ownedKey = "agent:main:dreaming-narrative-owned";
   const foreignKey = "agent:main:dreaming-narrative-foreign";
@@ -633,38 +595,6 @@ test.each(["sessions.delete", "sessions.reset"] as const)(
     }
   },
 );
-
-test("sessions.delete closes child ACP runtimes spawned from the deleted parent", async () => {
-  const parentKey = "agent:main:acp-parent";
-  const childKey = "agent:main:acp-child";
-  const acpMeta = (recordId: string) => ({
-    backend: "acpx",
-    agent: "codex",
-    runtimeSessionName: `runtime:${recordId}`,
-    mode: "oneshot" as const,
-    state: "idle" as const,
-    lastActivityAt: Date.now(),
-  });
-
-  await seedSessions(
-    ["main", "sess-main"],
-    ["acp-parent", "sess-parent"],
-    ["acp-child", "sess-child", { spawnedBy: parentKey }],
-  );
-  for (const sessionKey of [parentKey, childKey]) {
-    seedCanonicalAcpSessionMeta({ sessionKey, meta: acpMeta(sessionKey) });
-  }
-  await expectSessionDeleteSucceeds({ key: "acp-parent" });
-
-  // Both runtimes must close, otherwise the child's ACP process is orphaned (#68916).
-  const closedKeys = (
-    acpManagerMocks.closeSession.mock.calls as unknown as Array<[{ sessionKey?: string }]>
-  ).map((call) => call[0]?.sessionKey);
-  expect(closedKeys).toEqual(expect.arrayContaining([parentKey, childKey]));
-  for (const sessionKey of [parentKey, childKey]) {
-    expect(readAcpSessionEntry({ sessionKey })?.acp).toBeUndefined();
-  }
-});
 
 test("sessions.delete returns unavailable when active run does not stop", async ({ signal }) => {
   const { dir, storePath } = await seedSessions(["discord:group:dev", "sess-active"]);

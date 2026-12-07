@@ -13,7 +13,7 @@ import {
   type NodeHostConfig,
   type NodeHostGatewayConfig,
 } from "./config-shared.js";
-import { NodeWorkerJournalWorker } from "./node-worker-journal-worker.js";
+import { NodeConfigWorker } from "./node-config-worker.js";
 import type { SavedNodeHostOpenClawIdTarget } from "./openclaw-id-target.js";
 
 export type { NodeHostConfig, NodeHostGatewayConfig } from "./config-shared.js";
@@ -99,7 +99,7 @@ export async function configureNodeHost(params: {
   const commands =
     params.commands === undefined ? undefined : normalizeNodeHostCommands(params.commands);
 
-  const worker = new NodeWorkerJournalWorker({ env });
+  const worker = new NodeConfigWorker({ env });
   const { config, clearedCommands } = await worker.execute({
     type: "nodeWorker.configure",
     input: [
@@ -134,7 +134,7 @@ export async function refreshNodeHostOpenClawIdTarget(params: {
 }): Promise<SavedNodeHostOpenClawIdTarget> {
   const env = params.env ?? process.env;
   assertNodeHostLegacyStateMigrated(env);
-  const worker = new NodeWorkerJournalWorker({ env });
+  const worker = new NodeConfigWorker({ env });
   const result = await worker.execute({
     type: "nodeWorker.refreshOpenClawIdTarget",
     input: [

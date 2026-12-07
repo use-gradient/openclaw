@@ -10,8 +10,6 @@ import type { DoctorOptions, DoctorPrompter } from "../commands/doctor-prompter.
 import { resolveDoctorRepairMode } from "../commands/doctor-repair-mode.js";
 import { isDefaultInstallIdentity, resolveIsNixMode, resolveStateDir } from "../config/paths.js";
 import { formatDoctorProgressPhase, type DoctorProgressMeasure } from "../infra/doctor-progress.js";
-import { isTruthyEnvValue } from "../infra/env.js";
-import { formatErrorMessage } from "../infra/errors.js";
 import type { UpdatePostInstallDoctorResult } from "../infra/update-doctor-result.js";
 import { createUpdateFailureFact } from "../infra/update-failure-facts.js";
 import { resolveCommandProcessSignal, withCommandProcessScope } from "../process/exec-spawn.js";
@@ -172,22 +170,9 @@ export async function prepareDoctorInteractiveMaintenance(params: {
   const { prepareDoctorDatabasePreflight } =
     await import("../commands/doctor-database-preflight.js");
   const prompter = createDoctorPrompter({ runtime: params.runtime, options: params.options });
-  // Preserve the installed Doctor's update escape hatch before taking service
-  // custody. A newer state schema refuses before any prompt or native effect.
   if (!params.databasePreflight) {
+    // A newer state schema refuses before any prompt or native effect.
     await prepareDoctorDatabasePreflight({ scope: "state" });
-  }
-  const { maybeOfferUpdateBeforeDoctor } = await import("../commands/doctor-update.js");
-  const offeredUpdate = await maybeOfferUpdateBeforeDoctor({
-    options: params.options,
-    root: params.root,
-    confirm: (p) => prompter.confirm(p),
-    outro: params.outro,
-  });
-  if (offeredUpdate) {
-    return "handled";
-  }
-  if (!params.databasePreflight) {
     // Refuse incompatible agent schemas before consent can pause the service.
     // Maintenance still rediscovers current facts after excluding publishers.
     await prepareDoctorDatabasePreflight();
@@ -380,42 +365,12 @@ export async function prepareDoctorRuntimeChecks(
   const { noteStartupOptimizationHints } = await import("../commands/doctor-platform-notes.js");
   await measure("UI protocol", () => maybeRepairUiProtocolFreshness(runtime, prompter));
   await measure("Source install", () => noteSourceInstallIssues(root));
-  let restartNotice: string | undefined;
-  await measure("CLI launcher", async () => {
-    await noteBunCliLauncherIssues({ root, prompter });
-    // Earlier updaters can publish a pnpm launcher that still names their removed stage.
-    // The repair touches only this installation's launcher and is verified before it lands.
-    if (root) {
-      const { repairPublishedPnpmLaunchers } = await import("../infra/update-launcher-repair.js");
-      const { repaired, failed } = await repairPublishedPnpmLaunchers({ root });
-      for (const repair of repaired) {
-        runtime.log(
-          `Repaired the openclaw launcher ${repair.file}: it still pointed at the removed update stage ${repair.stage}.`,
-        );
-      }
-      for (const { file, error } of failed) {
-        runtime.log(
-          `The openclaw launcher ${file} still points at a removed update stage and could not be repaired (${formatErrorMessage(error)}). Recreate it with \`pnpm add -g --allow-build=openclaw openclaw@<installed-version>\` as the account that owns the pnpm install.`,
-        );
-      }
-      // A shipped updater published that staged launcher; report the Gateway recovery it needs.
-      if (repaired.length > 0 && isTruthyEnvValue(process.env.OPENCLAW_UPDATE_IN_PROGRESS)) {
-        const { resolveShippedRestartNotice } =
-          await import("../cli/update-cli/update-refused-restart-recovery.js");
-        restartNotice = await resolveShippedRestartNotice({
-          root,
-          diagnose: (message) => runtime.error(message),
-        });
-      }
-    }
-  });
+  await measure("CLI launcher", () => noteBunCliLauncherIssues({ root, prompter }));
   await measure("Plugin runtime links", () => noteStalePluginRuntimeSymlinks(root));
   noteStartupOptimizationHints();
   return {
     schemas,
     nocowPaths: nocow.paths,
-    warnings: restartNotice
-      ? [...deletionJournal.warnings, restartNotice]
-      : deletionJournal.warnings,
+    warnings: deletionJournal.warnings,
   };
 }

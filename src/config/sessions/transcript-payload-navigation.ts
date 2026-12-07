@@ -1,16 +1,12 @@
 import { sql, type Expression, type RawBuilder } from "kysely";
-import {
-  jsonObjectValue,
-  jsonRemovePaths,
-  jsonValid,
-} from "../../infra/database-engine/json-values.js";
+import { jsonObjectValue, jsonValid } from "../../infra/database-engine/json-values.js";
 import {
   createSqliteQueryCache,
   getNodeSqliteKysely,
   prepareSqliteQueryTakeFirstSync,
 } from "../../infra/kysely-sync.js";
 import { supportsNodeSqliteJsonb } from "../../infra/node-sqlite.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import { type EngineConnection } from "../../infra/sql-connection.js";
 import {
   projectModelContextEventSql,
   projectModelContextNavigationSql,
@@ -50,23 +46,6 @@ function navigationProjection(
   report: Expression<string>,
   originalEvent: Expression<string>,
 ): RawBuilder<string | null> {
-  if (isPostgresSqlConnection(database)) {
-    return /* kysely-allow-raw: the same stored navigation envelope uses PostgreSQL native JSON and byte accounting. */ sql<
-      string | null
-    >`CASE
-      WHEN ${jsonValid(database, originalEvent)} AND ${jsonValid(database, report)} THEN CASE
-      WHEN json_typeof(${originalEvent}::json) != 'object'
-        OR coalesce(json_typeof(${originalEvent}::json -> 'message'), 'null') NOT IN ('object', 'null') THEN NULL
-      ELSE json_build_object('version', 1,
-        'report', ${report}::json,
-        'navigation', ${projectTranscriptPayloadNavigationSql(database, event)}::json,
-        'reset', ${projectResetBoundaryNavigationSql(database, originalEvent)}::json,
-        'model', ${projectModelContextNavigationSql(database, event)}::json,
-        'modelBytes', octet_length(${projectModelContextEventSql(database, event, sql.lit(0))}),
-        'modelWithoutCheckpointBytes', octet_length(${projectModelContextEventSql(database, event, sql.lit(1))}),
-        'withoutCustomDataBytes', octet_length(${jsonRemovePaths(database, event, [sql.lit("$.data")])}))::text
-      END ELSE NULL END`;
-  }
   const metadata = jsonObjectValue(database, {
     ...Object.fromEntries(
       Object.entries(NAVIGATION_ENVELOPE).map(([key, value]) => [
@@ -107,7 +86,7 @@ const navigationReader = createSqliteQueryCache((database: EngineConnection) =>
         )
         .select(["input.event_json", "input.report_json"])
         .select((eb) =>
-          !isPostgresSqlConnection(database) && supportsNodeSqliteJsonb()
+          supportsNodeSqliteJsonb()
             ? /* kysely-allow-raw: reuse native binary JSON only after the existing strict text validation. */ sql<
                 string | Uint8Array
               >`CASE WHEN json_valid(${eb.ref("input.event_json")})

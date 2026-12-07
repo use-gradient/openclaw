@@ -4,7 +4,7 @@ import { resolveModelContextTokenProjection } from "../agents/context.js";
 import { resolveEffectiveAgentRuntime } from "../agents/thinking-runtime.js";
 import type { SessionEntry } from "../config/sessions/types.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { projectWorkerPlacementAgentRuntime } from "./worker-environments/placement-session-runtime.js";
+import { projectSessionAgentRuntime } from "./session-agent-runtime.js";
 
 type RuntimeSelection = {
   agentId: string;
@@ -29,14 +29,14 @@ function selectionKey(params: RuntimeSelection) {
 export function createSessionRuntimeResolution(cfg: OpenClawConfig) {
   const metadata = new Map<string, ReturnType<typeof resolveCurrentSessionAgentRuntimeMetadata>>();
   const effective = new Map<string, string>();
-  const placement = new Map<string, ReturnType<typeof projectWorkerPlacementAgentRuntime>>();
+  const placement = new Map<string, ReturnType<typeof projectSessionAgentRuntime>>();
   const contexts = new Map<string, ReturnType<typeof resolveModelContextTokenProjection>>();
   return {
-    placement(this: void, runtime: Parameters<typeof projectWorkerPlacementAgentRuntime>[0]) {
+    placement(this: void, runtime: Parameters<typeof projectSessionAgentRuntime>[0]) {
       const key = JSON.stringify(runtime);
       let value = placement.get(key);
       if (!value) {
-        value = projectWorkerPlacementAgentRuntime(runtime);
+        value = projectSessionAgentRuntime(runtime);
         placement.set(key, value);
       }
       return value;

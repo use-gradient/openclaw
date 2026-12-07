@@ -17,7 +17,7 @@ import { openClientCredentialCustodyAsync } from "./client-credential-store.js";
 import { parseLegacyExecApprovals, parsePersistedExecApprovals } from "./exec-approvals-config.js";
 import { writeExecApprovalsConfigRow } from "./exec-approvals-sqlite.js";
 import { executeSqliteQueryTakeFirstSync, getNodeSqliteKysely } from "./kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "./sql-connection.js";
+import { type EngineConnection } from "./sql-connection.js";
 import { createVerifiedSqliteSnapshot } from "./sqlite-snapshot.js";
 import { readDatabasePathIdentitySync } from "./sqlite-worker-identity.js";
 import type { MigrationMessages } from "./state-migrations.types.js";
@@ -121,19 +121,9 @@ export async function repairLegacySqliteExecApprovals(
       },
       { env },
     );
-  if (isPostgresSqlConnection(source.db)) {
-    if (credentials) {
-      await runUpdateSqliteMigrationAsync(credentials.database, credentials.path, write, {
-        retainExclusive: true,
-      });
-    } else {
-      write();
-    }
-  } else {
-    await runUpdateSqliteMigrationAsync(source.db, source.path, write, {
-      companions: credentials ? [credentials] : [],
-    });
-  }
+  await runUpdateSqliteMigrationAsync(source.db, source.path, write, {
+    companions: credentials ? [credentials] : [],
+  });
   return {
     changes: ["Normalized legacy SQLite exec approvals before runtime access."],
     warnings: [],

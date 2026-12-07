@@ -138,7 +138,6 @@ async function inspectCandidateState(input: UpdateStateInspectionInput): Promise
       return input.generationFormat === "paired" ? pair : pair.committed;
     }
     case "inventory": {
-      const { resolveDatabaseFamilyEngines } = await import("./database-engine/registry.js");
       const { databases, ...inventory } = await readUpdateCandidateStateInventoryInProcess({
         ...input,
         onProgress: createUpdateStateInspectionReporter(!input.streamProgress),
@@ -146,12 +145,7 @@ async function inspectCandidateState(input: UpdateStateInspectionInput): Promise
       return {
         ...inventory,
         databases: [...databases],
-        // PostgreSQL snapshots retain portable exports alongside their private copies.
-        // External stores still follow the global engine when built-in families override it.
-        ...(input.config.database?.engine !== "postgres" &&
-        !Object.values(resolveDatabaseFamilyEngines(input.config)).includes("postgres")
-          ? { snapshotSpace: "single-generation" }
-          : {}),
+        snapshotSpace: "single-generation",
       };
     }
     case "database-backup": {

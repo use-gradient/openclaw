@@ -15,23 +15,6 @@ describe("resolveRuntimeChannelPromptContext", () => {
     ).toBeUndefined();
   });
 
-  it("adds thread-bound spawn capabilities when the channel account allows unified spawns", () => {
-    const { runtimeCapabilities: capabilities } = resolveRuntimeChannelPromptContext({
-      channel: "discord",
-      accountId: "default",
-      requester: { currentChannelId: "channel:parent" },
-      cfg: {
-        session: {
-          threadBindings: {
-            spawnSessions: true,
-          },
-        },
-      },
-    });
-
-    expect(capabilities).toEqual(["threadbound-subagent-spawn", "threadbound-acp-spawn"]);
-  });
-
   it("omits thread-bound spawn capabilities when unified spawns are disabled", () => {
     const { runtimeCapabilities: capabilities } = resolveRuntimeChannelPromptContext({
       channel: "discord",

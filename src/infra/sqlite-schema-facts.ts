@@ -1,9 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import { postgresPhysicalFactsKey } from "./database-engine/physical-facts-contract.js";
-import { getPostgresPhysicalFacts } from "./database-engine/physical-facts.js";
 import { registerNodeSqliteDisposeCallback } from "./kysely-sync-cache-state.js";
-import type { EngineConnection, PostgresSqlConnection } from "./sql-connection.js";
-import { isPostgresSqlConnection } from "./sql-connection.js";
+import type { EngineConnection } from "./sql-connection.js";
 import {
   beginSqliteDatabaseAdmissionOperation,
   beginSqliteDatabaseWrite,
@@ -25,7 +22,6 @@ import {
   type NativeSqlite,
 } from "./sqlite-native-observer.js";
 import { getSqlitePinnedReadSnapshot } from "./sqlite-pinned-read-snapshot.js";
-import { deferSqlitePostCommitPublication } from "./sqlite-post-commit.js";
 import {
   forgetSqliteRowWatch,
   noteSqliteRowWatchStatement,
@@ -43,14 +39,12 @@ import { observeSchemaLifetime } from "./sqlite-schema-lifetime.js";
 import { canPreserveTransactionSnapshot } from "./sqlite-schema-mutation.js";
 import {
   finishSqliteReadScope,
-  postgresReadSnapshots,
   observeSqliteTransactionState as observeTransactionState,
   sqliteSchemaOwners as owners,
   type SqliteSchemaOwner as SchemaOwner,
   type SchemaMutationListener,
   type SqliteReadOperationRevision,
   type SqliteReadScopeRevision,
-  type PostgresReadSnapshotRevision,
 } from "./sqlite-schema-scope.js";
 import {
   prepareSqliteTempTrackingSchema,
@@ -62,54 +56,6 @@ export type {
   SqliteReadOperationRevision,
   SqliteReadScopeRevision,
 } from "./sqlite-schema-scope.js";
-
-/** Retain admitted schema before BEGIN can overlap a sibling's schema publication. */
-export function beginPostgresReadSnapshotScope(database: PostgresSqlConnection): () => void {
-  const schema = getPostgresPhysicalFacts(database);
-  // These readers declare no key dependencies, so capture the whole-store receipt.
-  const writeRevision = readSqliteDatabaseWriteRevision(database);
-  if (schema && writeRevision !== undefined) {
-    postgresReadSnapshots.set(database, {
-      schema,
-      writeRevision,
-      mutationRevision: database.mutationRevision,
-      snapshot: {},
-    });
-  }
-  return () => postgresReadSnapshots.delete(database);
-}
-
-function isPostgresReadReceiptCurrent(
-  database: PostgresSqlConnection,
-  revision: PostgresReadSnapshotRevision,
-): boolean {
-  const schema = getSqliteDatabaseAdmission(database, postgresPhysicalFactsKey);
-  return (
-    database.isOpen &&
-    schema?.namespace === revision.schema.namespace &&
-    schema.storeId === revision.schema.storeId &&
-    schema.admissionId === revision.schema.admissionId &&
-    database.mutationRevision === revision.mutationRevision &&
-    readSqliteDatabaseWriteRevision(database) === revision.writeRevision
-  );
-}
-
-/** A historical read may reuse local rows but cannot replace newer committed writer facts. */
-export function publishSqliteReadOperationFacts(
-  database: EngineConnection,
-  revision: SqliteReadOperationRevision,
-  publish: () => void,
-): void {
-  if (isPostgresSqlConnection(database) && revision.snapshot) {
-    deferSqlitePostCommitPublication(database, () => {
-      if (isPostgresReadReceiptCurrent(database, revision)) {
-        publish();
-      }
-    });
-    return;
-  }
-  publish();
-}
 
 /** Schema publications outside DDL (such as a deferred version marker) share this revision. */
 export function invalidateSqliteSchemaFacts(database: DatabaseSync): void {
@@ -472,18 +418,11 @@ function trackSchemaChanges(
 
 /** Local mutation witness; committed sibling writes use the physical admission revision. */
 export function readSqliteNativeMutationRevision(database: EngineConnection): number | undefined {
-  return isPostgresSqlConnection(database)
-    ? database.mutationRevision
-    : owners.get(database)?.mutationRevision;
+  return owners.get(database)?.mutationRevision;
 }
 
 /** Derived caches may retain reads from a tracked transaction until its first mutation. */
 export function hasUncommittedSqliteWrites(database: EngineConnection): boolean {
-  if (isPostgresSqlConnection(database)) {
-    // PostgreSQL read-only snapshots are cacheable; only writable transaction ownership
-    // invalidates derived facts. The scope is installed after the read-only BEGIN.
-    return database.isTransaction && !postgresReadSnapshots.has(database);
-  }
   const owner = owners.get(database);
   if (owner) {
     observeTransactionState(database, owner);
@@ -502,9 +441,6 @@ export function hasUncommittedSqliteWrites(database: EngineConnection): boolean 
 
 /** Reuse schema only through unchanged synchronous transaction work, never as write authority. */
 export function canReuseSqliteSchemaInTransaction(database: EngineConnection): boolean {
-  if (isPostgresSqlConnection(database)) {
-    return false;
-  }
   const owner = owners.get(database);
   return owner !== undefined && !owner.authorizerActive && database.isTransaction;
 }
@@ -513,12 +449,6 @@ export function canReuseSqliteSchemaInTransaction(database: EngineConnection): b
 export function getSqliteReadOperationRevision(
   database: EngineConnection,
 ): SqliteReadOperationRevision | undefined {
-  if (isPostgresSqlConnection(database)) {
-    const revision = postgresReadSnapshots.get(database);
-    return revision && database.isTransaction && isPostgresReadReceiptCurrent(database, revision)
-      ? revision
-      : undefined;
-  }
   if (database.isTransaction || getSqlitePinnedReadSnapshot(database)) {
     return undefined;
   }
@@ -530,14 +460,6 @@ export function getSqliteReadOperationRevision(
 export function getSqliteReadScopeRevision(
   database: EngineConnection,
 ): SqliteReadScopeRevision | undefined {
-  if (isPostgresSqlConnection(database)) {
-    const revision = postgresReadSnapshots.get(database);
-    return database.isOpen &&
-      database.isTransaction &&
-      revision?.mutationRevision === database.mutationRevision
-      ? revision
-      : undefined;
-  }
   const owner = owners.get(database);
   if (owner) {
     observeTransactionState(database, owner);
@@ -593,9 +515,6 @@ export function getSqliteReadScopeRevision(
 
 /** Reuse row facts only inside an admitted synchronous operation. */
 export function runSqliteReadOperationSync<T>(database: EngineConnection, operation: () => T): T {
-  if (isPostgresSqlConnection(database)) {
-    return operation();
-  }
   const owner = owners.get(database);
   if (!owner || owner.authorizerActive) {
     return operation();
@@ -705,9 +624,7 @@ export function adoptSqliteSchemaFacts(database: DatabaseSync, facts: SqliteSche
 
 /** Publication owners consume the engine's admitted schema without probing its catalog again. */
 export function getAdmittedSqlSchemaFacts(database: EngineConnection) {
-  return isPostgresSqlConnection(database)
-    ? getPostgresPhysicalFacts(database)
-    : getAdmittedSqliteSchemaFacts(database);
+  return getAdmittedSqliteSchemaFacts(database);
 }
 
 /** Consume the physical database's admitted facts and owner-published schema changes. */
@@ -715,9 +632,6 @@ export function getAdmittedSqliteSchemaFacts(
   database: EngineConnection,
   validateUserVersion?: (userVersion: number) => void,
 ): SqliteSchemaFacts | undefined {
-  if (isPostgresSqlConnection(database)) {
-    return undefined;
-  }
   const owner = owners.get(database);
   // Dynamic authorizer decisions cannot be represented by a cached schema result.
   if (!owner?.admitted || owner.authorizerActive) {

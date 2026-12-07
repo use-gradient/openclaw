@@ -1,4 +1,4 @@
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import { parseSqliteTableDefinition } from "../infra/sqlite-schema-contract-assembly.js";
 import { createSqliteSchemaEnsurer } from "../infra/sqlite-schema-ensure.js";
 import { getAdmittedSqliteSchemaFacts } from "../infra/sqlite-schema-facts.js";
@@ -44,9 +44,6 @@ export function hasSessionPendingInputsSchema(db: EngineConnection): boolean {
 
 /** Install canonical first-use storage and its optional consumption tracking column. */
 export function ensureSessionPendingInputsSchema(db: EngineConnection): void {
-  if (isPostgresSqlConnection(db)) {
-    return;
-  }
   ensurePendingTable(db);
   if (!hasPendingInputConsumptionColumn(db)) {
     runSqliteImmediateTransactionSync(db, () => {
@@ -69,9 +66,7 @@ const ensureInputCompletionsTable = createSqliteSchemaEnsurer(
 );
 
 export function ensureSessionInputCompletionsSchema(db: EngineConnection): void {
-  if (!isPostgresSqlConnection(db)) {
-    ensureInputCompletionsTable(db);
-  }
+  ensureInputCompletionsTable(db);
 }
 
 function ensurePendingInputConsumptionColumn(db: EngineConnection): void {

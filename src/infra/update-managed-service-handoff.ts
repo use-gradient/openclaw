@@ -1112,10 +1112,7 @@ async function spawnManagedServiceUpdateHandoff(
       cwd: dir,
       env,
       detached: true,
-      stdio:
-        helperParams.stateEngine === "postgres" && !(systemdScope && !params.action)
-          ? ["pipe", "pipe", helperLog?.fd ?? "ignore", "ipc"]
-          : ["pipe", "pipe", helperLog?.fd ?? "ignore"],
+      stdio: ["pipe", "pipe", helperLog?.fd ?? "ignore"],
     };
     const spawned = systemdScope
       ? spawn(systemdScope.command, systemdScope.args, spawnOptions)

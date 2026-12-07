@@ -284,9 +284,7 @@ export function registerGatewayStartupAdmissionTests(params: {
             trackStartupWork,
             onSidecarsReady: sidecarsReady,
           }),
-          params.createRuntimeDeps({
-            refreshLatestUpdateRestartSentinel: refresh,
-          }),
+          params.createRuntimeDeps({}),
         ),
       );
       try {

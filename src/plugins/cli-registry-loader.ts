@@ -386,12 +386,9 @@ async function loadPluginCliCommandRegistryWithContext(params: {
     return createEmptyPluginRegistry();
   }
   // Database families need their boot choice before registration can open a store.
-  // Unrelated CLI commands retain their independent credential requirements.
   if (
     !getDatabaseEngineSelection() &&
-    listDatabaseEngineStores().some(
-      ({ id, postgres }) => postgres && (!onlyPluginIds || onlyPluginIds.includes(id)),
-    )
+    listDatabaseEngineStores().some(({ id }) => !onlyPluginIds || onlyPluginIds.includes(id))
   ) {
     const { resolveDatabaseEngineSelection } = await import("../infra/database-engine/config.js");
     installDatabaseEngineSelection(

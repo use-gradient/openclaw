@@ -1,9 +1,7 @@
-import { randomUUID } from "node:crypto";
 import { toStringifiedError } from "@openclaw/normalization-core/error-coercion";
 import type WebSocket from "ws";
 import { sleepWithAbort } from "../infra/backoff.js";
 import { materializeErrorStack } from "../infra/error-graph-internal.js";
-import type { captureWsEventAsync } from "../proxy-capture/runtime.js";
 import type { RealtimeVoiceBridgeCreateRequest } from "../talk/provider-contexts.js";
 import type { RealtimeVoiceBridge, RealtimeVoiceCloseOptions } from "../talk/provider-types.js";
 import { RealtimeVoiceSessionLifecycle } from "../talk/realtime-session-lifecycle.js";
@@ -245,8 +243,6 @@ type RealtimeWireEvent = { type: string; error?: unknown };
 /** Shared socket/retry ownership; provider authentication and event policy remain local. */
 export class RealtimeVoiceWebSocketTransport<Event extends RealtimeWireEvent> {
   private ws: WebSocket | null = null;
-  private connectionUrl = "";
-  private readonly flowId = randomUUID();
   private terminalError: Error | undefined;
   private reconnectReason: string | undefined;
 
@@ -258,7 +254,6 @@ export class RealtimeVoiceWebSocketTransport<Event extends RealtimeWireEvent> {
       callbacks: Pick<RealtimeVoiceBridgeCreateRequest, "onError" | "onClose" | "onEvent">;
       resolveConnection: () => ConnectionParams | Promise<ConnectionParams>;
       createSocket: (connection: ConnectionParams) => WebSocket;
-      capture?: typeof captureWsEventAsync;
       onOpen: (connection: RealtimeVoiceSessionConnection) => void;
       onEvent: (event: Event, connection: RealtimeVoiceSessionConnection) => void;
       onReset: () => void;
@@ -329,7 +324,6 @@ export class RealtimeVoiceWebSocketTransport<Event extends RealtimeWireEvent> {
       event && typeof event === "object" && "type" in event && typeof event.type === "string"
         ? event.type
         : "unknown";
-    this.capture(this.connectionUrl, { direction: "outbound", kind: "ws-frame", payload });
     socket.send(payload);
     this.options.callbacks.onEvent?.({
       direction: "client",
@@ -398,7 +392,6 @@ export class RealtimeVoiceWebSocketTransport<Event extends RealtimeWireEvent> {
       }
       attempt.startTimeout();
       const { url } = params;
-      this.connectionUrl = url;
       const ws = this.options.createSocket(params);
       socket = ws;
       this.ws = ws;
@@ -413,7 +406,6 @@ export class RealtimeVoiceWebSocketTransport<Event extends RealtimeWireEvent> {
           ws.close(1000, "stale connection");
           return;
         }
-        this.capture(url, { direction: "local", kind: "ws-open" });
         this.options.onOpen(connection);
       });
       ws.on("message", (data: Buffer) => {
@@ -434,7 +426,6 @@ export class RealtimeVoiceWebSocketTransport<Event extends RealtimeWireEvent> {
             return;
           }
         }
-        this.capture(url, { direction: "inbound", kind: "ws-frame", payload: data });
         let event: Event | undefined;
         try {
           // SAFETY: Providers interpret their own wire union; this transport only routes its type.
@@ -466,20 +457,13 @@ export class RealtimeVoiceWebSocketTransport<Event extends RealtimeWireEvent> {
         if (!this.lifecycle.acceptsEvents(connection) || this.ws !== ws) {
           return;
         }
-        this.capture(url, { direction: "local", kind: "error", errorText: error.message });
         if (!attempt.ready) {
           rejectStartup(toStringifiedError(error));
         } else {
           this.options.callbacks.onError?.(toStringifiedError(error));
         }
       });
-      ws.on("close", (code, reasonBuffer) => {
-        this.capture(url, {
-          direction: "local",
-          kind: "ws-close",
-          closeCode: code,
-          meta: { reason: reasonBuffer.length ? reasonBuffer.toString("utf8") : undefined },
-        });
+      ws.on("close", () => {
         if (!this.lifecycle.isCurrent(connection)) {
           return;
         }
@@ -603,20 +587,6 @@ export class RealtimeVoiceWebSocketTransport<Event extends RealtimeWireEvent> {
       this.options.onReset();
     }
     this.notifyClose(connection, "error");
-  }
-
-  private capture(
-    url: string,
-    event: Omit<Parameters<typeof captureWsEventAsync>[0], "url" | "flowId">,
-  ) {
-    void this.options
-      .capture?.({
-        url,
-        flowId: this.flowId,
-        ...event,
-        meta: { provider: this.options.providerId, capability: "realtime-voice", ...event.meta },
-      })
-      .catch(() => {});
   }
 }
 

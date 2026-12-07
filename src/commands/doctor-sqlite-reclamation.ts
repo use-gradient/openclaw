@@ -179,9 +179,7 @@ export async function enableDoctorSqliteReclamation(params: {
           );
           snapshot.readerClosed = false;
           try {
-            if (readEngineAnchorIdentity(database, sqlitePath).engine === "postgres") {
-              return false;
-            }
+            readEngineAnchorIdentity(database, sqlitePath);
             const required = pragmaNumber(database, "auto_vacuum") === 0;
             if (required) {
               validate(database);

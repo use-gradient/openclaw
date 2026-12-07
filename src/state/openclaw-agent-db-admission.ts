@@ -3,7 +3,6 @@ import { isMainThread } from "node:worker_threads";
 import { cloneEnvWithPlatformSemantics } from "../config/config-env-vars.js";
 import { resolveStateDir } from "../config/state-dir.js";
 import { racePromiseWithAbortSignal } from "../infra/abort-signal.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { runWithSqliteBusyTimeout } from "../infra/sqlite-busy-timeout.js";
 import { runSqliteIntegrityOperationInWorker } from "../infra/sqlite-integrity-operation.js";
 import {
@@ -251,7 +250,7 @@ export function createOpenClawAgentDatabaseAdmissionOwner(
       return operation(database);
     };
     // Cross-store cleanup guards and PostgreSQL writer custody retain their transaction.
-    if (singleStatement && !withCommit && !isPostgresSqlConnection(database.db)) {
+    if (singleStatement && !withCommit) {
       return runWithSqliteBusyTimeout(
         database.db,
         writeOptions.busyTimeoutMs ?? OPENCLAW_SQLITE_BUSY_TIMEOUT_MS,
@@ -517,10 +516,9 @@ export function createOpenClawAgentDatabaseAdmissionOwner(
           const assertOperationCurrent = () =>
             assertAgentDatabaseOperationCurrent(step.value, options, pending, assertCurrent);
           assertOperationCurrent();
-          const flushMaintenance =
-            isMainThread || isPostgresSqlConnection(step.value.db)
-              ? undefined
-              : registerDeferredSqliteWalWriteAdmission(step.value.db);
+          const flushMaintenance = isMainThread
+            ? undefined
+            : registerDeferredSqliteWalWriteAdmission(step.value.db);
           flushMaintenance?.(assertOperationCurrent);
           const result = await operation(step.value);
           flushMaintenance?.(assertOperationCurrent);

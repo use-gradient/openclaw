@@ -9,7 +9,7 @@ import { gitEnvironment } from "../../agents/worktrees/git.js";
 import { gitCommandArgv, gitReadOnlyEnvironment } from "../../infra/git-exec.js";
 import { spawnCommand, waitForCommandSpawn } from "../../process/exec-spawn.js";
 import { foldSearchCase } from "../../shared/search-case.js";
-import { readSessionRepositoryArtifacts } from "../worker-environments/session-repository-checkpoints.js";
+import { readSessionRepositoryArtifacts } from "../workspace/session-repository-checkpoints.js";
 import type { resolveRepositoryWorkspaceAccess } from "./session-repository-workspace-access.js";
 import { populateSessionFilePreview } from "./workspace-files.js";
 import { normalizeRelativePath, sortWorkspaceEntries } from "./workspace-fs.js";

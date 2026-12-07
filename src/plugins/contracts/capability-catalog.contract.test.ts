@@ -18,8 +18,6 @@ vi.mock("../../plugin-sdk/provider-auth.js", rejectRuntimeImport);
 vi.mock("../../realtime-transcription/websocket-session.js", rejectRuntimeImport);
 // mock-isolation: cold catalogs must fail if they import live request configuration.
 vi.mock("../../agents/provider-request-config.js", rejectRuntimeImport);
-// mock-isolation: cold catalogs must fail if they import proxy capture runtime state.
-vi.mock("../../proxy-capture/runtime.js", rejectRuntimeImport);
 // mock-isolation: cold catalogs must fail if they import HTTP response handling.
 vi.mock("../../infra/http-body.js", rejectRuntimeImport);
 // mock-isolation: cold catalogs must fail if they import host logging/redaction state.
@@ -83,7 +81,6 @@ afterAll(() => {
   vi.doUnmock("../../plugin-sdk/provider-auth.js");
   vi.doUnmock("../../realtime-transcription/websocket-session.js");
   vi.doUnmock("../../agents/provider-request-config.js");
-  vi.doUnmock("../../proxy-capture/runtime.js");
   vi.doUnmock("../../infra/http-body.js");
   vi.doUnmock("../../logging/redact.js");
   vi.resetModules();

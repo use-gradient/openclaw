@@ -17,7 +17,6 @@ import {
   createEmbeddedRunHandle,
 } from "../../agents/run-shared/runs.test-support.js";
 import { SESSION_CONTROLLER_DRAIN_TIMEOUT_MS } from "../../sessions/session-controller.lifecycle.js";
-import * as sessionPlacement from "../worker-environments/session-placement-lifecycle.js";
 import {
   deletionJournal,
   expectRespondErrorContaining,
@@ -92,36 +91,10 @@ export function registerAgentDeleteDrainRecoveryTests(harness: AgentDeleteRecove
       ...other,
     );
   it.each([
-    new Error("Placement read failed; restore the placement database and retry"),
-    new Error("Session placement identity changed; reload the session and retry"),
-    new AggregateError([new Error("placement cleanup failed")], "Placement stop failed", {
-      cause: new Error("Placement read failed; restore the placement database and retry"),
-    }),
-  ])("preserves a pre-cancellation placement failure: %s", async (placementError) => {
-    const sessionId = "placement-failure-session";
-    const sessionKey = "agent:test-agent:placement-failure";
-    const handle = createEmbeddedRunHandle({ runId: "placement-failure-run", abort: vi.fn() });
-    setActiveEmbeddedRun(sessionId, handle, sessionKey, undefined, "test-agent");
-    const prepareStop = vi
-      .spyOn(sessionPlacement, "prepareSessionWorkerPlacementStop")
-      .mockRejectedValueOnce(placementError);
-    try {
-      const deletion = remove();
-      await expect(deletion.promise).rejects.toBe(placementError);
-      expect(isEmbeddedAgentRunHandleActive(sessionId)).toBe(true);
-      expectStorageUntouched(handle.abort);
-    } finally {
-      prepareStop.mockRestore();
-      clearActiveEmbeddedRun(sessionId, handle, sessionKey);
-    }
-  });
-
-  it.each([
     { sessionKey: undefined, isAbortable: false, slowPlacement: false },
     { sessionKey: undefined, isAbortable: true, slowPlacement: false },
     { sessionKey: "agent:test-agent:stuck", isAbortable: false, slowPlacement: false },
     { sessionKey: "agent:test-agent:stuck", isAbortable: true, slowPlacement: false },
-    { sessionKey: "agent:test-agent:slow-placement", isAbortable: true, slowPlacement: true },
   ])(
     "bounds deletion (key: $sessionKey, abortable: $isAbortable, slow placement: $slowPlacement)",
     async ({ sessionKey, isAbortable, slowPlacement }) => {
@@ -131,21 +104,12 @@ export function registerAgentDeleteDrainRecoveryTests(harness: AgentDeleteRecove
         slowPlacement ? { abort: vi.fn() } : { runId: "stuck-run", isAbortable },
       );
       setActiveEmbeddedRun(sessionId, handle, sessionKey, undefined, "test-agent");
-      const preparation =
-        createDeferred<
-          Awaited<ReturnType<typeof sessionPlacement.prepareSessionWorkerPlacementStop>>
-        >();
       const stop = vi.fn(async () => {});
-      const prepareStop = slowPlacement
-        ? vi
-            .spyOn(sessionPlacement, "prepareSessionWorkerPlacementStop")
-            .mockReturnValueOnce(preparation.promise)
-        : undefined;
+      const prepareStop = slowPlacement ? vi.fn() : undefined;
       const prepareDrain = slowPlacement
         ? vi.spyOn(lifecycleDrain, "prepareSessionLifecycleDrain")
         : undefined;
       const settlePreparation = async () => {
-        preparation.resolve({ stop, startBeforeDrain: false });
         await Promise.allSettled(
           prepareDrain?.mock.results.flatMap((result) =>
             result.type === "return" ? [result.value] : [],

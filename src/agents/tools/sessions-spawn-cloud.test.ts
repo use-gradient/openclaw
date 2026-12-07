@@ -40,9 +40,6 @@ vi.mock("../subagents/spawn/subagent-spawn.js", () => ({
   SUBAGENT_SPAWN_MODES: ["run", "session"],
   spawnSubagentDirect: (...args: unknown[]) => hoisted.spawnSubagentDirectMock(...args),
 }));
-vi.mock("../subagents/spawn/acp-spawn.js", () => ({
-  spawnAcpDirect: (...args: unknown[]) => hoisted.spawnAcpDirectMock(...args),
-}));
 vi.mock("../subagents/registry/subagent-registry.js", () => ({
   registerSubagentRun: vi.fn(),
 }));
@@ -54,7 +51,6 @@ vi.mock("../../plugins/hook-runner-global.js", () => ({
 }));
 
 let createSessionsSpawnTool: typeof import("./sessions-spawn-tool.js").createSessionsSpawnTool;
-let acpRuntimeRegistry: typeof import("../../acp/runtime/registry.js");
 const requireRecord = createRequireRecord("record", "expected-label");
 
 async function withCloudGateway<T>(run: () => Promise<T>, localEmbedded = false): Promise<T> {
@@ -68,11 +64,9 @@ async function withCloudGateway<T>(run: () => Promise<T>, localEmbedded = false)
 describe("visible session placement and authority", () => {
   beforeAll(async () => {
     ({ createSessionsSpawnTool } = await import("./sessions-spawn-tool.js"));
-    acpRuntimeRegistry = await import("../../acp/runtime/registry.js");
   });
   beforeEach(() => {
     setRuntimeConfigSnapshot({});
-    acpRuntimeRegistry.testing.resetAcpRuntimeBackendsForTests();
     hoisted.prepareModelChoiceMock.mockReset().mockImplementation(supportedSpawnModelChoice);
     hoisted.spawnSubagentDirectMock.mockReset();
     hoisted.spawnAcpDirectMock.mockReset();
@@ -81,7 +75,6 @@ describe("visible session placement and authority", () => {
   afterEach(async () => {
     await drainSessionStateForTest();
     clearRuntimeConfigSnapshot();
-    acpRuntimeRegistry.testing.resetAcpRuntimeBackendsForTests();
   });
 
   it.each([
@@ -190,40 +183,6 @@ describe("visible session placement and authority", () => {
       expect(callGateway).not.toHaveBeenCalled();
     },
   );
-
-  it("routes explicit local placement to ACP without creating a cloud session", async () => {
-    acpRuntimeRegistry.registerAcpRuntimeBackend({
-      id: "placement-test",
-      runtime: {
-        ensureSession: vi.fn(() => Promise.reject(new Error("Unexpected ACP session creation"))),
-        async *runTurn() {},
-        cancel: vi.fn(async () => {}),
-        close: vi.fn(async () => {}),
-      },
-    });
-    hoisted.spawnAcpDirectMock.mockResolvedValue({
-      status: "accepted",
-      childSessionKey: "agent:reviewer:acp:local",
-      runId: "local-acp-run",
-    });
-    const callGateway = vi.fn();
-    const tool = createSessionsSpawnTool({ agentSessionKey: "agent:main:main", callGateway });
-    const result = await tool.execute("local-acp", {
-      task: "Review locally",
-      runtime: "acp",
-      agentId: "reviewer",
-      cwd: "/workspace/review",
-      mode: "run",
-      placement: { kind: "local" },
-    });
-    expect(result.details).toMatchObject({ status: "accepted", runId: "local-acp-run" });
-    expect(hoisted.spawnAcpDirectMock).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ task: "Review locally", cwd: "/workspace/review", mode: "run" }),
-      expect.anything(),
-    );
-    expect(hoisted.spawnSubagentDirectMock).not.toHaveBeenCalled();
-    expect(callGateway).not.toHaveBeenCalled();
-  });
 
   const deniedPlacements: Array<{
     name: string;

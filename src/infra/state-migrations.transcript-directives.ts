@@ -4,7 +4,6 @@ import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { updateSqliteTranscriptEventJsonInTransaction } from "../config/sessions/session-accessor.sqlite-transcript-store.js";
 import { OPENCLAW_AGENT_SCHEMA_VERSION } from "../state/openclaw-agent-db-contract.js";
 import type { OpenClawAgentDatabase } from "../state/openclaw-agent-db-contract.js";
-import { agentEngineInput } from "../state/openclaw-agent-db-engine.js";
 import { assertNoOpenClawAgentDatabaseLeasesReadOnly } from "../state/openclaw-agent-db-lease-inspection.js";
 import { OpenClawAgentDatabaseLeaseActiveError } from "../state/openclaw-agent-db-lease.js";
 import { assertAgentDatabaseMaintenanceAuthority } from "../state/openclaw-agent-db-maintenance-authority.js";
@@ -13,11 +12,9 @@ import {
   assertOpenClawAgentDatabaseForMaintenance,
   migrateOpenClawAgentDatabaseForMaintenance,
 } from "../state/openclaw-agent-db-maintenance.js";
-import { retainOpenClawAgentDatabaseReadOnly } from "../state/openclaw-agent-db-readonly.js";
 import type { DB as OpenClawAgentKyselyDatabase } from "../state/openclaw-agent-db.generated.js";
 import { OPENCLAW_SQLITE_BUSY_TIMEOUT_MS } from "../state/openclaw-state-db.js";
 import type { OpenClawStateLeaseContext } from "../state/openclaw-state-lease.js";
-import { requireNativeDatabaseFile } from "./database-engine/physical-facts.js";
 import {
   clearNodeSqliteKyselyCacheForDatabase,
   executeSqliteQuerySync,
@@ -25,7 +22,7 @@ import {
   getNodeSqliteKysely,
 } from "./kysely-sync.js";
 import { openNodeSqliteDatabase } from "./node-sqlite.js";
-import { isPostgresSqlConnection, type EngineConnection } from "./sql-connection.js";
+import { type EngineConnection } from "./sql-connection.js";
 import { backupDoctorSqliteRepair } from "./sqlite-index-recovery.js";
 import { resolveSqliteInspectionSignal } from "./sqlite-readonly-worker-context.js";
 import { admitSqliteSchema } from "./sqlite-schema-facts.js";
@@ -491,23 +488,10 @@ async function agentDatabaseNeedsTranscriptDirectiveMigration(params: {
   hasActiveWriter: boolean;
   pathname: string;
 }): Promise<boolean> {
-  const postgres = agentEngineInput() !== undefined;
-  if (!postgres && !readAgentDatabaseSchemaCurrent(params)) {
+  if (!readAgentDatabaseSchemaCurrent(params)) {
     return true;
   }
-  const retained = postgres
-    ? retainOpenClawAgentDatabaseReadOnly({
-        agentId: params.agentId,
-        path: params.pathname,
-        env: params.env,
-      })
-    : undefined;
-  if (retained && !retained.found) {
-    throw new Error(`Agent database is unavailable for transcript inspection: ${params.pathname}`);
-  }
-  const database = retained?.found
-    ? retained.database.db
-    : openNodeSqliteDatabase(params.pathname, { readOnly: true });
+  const database = openNodeSqliteDatabase(params.pathname, { readOnly: true });
   try {
     const cursor = readMigrationCursor(database, params.pathname);
     const resolveMaskedProvider = createMaskedProviderResolver(database);
@@ -515,7 +499,7 @@ async function agentDatabaseNeedsTranscriptDirectiveMigration(params: {
       cursor.phase === "complete"
         ? transcriptDirectiveArchiveRecoveryPending(database)
         : // Cursor-only completion can wait while any agent holds the global maintenance boundary.
-          (!postgres && !params.hasActiveWriter) ||
+          !params.hasActiveWriter ||
           (cursor.phase === "transcripts" &&
             transcriptSessionsNeedMigration(
               database,
@@ -528,18 +512,10 @@ async function agentDatabaseNeedsTranscriptDirectiveMigration(params: {
             cursor.phase === "archives" ? cursor : { generation: "", sessionId: "" },
             createArchiveLineTransform(cursor.scope, resolveMaskedProvider),
           ));
-    // Clean PostgreSQL history needs no file rewrite; real repairs retain their backup refusal.
-    if (postgres && needsRepair) {
-      requireNativeDatabaseFile("postgres", "repair");
-    }
     return needsRepair;
   } finally {
-    if (retained?.found) {
-      retained.claim.release();
-    } else if (!isPostgresSqlConnection(database)) {
-      clearNodeSqliteKyselyCacheForDatabase(database);
-      database.close();
-    }
+    clearNodeSqliteKyselyCacheForDatabase(database);
+    database.close();
   }
 }
 
@@ -570,9 +546,7 @@ export async function migrateHistoricalTranscriptDirectives(
         });
     recoverableWarningCount = discovery.recoverableWarningCount;
     const hasActiveWriter =
-      discovery.targets.length > 0 &&
-      agentEngineInput() === undefined &&
-      (await hasActiveAgentDatabaseLease(env));
+      discovery.targets.length > 0 && (await hasActiveAgentDatabaseLease(env));
     const targets: AgentDatabaseMigrationTarget[] = [];
     for (const target of discovery.targets) {
       try {

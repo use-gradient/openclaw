@@ -1,4 +1,3 @@
-import type { AcpSessionControlConstraint } from "../acp/runtime/session-meta-control.types.js";
 import type { SessionEntryCurrentSource } from "../config/sessions/session-entry-current.types.js";
 import type { SessionWatchCursorProvenance } from "../state/session-watch-cursor-provenance.js";
 import type {
@@ -19,7 +18,6 @@ export type SessionStateEventWrite = {
   now: number;
   onlyIfWatched?: boolean;
   expectedUpstream?: SessionUpstreamLink;
-  acpControl?: AcpSessionControlConstraint;
   sessionEntryCurrentSource?: SessionEntryCurrentSource;
 };
 

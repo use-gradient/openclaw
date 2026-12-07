@@ -2,7 +2,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { decodeMountInfoPath } from "@openclaw/normalization-core/mountinfo-path";
 import { listLegacyAuthProfileSources } from "../agents/auth-profiles/legacy-source-files.js";
 import { inspectSharedAuthStoreOwnership } from "../agents/auth-profiles/path-resolve.js";
 import {
@@ -13,7 +12,7 @@ import {
 import { resolveAgentSessionDirs } from "../agents/session-dirs.js";
 import { listUnreferencedJsonlFiles } from "../commands/doctor-session-sqlite-discovery.js";
 import { createConfigRuntimeEnv } from "../config/config-env-vars.js";
-import { resolveOAuthDir, resolveStateDir } from "../config/paths.js";
+import { resolveOAuthDir } from "../config/paths.js";
 import {
   resolveConfiguredAgentDatabaseTargets,
   resolveConfiguredSessionStoreTargets,
@@ -62,7 +61,6 @@ import {
   readPluginMetadataStateRowsInDatabase,
   type PluginMetadataStateRow,
 } from "../plugins/plugin-metadata-state.kernel.js";
-import { inspectPostgresUpgrade, preflightPostgresUpgrade } from "../snapshot/database-backup.js";
 import { readRetainedAgentDeletionIds } from "./agent-deletion-journal.snapshot.worker.js";
 import {
   isArtifactPreservingStateRead,
@@ -76,7 +74,6 @@ import {
   readStateSchemaContentVersionRow,
   readStateSchemaMinReader,
 } from "./openclaw-state-db-schema-version.js";
-import { resolveOpenClawRegisteredAgentDatabasePath } from "./openclaw-state-db.paths.js";
 
 export type DatabaseTarget = {
   kind: "state" | "agent";
@@ -191,34 +188,14 @@ export async function discoverDatabases(
       registeredAgents = image.state.registered;
     }
     const { engine } = image;
-    if (engine === "postgres") {
-      const physical = await inspectPostgresUpgrade(pathname, config);
-      if (kind === "state") {
-        retainedAgentIds = new Set(physical.retainedAgentIds);
-        registeredAgents = physical.registeredAgentDatabases.map((entry) => ({
-          ...entry,
-          path: resolveOpenClawRegisteredAgentDatabasePath(pathname, entry.path),
-        }));
-      }
-      targets.push({
-        kind,
-        agentId,
-        path: pathname,
-        version: physical.version,
-        minReader: physical.minReader,
-        engine,
-        postgres: { namespace: physical.namespace, physicalBytes: physical.physicalBytes },
-      });
-    } else {
-      targets.push({
-        kind,
-        agentId,
-        path: pathname,
-        version: image.version,
-        minReader: image.minReader,
-        engine,
-      });
-    }
+    targets.push({
+      kind,
+      agentId,
+      path: pathname,
+      version: image.version,
+      minReader: image.minReader,
+      engine,
+    });
   };
   await add("state", path.join(stateDir, "state", "openclaw.sqlite"));
   let agents: string[] = [];
@@ -412,86 +389,4 @@ export function floorRaisingDatabases(targets: readonly DatabaseTarget[]): Datab
     const supported = expectedVersion(target);
     return target.version < supported && supported > target.minReader;
   });
-}
-
-/** The resident launcher still restores build-named images through its frozen scan. */
-export function stateUpgradeRefusal(
-  { targets }: StateUpgradeInventory,
-  stateDir: string,
-): string | undefined {
-  const protectedTargets = floorRaisingDatabases(targets);
-  if (protectedTargets.length === 0) {
-    return undefined;
-  }
-  for (const target of protectedTargets) {
-    if (!isUpgradeRestorePath(stateDir, target.path)) {
-      return `The release trial cannot restore database ${target.path} after raising its reader floor. Move it to a real directory inside ${stateDir}, at most four directories deep and outside git-install, npm, node_modules, tmp and logs. For an agent use agents/<agent-id>/agent/openclaw-agent.sqlite, without backup or companion suffixes, and update its registration/configuration. Replace symlinked or separately mounted directories with local directories before retrying openclaw update.`;
-    }
-  }
-  return undefined;
-}
-
-/** Candidate preparation runs this read-only check while the previous Gateway serves. */
-export async function preflightStateUpgrade(
-  env: NodeJS.ProcessEnv,
-  config: OpenClawConfig,
-): Promise<StateUpgradeInventory> {
-  const stateDir = path.resolve(resolveStateDir(env));
-  const inventory: StateUpgradeInventory = fs.existsSync(stateDir)
-    ? await withArtifactPreservingStateReads(() => discoverDatabases(stateDir, config, env))
-    : { targets: [], metadataRows: [] };
-  for (const target of inventory.targets) {
-    const supported = expectedVersion(target);
-    if (target.minReader > supported) {
-      throw new Error(
-        `${target.kind}-schema-newer: on-disk reader floor ${target.minReader} exceeds this build's ${supported}`,
-      );
-    }
-  }
-  const refusal = stateUpgradeRefusal(inventory, stateDir);
-  if (refusal) {
-    throw new Error(refusal);
-  }
-  const protectedTargets = floorRaisingDatabases(inventory.targets);
-  const postgres = protectedTargets.filter((target) => target.engine === "postgres");
-  if (postgres.length > 0) {
-    await preflightPostgresUpgrade(
-      postgres.map((target) => target.path),
-      config,
-    );
-  }
-  return inventory;
-}
-
-/** Paths whose build-named image the frozen launcher can discover and rename. */
-export function isUpgradeRestorePath(stateDir: string, file: string): boolean {
-  // Absent stores use the launcher's existing addition-removal receipt.
-  const stat = fs.statSync(file, { throwIfNoEntry: false });
-  if (!stat) {
-    return true;
-  }
-  const relative = path.relative(stateDir, file);
-  const parts = relative.split(path.sep);
-  const canonical = resolvePathViaExistingAncestorSync(file);
-  return (
-    relative !== ".." &&
-    !relative.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(relative) &&
-    parts.length <= 5 &&
-    path.relative(fs.realpathSync(stateDir), canonical) === relative &&
-    stat.dev === fs.statSync(stateDir).dev &&
-    (process.platform !== "linux" ||
-      !fs
-        .readFileSync("/proc/self/mountinfo", "utf8")
-        .split("\n")
-        .some((line) => decodeMountInfoPath(line.split(" ")[4] ?? "") === canonical)) &&
-    !parts.some(
-      (part, index) =>
-        /\.pre-[^/]+$|\.pre-startup-migration-|\.scoped\.bak$|\.sqlite[^/]*\.bak$|^openclaw-media-persistence-recovery-|-(wal|shm|journal)$|\.seal$/u.test(
-          part,
-        ) ||
-        (index < parts.length - 1 &&
-          ["git-install", "npm", "node_modules", "tmp", "logs"].includes(part)),
-    )
-  );
 }

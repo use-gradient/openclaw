@@ -5,7 +5,7 @@ import {
 } from "../infra/gateway-state-owner.js";
 import { registerNodeSqliteKyselyQueryErrorHandler } from "../infra/kysely-sync-cache-state.js";
 import { registerProcessExitCleanup } from "../infra/process-exit-cleanup.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import {
   observeSqliteDatabaseAdmissionLocation,
   retireSqliteDatabaseDescriptorCustody,
@@ -273,9 +273,7 @@ function closeOpenClawStateDatabaseHandle(
 }
 
 function evictCachedOpenClawStateDatabase(database: OpenClawStateDatabase): boolean {
-  if (!isPostgresSqlConnection(database.db)) {
-    invalidateOpenClawStateRuntimeIntegrity(database.db);
-  }
+  invalidateOpenClawStateRuntimeIntegrity(database.db);
   if (cachedDatabases.get(database.path) !== database) {
     return false;
   }
@@ -313,14 +311,12 @@ function publishOpenClawStateDatabase(
   openClawStateSnapshotOwners.register(database, () => cachedDatabases.get(pathname));
   ownMaintenanceStateDatabaseHandle(database);
   notifyOpenClawStateDatabaseLifecycle({ kind: "opened", database, identity });
-  if (!isPostgresSqlConnection(db)) {
-    registerNodeSqliteKyselyQueryErrorHandler(db, (error) => {
-      // Write transactions own rollback and evict at their outer boundary.
-      if (!db.isTransaction && isSqliteCorruptionError(error)) {
-        evictCachedOpenClawStateDatabase(database);
-      }
-    });
-  }
+  registerNodeSqliteKyselyQueryErrorHandler(db, (error) => {
+    // Write transactions own rollback and evict at their outer boundary.
+    if (!db.isTransaction && isSqliteCorruptionError(error)) {
+      evictCachedOpenClawStateDatabase(database);
+    }
+  });
   terminalOpenLatch.clear(pathname);
   return database;
 }

@@ -129,19 +129,8 @@ async function handleSessionSend(
     excludeInternalEffects: true,
     assertActive: requestAuthority.assertPreparationCurrent,
   });
-  const { legacyKey } = loaded;
   let { entry, canonicalKey } = loaded;
-  const deletedAgent = prepareDeletedAgentSessionCheck({
-    cfg,
-    sessionKey: canonicalKey,
-    entry,
-    acpMetadataSessionKey: legacyKey ?? canonicalKey,
-    assertCurrent: requestAuthority.assertPreparationCurrent,
-  });
-  const deletedAgentId = deletedAgent instanceof Promise ? await deletedAgent : deletedAgent;
-  if (deletedAgent instanceof Promise) {
-    requestAuthority.assertPreparationCurrent();
-  }
+  const deletedAgentId = prepareDeletedAgentSessionCheck({ cfg, sessionKey: canonicalKey });
   if (deletedAgentId !== null) {
     respondError(
       options.respond,

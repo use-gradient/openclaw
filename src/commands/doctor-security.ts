@@ -1,7 +1,6 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import { note } from "../../packages/terminal-core/src/note.js";
 import { listAgentEntriesWithSource } from "../agents/agent-scope-config.js";
-import { listReadOnlyChannelPluginsForConfigAsync } from "../channels/plugins/read-only.js";
 import { formatCliCommand } from "../cli/command-format.js";
 import type { OpenClawConfig, GatewayBindMode } from "../config/config.js";
 import { hasConfiguredSecretInput, resolveSecretInputRef } from "../config/types.secrets.js";
@@ -19,7 +18,6 @@ import {
 import { findSecretStoreRedactedValueFindings } from "../secrets/audit-store.js";
 import { classifyConfigSecretTarget } from "../secrets/config-secret-target.js";
 import { discoverConfigSecretTargets } from "../secrets/target-registry.js";
-import { collectChannelSecurityFindingsCore } from "../security/audit-channel.js";
 import type { SecurityAuditFinding } from "../security/audit.types.js";
 import { collectExecFilesystemPolicyDriftHits } from "../security/exec-filesystem-policy.js";
 
@@ -347,15 +345,6 @@ export async function collectSecurityWarnings(
     });
   }
 
-  const channelFindings = await collectChannelSecurityFindingsCore({
-    cfg,
-    mode: "doctor",
-    plugins: await listReadOnlyChannelPluginsForConfigAsync(cfg, {
-      includePersistedAuthState: true,
-      includeSetupFallbackPlugins: true,
-    }),
-  });
-  findings.push(...channelFindings);
   return findings;
 }
 

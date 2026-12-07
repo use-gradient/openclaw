@@ -3,10 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import {
-  inspectAcpSessionClaimsForDoctor,
-  updateAcpSessionIdentityForDoctor,
-} from "../acp/runtime/session-meta-doctor.js";
-import {
   createChannelIngressQueue,
   listChannelIngressQueueAccountIdsReadOnly,
   type ChannelIngressQueue,
@@ -413,12 +409,6 @@ export function createPluginDoctorStateMigrationContext(params: {
   const cache: SessionStoreTargetsReadCache = new Map();
   const targetsByAgent = new Map<string, readonly DoctorSessionStoreTarget[] | null>();
   const context: PluginDoctorStateMigrationContext = {
-    inspectAcpSessionClaims: async () => {
-      params.repairAuthority?.assertCurrent();
-      const evidence = await inspectAcpSessionClaimsForDoctor(params);
-      params.repairAuthority?.assertCurrent();
-      return evidence;
-    },
     getPluginStateCapacity: () => getPluginStateCapacity(pluginId, env),
     importPluginStateEntries(options, entries) {
       importPluginStateEntriesForDoctor(pluginId, { ...options, env: options.env ?? env }, entries);
@@ -474,8 +464,6 @@ export function createPluginDoctorStateMigrationContext(params: {
     const authority = params.repairAuthority;
     context.repairPluginStateEntries = (namespace, replacements) =>
       repairPluginStateEntriesForDoctor({ pluginId, env, namespace, replacements, authority });
-    context.updateAcpSessionIdentity = (input) =>
-      updateAcpSessionIdentityForDoctor(params, authority, input);
     context.deletePluginStateEntriesIfUnchanged = (namespace, entries) => {
       authority.assertCurrent();
       return pluginStateDeleteEntriesIfUnchanged({

@@ -100,7 +100,6 @@ export function requestBytes(request: OpenClawStateReadRequest): number {
     pathBytes(request.databasePath) +
     pathBytes(request.location) +
     pathBytes(request.expectedIdentity) +
-    pathBytes(request.snapshotRoot) +
-    pathBytes(request.postgresSnapshot)
+    pathBytes(request.snapshotRoot)
   );
 }

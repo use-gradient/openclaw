@@ -7,7 +7,6 @@ import type {
 } from "../channels/message/ingress-queue.migration.js";
 import type { ChannelDoctorConfigMutation } from "../channels/plugins/types.adapters.js";
 import type { LegacyConfigRule } from "../config/legacy.shared.js";
-import type { SessionAcpMeta, SessionEntry } from "../config/sessions/types.js";
 import type { OpenClawConfig } from "../config/types.js";
 import type {
   OpenKeyedStoreOptions,
@@ -50,17 +49,6 @@ export type PluginDoctorStateMigrationContext = {
     inventory: PluginDoctorCronInventory,
     changes: readonly PluginDoctorCronChange[],
   ) => Promise<{ changed: number; backupPath?: string; warnings?: string[] }>;
-  /** Non-creating canonical ACP claims for this backend, including incomplete evidence. */
-  inspectAcpSessionClaims?: () => Promise<{
-    claims: PluginDoctorAcpSessionClaim[];
-    incomplete: string[];
-  }>;
-  /** Present only inside offline repair; compares metadata and entry binding before writing. */
-  updateAcpSessionIdentity?: (input: {
-    claim: PluginDoctorAcpSessionClaim;
-    runtimeSessionName: string;
-    acpxRecordId: string;
-  }) => void;
   openPluginStateKeyedStore: <T>(options: OpenKeyedStoreOptions) => PluginStateKeyedStore<T>;
   /** Doctor-only batch import preserving source age and remaining retention. */
   importPluginStateEntries?: (
@@ -95,13 +83,6 @@ export type PluginDoctorStateMigrationContext = {
    *  the host fixes the channel identity and doctor state directory. Older test
    *  hosts may omit it. */
   channelIngressQueues?: readonly PluginDoctorChannelIngressQueueAccess[];
-};
-
-export type PluginDoctorAcpSessionClaim = {
-  agentId: string;
-  sessionKey: string;
-  binding: Pick<SessionEntry, "sessionId" | "lifecycleRevision" | "sessionStartedAt">;
-  meta: SessionAcpMeta;
 };
 
 /** Read-only projection of a durable ingress queue. Detection runs before the host

@@ -9,7 +9,6 @@ import {
 import { buildAuthenticatedPresenceUser } from "../authenticated-presence-user.js";
 import { createSessionViewerPresenceDeclarations } from "../session-viewer-presence.js";
 import { dispatchProfile, gatewayConnect } from "./client-fixtures.test-support.js";
-import { startWorkerHumanPresence } from "./client-human-presence.js";
 import {
   recordClientPresenceActivity,
   refreshClientPresence,
@@ -155,129 +154,6 @@ describe("live person presence timing", () => {
   function expectRow(connection: Connection, expected: object) {
     expect(row(connection)).toMatchObject(expected);
   }
-
-  it("projects only authenticated Control UI connections as human pool demand", async () => {
-    const changes = vi.fn<(present: boolean) => Promise<void>>(async () => {});
-    const sidecars: Array<{ stop: () => void }> = [];
-    await startWorkerHumanPresence({
-      clients,
-      service: { setHumanPresence: changes },
-      log: { warn: vi.fn() },
-      registerSidecar: (sidecar) => sidecars.push(sidecar),
-    });
-    expect(changes).toHaveBeenCalledExactlyOnceWith(false);
-    expect(sidecars).toHaveLength(1);
-    changes.mockClear();
-    const browser = await connect("person@presence.test", "presence-person");
-    expect(changes).not.toHaveBeenCalled();
-
-    browser.client.internal = { authenticatedControlUi: true };
-    close(browser.socket);
-
-    await connect("person@presence.test", "presence-person", { scope: "operator.read" });
-    expect(changes).not.toHaveBeenCalled();
-
-    const writer = { scope: "operator.sessions.write" };
-    const verified = await connect("person@presence.test", "presence-person", writer);
-    expect(changes).toHaveBeenLastCalledWith(true);
-    const overlapping = await connect("other@presence.test", "other-person", writer);
-    const response = registerGatewayPolicyResponse("config.patch", verified.client, vi.fn())!;
-    response.hold();
-    const revocation = { reason: "test", code: 1008, message: "revoked" };
-    invalidateGatewayPolicyClient(verified.client, revocation);
-    expect(changes).toHaveBeenLastCalledWith(true);
-    expect(clients.has(verified.client)).toBe(true);
-    invalidateGatewayPolicyClient(overlapping.client, revocation);
-    expect(changes).toHaveBeenLastCalledWith(false);
-    response.finish();
-    close(verified.socket);
-    expect(changes).toHaveBeenLastCalledWith(false);
-    sidecars[0]!.stop();
-  });
-
-  it.each(["profile", "raw"] as const)(
-    "separates colliding presence namespaces when %s connects first",
-    async (firstNamespace) => {
-      const id = "synthetic-shared-id";
-      const profile = await connect("profile@namespace.test", id, { deferAdmission: true });
-      const raw = await connect(id, undefined, { raw: true, deferAdmission: true });
-      const [first, second] =
-        firstNamespace === "profile" ? ([profile, raw] as const) : ([raw, profile] as const);
-      const t = Date.now();
-      setClient(first);
-      vi.setSystemTime(t + 1_000);
-      setClient(second);
-      const profileStarted = t + (firstNamespace === "profile" ? 0 : 1_000);
-      const rawStarted = t + (firstNamespace === "raw" ? 0 : 1_000);
-      expect.soft(row(profile)?.onlineSince).toBe(profileStarted);
-      expect.soft(row(raw)?.onlineSince).toBe(rawStarted);
-
-      expect(activity(raw, t + 2_000)).toBe(true);
-      expect.soft(row(profile)?.lastActivityAt).toBeUndefined();
-      expect(row(profile)?.connectionLastActivityAt).toBeUndefined();
-      expect(activity(profile, t + 3_000)).toBe(true);
-      expect.soft(personTimes(row(raw))).toEqual([rawStarted, t + 2_000]);
-
-      vi.setSystemTime(t + 4_000);
-      const overlap = await connect("overlap@namespace.test", id);
-      expect.soft(personTimes(row(overlap))).toEqual([profileStarted, t + 3_000]);
-      expect(row(overlap)?.connectionLastActivityAt).toBeUndefined();
-      expect(activity(overlap, t + 4_500)).toBe(false);
-      expectRow(profile, { lastActivityAt: t + 4_500, connectionLastActivityAt: t + 3_000 });
-      expectRow(overlap, {
-        connectionId: overlap.client.connId,
-        connectionLastActivityAt: t + 4_500,
-      });
-      close(profile.socket);
-      expect(activity(overlap, t + 4_750)).toBe(false);
-      expect.soft(personTimes(row(overlap))).toEqual([profileStarted, t + 4_750]);
-      close(overlap.socket);
-
-      vi.setSystemTime(t + 5_000);
-      const reconnected = await connect("reconnected@namespace.test", id);
-      expect.soft(personTimes(row(reconnected))).toEqual([t + 5_000, undefined]);
-      expect(row(reconnected)?.connectionLastActivityAt).toBeUndefined();
-      expect.soft(personTimes(row(raw))).toEqual([rawStarted, t + 2_000]);
-    },
-  );
-
-  it.each(["profile", "raw"] as const)(
-    "keeps later activity separate after raw tabs qualify (%s acts first)",
-    async (firstNamespace) => {
-      const id = "qualification-shared-id";
-      const raw = await connect(id, id, { raw: true });
-      const qualified = await connect(id, id, { deferAdmission: true });
-      const profile = qualified.client.authenticatedUserProfile;
-      delete qualified.client.authenticatedUserProfile;
-      const t = Date.now();
-      vi.setSystemTime(t + 1_000);
-      setClient(qualified);
-      activity(raw, t + 2_000);
-      const liveRows = (isProfile: boolean) =>
-        listSystemPresence().filter(
-          (entry) =>
-            entry.reason !== "disconnect" &&
-            entry.user?.id === id &&
-            Boolean(entry.user.identity) === isProfile,
-        );
-      expect(liveRows(false)).toHaveLength(2);
-      for (const entry of liveRows(false)) {
-        expect(personTimes(entry)).toEqual([t, t + 2_000]);
-      }
-
-      qualified.client.authenticatedUserProfile = profile;
-      const [first, second] =
-        firstNamespace === "profile" ? ([qualified, raw] as const) : ([raw, qualified] as const);
-      // Activity can be the first presence operation after the profile snapshot changes.
-      expect(activity(first, t + 3_000)).toBe(firstNamespace === "profile");
-      refreshClientPresence(clients, second.client);
-      expect.soft(personTimes(liveRows(firstNamespace !== "profile")[0])).toEqual([t, t + 2_000]);
-      expect(activity(second, t + 4_000)).toBe(false);
-      refreshClientPresence(clients, first.client);
-      expect.soft(personTimes(liveRows(firstNamespace === "profile")[0])).toEqual([t, t + 3_000]);
-      expect.soft(personTimes(liveRows(firstNamespace !== "profile")[0])).toEqual([t, t + 4_000]);
-    },
-  );
 
   it("restores connection metadata and viewer declarations after presence cache eviction", async () => {
     const first = await connect("heartbeat@timing.test", "heartbeat-person", {

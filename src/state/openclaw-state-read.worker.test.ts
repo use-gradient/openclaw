@@ -7,12 +7,9 @@ import type {
 } from "@openclaw/worker-runtime/worker";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import type { PostgresPhysicalFacts } from "../infra/database-engine/physical-facts.js";
 import { createSqliteFamilyEngines } from "../infra/database-engine/selection-fixture.test-support.js";
 import type { DatabaseEngineSelection } from "../infra/database-engine/types.js";
 import { openNodeSqliteDatabase } from "../infra/node-sqlite.js";
-import { closePostgresPool } from "../infra/postgres-sync/pool.js";
-import type { BridgeWorkerData } from "../infra/postgres-sync/protocol.js";
 import {
   publishSqliteDatabaseAdmission,
   retireSqliteDatabaseAdmissionForPath,
@@ -308,71 +305,6 @@ it.each(["runtime", "runtime-discovery"] as const)(
     }
   },
 );
-
-it("starts its PG bridge while the first command module is still loading", async () => {
-  const databasePath = path.join(tempDirs.make("state-reader-bridge-prestart-"), "state.sqlite");
-  const anchor = openNodeSqliteDatabase(databasePath);
-  const facts: PostgresPhysicalFacts = {
-    engine: "postgres",
-    admissionId: "state-admission",
-    store: "state",
-    namespace: "state_reader_fixture",
-    storeId: "state-store",
-    version: 29,
-    minReader: 29,
-    capabilities: { serverMajor: 17, serverEncoding: "UTF8", clientEncoding: "UTF8" },
-    catalog: [],
-  };
-  publishSqliteDatabaseAdmission(
-    anchor,
-    { name: "database.engine.schema", schemaDependent: true },
-    facts,
-  );
-  const selection: DatabaseEngineSelection = {
-    effectiveEngines: createSqliteFamilyEngines({ state: "postgres" }),
-    postgres: { connection: "postgresql://[unused", schemaPrefix: "fixture" },
-  };
-  const connections: Int32Array[] = [];
-  // oxlint-disable-next-line typescript/unbound-method
-  const post = MessagePort.prototype.postMessage;
-  const postMessage = vi.spyOn(MessagePort.prototype, "postMessage").mockImplementation(function (
-    this: MessagePort,
-    ...args
-  ) {
-    const data = args[0] as { connection?: BridgeWorkerData };
-    if (data.connection) {
-      connections.push(new Int32Array(data.connection.signal));
-    }
-    return Reflect.apply(post, this, args);
-  });
-  const reading = mock.handler({
-    ...request,
-    databasePath,
-    location: databasePath,
-    context: { ...request.context, databaseEngineSelection: selection },
-    command: {
-      type: "stateBootstrap.inspect",
-      input: { pathname: databasePath, supportedVersion: 29, scope: "state", purpose: "runtime" },
-    },
-  });
-  try {
-    await mock.bootstrapLoading.promise;
-    expect(mock.bridges).toHaveLength(4);
-    await Promise.all(mock.bridges.map(({ online }) => online));
-    expect(connections).toHaveLength(1);
-    expect(Atomics.load(connections[0]!, 0)).toBe(0);
-    mock.bootstrapRelease.resolve();
-    await expect(reading).resolves.toMatchObject({ ok: true, type: "stateBootstrap.inspect" });
-    expect(connections).toHaveLength(1);
-    expect(mock.bridges).toHaveLength(4);
-  } finally {
-    mock.bootstrapRelease.resolve();
-    await reading;
-    postMessage.mockRestore();
-    anchor.close();
-    retireSqliteDatabaseAdmissionForPath(databasePath);
-  }
-});
 
 it.each([
   { type: "backup.runs", outcome: "query-error" },

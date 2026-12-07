@@ -26,8 +26,6 @@ import type { registerChatAbortController } from "../chat-abort.js";
 import { authorizeGatewaySessionCreation, resolveCreatorSandbox } from "../operator-role-policy.js";
 import { resolveOperatorSessionCreation } from "../session-creation-provenance.js";
 import { SessionMutationAuthorizationChangedError } from "../session-mutation-authorization-error.js";
-import type { WorkerSessionPlacementRecord } from "../worker-environments/placement-record.js";
-import type { WorkerSessionPlacementStore } from "../worker-environments/placement-store.js";
 import { isAcpBridgeClient } from "./chat-origin-routing.js";
 import type { ChatSendAdmissionParams } from "./chat-send-pre-admission.types.js";
 import type { PreparedChatSendSession } from "./chat-send-session.js";
@@ -44,12 +42,9 @@ export function requiresRuntimeApprovedChatInput(
 export function resolveRuntimeGoalAdmission(
   params: ChatSendAdmissionParams,
   current: { entry?: SessionEntry; canonicalKey: string },
-  placement: WorkerSessionPlacementRecord | undefined,
-  acpMeta: SessionEntry["acp"] | null,
-): "local" | "worker" | undefined {
+): "local" | undefined {
   const { session, request, context, client } = params;
   const cfg = context.getRuntimeConfig();
-  const local = !placement || placement.state === "local";
   if (
     !request.goalOperation ||
     !current.entry ||
@@ -58,7 +53,6 @@ export function resolveRuntimeGoalAdmission(
       entry: current.entry,
       allowAborted: request.goalOperation.action === "resume",
       allowVisibleSpawn: true,
-      acpMeta,
       requestedSessionId: session.requestedSessionId,
       sessionKey: current.canonicalKey,
     }) ||
@@ -73,28 +67,18 @@ export function resolveRuntimeGoalAdmission(
     sessionEntry: current.entry,
     provider: session.resolvedSessionModel.provider,
     modelId: session.resolvedSessionModel.model,
-    placementRuntime:
-      !local && placement.executionMode === "worker-turn" ? OPENCLAW_AGENT_RUNTIME_ID : undefined,
   });
   if (runtime === OPENCLAW_AGENT_RUNTIME_ID) {
-    return !local && placement.executionMode === "worker-turn" ? "worker" : undefined;
+    return undefined;
   }
   const harness = runtime === "codex" ? getRegisteredAgentHarness("codex")?.harness : undefined;
-  return harness &&
-    (local
-      ? !cfg.cloudWorkers?.requiredProfile
-      : placement.executionMode === "remote-exec" && harness.cloudPlacement?.mode === "remote-exec")
-    ? local
-      ? "local"
-      : "worker"
-    : undefined;
+  return harness && !cfg.cloudWorkers?.requiredProfile ? "local" : undefined;
 }
 
 export function isDirectChatGoalSession(params: {
   allowAborted?: boolean;
   allowVisibleSpawn?: boolean;
   entry?: SessionEntry;
-  acpMeta: SessionEntry["acp"] | null;
   requestedSessionId?: string;
   sessionKey: string;
 }): boolean {
@@ -112,7 +96,6 @@ export function isDirectChatGoalSession(params: {
       (params.allowVisibleSpawn === true &&
         isVisibleSpawnedSession(params.sessionKey, { entry }))) &&
     entry.subagentRole === undefined &&
-    params.acpMeta == null &&
     entry.cronRunContinuation === undefined &&
     !isSubagentSessionKey(params.sessionKey) &&
     !isCronSessionKey(params.sessionKey) &&
@@ -132,8 +115,6 @@ export function isLocalChatInputAdmission(
     lifecycleTimestamps?: SessionLifecycleTimestamps;
   },
   initialEntry: SessionEntry | undefined,
-  placement: WorkerSessionPlacementRecord | undefined,
-  acpMeta: SessionEntry["acp"] | null,
 ): boolean {
   const { session, request, context } = params;
   const cfg = context.getRuntimeConfig();
@@ -142,11 +123,9 @@ export function isLocalChatInputAdmission(
     cfg.cloudWorkers?.requiredProfile ||
     requiresRuntimeApprovedChatInput(params.client) ||
     (request.goalOperation && hasGlobalHooks("reply_dispatch", { dispatchKind: "agent" })) ||
-    (placement && placement.state !== "local") ||
     !entry ||
     !isDirectChatGoalSession({
       entry,
-      acpMeta,
       sessionKey: current.canonicalKey,
       requestedSessionId: session.requestedSessionId,
       allowAborted: request.goalOperation?.action === "resume",
@@ -181,28 +160,6 @@ export function isLocalChatInputAdmission(
     resolvePreparedSessionEntryResetFreshness(freshnessScope, entry, current.lifecycleTimestamps)
       .state === "fresh"
   );
-}
-
-export type PreparedGoalChatPlacement = {
-  sessionId: string;
-  facts: Awaited<ReturnType<WorkerSessionPlacementStore["prepareSessionPlacement"]>>;
-};
-
-/** Keep native placement facts borrowed until Goal admission consumes the current row. */
-export async function withGoalChatPlacement(
-  service: NonNullable<ChatSendAdmissionParams["context"]["workerSessionPlacementService"]>,
-  sessionId: string,
-  consume: (prepared: PreparedGoalChatPlacement) => Promise<void>,
-): Promise<void> {
-  if (!service.prepareSessionPlacement) {
-    throw new Error("Worker placement admission reader is unavailable; retry.");
-  }
-  const facts = await service.prepareSessionPlacement(sessionId);
-  try {
-    await consume({ sessionId, facts });
-  } finally {
-    facts.release();
-  }
 }
 
 /** Goal and initial-session policy are revalidated in the same input writer barrier. */

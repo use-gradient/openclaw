@@ -142,34 +142,3 @@ it("scopes watcher callbacks, fences late notifications, and retries only failed
     await Promise.allSettled([closing, reentrant, rejected]);
   }
 });
-
-it("retains unavailable plugin work until its shared disconnect owner cleans up once", async () => {
-  let busy = false;
-  let available = true;
-  const onDisconnect = vi.fn(() => {
-    busy = false;
-  });
-  const registry = registerCommands(
-    ...["meeting.start", "meeting.observe"].map((command) => ({
-      command,
-      isAvailable: () => available,
-      handle: async () => {
-        busy = true;
-        return "{}";
-      },
-      hasActiveWork: () => {
-        expect(getPluginRuntimeGatewayRequestScope()?.pluginRegistry).toBe(registry);
-        return busy;
-      },
-      onDisconnect,
-    })),
-  );
-  expect(hasActiveWork()).toBe(false);
-  await invoke("meeting.start");
-  available = false;
-  expect(listCommands(availabilityContext).commands).toEqual([]);
-  expect(hasActiveWork()).toBe(true);
-  await disconnect();
-  expect(onDisconnect).toHaveBeenCalledOnce();
-  expect(hasActiveWork()).toBe(false);
-});

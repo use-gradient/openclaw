@@ -63,7 +63,6 @@ import {
 } from "./session-row-projection.test-support.js";
 import * as transcriptBackfill from "./session-row-transcript-backfill.js";
 import { listProjectedSessions } from "./session-utils-list.js";
-import { createWorkerSessionPlacementStore } from "./worker-environments/placement-store.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -126,64 +125,6 @@ it("shares worker admissions across interleaved agents in a cold archive walk", 
     expect(batches.flat().toSorted()).toEqual(keys.toSorted());
     expect(batches).toHaveLength(8);
   }, true);
-});
-
-it("keeps archived rows cold at hydration and across broad refreshes", async () => {
-  await withSessionRowProjectionState(async (create, _, cleanup) => {
-    const live = 3;
-    const archived = 8;
-    const placements = createWorkerSessionPlacementStore();
-    for (let index = 0; index < live + archived; index++) {
-      await placements.startDispatch({
-        agentId: "main",
-        sessionKey: `agent:main:row-${index}`,
-        sessionId: `row-${index}`,
-      });
-      writeRow(`agent:main:row-${index}`, {
-        sessionId: `row-${index}`,
-        updatedAt: index + 1,
-        ...(index >= live ? { archivedAt: 1 } : {}),
-      });
-    }
-    cleanup.defer(retainSessionListForegroundWork());
-    const placementReads = vi.spyOn(placements, "readProjection");
-    const projection = await create({
-      cfg,
-      modelCatalog: [],
-      placementFactsReader: placements,
-    });
-
-    await projection.ensureMaterialized();
-    await listRows(projection, { limit: live });
-    expect(projection.materializedCount).toBe(live);
-    expect(projection.selectEntries().filter(ready)).toHaveLength(live);
-    expect(projection.selectEntries()).toHaveLength(live + archived);
-    const reads = vi.spyOn(materialization, "readSessionRowEntry");
-    for (const scope of ["catalog", "config", "stores", { agentId: "main" }] as const) {
-      const before = projection.materializedCount;
-      sessionChanges.emit({ all: true, scope });
-      expect(projection.dirtyRowCount).toBe(scope === "catalog" ? live : live + archived);
-      await projection.ensureMaterialized();
-      expect(projection.materializedCount - before).toBe(live);
-      expect(reads.mock.calls.some(([row]) => row.entry?.archivedAt !== undefined)).toBe(false);
-      reads.mockClear();
-    }
-    expect(new Set(placementReads.mock.calls.flatMap(([ids]) => ids))).toEqual(
-      new Set(["row-0", "row-1", "row-2"]),
-    );
-    placementReads.mockClear();
-    const page = await listRows(projection, { archived: true, limit: 2 });
-    expect(page.sessions).toHaveLength(2);
-    for (const row of page.sessions) {
-      expect(row.placement).toMatchObject({ state: "requested" });
-    }
-    expect(new Set(placementReads.mock.calls.flatMap(([ids]) => ids))).toEqual(
-      new Set(page.sessions.map((row) => row.sessionId)),
-    );
-    placementReads.mockClear();
-    await listRows(projection, { archived: true, limit: 2 });
-    expect(placementReads).not.toHaveBeenCalled();
-  });
 });
 
 it("reindexes cold lineage when a literal parent appears and disappears", async () => {

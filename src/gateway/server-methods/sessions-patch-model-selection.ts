@@ -42,9 +42,7 @@ import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import { isSessionStatusModelPatchOrigin } from "../session-model-patch-origin.js";
 import { SessionMutationAuthorizationChangedError } from "../session-sharing.js";
-import type { SessionWorkerPlacementContext } from "../worker-environments/session-placement-lifecycle.js";
 import { resolveGatewayModelSelectionPolicy } from "./session-model-selection-policy.js";
-import { prepareSessionWorkerPlacementPatchValidation } from "./sessions-shared.js";
 
 /** Recheck the composed model and Access selection immediately before its effect. */
 export function createSessionAccessProgramValidation(params: {
@@ -326,7 +324,7 @@ export async function prepareSessionPatchRuntimeSelection(params: {
   agentId: string;
   patch: SessionsPatchParams;
   entry: SessionEntry;
-  placement?: { context: SessionWorkerPlacementContext; sessionKey: string };
+  placement?: { sessionKey: string };
   catalog?: readonly ModelCatalogEntry[];
   callerCanConsent?: boolean;
   operatorAuthority?: AdmittedRunOperatorAuthority;
@@ -471,22 +469,8 @@ export async function prepareSessionPatchRuntimeSelection(params: {
       }
     }
   }
-  const placementParams = params.placement && {
-    cfg: params.cfg,
-    agentId: params.agentId,
-    context: params.placement.context,
-    entry: params.entry,
-    key: params.patch.key,
-    sessionKey: params.placement.sessionKey,
-    patch: params.patch,
-    validateModelRuntime: true,
-  };
-  let placementValidation:
-    | Awaited<ReturnType<typeof prepareSessionWorkerPlacementPatchValidation>>
-    | undefined;
   const release = () => {
     releaseEnvironment?.();
-    placementValidation?.release();
   };
   const validate = () => {
     try {
@@ -503,14 +487,10 @@ export async function prepareSessionPatchRuntimeSelection(params: {
     }
     const message =
       resolveAgentHarnessOperatorPolicyError(readSelectedHarness(), params.operatorAuthority) ??
-      validateRuntime?.() ??
-      placementValidation?.validate();
+      validateRuntime?.();
     return message ? errorShape(ErrorCodes.INVALID_REQUEST, message) : undefined;
   };
   try {
-    placementValidation = placementParams
-      ? await prepareSessionWorkerPlacementPatchValidation(placementParams)
-      : undefined;
     const error = validate();
     if (error) {
       release();
@@ -525,7 +505,7 @@ export async function prepareSessionPatchRuntimeSelection(params: {
       grantingConsent
         ? { validate }
         : {}),
-      ...(releaseEnvironment || placementValidation ? { release } : {}),
+      ...(releaseEnvironment ? { release } : {}),
     };
   } catch (error) {
     release();

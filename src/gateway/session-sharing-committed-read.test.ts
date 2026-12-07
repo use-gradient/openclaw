@@ -38,9 +38,6 @@ import { bindSessionRowProjection } from "./session-row-projection-access.js";
 import { createSessionRowProjection } from "./session-row-projection.js";
 import { resolveSessionMutationAuthorizationAsync } from "./session-sharing-authorization-async.js";
 import { roleClient, rolePolicyConfig } from "./session-sharing.test-utils.js";
-import { composePlacementAuthorization } from "./worker-environments/placement-authorization.js";
-import { createWorkerSessionPlacementStore } from "./worker-environments/placement-store.js";
-import { advancePlacementFixtureToActive } from "./worker-environments/placement-test-fixtures.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -196,90 +193,6 @@ it("keeps retained Goal Resume access during its successor's writer handoff", ()
     removeSessionMember(scope, identityId);
     expect(() => run.assertCurrent()).toThrow("session is shared for this connection");
   }));
-
-it.each(["resident", "fixed", "alias"] as const)(
-  "revokes %s worker grants after committed membership changes without main-thread reads",
-  (mode) =>
-    withSharingState(async ({ state, cfg, seed, materialize }) => {
-      if (mode === "fixed") {
-        cfg.session = { store: state.statePath("legacy", "sessions.json") };
-      } else if (mode === "alias") {
-        const directory = state.statePath("physical");
-        const alias = state.statePath("selected");
-        mkdirSync(directory);
-        symlinkSync(directory, alias, "junction");
-        cfg.session = { store: `${alias}/sessions.json` };
-      }
-      const sessionKey = "agent:main:worker-grant";
-      const sessionId = "worker-grant-session";
-      const { scope, identityId, capture } = seed(sessionKey, sessionId);
-      await materialize(mode === "resident");
-      const captured = await capture("sessions.move");
-      let connected = true;
-      const authorization = withSessionMutationCommitGuard(
-        captured,
-        () => {
-          if (!connected) {
-            throw new Error("Placement request connection closed");
-          }
-        },
-        undefined,
-      )!;
-      using _ = { [Symbol.dispose]: () => captured.release?.() };
-      const grant = await withoutSql(async () => {
-        const messages = vi.spyOn(Worker.prototype, "postMessage");
-        using resources = new DisposableStack();
-        resources.defer(() => messages.mockRestore());
-        const prepared = await authorization.prepareWorkerGrant!();
-        if (mode === "resident") {
-          expect(messages).not.toHaveBeenCalled();
-        }
-        return prepared;
-      });
-      await using grantCleanup = new AsyncDisposableStack();
-      grantCleanup.defer(() => grant.release());
-      captured.release?.();
-      const database = openOpenClawStateDatabase();
-      const placements = createWorkerSessionPlacementStore({ database });
-      const {
-        generation,
-        environmentId,
-        activeOwnerEpoch: ownerEpoch,
-      } = await advancePlacementFixtureToActive(placements, database, {
-        agentId: "main",
-        sessionKey,
-        sessionId,
-      });
-      const authorize = composePlacementAuthorization(
-        Object.assign(() => authorization.assertCurrent(), {
-          assertWorkerGrant: grant.assertCurrent,
-          assertWorkerLifetime: grant.assertLifetimeCurrent,
-        }),
-        () => {},
-      );
-      const operationId = await withoutSql(async () => {
-        const begun = await placements.beginPlacementMove(
-          {
-            sessionId,
-            source: { generation, environmentId, ownerEpoch },
-            target: { kind: "gateway" },
-          },
-          { assertCurrent: authorize },
-        );
-        return begun.intent.operationId;
-      });
-      expect(() => grant!.assertCurrent()).not.toThrow();
-      connected = false;
-      expect(() => grant!.assertCurrent()).toThrow("Placement request connection closed");
-      connected = true;
-      expect(() => grant!.assertCurrent()).not.toThrow();
-      removeSessionMember(scope, identityId);
-      await expect(
-        placements.cancelPlacementMove({ operationId, sessionId }, { assertCurrent: authorize }),
-      ).rejects.toThrow();
-      expect(await placements.getPlacementMoveAsync(sessionId)).toMatchObject({ operationId });
-    }, true),
-);
 
 it.each([false, true])(
   "keeps committed guards current without unrelated entries (resident: %s)",

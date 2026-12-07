@@ -19,8 +19,6 @@ import { resolveRequestedSessionAgentId } from "../session-request-agent.js";
 import { hiddenSessionNotFound } from "../session-sharing-policy.js";
 import { prepareSessionSharingRead } from "../session-sharing-target-read.js";
 import { createSessionListEntryFilter } from "../session-sharing.js";
-import { readWorkerPlacementIdentity } from "../worker-environments/placement-projector.js";
-import { readSessionWorkerPlacementAsync } from "../worker-environments/session-placement-lifecycle.js";
 import { resolveAgentIdOrRespondError } from "./agent-id-shared.js";
 import type { ChatMetadataReadParams } from "./chat-metadata-contract.js";
 import { ChatMetadataStartingError } from "./chat-metadata-facts.js";
@@ -97,15 +95,6 @@ export async function resolveChatMetadataReadParams(
         sharing = await prepareSessionSharingRead({ cfg, sessionKey, agentId: requested.agentId });
       }
       assertVisible();
-      const sessionId = session.entry?.sessionId;
-      const placement =
-        params.includeModels === false
-          ? undefined
-          : await readSessionWorkerPlacementAsync({ context, sessionId });
-      const workerInference = placement
-        ? readWorkerPlacementIdentity(placement, context.workerEnvironmentService)?.inference
-        : undefined;
-      assertVisible();
       assertRequestCurrent();
       read.assertCurrent();
       return {
@@ -117,7 +106,6 @@ export async function resolveChatMetadataReadParams(
         sessionKey: session.canonicalKey,
         storePath: session.readSource?.path ?? session.storePath,
         sessionEntry: session.entry,
-        ...(workerInference ? { workerInference } : {}),
         isCurrent,
         assertCurrent: () => {
           assertVisible();

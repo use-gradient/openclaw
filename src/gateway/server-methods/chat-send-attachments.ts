@@ -5,7 +5,6 @@ import { measureDiagnosticsTimelineSpan } from "../../infra/diagnostics-timeline
 import { readPersistedMediaFacts, type MediaFact } from "../../media/media-facts.js";
 import { retainsUserTurnTranscriptMedia } from "../../sessions/user-turn-transcript-media.js";
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.types.js";
-import { DEVICE_FOLDER_ATTACHMENTS_UNSUPPORTED } from "../../worker/node-workspace-protocol.js";
 import { resolveChatAttachmentMaxBytes } from "../chat-attachment-policy.js";
 import {
   discardPreparedInboundMedia,
@@ -72,7 +71,9 @@ export async function prepareChatSendAttachments(params: {
         (admission.initialSessionEntry ?? admission.admittedSessionEntry ?? session.entry)
           ?.deviceFolder
       ) {
-        throw new Error(DEVICE_FOLDER_ATTACHMENTS_UNSUPPORTED);
+        throw new Error(
+          "Attachments are not supported in sessions that use an existing device folder. Send the message without attachments.",
+        );
       }
       const prepareAttachmentsStartedAtMs = performance.now();
       await measureDiagnosticsTimelineSpan(

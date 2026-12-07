@@ -169,9 +169,9 @@ export async function publishRepositoryFixtureCheckpoint(
 ) {
   const [{ captureWorkspaceManifest }, { serializeWorkerWorkspaceManifest }, checkpoints] =
     await Promise.all([
-      import("./worker-environments/workspace-manifest-worker.js"),
-      import("./worker-environments/workspace-manifest.js"),
-      import("./worker-environments/session-repository-checkpoints.js"),
+      import("./workspace/workspace-manifest-worker.js"),
+      import("./workspace/workspace-manifest.js"),
+      import("./workspace/session-repository-checkpoints.js"),
     ]);
   const baseCommit = "a".repeat(40);
   const base = await captureWorkspaceManifest({ root, baseCommit });

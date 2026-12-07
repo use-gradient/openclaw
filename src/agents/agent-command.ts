@@ -30,7 +30,6 @@ import {
   repairAgentCommandSessionTranscript,
 } from "./agent-command-session-effect.js";
 import { resolveAgentConfig } from "./agent-scope-config.js";
-import { runAcpAgentCommand } from "./command/acp-execution.js";
 import { persistAgentSession } from "./command/attempt-execution.shared.js";
 import { finishAgentCommandCleanup } from "./command/cleanup.js";
 import { createCompactionSessionIdReporter } from "./command/compaction-accounting.js";
@@ -148,7 +147,6 @@ async function agentCommandInternalOwned(
     cwd,
     runId,
     isSubagentLane,
-    acpResolution,
     manifestMetadataSnapshot,
   } = preparedContext;
   const isIncognito =
@@ -235,10 +233,6 @@ async function agentCommandInternalOwned(
         if (sendPolicy === "deny") {
           throw new Error("send blocked by session policy");
         }
-      }
-
-      if (!isRawModelRun && acpResolution?.kind === "stale") {
-        throw acpResolution.error;
       }
 
       let currentRunDeliveryPrepared = false;
@@ -372,30 +366,6 @@ async function agentCommandInternalOwned(
         });
       }
       await prepareDeliveryForRun(sessionEntry);
-
-      if (!isRawModelRun && acpResolution?.kind === "ready" && sessionKey) {
-        assertAgentRunLifecycleGenerationCurrent(lifecycleGeneration);
-        preparedRunAdmission = prepareAgentCommandExecutionIdentity({
-          opts,
-          prepared,
-          ingress: admissionIngress,
-          lifecycleGeneration,
-        });
-        return await runAcpAgentCommand({
-          ...preparedContext,
-          deps: resolvedDeps,
-          runtime,
-          opts,
-          sessionEntry,
-          suppressVisibleSessionEffects,
-          provenance: isSubagentLane ? "agent" : sessionStateActor.actorType,
-          sessionKey,
-          lifecycleGeneration,
-          acpResolution,
-          trackInternalModelRunTarget,
-          preparedRunAdmission,
-        });
-      }
 
       if (
         !isRawModelRun &&

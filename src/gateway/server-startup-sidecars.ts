@@ -12,11 +12,9 @@ import type { PluginRegistry } from "../plugins/registry.js";
 import { withPluginRuntimeRegistryScope } from "../plugins/runtime/gateway-request-scope.js";
 import type { PluginServiceCronHost } from "../plugins/service-cron.js";
 import type { PluginServicesHandle } from "../plugins/services.js";
-import { runWithGatewayIndependentRootWorkAdmission } from "../process/gateway-work-admission.js";
 import { createLazyRuntimeModule } from "../shared/lazy-runtime.js";
 import type { GatewayPluginEventBroadcastFn } from "./server-broadcast-types.js";
 import { isChannelStartupSuppressedByEnvironment } from "./server-sidecar-startup-mode.js";
-import { waitForAcpRuntimeBackendReady } from "./server-startup-acp.js";
 import {
   hydrateConfiguredExternalCliAuth,
   publishConfiguredModelRuntimeSnapshots,
@@ -256,45 +254,6 @@ export async function startGatewaySidecars(params: {
         onError: (err) => params.logHooks.warn(`gateway startup hook failed: ${String(err)}`),
       }),
     );
-  }
-
-  if (params.cfg.acp?.enabled) {
-    void runWithGatewayIndependentRootWorkAdmission(async () => {
-      if (params.shouldCreatePostReadySidecars?.() === false) {
-        return;
-      }
-      const ready = await measureStartup(params.startupTrace, "sidecars.acp.runtime-ready", () =>
-        waitForAcpRuntimeBackendReady(params.cfg.acp?.backend),
-      );
-      params.startupTrace?.detail("sidecars.acp.runtime-ready", [
-        ["readyCount", ready ? 1 : 0],
-        ["backend", params.cfg.acp?.backend ?? "default"],
-      ]);
-      if (params.shouldCreatePostReadySidecars?.() === false) {
-        return;
-      }
-      await measureStartup(params.startupTrace, "sidecars.acp.identity-reconcile", async () => {
-        const [{ getAcpSessionManager }, { ACP_SESSION_IDENTITY_RENDERER_VERSION }] =
-          await Promise.all([
-            import("../acp/control-plane/manager.js"),
-            import("@openclaw/acp-core/runtime/session-identifiers"),
-          ]);
-        if (params.shouldCreatePostReadySidecars?.() === false) {
-          return;
-        }
-        const result = await getAcpSessionManager().reconcilePendingSessionIdentities({
-          cfg: params.cfg,
-        });
-        if (result.checked === 0 && result.failed === 0) {
-          return;
-        }
-        params.log.warn(
-          `acp startup identity reconcile (renderer=${ACP_SESSION_IDENTITY_RENDERER_VERSION}): checked=${result.checked} resolved=${result.resolved} failed=${result.failed}`,
-        );
-      });
-    }, "startup:acp-identity-reconcile").catch((err: unknown) => {
-      params.log.warn(`acp startup identity reconcile failed: ${String(err)}`);
-    });
   }
 
   // Native catalogs are advisory, so readiness does not wait; a turn arriving first joins this

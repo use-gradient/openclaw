@@ -58,7 +58,6 @@ import { SessionMutationAuthorizationChangedError } from "../session-mutation-au
 import { listAgentsForGateway } from "../session-utils.js";
 import { startSlowRequestDiagnostics } from "../slow-request-diagnostics.js";
 import { captureGatewayClientUploadCommitGuard } from "../upload-policy.js";
-import { workerInferenceMetadata } from "../worker-environments/inference-placement.js";
 import { agentAvatarGenerateHandler } from "./agents-avatar.js";
 import {
   AgentConfigPreconditionError,
@@ -81,7 +80,6 @@ import {
   startAgentOnboardingConversation,
   type PreparedAgentOnboarding,
 } from "./agents-onboarding.js";
-import { dispatchableWorkerProfileIds, listWorkerProfiles } from "./environments.profiles.js";
 import {
   captureLocalStateMutationGuard,
   localStateOwnerChangedError,
@@ -222,32 +220,11 @@ export const agentsHandlers: GatewayRequestHandlers = {
           ? {
               ...result,
               sessionPlacement: {
-                ...(dispatchableWorkerProfileIds(listWorkerProfiles(context), {
-                  context,
-                  client,
-                }).some((id) => !required || id === required)
-                  ? { hasDispatchableCloudProfile: true as const }
-                  : {}),
                 ...(required
                   ? {
                       requiredProfile: {
                         id: required,
-                        ...(profile
-                          ? {
-                              providerId: profile.provider,
-                              executionModes:
-                                context.workerEnvironmentService?.supportsExecutionMode(
-                                  required,
-                                  "worker-turn",
-                                ) === true
-                                  ? ["worker-turn" as const]
-                                  : [],
-                              ...workerInferenceMetadata({
-                                providerId: profile.provider,
-                                profileSnapshot: profile,
-                              }),
-                            }
-                          : {}),
+                        ...(profile ? { providerId: profile.provider, executionModes: [] } : {}),
                       },
                     }
                   : {}),

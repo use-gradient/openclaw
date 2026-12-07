@@ -1,6 +1,5 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { restoreTerminalState } from "../../packages/terminal-core/src/restore.js";
 import { terminalText } from "../../packages/terminal-core/src/safe-text.js";
 import { resolveDefaultAgentDir } from "../agents/agent-scope-config.js";
 import { describeCodexNativeWebSearch } from "../agents/codex-native-web-search.shared.js";
@@ -47,7 +46,6 @@ import {
 import { formatWindowsGatewayFirewallGuidance } from "../infra/windows-gateway-firewall-diagnostics.js";
 import { ExitError, type RuntimeEnv } from "../runtime.js";
 import { getAsyncWorkSignal } from "../shared/async-work-scope.js";
-import { runTui } from "../tui/tui.js";
 import { resolveUserPath } from "../utils.js";
 import { listWebSearchProviders } from "../web-search/runtime.js";
 import { t } from "./i18n/index.js";
@@ -72,8 +70,6 @@ type FinalizeOnboardingOptions = {
   prompter: WizardPrompter;
   runtime: RuntimeEnv;
 };
-
-const HATCH_TUI_TIMEOUT_MS = 5 * 60 * 1000;
 
 async function startSessionGatewayForOnboarding(params: {
   port: number;
@@ -431,9 +427,7 @@ export async function ensureGatewayServiceForOnboarding(params: {
   return { gateway, containerWithoutUserSystemd };
 }
 
-export async function finalizeSetupWizard(
-  options: FinalizeOnboardingOptions,
-): Promise<{ launchedTui: boolean }> {
+export async function finalizeSetupWizard(options: FinalizeOnboardingOptions): Promise<void> {
   const { flow, opts, baseConfig, nextConfig, settings, prompter, runtime } = options;
   let gatewayProbe: { ok: boolean; detail?: string } = { ok: true };
   // Reachability and health are separate facts: a reachable gateway can still
@@ -644,7 +638,7 @@ export async function finalizeSetupWizard(
           },
         });
         if (getAsyncWorkSignal()?.aborted) {
-          return { launchedTui: false };
+          return;
         }
         dashboardReady = document.ready;
         if (!document.ready) {
@@ -707,9 +701,6 @@ export async function finalizeSetupWizard(
             : {}),
         })
       : undefined;
-    const shouldSeedBootstrapHatch =
-      hasBootstrap && options.hadExistingConfig !== true && modelAuthStatus?.status === "ready";
-
     await prompter.note(
       [
         dashboardReady
@@ -725,17 +716,12 @@ export async function finalizeSetupWizard(
       "Control UI",
     );
 
-    let launchedTui = false;
-    const shouldLaunchTui = !opts.skipUi;
+    const showUiNotes = !opts.skipUi;
 
-    if (shouldLaunchTui) {
+    if (showUiNotes) {
       if (hasBootstrap) {
         await prompter.note(
-          [
-            t("wizard.finalize.workspaceReady"),
-            ...(shouldSeedBootstrapHatch ? [t("wizard.finalize.firstTerminalChat")] : []),
-            t("wizard.finalize.editBootstrap"),
-          ].join("\n"),
+          [t("wizard.finalize.workspaceReady"), t("wizard.finalize.editBootstrap")].join("\n"),
           t("wizard.finalize.hatchYourAgent"),
         );
       }
@@ -911,52 +897,6 @@ export async function finalizeSetupWizard(
                 ].join(" ")
               : t("wizard.guided.complete"),
     );
-
-    if (shouldLaunchTui) {
-      if (!gatewayProbe.ok && sessionGateway) {
-        await closeSessionGatewayForOnboarding({ sessionGateway, runtime });
-        sessionGateway = undefined;
-      }
-      restoreTerminalState("pre-setup tui", { resumeStdinIfPaused: false });
-      try {
-        await runTui({
-          ...(gatewayProbe.ok
-            ? {
-                config: nextConfig,
-                boundGateway: {
-                  // Proxy mode accepts the local password only over loopback,
-                  // so terminal handoff must not use an advertised interface.
-                  url: usesLocalPassword
-                    ? resolveLocalControlUiProbeLinks({
-                        bind: nextConfig.gateway?.bind ?? "loopback",
-                        port: settings.port,
-                        customBindHost: nextConfig.gateway?.customBindHost,
-                        basePath: undefined,
-                        tlsEnabled: nextConfig.gateway?.tls?.enabled === true,
-                      }).wsUrl
-                    : displayLinks.wsUrl,
-                  ...(settings.authMode === "token" && settings.gatewayToken
-                    ? { token: settings.gatewayToken }
-                    : {}),
-                  ...(usesLocalPassword && resolvedGatewayPassword
-                    ? { password: resolvedGatewayPassword }
-                    : {}),
-                },
-              }
-            : { local: true }),
-          deliver: false,
-          message: shouldSeedBootstrapHatch
-            ? t("wizard.finalize.bootstrapHatchMessage")
-            : undefined,
-          initialMessageTimeoutMs: HATCH_TUI_TIMEOUT_MS,
-        });
-      } finally {
-        restoreTerminalState("post-setup tui", { resumeStdinIfPaused: false });
-      }
-      launchedTui = true;
-    }
-
-    return { launchedTui };
   } finally {
     readinessAbort.abort();
     if (sessionGateway) {

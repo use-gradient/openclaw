@@ -225,7 +225,6 @@ async function createLocalGatewayRequestContext(
                 context,
                 listAgentIds(params.getRuntimeConfig()),
               ),
-            context,
           });
         },
       );

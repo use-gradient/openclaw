@@ -1,5 +1,4 @@
 import { asOptionalObjectRecord } from "@openclaw/normalization-core";
-import { reportLauncherUsageError } from "../../update/launcher-usage-error.js";
 import type { GatewayRunOpts } from "./run-options.js";
 
 export const toOptionString = (value: unknown): string | undefined => {
@@ -18,12 +17,15 @@ export async function resolveGatewayPasswordOption(
   const direct = toOptionString(opts.password);
   const file = toOptionString(opts.passwordFile);
   if (direct && file) {
-    reportLauncherUsageError(1);
     throw new Error("Use either --password or --password-file.");
   }
   if (file) {
-    const { readSecretFromFile } = await import("../../acp/secret-file.js");
-    return readSecretFromFile(file, "Gateway password");
+    const { DEFAULT_SECRET_FILE_MAX_BYTES, readSecretFileSync } =
+      await import("../../infra/secret-file.js");
+    return readSecretFileSync(file, "Gateway password", {
+      maxBytes: DEFAULT_SECRET_FILE_MAX_BYTES,
+      rejectSymlink: true,
+    });
   }
   return direct;
 }

@@ -14,7 +14,6 @@ import type { DB } from "../state/openclaw-state-db.generated.js";
 import { resolveOpenClawRegisteredAgentDatabasePath } from "../state/openclaw-state-db.paths.js";
 import { resolveClientCredentialStorePath } from "./client-credential-paths.js";
 import type { ClientCredentialRehearsalBinding } from "./client-credential-restore-contract.js";
-import { resolveDatabaseFamilyEngines } from "./database-engine/registry.js";
 import { resolveStatePortRoots } from "./database-engine/state-port.js";
 import { resolveUserPath } from "./home-dir.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "./kysely-sync.js";
@@ -206,14 +205,6 @@ export async function readUpdateCandidateStateInventoryInProcess(
     };
   };
   if (await updateStateDatabaseExists(shared)) {
-    if (resolveDatabaseFamilyEngines(input.config).state === "postgres") {
-      const { readUpdatePostgresState } = await import("./update-candidate-state.postgres.js");
-      const result = await readUpdatePostgresState(input, files);
-      for (const [identity, discovery] of result.files) {
-        files.set(identity, discovery);
-      }
-      return measure(undefined, result.pluginIndex);
-    }
     // This isolated child only needs metadata here, not another whole-store image.
     // Capture registrations and plugin records together; close before filesystem work.
     input.onProgress?.({ phase: "shared database inspection", path: shared });
@@ -266,12 +257,6 @@ export async function discoverUpdateStateSchemaInspectionInProcess(
     await collectSupplementalStateDatabasePaths(input, files);
     return { files: [...files], sharedVersion: { path: shared, userVersion: null } };
   }
-  if (resolveDatabaseFamilyEngines(input.config).state === "postgres") {
-    await collectSupplementalStateDatabasePaths(input, files);
-    const { readUpdatePostgresState } = await import("./update-candidate-state.postgres.js");
-    const result = await readUpdatePostgresState(input, files);
-    return { files: result.files, sharedVersion: { path: shared, ...result.version } };
-  }
   const read = async (location: string) => ({
     path: shared,
     ...(await readSharedDatabaseVersion(location, shared, files, input)),
@@ -301,11 +286,7 @@ export async function readUpdateStateSchemaVersionsInProcess(
   const files = input.inspectionPlan
     ? new Map(input.inspectionPlan.files)
     : await collectStateDatabasePaths(input);
-  if (
-    !input.inspectionPlan &&
-    (resolveDatabaseFamilyEngines(input.config).state === "postgres" ||
-      !(await updateStateDatabaseExists(shared)))
-  ) {
+  if (!input.inspectionPlan && !(await updateStateDatabaseExists(shared))) {
     await collectSupplementalStateDatabasePaths(input, files);
   }
   const sharedIdentity = resolveUpdateCandidateStateIdentity(input.stateDir, shared);
@@ -332,15 +313,6 @@ export async function readUpdateStateSchemaVersionsInProcess(
     // Missing stores stay explicit so creation is checked and loss blocks rollback.
     if (!(await updateStateDatabaseExists(file))) {
       inspected.set(identity, { userVersion: null });
-      continue;
-    }
-    if (file === shared && resolveDatabaseFamilyEngines(input.config).state === "postgres") {
-      const { readUpdatePostgresState } = await import("./update-candidate-state.postgres.js");
-      const result = await readUpdatePostgresState(input, files);
-      for (const [key, entry] of result.files) {
-        files.set(key, entry);
-      }
-      inspected.set(identity, result.version);
       continue;
     }
     if (file !== shared) {
@@ -557,23 +529,10 @@ export async function snapshotUpdateCandidateState(
   // Physical copies dedupe on projection identity; the published versions
   // keep every raw alias so released rollback baselines still match.
   const files = await collectStateDatabasePaths(input);
-  if (
-    resolveDatabaseFamilyEngines(input.config).state === "postgres" ||
-    !(await updateStateDatabaseExists(shared))
-  ) {
+  if (!(await updateStateDatabaseExists(shared))) {
     await collectSupplementalStateDatabasePaths(input, files);
   }
   const inspected = new Map<string, Omit<UpdateStateSchemaVersion, "path">>();
-  if (
-    resolveDatabaseFamilyEngines(input.config).state === "postgres" &&
-    (await updateStateDatabaseExists(shared))
-  ) {
-    const { readUpdatePostgresState } = await import("./update-candidate-state.postgres.js");
-    const discovered = await readUpdatePostgresState(input, files);
-    for (const [identity, discovery] of discovered.files) {
-      files.set(identity, discovery);
-    }
-  }
   for (const [identity, discovery] of files) {
     if (!admittedDatabases.has(identity)) {
       throw new Error(
@@ -591,8 +550,7 @@ export async function snapshotUpdateCandidateState(
     await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
     const progress = createUpdateStateSnapshotReporter(file, "database snapshot", input.onProgress);
     let snapshotSource = file;
-    const { capturePostgresBackup, readBackupEngine } =
-      await import("../snapshot/database-backup.js");
+
     const { userVersion } = await inspectSqliteSchemaHeaderInProcess(
       file,
       input.targetStateDir,
@@ -600,20 +558,6 @@ export async function snapshotUpdateCandidateState(
       false,
       { cleanupFailure: "warn" },
     );
-    // PostgreSQL anchors have header version zero; versioned SQLite uses online backup directly.
-    const engine = userVersion === 0 ? readBackupEngine(file) : undefined;
-    if (engine?.engine === "postgres") {
-      const directory = `${target}.postgres`;
-      await capturePostgresBackup({
-        sourcePath: file,
-        directory,
-        config: input.config,
-        profile: "exact",
-        assertCurrent() {},
-      });
-      // Rehearsal owns this portable image; the source engine never changes.
-      snapshotSource = path.join(directory, "database.sqlite");
-    }
     const snapshot = await createVerifiedSqliteSnapshot({
       sourcePath: snapshotSource,
       targetPath: target,
@@ -715,9 +659,6 @@ export async function snapshotUpdateCandidateState(
         sourceSharedFile,
         sourceStateRoot: sourceRoot,
         sharedPath: target,
-        ...(engine?.engine === "postgres"
-          ? { postgresStoreId: engine.storeId, postgresExportDirectory: `${target}.postgres` }
-          : {}),
       };
     }
     if (file === localCredentials) {

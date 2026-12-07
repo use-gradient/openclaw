@@ -40,7 +40,7 @@ import {
   requestContext,
 } from "./server-methods/sessions-read-cache.test-support.js";
 import { createGatewaySubagentRuntime } from "./server-plugin-subagent-runtime.js";
-import { readLocalWorkspaceProjection } from "./worker-environments/local-workspace-store.test-support.js";
+import { readLocalWorkspaceProjection } from "./workspace/local-workspace-store.test-support.js";
 
 const PLUGIN_ID = "test-session-fork-transport";
 const SESSION_ID = "fork-transport-parent";

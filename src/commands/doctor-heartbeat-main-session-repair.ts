@@ -12,9 +12,7 @@ import { applySessionEntryLifecycleMutation } from "../config/sessions/session-a
 import type { SessionEntry } from "../config/sessions/types.js";
 import { updateLegacySessionStore } from "../infra/state-migrations.legacy-session-store.js";
 import { parseAgentSessionKey } from "../sessions/session-key-utils.js";
-import { clearTuiLastSessionPointers } from "../tui/tui-last-session.js";
 import type { DoctorPrompter } from "./doctor-prompter.js";
-import { countLabel } from "./doctor-state-integrity-format.js";
 
 const TRANSCRIPT_SCAN_CHUNK_BYTES = 64 * 1024;
 // Cap incomplete/complete JSONL records so a missing newline or huge line cannot
@@ -254,22 +252,6 @@ export async function repairHeartbeatPoisonedMainSession(params: {
     params.warnings.push(`- Main session ${mainKey} changed before repair could move it.`);
     return false;
   }
-  let clearedPointers = 0;
-  try {
-    clearedPointers = await clearTuiLastSessionPointers({
-      stateDir: params.stateDir,
-      sessionKeys: new Set([mainKey]),
-    });
-  } catch (error) {
-    params.warnings.push(
-      `- Moved heartbeat-owned main session ${mainKey}, but could not clear its TUI restore pointers: ${String(error)}`,
-    );
-  }
   params.changes.push(`- Moved heartbeat-owned main session ${mainKey} to ${recoveredKey}.`);
-  if (clearedPointers > 0) {
-    params.changes.push(
-      `- Cleared ${countLabel(clearedPointers, "stale TUI last-session pointer")} for ${mainKey}.`,
-    );
-  }
   return true;
 }

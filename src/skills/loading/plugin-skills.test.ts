@@ -2,10 +2,6 @@ import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  testing as acpRuntimeTesting,
-  registerAcpRuntimeBackend,
-} from "../../acp/runtime/registry.js";
 import type { OpenClawConfig } from "../../config/config.js";
 import {
   resolvePluginInstallRoots,
@@ -125,31 +121,8 @@ afterEach(async () => {
   hoisted.loadPluginMetadataSnapshot.mockClear();
   hoisted.resolvePluginMetadataSnapshot.mockClear();
   hoisted.loadPluginRegistrySnapshot.mockReset();
-  acpRuntimeTesting.resetAcpRuntimeBackendsForTests();
   await tempDirs.cleanup();
 });
-function backend(available = true) {
-  if (!available) {
-    return acpRuntimeTesting.resetAcpRuntimeBackendsForTests();
-  }
-  registerAcpRuntimeBackend({
-    id: "acpx",
-    runtime: {
-      async ensureSession(input) {
-        return {
-          sessionKey: input.sessionKey,
-          backend: "acpx",
-          runtimeSessionName: input.sessionKey,
-        };
-      },
-      async *runTurn() {
-        yield { type: "done" as const };
-      },
-      async cancel() {},
-      async close() {},
-    },
-  });
-}
 async function acpFixture(stable = false) {
   await Promise.all([f.p, f.o].map((dir) => fs.mkdir(path.join(dir, "skills"))));
   const manifestRegistry: PluginManifestRegistry = {

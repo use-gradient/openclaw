@@ -6,8 +6,6 @@ import {
   createDeferred,
   withinTest,
 } from "../../test/helpers/promise.js";
-import { seedCanonicalAcpSessionMeta } from "../acp/runtime/session-meta-fixture.test-support.js";
-import { readAcpSessionEntry } from "../acp/runtime/session-meta.js";
 import { listRegisteredAgentHarnesses, registerAgentHarness } from "../agents/harness/registry.js";
 import { restoreRegisteredAgentHarnesses } from "../agents/harness/registry.test-support.js";
 import * as preparedModelRuntime from "../agents/prepared-model-runtime.js";
@@ -431,29 +429,6 @@ test("sessions.reset rejects an active lifecycle mutation without interrupting a
   }
 });
 
-test("sessions.reset finishes after lifecycle rotation during destructive cleanup", async () => {
-  await seedMainSession();
-  const prepareFreshSession = installAcpRuntimeBackendWithFreshSession();
-  seedAcp("agent:main:main", {
-    runtimeOptions: { runtimeMode: "auto", timeoutSeconds: 30 },
-  });
-  let lifecycleCurrent = true;
-  acpManagerMocks.closeSession.mockImplementationOnce(async () => {
-    lifecycleCurrent = false;
-  });
-  const reset = await resetService({
-    assertCurrent: () => {
-      if (!lifecycleCurrent) {
-        throw new Error("stale lifecycle");
-      }
-    },
-  });
-
-  expect(reset.ok).toBe(true);
-  expectResetAcpState(readAcpSessionEntry({ sessionKey: "agent:main:main" })?.acp);
-  expect(prepareFreshSession).not.toHaveBeenCalled();
-});
-
 test("sessions.reset rejects a concurrent archive during lifecycle rotation", async () => {
   const { dir, storePath } = await createSessionStoreDir();
   const sessionKey = "agent:main:subagent:archive-race";
@@ -526,51 +501,6 @@ test("sessions.patch rejects an archive queued behind a rotated session", async 
 
   const archived = (await Promise.all([blocker, queuedReset, archivePromise]))[2];
   expectArchiveRejected(storePath, sessionKey, replacementSessionId, archived);
-});
-
-test("sessions.reset closes a spawned ACP child that lives in a different agent store", async () => {
-  const stateDir = process.env.OPENCLAW_STATE_DIR;
-  if (!stateDir) {
-    throw new Error("OPENCLAW_STATE_DIR is required for gateway session tests");
-  }
-  testState.sessionConfig = {
-    store: path.join(stateDir, "agents", "{agentId}", "sessions", "sessions.json"),
-  };
-  testState.agentsConfig = {
-    ownership: "explicit",
-    entries: { main: {}, codex: {} },
-  };
-  testState.agentConfig = { systemAgent: { agentId: "main" } };
-  for (const [agentId, sessionKey, sessionId, mode] of [
-    ["main", "agent:main:main", "sess-main", "persistent"],
-    ["codex", "agent:codex:acp:cross-store-child", "sess-codex-child", "oneshot"],
-  ] as const) {
-    await writeSessionStore({
-      agentId,
-      storePath: path.join(stateDir, "agents", agentId, "sessions", "sessions.json"),
-      entries: {
-        [sessionKey]: sessionStoreEntry(
-          sessionId,
-          agentId === "main" ? {} : { spawnedBy: "agent:main:main" },
-        ),
-      },
-    });
-    seedCanonicalAcpSessionMeta({
-      sessionKey,
-      meta: {
-        backend: "acpx",
-        agent: "codex",
-        runtimeSessionName: `runtime:${agentId}`,
-        mode,
-        state: "idle",
-        lastActivityAt: Date.now(),
-      },
-    });
-  }
-
-  expect((await resetMainSession()).ok).toBe(true);
-
-  expect(closedAcpKeys()).toContain("agent:codex:acp:cross-store-child");
 });
 
 test("sessions.reset closes child ACP runtimes concurrently so stuck children do not serialize cleanup", async ({
@@ -664,62 +594,3 @@ test("sessions.reset directly unbinds thread bindings when hooks are unavailable
   expect(subagentLifecycleHookMocks.runSubagentEnded).not.toHaveBeenCalled();
   expectThreadUnbound();
 });
-
-test.each(["already retired", "caller retired"] as const)(
-  "ACP reset preserves its row and resume state when %s before metadata commit",
-  async (reason) => {
-    const entryWorker =
-      await import("../config/sessions/session-accessor.sqlite-replacement-worker.js");
-    const { closeAcpRuntimeForSession } = await import("./session-reset-acp.js");
-    const { storePath } = await seedActiveMainSession();
-    const sessionKey = "agent:main:main";
-    seedAcp(sessionKey, {
-      backendSessionId: "original-backend",
-      runtimeSessionName: "original-runtime",
-    });
-    installAcpRuntimeBackendWithFreshSession();
-    const scope = { agentId: "main", sessionKey, storePath };
-    const readState = () => ({
-      entry: loadSessionEntry(scope),
-      meta: readAcpSessionEntry({ sessionKey })?.acp,
-    });
-    const before = structuredClone(readState());
-    const mutation = createRequestGate();
-    const originalWrite = entryWorker.withSessionEntryWorker;
-    using intercepted = vi
-      .spyOn(entryWorker, "withSessionEntryWorker")
-      .mockImplementation(async (...args) => {
-        await mutation.pause();
-        return await originalWrite(...args);
-      });
-    let current = reason !== "already retired";
-    const resetting = closeAcpRuntimeForSession({
-      cfg: { session: { store: storePath } },
-      agentId: "main",
-      sessionKey,
-      reason: "session-reset",
-      assertCurrent: () => assert(current, "reset caller retired"),
-    });
-    const outcome = expect(resetting).rejects.toThrow("reset caller retired");
-    try {
-      if (reason === "already retired") {
-        await outcome;
-        expect(intercepted).not.toHaveBeenCalled();
-      } else {
-        await Promise.race([
-          mutation.entered,
-          outcome.then(() => {
-            throw new Error("ACP reset settled before the metadata mutation boundary");
-          }),
-        ]);
-        current = false;
-        mutation.release();
-        await outcome;
-      }
-      expect(readState()).toEqual(before);
-    } finally {
-      mutation.release();
-      await outcome;
-    }
-  },
-);

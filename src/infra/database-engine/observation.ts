@@ -100,7 +100,7 @@ export function startSqliteStatementTiming(collectGc = false) {
       summarize() {
         // Only slow holds pay for normalization, hashing and log-shaped allocations.
         const identity = (sql: string) => {
-          const normalized = normalizeSql("sqlite", sql);
+          const normalized = normalizeSql(sql);
           return {
             id: sql ? createHash("sha256").update(normalized).digest("hex").slice(0, 16) : "other",
             operation:
@@ -130,7 +130,7 @@ export function startSqliteStatementTiming(collectGc = false) {
   };
 }
 
-function normalizeSql(engine: DatabaseEngineId, sql: string): string {
+function normalizeSql(sql: string): string {
   let normalized = "";
   for (let i = 0; i < sql.length;) {
     const rest = sql.slice(i);
@@ -152,9 +152,7 @@ function normalizeSql(engine: DatabaseEngineId, sql: string): string {
       continue;
     }
     const comment = /^--[^\r\n]*/.exec(rest)?.[0];
-    const escapedLiteral =
-      engine === "postgres" ? /^[eE]'(?:\\[\s\S]|''|[^'\\])*(?:'|$)/.exec(rest)?.[0] : undefined;
-    const literal = escapedLiteral ?? /^(?:[uU]&)?'(?:''|[^'])*(?:'|$)/.exec(rest)?.[0];
+    const literal = /^(?:[uU]&)?'(?:''|[^'])*(?:'|$)/.exec(rest)?.[0];
     const dollar = /^\$(?:[A-Za-z_][\w]*)?\$/.exec(rest)?.[0];
     const identifier = /^(?:"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\])/.exec(rest)?.[0];
     const number = !/[\w$]/.test(sql[i - 1] ?? "")
@@ -213,7 +211,7 @@ export function observeDatabaseOperation<T>(
     if (target.hasSubscribers) {
       target.publish({
         engine,
-        sql: sql === undefined ? undefined : normalizeSql(engine, sql),
+        sql: sql === undefined ? undefined : normalizeSql(sql),
         threadId,
         outcome,
         durationMs,
@@ -283,7 +281,7 @@ export function observeConnection<T extends SqlConnection>(db: T): T {
           if (channels.statement.hasSubscribers) {
             channels.statement.publish({
               engine: "sqlite",
-              sql: normalizeSql("sqlite", sql),
+              sql: normalizeSql(sql),
               threadId,
               outcome,
               durationMs,

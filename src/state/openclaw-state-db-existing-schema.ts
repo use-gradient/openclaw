@@ -1,6 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
 import { executeSqliteQueryTakeFirstSync, getNodeSqliteKysely } from "../infra/kysely-sync.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import {
   createSqliteTableContractReader,
   readSqliteSchemaCookie,
@@ -147,10 +146,6 @@ export function assertStateDatabaseSchemaAdmission(database: OpenClawStateDataba
       throw new Error(
         "Existing shared-state schema admission requires its selected physical database.",
       );
-    }
-    if (isPostgresSqlConnection(database.db)) {
-      assertSupportedStateSchemaVersion(database.db, database.path);
-      return;
     }
     assertExistingOpenClawStateRuntimeSchema(database.db, database.path);
   }

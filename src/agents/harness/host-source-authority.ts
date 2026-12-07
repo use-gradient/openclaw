@@ -62,13 +62,8 @@ export function bindHarnessHostSourceAuthority(params: {
   const receipt = sourceCaller?.receiptAuthority;
   const checkCaller = (assertSource: () => void) => {
     if (
-      (sourceCaller &&
-        (sourceCaller.agentId !== attempt.agentId ||
-          sourceCaller.sessionKey !== attempt.sessionKey)) ||
-      (sourceCaller?.workerTurnClaim &&
-        (sourceCaller.workerTurnClaim.sessionId !== attempt.sessionId ||
-          sourceCaller.workerTurnClaim.runId !== attempt.runId)) ||
-      (sourceCaller?.workerTurnClaim && !receipt)
+      sourceCaller &&
+      (sourceCaller.agentId !== attempt.agentId || sourceCaller.sessionKey !== attempt.sessionKey)
     ) {
       throw new Error("agent harness host capability lost its source execution claim");
     }

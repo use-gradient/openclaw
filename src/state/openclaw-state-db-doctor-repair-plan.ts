@@ -27,7 +27,6 @@ import {
   OPENCLAW_STATE_SCHEMA_VERSION,
 } from "./openclaw-state-db-contract.js";
 import { hasDanglingSkillWorkshopCollectionReviewIndex } from "./openclaw-state-db-doctor-schema.js";
-import { isStatePostgres } from "./openclaw-state-db-engine.js";
 import { assertCurrentStateRuntimeSchema } from "./openclaw-state-db-fast-path.js";
 import { hasHistoricalImageReserveSnapshots } from "./openclaw-state-db-image-snapshot-migration.js";
 import {
@@ -265,9 +264,6 @@ async function planRepair(options: {
   integrityCheck?: "quick" | "full";
   now?: number;
 }): Promise<OpenClawStateSchemaRepairPlan> {
-  if (isStatePostgres()) {
-    return { decision: "undecidable", conditions: {} };
-  }
   const env = options.env;
   const pathname = resolveDatabasePath({ env, path: options.path });
   if (!existsSync(pathname)) {

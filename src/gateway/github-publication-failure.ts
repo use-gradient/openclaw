@@ -8,11 +8,7 @@ import { extractErrorCode } from "../infra/errors.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { createCommandError } from "../process/command-error.js";
 import type { BufferedCommandResult } from "../process/exec.js";
-import {
-  NodeWorkerWorkspaceTransferError,
-  NODE_WORKSPACE_PUBLICATION_CONFLICT_CODE,
-} from "../worker/node-workspace-transfer-protocol.js";
-import { WORKSPACE_RESULT_LIMIT_ERROR_CODE } from "./worker-environments/workspace-inventory-limits.js";
+import { WORKSPACE_RESULT_LIMIT_ERROR_CODE } from "./workspace/workspace-inventory-limits.js";
 
 type PublicationFailure = Pick<
   Extract<SessionGitHubPublicationResult, { status: "failed" }>,
@@ -281,26 +277,6 @@ export function recordGitHubPublicationFailure(
  * and only select generic guidance.
  */
 export function resolveGitHubPublicationFailure(error: unknown): PublicationFailure {
-  if (extractErrorCode(error) === NODE_WORKSPACE_PUBLICATION_CONFLICT_CODE) {
-    return {
-      code: "workspace_changed",
-      nextAction:
-        "The accepted checkpoint conflicts with the current publication base. Your saved work is retained; resolve the conflicts before requesting a new publication.",
-    };
-  }
-  if (error instanceof NodeWorkerWorkspaceTransferError) {
-    const reason =
-      /Publication integration [a-z-]{1,48} failed \((?:exit|error|timeout|signal|no-output-timeout|output-limit); exit (?:null|-?\d+)\)\./u.exec(
-        error.message,
-      )?.[0] ??
-      /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|HTTP [1-5]\d{2}|gateway returned [1-5]\d{2})\b/u.exec(
-        error.message,
-      )?.[0];
-    return {
-      code: "unavailable",
-      nextAction: `${reason ? `${reason} ` : ""}Worker publication transfer failed. Restore worker and repository connectivity, then retry the same request.`,
-    };
-  }
   if (error instanceof GitHubPublicationApiError) {
     return {
       code: "unavailable",

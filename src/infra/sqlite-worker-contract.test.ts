@@ -1,6 +1,5 @@
 import { runInNewContext } from "node:vm";
 import { expect, it, vi } from "vitest";
-import { decodePostgresError } from "./postgres-sync/protocol.js";
 import {
   classifyGatewayStorageFailure,
   isLocalStorageOutcomeError,
@@ -45,23 +44,6 @@ it.each(["code", "nested cause"] as const)("retains failures with a distinct %s"
   expect(wrapped.cause).toBeInstanceOf(AggregateError);
   expect(wrapped.cause).toMatchObject({ errors: [failure, storageFailure] });
   expect(classifyGatewayStorageFailure(wrapped)).toBe("session_actor_reconciliation");
-});
-it.each([false, true])("keeps rollback nonterminal (cleanup: %s)", (cleanup) => {
-  const cancellation = decodePostgresError({
-    name: "error",
-    message: "PRIVATE_CANCELLED_STATEMENT",
-    code: "57014",
-  });
-  const failure = Object.assign(new SqliteWorkerError("PRIVATE_ROLLBACK", "unavailable"), {
-    cause: cleanup
-      ? new AggregateError([cancellation, new Error("PRIVATE_CLEANUP")], "PRIVATE_MULTI", {
-          cause: cancellation,
-        })
-      : cancellation,
-  });
-  expect(classifyGatewayStorageFailure(failure)).toBe("unavailable");
-  expect(isLocalStorageOutcomeError(failure)).toBe(false);
-  expect(isSqliteWorkerError(failure, "unavailable")).toBe(true);
 });
 
 it("classifies canonical and impersonated unavailability", () => {

@@ -70,9 +70,6 @@ function inspectAuthProfileTable(
   databaseKind: "agent" | "shared-state",
 ): PersistedAuthProfileStoreInspection | null {
   // The selected PostgreSQL owner admits the complete generated schema before reads.
-  if (isPostgresSqlConnection(db)) {
-    return null;
-  }
   const tableName = authProfileTableName(target, databaseKind);
   const schema = getAdmittedSqliteSchemaFacts(db);
   if (schema) {

@@ -20,7 +20,6 @@ import { resolveSessionRuntimeOverrideForProvider } from "../agents/session-runt
 import { resolveEffectiveAgentRuntime } from "../agents/thinking-runtime.js";
 import type { SessionEntry } from "../config/sessions/types.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { workerInferencePlacement } from "../gateway/worker-environments/inference-placement.js";
 import type { CronInferenceBinding } from "./inference-binding.js";
 import { resolveCronCandidateExecution } from "./isolated-agent/candidate-execution.js";
 import {
@@ -170,21 +169,6 @@ export async function captureCronInferenceBinding(params: {
       sessionEntry: model.configuredProfileId ? undefined : creatorSession,
       isNewSession: false,
     });
-  }
-  const requiredProfileId = cfg.cloudWorkers?.requiredProfile;
-  const requiredProfile = requiredProfileId
-    ? cfg.cloudWorkers?.profiles?.[requiredProfileId]
-    : undefined;
-  if (
-    !selection &&
-    requiredProfile &&
-    workerInferencePlacement({
-      providerId: requiredProfile.provider,
-      profileSnapshot: requiredProfile,
-    }) === "worker"
-  ) {
-    // Required worker inference owns its credentials; do not capture an ambient host account.
-    return undefined;
   }
   const store = await ensureAuthProfileStoreAsync(agentDir, {
     profileId: selection?.profileId,

@@ -7,7 +7,6 @@ import { OPENCLAW_SQLITE_BUSY_TIMEOUT_MS } from "../state/openclaw-state-db-cont
 import { getOpenClawDatabaseMaintenanceScope } from "../state/openclaw-state-maintenance-context.js";
 import { formatErrorMessage } from "./errors.js";
 import { assertStateDatabaseAccessAllowed } from "./gateway-state-owner.js";
-import type { PostgresSyncConnection } from "./postgres-sync/connection.js";
 import { readSqliteBusyTimeout, runWithSqliteBusyTimeout } from "./sqlite-busy-timeout.js";
 import { isSqliteLockError } from "./sqlite-error-diagnostics.js";
 import { parseSqliteFileGeneration } from "./sqlite-file-generation.js";
@@ -436,65 +435,7 @@ function beginUpdateSqliteCompanion(db: DatabaseSync, pathname: string, created:
   };
 }
 
-function beginUpdatePostgresMigration(
-  db: PostgresSyncConnection,
-  assertMigrationCurrent?: () => void,
-) {
-  const context = captures.getStore();
-  const capture = context?.capture;
-  const pathname = db.anchor.location();
-  const expected = pathname && capture?.expected(pathname);
-  if (!capture || !pathname || typeof expected !== "string") {
-    return undefined;
-  }
-  if (!getOpenClawDatabaseMaintenanceScope()?.ownsSchemaMaintenance) {
-    capture.refuse("PostgreSQL migration did not retain schema maintenance custody.");
-    return undefined;
-  }
-  const assertCurrent = migrationAuthority(capture, pathname, assertMigrationCurrent);
-  assertCurrent();
-  // The bridge locks tables and sequences before reading, excluding ordinary SQL writers too.
-  const before = db.readRecoveryGeneration(true);
-  if (before !== expected) {
-    capture.refuse("PostgreSQL changed before migration acquired native custody.");
-    throw new Error("PostgreSQL migration source changed after update capture.");
-  }
-  const source = {
-    path: pathname,
-    generation: before,
-    assertCurrent,
-  };
-  let publish: (() => void) | undefined;
-  return {
-    run<T>(operation: () => T): T {
-      return captures.run(
-        {
-          ...context,
-          capture,
-          source,
-          assertMigrationCurrent: assertCurrent,
-          companions: [...(context.companions ?? []), ...(context.source ? [context.source] : [])],
-        },
-        operation,
-      );
-    },
-    beforeCommit() {
-      assertCurrent();
-      const after = db.readRecoveryGeneration(false);
-      publish = () => capture.accept(pathname, before, after);
-      assertCurrent();
-    },
-    committed() {
-      assertCurrent();
-      // The postimage was read under the transaction's native locks. A later writer
-      // is detected by the maintenance interval's existing final generation check.
-      publish?.();
-    },
-  };
-}
-
 const attribution = {
-  beginPostgres: beginUpdatePostgresMigration,
   beginSqliteCompanion: beginUpdateSqliteCompanion,
   runSqlite: runCapturedSqliteMigration,
   runSqliteAsync: runCapturedSqliteMigrationAsync,

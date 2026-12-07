@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import { format } from "node:util";
 import { formatErrorStackWithMessage } from "@openclaw/normalization-core/error-coercion";
 import { watchCliRespawnParent } from "../node-runtime-recovery.mjs";
-import { resolveCliArgvInvocation } from "./cli/argv-invocation.js";
 import { isRootHelpInvocation } from "./cli/argv.js";
 import { parseCliContainerArgs, resolveCliContainerTarget } from "./cli/container-target.js";
 import { resolveCliDatabaseProcessRole } from "./cli/database-process-role.js";
@@ -12,10 +11,6 @@ import { shouldPreserveGatewayProcessArgv } from "./cli/gateway-run-argv.js";
 import { tryOutputPrecomputedCommandHelp } from "./cli/precomputed-help.js";
 import { applyCliProfileEnv, parseCliProfileArgs } from "./cli/profile.js";
 import { isNativeHookRelayArgv } from "./cli/respawn-policy.js";
-import {
-  isUpdateAdmissionInvocation,
-  tryRunUpdateAdmissionBeforeStartup,
-} from "./cli/run-main-update-admission.js";
 import {
   configureGatewayStartupTraceConsoleFormatting,
   createGatewayDispatchStartupTrace,
@@ -37,7 +32,6 @@ import { ensureOpenClawExecMarkerOnProcess } from "./infra/openclaw-exec-env.js"
 import "./shared/detached-async-context.js";
 import { installProcessWarningFilter } from "./infra/warning-filter.js";
 import {
-  getManagedNodeHostStatePath,
   isNodeHostLauncherChild,
   requestNodeHostLauncherBootstrap,
 } from "./node-host/launcher-client.js";
@@ -134,10 +128,6 @@ if (isEntryMain) {
 async function runEntryMain(): Promise<void> {
   installDatabaseProcessRole(resolveCliDatabaseProcessRole(normalizeWindowsArgv(process.argv)));
   watchCliRespawnParent();
-  if (isUpdateAdmissionInvocation(resolveCliArgvInvocation(process.argv))) {
-    await tryRunUpdateAdmissionBeforeStartup(resolveCliArgvInvocation(process.argv));
-    return;
-  }
   const entryFile = fileURLToPath(import.meta.url);
   const installRoot = resolveEntryInstallRoot(entryFile);
   ensureOpenClawExecMarkerOnProcess();
@@ -251,25 +241,8 @@ async function runEntryMain(): Promise<void> {
       gatewayEntryStartupTrace.mark("argv");
 
       if (!tryHandleRootVersionFastPath(process.argv)) {
-        const run = async (finalize?: () => Promise<void>) => {
-          const { withCliProcessScope } = await import("./cli/runtime-cleanup-scope.js");
-          return withCliProcessScope(() => runMainOrRootHelp(process.argv, { finalize }));
-        };
-        const managedNodeStatePath = getManagedNodeHostStatePath();
-        if (managedNodeStatePath) {
-          const { withExistingOpenClawStateSchema } =
-            await import("./state/openclaw-state-db-schema-policy.js");
-          await withExistingOpenClawStateSchema({ path: managedNodeStatePath }, async () => {
-            const { openOpenClawStateDatabase, closeOpenClawStateDatabaseByPathAsync } =
-              await import("./state/openclaw-state-db.js");
-            openOpenClawStateDatabase({ path: managedNodeStatePath });
-            await run(async () => {
-              await closeOpenClawStateDatabaseByPathAsync(managedNodeStatePath);
-            });
-          });
-        } else {
-          await run();
-        }
+        const { withCliProcessScope } = await import("./cli/runtime-cleanup-scope.js");
+        await withCliProcessScope(() => runMainOrRootHelp(process.argv));
       }
     }
   }

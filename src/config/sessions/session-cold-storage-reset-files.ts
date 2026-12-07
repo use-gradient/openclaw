@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 import { readProcessMachineIdentity } from "../../infra/current-machine-identity.js";
-import { getPostgresPhysicalFacts } from "../../infra/database-engine/physical-facts.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection } from "../../infra/sql-connection.js";
 import type { OpenClawAgentDatabase } from "../../state/openclaw-agent-db-contract.js";
 import { readOpenClawAgentDatabaseIdentity } from "../../state/openclaw-agent-db-identity.js";
 import type { DB } from "../../state/openclaw-agent-db.generated.js";
@@ -14,23 +12,11 @@ type Store = Pick<OpenClawAgentDatabase, "db">;
 type ColdFile = Pick<SessionColdArchive, "archive_name" | "archive_sha256">;
 
 // A backup can carry the row into a sibling store sharing the same cold directory.
-// Bind it to the admitted physical database (or PG anchor and namespace) across reopens.
-export function sessionColdResetStoreBinding(
-  database: Store,
-  postgres: { storeId: string; namespace: string } | undefined = isPostgresSqlConnection(
-    database.db,
-  )
-    ? getPostgresPhysicalFacts(database.db)
-    : undefined,
-): string {
+// Bind it to the admitted physical database across reopens.
+export function sessionColdResetStoreBinding(database: Store): string {
   const { identity, birthtime } = readOpenClawAgentDatabaseIdentity(database);
-  const binding = [
-    readProcessMachineIdentity(),
-    identity,
-    birthtime,
-    postgres?.storeId,
-    postgres?.namespace,
-  ];
+  // The trailing slots kept the external store id/namespace; SQLite leaves them unset.
+  const binding = [readProcessMachineIdentity(), identity, birthtime, undefined, undefined];
   return JSON.stringify(createHash("sha256").update(JSON.stringify(binding)).digest("hex"));
 }
 

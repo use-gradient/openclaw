@@ -1,10 +1,23 @@
 /** Shared mocks and issue helpers for the daemon service-audit tests. */
 import { vi } from "vitest";
-import { runtimeFixture } from "../../cli/update-cli/update-command-fixtures.test-support.js";
 import type { MockFn } from "../../test-utils/vitest-mock-fn.js";
 import type { resolveBunRuntimeInfo, resolveNodeRuntimeInfo } from "../runtime-paths.js";
 import type { SERVICE_AUDIT_CODES, ServiceConfigAudit } from "../service-audit.js";
 import type { execSystemctl, execSystemctlUser } from "../systemd-exec.js";
+
+function runtimeFixture(
+  version: string,
+  sqliteVersion = "3.51.3",
+  status: "supported" | "unsupported" = "supported",
+) {
+  return {
+    status,
+    version,
+    sqliteVersion,
+    nodeSharedSqlite: false,
+    sqliteProbe: { available: true, version: sqliteVersion, text: true, blob: true, json: true },
+  };
+}
 
 export const execSystemctlMock: MockFn<typeof execSystemctl> = vi.fn();
 export const execSystemctlUserMock: MockFn<typeof execSystemctlUser> = vi.fn();

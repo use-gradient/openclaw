@@ -9,7 +9,6 @@ import {
   listRpcSourceEntries,
   resolveRpcSourceSessionProgressState,
 } from "../../sessions/session-controller.rpc-sources.js";
-import { reconcileRevokedDeviceWorker } from "../device-worker-revocation.js";
 import { clearRemovedNodeRuntimeState } from "../node-runtime-state.js";
 import { dispatchGatewayRequestInProcess } from "../server-in-process-dispatch.js";
 import type { GatewayRequestContext } from "../server-methods/types.js";
@@ -67,7 +66,6 @@ export function createOpenClawIdRemovalEffects(params: {
       });
       try {
         clearRemovedNodeRuntimeState({ nodeId: deviceId, context });
-        await reconcileRevokedDeviceWorker(context, deviceId);
         context.broadcast(
           "node.pair.resolved",
           { requestId: "", nodeId: deviceId, decision: "removed", ts: Date.now() },

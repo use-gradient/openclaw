@@ -15,14 +15,6 @@ import {
 } from "./assistant-media-policy.js";
 
 // mock-isolation: The core test worker cannot host the unrelated placement broker.
-vi.mock("./session-worker-placement-context.js", () => ({
-  resolveSessionWorkerPlacementContext: () => ({
-    workerSessionPlacementService: {
-      getMany: () => new Map(),
-      getManyAsync: async () => new Map(),
-    },
-  }),
-}));
 
 it.each(["transcript-only write", "permission narrowing", "owner retirement"] as const)(
   "retains the current media policy through %s",

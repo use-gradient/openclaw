@@ -16,7 +16,6 @@ import { formatModelTransportContext } from "../llm/model-transport-context.js";
 import type { Model } from "../llm/types.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { getProviderAuthAuthority } from "../plugins/provider-auth-authority.js";
-import { resolveDebugProxySettings } from "../proxy-capture/env.js";
 import { isRetryableProviderHttpStatus } from "./failover/retry-evidence.js";
 import {
   formatProviderErrorPayload,
@@ -40,7 +39,6 @@ import {
   buildProviderRequestDispatcherPolicy,
   getModelProviderRequestRouteFacts,
   getModelProviderRequestTransport,
-  mergeModelProviderRequestOverrides,
   resolveProviderRequestPolicyConfig,
 } from "./provider-request-config.js";
 import { redactProviderResponseErrorText } from "./provider-request-header-redaction.js";
@@ -241,19 +239,7 @@ function buildManagedResponse(
 }
 
 function resolveModelRequestPolicy(model: Model) {
-  const debugProxy = resolveDebugProxySettings();
-  const explicitDebugProxyUrl =
-    debugProxy.enabled && debugProxy.proxyUrl && URL.parse(model.baseUrl)?.protocol === "https:"
-      ? debugProxy.proxyUrl
-      : undefined;
-  const request = mergeModelProviderRequestOverrides(getModelProviderRequestTransport(model), {
-    proxy: explicitDebugProxyUrl
-      ? {
-          mode: "explicit-proxy",
-          url: explicitDebugProxyUrl,
-        }
-      : undefined,
-  });
+  const request = getModelProviderRequestTransport(model);
   const routeFacts = getModelProviderRequestRouteFacts(model);
   return resolveProviderRequestPolicyConfig({
     provider: model.provider,

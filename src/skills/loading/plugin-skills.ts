@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { isAcpRuntimeSpawnAvailable } from "../../acp/runtime/availability.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { isMissingPathError } from "../../infra/errors.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
@@ -48,7 +47,6 @@ export function resolvePluginSkillRoots(params: {
   config?: OpenClawConfig;
   /** Override the plugin skills directory for testing. */
   pluginSkillsDir?: string;
-  acpRuntimeAvailable?: boolean;
 }): PluginSkillRoot[] {
   const workspaceDir = (params.workspaceDir ?? "").trim();
   if (!workspaceDir || params.config?.plugins?.enabled === false) {
@@ -68,7 +66,6 @@ export function resolvePluginSkillRootsFromMetadata(params: {
   config?: OpenClawConfig;
   pluginSkillsDir?: string;
   metadataSnapshot: PluginMetadataSnapshot;
-  acpRuntimeAvailable?: boolean;
 }): PluginSkillRoot[] {
   return withPluginCache(getPluginMetadataSnapshotCache(params.metadataSnapshot), () =>
     resolvePluginSkillRootsInOwner(params),
@@ -89,20 +86,17 @@ function resolvePluginSkillRootsInOwner(
   });
 }
 
-/** Select activation and ACP policy without reading plugin directories. */
+/** Select activation without reading plugin directories. */
 export function capturePluginSkillContributions(params: {
   config?: OpenClawConfig;
   metadataSnapshot: PluginMetadataSnapshot;
-  acpRuntimeAvailable?: boolean;
 }): PluginSkillContribution[] {
   const config = params.config ?? {};
-  const acpRuntimeAvailable = params.acpRuntimeAvailable ?? isAcpRuntimeSpawnAvailable({ config });
   return [
     ...iteratePluginRootContributions({
       metadataSnapshot: params.metadataSnapshot,
       config,
       contribution: "skills",
-      isAvailable: (candidate) => acpRuntimeAvailable || candidate.id !== "acpx",
     }),
   ].map(({ record, roots }) => ({
     id: record.id,

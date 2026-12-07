@@ -18,7 +18,7 @@ import {
   NODE_PORTAL_ATTACH_PATH,
 } from "../shared/node-desktop-stream.js";
 import { rejectWebSocketUpgrade } from "../shared/websocket-upgrade-reject.js";
-import { AUTH_RATE_LIMIT_SCOPE_WORKER_ADMISSION, type AuthRateLimiter } from "./auth-rate-limit.js";
+import type { AuthRateLimiter } from "./auth-rate-limit.js";
 import type { GatewayAuthResult, ResolvedGatewayAuth } from "./auth.js";
 import type { NodeDesktopStreamBroker } from "./desktop/node-stream-broker.js";
 import type { DesktopSessionRegistry } from "./desktop/session-registry.js";
@@ -53,12 +53,7 @@ import type { PluginHttpUpgradeHandler } from "./server/plugins-http.js";
 import { resolvePluginRoutePathContext } from "./server/plugins-http/path-context.js";
 import type { PluginRoutePathContext } from "./server/plugins-http/path-context.js";
 import type { PreauthConnectionBudget } from "./server/preauth-connection-budget.js";
-import { markPublicWorkerIngress } from "./server/public-worker-ingress-context.js";
-import {
-  GATEWAY_WS_CONNECTION_KIND_PROPERTY,
-  type GatewayIngressWebSocket,
-  type GatewayWsClient,
-} from "./server/ws-types.js";
+import type { GatewayIngressWebSocket, GatewayWsClient } from "./server/ws-types.js";
 
 function rejectUpgradeAuth(socket: Pick<Duplex, "end" | "destroy">, auth: GatewayAuthResult) {
   if (auth.rateLimited) {
@@ -173,9 +168,7 @@ export function attachGatewayUpgradeHandler(opts: {
   getResolvedAuth?: () => ResolvedGatewayAuth;
   /** Optional rate limiter for auth brute-force protection. */
   rateLimiter?: AuthRateLimiter;
-  /** Strict public-ingress limiter; loopback is never exempt. */
-  publicRateLimiter?: AuthRateLimiter;
-  workerIngressEnabled?: boolean;
+
   /** Optional logger for error diagnostics. */
   log?: { warn: (msg: string) => void };
   desktopSessionRegistry?: DesktopSessionRegistry;
@@ -196,8 +189,6 @@ export function attachGatewayUpgradeHandler(opts: {
     preauthConnectionBudget,
     resolvedAuth,
     rateLimiter,
-    publicRateLimiter,
-    workerIngressEnabled,
     log,
   } = opts;
   const getResolvedAuth = opts.getResolvedAuth ?? (() => resolvedAuth);
@@ -254,44 +245,8 @@ export function attachGatewayUpgradeHandler(opts: {
         rejectUpgradeAuth(socket, { ok: false, reason: ingressAttribution.reason });
         return;
       }
-      if (originalWorkerGatewayRoute === "worker" && !workerIngressEnabled) {
-        rejectGatewayUpgradeServiceUnavailable(socket, "Worker websocket ingress unavailable");
-        return;
-      }
       if (originalWorkerGatewayRoute === "worker") {
-        const rateCheck = publicRateLimiter?.check(
-          requestClientIp,
-          AUTH_RATE_LIMIT_SCOPE_WORKER_ADMISSION,
-        );
-        if (rateCheck && !rateCheck.allowed) {
-          rejectUpgradeAuth(socket, {
-            ok: false,
-            reason: "rate_limited",
-            rateLimited: true,
-            retryAfterMs: rateCheck.retryAfterMs,
-          });
-          return;
-        }
-        try {
-          handleBudgetedGatewayWebSocketUpgrade({
-            req,
-            socket,
-            head,
-            wss,
-            preauthConnectionBudget,
-            preauthBudgetKey: requestClientIp,
-            ingressName: "Worker",
-            prepareSocket: (workerSocket) => {
-              workerSocket[GATEWAY_WS_CONNECTION_KIND_PROPERTY] = "worker";
-              markPublicWorkerIngress(workerSocket, {
-                clientIp: requestClientIp,
-                rateLimiter: publicRateLimiter,
-              });
-            },
-          });
-        } catch {
-          throw new Error("public worker websocket upgrade failed");
-        }
+        rejectGatewayUpgradeServiceUnavailable(socket, "Worker websocket ingress unavailable");
         return;
       }
       if (originalWorkerGatewayRoute !== "outside") {

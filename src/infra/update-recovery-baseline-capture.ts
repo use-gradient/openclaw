@@ -8,7 +8,6 @@ import {
 } from "../commands/backup-verify-manifest.js";
 import { createDoctorRehearsalDatabaseCoverage } from "../commands/doctor-rehearsal-databases.js";
 import { createConfigIO } from "../config/io.factory.js";
-import { resolveConfigWidePluginMetadataSnapshotAsync } from "../config/io.plugin-metadata.js";
 import { resolveConfigPath, resolveStateDir } from "../config/paths.js";
 import type { PluginDoctorMigrationBackupWarning } from "../plugins/doctor-contract-module.js";
 import { preparePluginDoctorMigrationBackupResources } from "../plugins/doctor-contract-preparation.js";
@@ -22,7 +21,6 @@ import { runTasksWithConcurrency } from "../utils/run-with-concurrency.js";
 import { resolveBackupConfigCapture } from "./backup-config-capture.js";
 import { resolvePathViaExistingAncestorSync } from "./boundary-path.js";
 import { sha256Hex } from "./crypto-digest.js";
-import { resolveDatabaseFamilyEngines } from "./database-engine/registry.js";
 import {
   pinDirectory,
   publishFileExclusive,
@@ -206,25 +204,11 @@ export function captureUpdateRecoveryBaseline(params: {
         requireLocalResources: true,
         assertCurrent,
         signal: params.signal,
-        ...(resolveDatabaseFamilyEngines(snapshot.sourceConfig).state === "postgres"
-          ? {
-              manifestRegistry: (
-                await resolveConfigWidePluginMetadataSnapshotAsync({
-                  config: snapshot.sourceConfig,
-                  env,
-                  stateDir,
-                })
-              ).manifestRegistry,
-            }
-          : {}),
       });
       plugins.assertCurrent();
       return plugins.resources;
     };
-    const collectResources = () =>
-      resolveDatabaseFamilyEngines(snapshot.sourceConfig).state === "postgres"
-        ? collect()
-        : withOpenClawStateDatabaseReadSnapshot(collect, { env });
+    const collectResources = () => withOpenClawStateDatabaseReadSnapshot(collect, { env });
     const declared = await collectResources();
     assertCurrent();
     for (const resource of declared) {

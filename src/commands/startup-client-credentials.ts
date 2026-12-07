@@ -28,11 +28,7 @@ async function prepareRequiredLegacyClientCredentials(env: NodeJS.ProcessEnv) {
     { tableExists },
     { readStateSchemaContentVersion },
     { CLIENT_CREDENTIAL_CUTOVER_SCHEMA_VERSION },
-    {
-      withExistingOpenClawStateDatabaseArtifactPreservingReadOnly,
-      withExistingOpenClawStateDatabaseArtifactPreservingReadOnlyAsync,
-    },
-    { isStatePostgres },
+    { withExistingOpenClawStateDatabaseArtifactPreservingReadOnlyAsync },
     { resolveExecApprovalsPath },
   ] = await Promise.all([
     import("../infra/state-migrations.device-identity.js"),
@@ -44,7 +40,6 @@ async function prepareRequiredLegacyClientCredentials(env: NodeJS.ProcessEnv) {
     import("../state/openclaw-state-db-schema-version.js"),
     import("../state/openclaw-state-db-contract.js"),
     import("../state/openclaw-state-db-readonly.js"),
-    import("../state/openclaw-state-db-engine.js"),
     import("../infra/exec-approvals-config.js"),
   ]);
   type CredentialDatabase = import("../infra/client-credential-schema.js").ClientCredentialDatabase;
@@ -85,12 +80,10 @@ async function prepareRequiredLegacyClientCredentials(env: NodeJS.ProcessEnv) {
       approvals: readLegacyExecApprovalsPreparationFacts(db, resolveExecApprovalsPath(env)),
     };
   };
-  // PostgreSQL boot admission is synchronous; SQLite snapshot preparation may await.
-  const source = isStatePostgres()
-    ? withEngineStoreAdmission(() =>
-        withExistingOpenClawStateDatabaseArtifactPreservingReadOnly(readSource, { env }),
-      )
-    : await withExistingOpenClawStateDatabaseArtifactPreservingReadOnlyAsync(readSource, { env });
+  const source = await withExistingOpenClawStateDatabaseArtifactPreservingReadOnlyAsync(
+    readSource,
+    { env },
+  );
   identities = source?.identities ?? identities;
   legacyImports = { ...source?.legacyImports, ...legacyImports };
   const stateDir = resolveStateDir(env);
@@ -336,14 +329,9 @@ export async function prepareStartupClientCredentials(
         retainedApprovals = Boolean(prepared?.retainedApprovals) || retainedApprovals;
         const { prepareOpenClawStateDatabaseSchema } =
           await import("../state/openclaw-state-db.js");
-        const { isStatePostgres } = await import("../state/openclaw-state-db-engine.js");
-        if (isStatePostgres()) {
-          await preparePostgresClientCredentials(env, runtime);
-        } else {
-          const result = await prepareOpenClawStateDatabaseSchema({ env }, "doctor");
-          for (const warning of result.warnings) {
-            runtime.error(warning);
-          }
+        const result = await prepareOpenClawStateDatabaseSchema({ env }, "doctor");
+        for (const warning of result.warnings) {
+          runtime.error(warning);
         }
         const [identity, auth, approvals] = await Promise.all([
           import("../infra/state-migrations.device-identity.js"),
@@ -392,77 +380,5 @@ export async function prepareStartupClientCredentials(
     // Release Doctor custody first; the daemon owner admits its own offline migration
     // under native service custody, preserving explicit pins and refusing conflicts.
     await withDatabaseEngineSelection(selection, () => prepareNativeStartupRuntimePins(env));
-  }
-}
-
-export async function preparePostgresClientCredentials(
-  env: NodeJS.ProcessEnv,
-  runtime: RuntimeEnv,
-  rebindMissing = false,
-) {
-  const [
-    preflight,
-    { prepareDoctorDatabaseMigrations },
-    state,
-    { prepareClientCredentialRecoveryCustody, recoverClientCredentialStore },
-  ] = await Promise.all([
-    import("../state/openclaw-database-preflight.js"),
-    import("./doctor-schema-migrations.js"),
-    import("../state/openclaw-state-db.js"),
-    import("../infra/client-credential-migration.js"),
-  ]);
-  const schemas = await preflight.preflightOpenClawDatabaseSchemas({ env, scope: "state" });
-  if (schemas.incompatible.length) {
-    throw new preflight.OpenClawDatabaseSchemaPreflightError(schemas.incompatible, {
-      operation: "doctor",
-    });
-  }
-  const unreadable = schemas.indeterminate.find((entry) => entry.kind === "state");
-  if (unreadable) {
-    throw new Error(`Cannot prepare client credentials: ${unreadable.reason}`);
-  }
-  const migrations = schemas.pendingMigrations?.filter((entry) => entry.kind === "state") ?? [];
-  if (migrations.length) {
-    const paths = migrations.map((entry) => entry.path);
-    const result = await prepareDoctorDatabaseMigrations({
-      env,
-      pendingDatabasePaths: paths,
-      pendingMigrations: migrations,
-      databasePaths: paths,
-    });
-    for (const warning of result.warnings) {
-      runtime.error(warning);
-    }
-  }
-  const source = withEngineStoreAdmission(() => state.openOpenClawStateDatabase({ env }));
-  const prepared = await prepareClientCredentialRecoveryCustody({
-    env,
-    path: source.path,
-    rebindMissing,
-  });
-  try {
-    const recover = () =>
-      withEngineStoreAdmission(() =>
-        recoverClientCredentialStore(source.db, {
-          env,
-          path: source.path,
-          rebindMissing,
-          recovery: prepared,
-        }),
-      );
-    const result = prepared
-      ? await (
-          await import("../infra/update-doctor-migration-context.js")
-        ).runUpdateSqliteMigrationAsync(prepared.custody.database, prepared.custody.path, recover, {
-          retainExclusive: true,
-        })
-      : recover();
-    if (result === "rebound") {
-      runtime.error(
-        "Local client credentials were missing and have been re-created for the existing PostgreSQL state store. Clients on this host have new identities and must pair again; paired remote devices that kept their credentials stay paired.",
-      );
-    }
-  } finally {
-    prepared?.custody.close();
   }
 }

@@ -17,7 +17,6 @@ import {
 } from "../infra/sqlite-worker-operation-admission.js";
 import { currentSqliteWorkerOperationAdmission } from "../infra/sqlite-worker-operation-settlement.js";
 import { assertSqliteWorkerRequestCustody } from "../infra/sqlite-writer-admission-client.js";
-import { admitAgentEngineSearchExtensions } from "./openclaw-agent-db-engine.js";
 import type { readOpenClawAgentDatabaseIdentity } from "./openclaw-agent-db-identity.js";
 import type {
   AgentDatabaseExecutionFileIdentity,
@@ -175,21 +174,13 @@ export function createAgentDatabaseDomainOwner(context: {
         databasePath: context.databasePath,
         database,
         admitSearchExtensions: (
-          definitions: Readonly<Record<string, SearchSchema>>,
-          options?: { rebuild: true },
+          _definitions: Readonly<Record<string, SearchSchema>>,
+          _options?: { rebuild: true },
         ) => {
+          // SQLite search definitions are admitted by their store owner at open.
           if (!authority.active) {
             throw new Error("Agent publication cleanup cannot admit search extensions");
           }
-          admitAgentEngineSearchExtensions(
-            database,
-            definitions,
-            (stage) => {
-              context.assertCurrent();
-              context.admit(stage);
-            },
-            options?.rebuild,
-          );
         },
         admit: (
           stage: "prepare" | "transaction" | "commit",

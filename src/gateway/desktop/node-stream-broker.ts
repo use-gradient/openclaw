@@ -6,6 +6,7 @@ import {
   createWebSocketStream,
   WebSocketServer as NpmWebSocketServer,
 } from "../../../packages/gateway-client/src/websocket.js";
+import { hasExactOwnKeys } from "../../infra/protocol-record.js";
 import { rawDataByteLength, rawDataToString } from "../../infra/ws.js";
 import { registerSecretValueForRedaction } from "../../logging/secret-redaction-registry.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
@@ -18,7 +19,6 @@ import {
 import { createOneTimeTicketStore } from "../../shared/one-time-ticket-store.js";
 import { rejectWebSocketUpgrade } from "../../shared/websocket-upgrade-reject.js";
 import { isWorkerDesktopArdPassword } from "../../shared/worker-desktop-descriptor.js";
-import { hasExactOwnKeys } from "../../worker/protocol-record.js";
 import type { NodeRegistry } from "../node-registry.js";
 import { startWebSocketKeepalive } from "../websocket-keepalive.js";
 

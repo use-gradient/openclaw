@@ -32,8 +32,6 @@ vi.mock("../wizard/clack-prompter.js", async (importOriginal) => ({
 }));
 // mock-isolation: Exercise remote RPC adapters without initializing the local setup and config owners.
 vi.mock("./onboard-guided.js", () => ({ runGuidedOnboarding: mocks.runGuidedOnboarding }));
-// mock-isolation: Remote onboarding records its handoff without loading the local terminal runtime.
-vi.mock("../tui/tui.js", () => ({ runTui: mocks.runTui }));
 
 vi.mock("../infra/device-identity-async.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../infra/device-identity-async.js")>()),
@@ -54,7 +52,6 @@ function runWithGatewayMocks(dependencies: {
   runtime?: RuntimeEnv;
   createPrompter?: typeof import("../wizard/clack-prompter.js").createClackPrompter;
   runGuidedOnboarding?: RunGuidedOnboarding;
-  runTui?: typeof import("../tui/tui.js").runTui;
 }) {
   mocks.callGateway.mockImplementation(dependencies.callGateway);
   mocks.createPrompter.mockImplementation(
@@ -63,10 +60,6 @@ function runWithGatewayMocks(dependencies: {
   mocks.runGuidedOnboarding.mockImplementation(
     dependencies.runGuidedOnboarding ?? exerciseGuidedAdapters(),
   );
-  mocks.runTui.mockReset();
-  if (dependencies.runTui) {
-    mocks.runTui.mockImplementation(dependencies.runTui);
-  }
   return runRemoteGatewayInferenceOnboarding(
     dependencies.target ?? makeTarget(),
     dependencies.runtime ?? makeRuntime(),

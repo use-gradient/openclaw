@@ -57,13 +57,14 @@ export interface PostgresSqlConnection extends SqlConnection {
   ): T;
 }
 
-export type EngineConnection = DatabaseSync | PostgresSqlConnection;
+/** SQLite is the only engine; the PostgreSQL connection shape survives only as a dead type. */
+export type EngineConnection = DatabaseSync;
 
 export function isPostgresSqlConnection(db: object): db is PostgresSqlConnection {
   return postgresConnectionBrand in db && db[postgresConnectionBrand] === true;
 }
 
-/** Publications and receipts must key on the store anchor for every engine. */
-export function sqlPublicationAnchor(db: DatabaseSync | PostgresSqlConnection): DatabaseSync {
-  return isPostgresSqlConnection(db) ? db.anchor : db;
+/** Publications and receipts key on the store's native handle. */
+export function sqlPublicationAnchor(db: DatabaseSync): DatabaseSync {
+  return db;
 }

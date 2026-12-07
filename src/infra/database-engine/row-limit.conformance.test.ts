@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { acpReplayOperations } from "../../acp/event-ledger.worker.js";
 import { pruneChannelIngressInDatabase } from "../../channels/message/ingress-queue-prune.kernel.js";
 import { replaceSessionEntrySync } from "../../config/sessions/session-accessor.sqlite-entry.js";
 import { addSessionSuggestionInDatabase } from "../../config/sessions/session-suggestion-store.kernel.js";
-import { DebugProxyCaptureStore } from "../../proxy-capture/store.sqlite.js";
 import { openOpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
 import type { DB } from "../../state/openclaw-state-db.generated.js";
 import {
@@ -22,31 +20,6 @@ import { mixedAgentConnection, useMixedAgentPair } from "./mixed-agent.conforman
 
 function withState(run: (fixture: ReturnType<typeof stateFixture>) => void) {
   return admit(() => run(stateFixture()));
-}
-function stateFixture() {
-  const database = openOpenClawStateDatabase();
-  const { db } = database;
-  const write: WorkerWriteOperationContext["write"] = (operation) =>
-    runOpenClawStateWriteTransaction(operation, { database });
-  const context: WorkerWriteOperationContext = {
-    open: () => database,
-    stateOptions: () => ({ path: database.path, env: process.env }),
-    write,
-    writeAdmitted: write,
-  };
-  return {
-    db,
-    write,
-    rows: (sql: string) => db.prepare(sql).all(),
-    startReplay: () =>
-      acpReplayOperations["acpReplay.start"](
-        {
-          session: { sessionId: "fresh", sessionKey: "key", cwd: "/work", complete: true },
-          now: 200,
-        },
-        context,
-      ),
-  };
 }
 
 const engines = mixedAgentConnection ? (["sqlite", "postgres"] as const) : (["sqlite"] as const);
@@ -244,49 +217,6 @@ describe.each(engines)("%s retention and single-use storage", (engine) => {
         );
         expect(rows("SELECT shortcode FROM device_pairing_join_codes")).toEqual([]);
         expect(redeem()).toBeUndefined();
-      }),
-  );
-
-  it.skipIf(engine !== "postgres")(
-    "reports capture deletion changes while preserving shared blobs and missing outcomes",
-    () =>
-      admit(() => {
-        const store = new DebugProxyCaptureStore();
-        try {
-          const payload = "synthetic shared capture";
-          const blob = store.persistPayload(Buffer.from(payload), "text/plain");
-          for (const [sessionId, eventCount] of [
-            ["capture-a", 2],
-            ["capture-b", 1],
-          ] as const) {
-            for (let index = 0; index < eventCount; index++) {
-              store.recordEvent({
-                sessionId,
-                ts: index + 1,
-                sourceScope: "openclaw",
-                sourceProcess: "synthetic",
-                protocol: "https",
-                direction: "outbound",
-                kind: "request",
-                flowId: `${sessionId}-${index}`,
-                dataBlobId: blob.blobId,
-              });
-            }
-          }
-          expect(store.deleteSessions([" capture-a ", "capture-a", ""])).toEqual({
-            sessions: 1,
-            events: 2,
-            blobs: 0,
-          });
-          expect(store.readBlob(blob.blobId)).toBe(payload);
-          expect(store.getSessionEvents("capture-a")).toEqual([]);
-          expect(store.getSessionEvents("capture-b")).toHaveLength(1);
-          expect(store.deleteSessions(["capture-b"])).toEqual({ sessions: 1, events: 1, blobs: 1 });
-          expect(store.readBlob(blob.blobId)).toBeNull();
-          expect(store.deleteSessions(["capture-b"])).toEqual({ sessions: 0, events: 0, blobs: 0 });
-        } finally {
-          store.close();
-        }
       }),
   );
 });

@@ -621,9 +621,7 @@ export async function resolveBackupPlanFromDisk(
   }).readConfigFileSnapshot();
   const selection = await resolveDatabaseEngineSelection(configSnapshot.config);
   const plan = await withDatabaseEngineSelection(selection, () =>
-    selection.effectiveEngines.state === "postgres"
-      ? resolveBackupPlanFromState(params)
-      : withOpenClawStateDatabaseReadSnapshot(() => resolveBackupPlanFromState(params)),
+    withOpenClawStateDatabaseReadSnapshot(() => resolveBackupPlanFromState(params)),
   );
   return { ...plan, databaseSelection: selection, databaseConfig: configSnapshot.config };
 }

@@ -3,7 +3,6 @@ import { isConfigMachineOutput, isConfigSetJsonParseOnly } from "./config-output
 import { isCronMachineOutput } from "./cron-cli/output-mode.js";
 import { isDoctorMachineOutput } from "./doctor-output-mode.js";
 import { isGatewayMachineOutput } from "./gateway-cli/output-mode.js";
-import { isProxyMachineOutput } from "./proxy-output-mode.js";
 import { isSkillsMachineOutput } from "./skills-output-mode.js";
 import { isSystemMachineOutput } from "./system-output-mode.js";
 
@@ -26,7 +25,6 @@ it("reserves doctor JSON output with or without explicit lint mode", () => {
 });
 
 it.each([
-  [isProxyMachineOutput, "proxy --log-level debug sessions"],
   [isSkillsMachineOutput, "skills --log-level debug verify x"],
   [isGatewayMachineOutput, "gateway --log-level debug restart-handoff capabilities"],
   [isGatewayMachineOutput, "gateway --log-level=debug restart-handoff consume"],

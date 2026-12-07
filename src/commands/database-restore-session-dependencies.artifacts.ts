@@ -1,11 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { computeWorkspaceManifest } from "../gateway/worker-environments/workspace-manifest-worker.js";
+import { computeWorkspaceManifest } from "../gateway/workspace/workspace-manifest-worker.js";
 import {
   requireWorkspaceResultGit as git,
   workspaceResultCheckpointInitArgs,
   withWorkspaceResultRefMutation,
-} from "../gateway/worker-environments/workspace-result-git.js";
+} from "../gateway/workspace/workspace-result-git.js";
 import {
   ensureDurableDirectory,
   pinDirectory,

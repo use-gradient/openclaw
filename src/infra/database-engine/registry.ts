@@ -17,16 +17,15 @@ type DatabaseEngineConfig = {
 export type DatabaseEngineStore = {
   id: DatabaseEngineFamily;
   label: string;
-  postgres?: boolean;
 };
 
 // Store families, including local safety journals, without loading plugin code.
 const stores: readonly DatabaseEngineStore[] = [
-  { id: "state", label: "Shared state", postgres: true },
-  { id: "agent", label: "Agent data", postgres: true },
-  { id: "workboard", label: "Workboard", postgres: true },
-  { id: "logbook", label: "Logbook", postgres: true },
-  { id: "team-reports", label: "Team Reports", postgres: true },
+  { id: "state", label: "Shared state" },
+  { id: "agent", label: "Agent data" },
+  { id: "workboard", label: "Workboard" },
+  { id: "logbook", label: "Logbook" },
+  { id: "team-reports", label: "Team Reports" },
   { id: "quarantine", label: "Database quarantine" },
   { id: "managed-update", label: "Managed update handoffs" },
   { id: "package-activation", label: "Package activation journal" },
@@ -37,25 +36,16 @@ export function listDatabaseEngineStores(): readonly DatabaseEngineStore[] {
 }
 
 export function selectDatabaseEngine(
-  store: Pick<DatabaseEngineStore, "id" | "postgres">,
-  config: DatabaseEngineConfig,
+  _store: Pick<DatabaseEngineStore, "id">,
+  _config: DatabaseEngineConfig,
 ): DatabaseEngineId {
-  const override =
-    store.id === "quarantine" || store.id === "managed-update" || store.id === "package-activation"
-      ? undefined
-      : config.database?.families?.[store.id]?.engine;
-  if (override === "postgres" && !store.postgres) {
-    throw new Error(`database.families.${store.id}.engine does not support postgres.`);
-  }
-  return (
-    override ?? (config.database?.engine === "postgres" && store.postgres ? "postgres" : "sqlite")
-  );
+  return "sqlite";
 }
 
 export function resolveDatabaseFamilyEngines(
-  config: DatabaseEngineConfig,
+  _config: DatabaseEngineConfig,
 ): Record<DatabaseEngineFamily, DatabaseEngineId> {
-  const effectiveEngines: Record<DatabaseEngineFamily, DatabaseEngineId> = {
+  return {
     state: "sqlite",
     agent: "sqlite",
     workboard: "sqlite",
@@ -65,8 +55,4 @@ export function resolveDatabaseFamilyEngines(
     "managed-update": "sqlite",
     "package-activation": "sqlite",
   };
-  for (const store of stores) {
-    effectiveEngines[store.id] = selectDatabaseEngine(store, config);
-  }
-  return effectiveEngines;
 }

@@ -2,11 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { threadId } from "node:worker_threads";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 import { notifyListeners } from "../shared/listeners.js";
-import {
-  isPostgresSqlConnection,
-  sqlPublicationAnchor,
-  type PostgresSqlConnection,
-} from "./sql-connection.js";
+import { isPostgresSqlConnection, sqlPublicationAnchor } from "./sql-connection.js";
 import {
   exchangeSqliteDatabaseAdmission as exchange,
   sqliteDatabaseAdmissionState as state,
@@ -398,15 +394,13 @@ export function trackSqliteDatabaseAdmissionWorker(worker: {
   });
 }
 
-export function hasPendingSqliteDatabaseSchemaMutation(
-  database: DatabaseSync | PostgresSqlConnection,
-): boolean {
+export function hasPendingSqliteDatabaseSchemaMutation(database: DatabaseSync): boolean {
   const anchor = sqlPublicationAnchor(database);
   return database.isTransaction && state.schemaDirty.has(anchor);
 }
 
 export function publishSqliteDatabaseAdmission<T>(
-  database: DatabaseSync | PostgresSqlConnection,
+  database: DatabaseSync,
   key: SqliteDatabaseFactKey<T>,
   value: T,
   options: { schemaRevision?: number } = {},
@@ -471,9 +465,7 @@ export function publishSqliteDatabaseAdmission<T>(
 }
 
 /** Track uncommitted DDL separately so it cannot revive a receipt validated before a later change. */
-export function invalidateLocalSqliteSchemaAdmissions(
-  database: DatabaseSync | PostgresSqlConnection,
-): void {
+export function invalidateLocalSqliteSchemaAdmissions(database: DatabaseSync): void {
   const anchor = sqlPublicationAnchor(database);
   const revision = state.ddlRevisions.get(anchor) ?? 0;
   const dirty = state.schemaDirty.has(anchor);
@@ -498,9 +490,7 @@ export function invalidateLocalSqliteSchemaAdmissions(
 }
 
 /** Raw rollback cannot restore staging boundaries; require new facts in any remaining transaction. */
-export function discardSqliteDatabaseTransactionAdmissions(
-  database: DatabaseSync | PostgresSqlConnection,
-): void {
+export function discardSqliteDatabaseTransactionAdmissions(database: DatabaseSync): void {
   const anchor = sqlPublicationAnchor(database);
   const record = admission(anchor, false);
   for (const pending of [
@@ -523,9 +513,7 @@ export function discardSqliteDatabaseTransactionAdmissions(
 }
 
 /** The DDL owner advances committed format and acknowledges only its final validated receipts. */
-export function publishSqliteDatabaseSchemaChange(
-  database: DatabaseSync | PostgresSqlConnection,
-): void {
+export function publishSqliteDatabaseSchemaChange(database: DatabaseSync): void {
   const anchor = sqlPublicationAnchor(database);
   const record = admission(anchor, false);
   if (record) {

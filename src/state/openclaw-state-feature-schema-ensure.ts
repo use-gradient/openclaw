@@ -1,14 +1,11 @@
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
 import { createSqliteSchemaEnsurer } from "../infra/sqlite-schema-ensure.js";
-import { ensureStatePostgresFragment } from "./openclaw-state-db-engine.js";
 import {
   openOpenClawStateDatabase,
   runOpenClawStateWriteTransaction,
   type OpenClawStateDatabaseOptions,
 } from "./openclaw-state-db.js";
 import { getOpenClawStateFeatureSchemaSql } from "./openclaw-state-feature-schema.js";
-import { withPostgresSchemaAdmissionRetry } from "./openclaw-state-postgres-admission.js";
 
 /** Prepare canonical DDL without opening a database; admission owns schema presence. */
 export function createOpenClawStateSchemaEnsurer(params: {
@@ -31,20 +28,11 @@ export function createOpenClawStateSchemaEnsurer(params: {
     const runWrite = (install: (database: EngineConnection) => void) =>
       runOpenClawStateWriteTransaction(
         ({ db: txDb }) => {
-          if (isPostgresSqlConnection(txDb)) {
-            ensureStatePostgresFragment(txDb, params.table);
-          } else {
-            install(txDb);
-          }
+          install(txDb);
         },
         options,
         { operationLabel: params.operationLabel },
       );
-    if (isPostgresSqlConnection(db)) {
-      // This transaction owns only schema installation, so rollback makes replay safe.
-      withPostgresSchemaAdmissionRetry(db, () => runWrite(ensure));
-    } else {
-      ensure(db, runWrite);
-    }
+    ensure(db, runWrite);
   };
 }

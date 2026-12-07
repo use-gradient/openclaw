@@ -32,7 +32,6 @@ import { prepareUserProfileCatalog } from "../../state/user-profile-list.js";
 import { registerChatAbortController } from "../chat-abort.js";
 import { createDirectChatContext } from "../server-chat.agent-events.test-helpers.js";
 import { handleGatewayRequest } from "../server-methods.js";
-import { cancelGatewayWorkerSessionWork } from "../server-worker-placement-cancel.js";
 import {
   roleClient,
   rolePolicyConfig,
@@ -342,23 +341,6 @@ it.each(["revoked", "current"] as const)(
     }
   },
 );
-
-it("worker placement cancellation preserves controller-less embedded work", async () => {
-  const runId = "placement-embedded-run";
-  const target = await seedEmbeddedSession(runId);
-  const before = sessions.loadSessionEntry(target);
-  const abort = vi.fn();
-  const handle = createEmbeddedRunHandle({ runId, abort });
-  using _ = trackEmbeddedRun(parentId, handle, parentKey, undefined, "main");
-  await cancelGatewayWorkerSessionWork(createDirectChatContext({ getRuntimeConfig }), {
-    sessionId: parentId,
-    sessionKeys: [parentKey],
-    agentId: "main",
-    assertCurrent: () => {},
-  });
-  expect(abort).not.toHaveBeenCalled();
-  expect(sessions.loadSessionEntry({ ...target, readConsistency: "latest" })).toEqual(before);
-});
 
 it.each([
   ["forbidden", "session"],

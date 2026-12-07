@@ -51,7 +51,6 @@ import {
 } from "../session-reset-service.js";
 import { resolveSessionStoreIdentity } from "../session-store-key.js";
 import { resolveGatewaySessionStoreTargetInWorker } from "../session-utils-store-worker.js";
-import { prepareSessionWorkerPlacementRetirement } from "../worker-environments/session-placement-lifecycle.js";
 import { emitSessionsChanged } from "./session-change-event.js";
 import {
   prepareSessionLifecycleDrain,
@@ -433,12 +432,7 @@ async function deleteGatewaySessionInScope(
           finalize: async () => drain?.release(),
           run: async () => {
             const { entry, legacyKey, canonicalKey } = assertCurrent();
-            const retirement = await prepareSessionWorkerPlacementRetirement({
-              context,
-              sessionId: entry?.sessionId,
-            });
             const assertDeletionOwnersCurrent = () => {
-              retirement.assertCurrent();
               if (drain?.hasAuthoritativeWork()) {
                 throw new SessionDeletionError(
                   errorShape(ErrorCodes.UNAVAILABLE, `Session ${key} is still active; try again.`, {
@@ -517,9 +511,6 @@ async function deleteGatewaySessionInScope(
               throw new SessionDeletionError(sessionChangedError());
             }
             if (result.deleted) {
-              // Retain cloud affinity on every precommit failure. The absent-session
-              // reconciler covers a crash or artifact-publication failure after commit.
-              await retirement.retire();
               emitGatewaySessionEndPluginHook({
                 cfg,
                 sessionKey: target.canonicalKey ?? key,

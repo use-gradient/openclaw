@@ -224,7 +224,7 @@ async function recoverRemovalWithAllocation(params: {
     }
     // A projection can retain ignored guest data outside the ordinary Git capture.
     const { hasLocalWorkspaceProjection } =
-      await import("../../gateway/worker-environments/local-workspace-store.js");
+      await import("../../gateway/workspace/local-workspace-store.js");
     if (await hasLocalWorkspaceProjection(record.id, params.env)) {
       throw preserved("Projected worktree recovery requires its original archive owner");
     }

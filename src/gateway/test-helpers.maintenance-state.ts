@@ -11,7 +11,7 @@ import type { HealthSummary } from "./health/types.js";
 import * as scratchMaintenance from "./scratch-maintenance-custody.js";
 import { createChatRunState } from "./server-chat-state.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
-import * as localWorkspaceGc from "./worker-environments/local-workspace-gc.js";
+import * as localWorkspaceGc from "./workspace/local-workspace-gc.js";
 
 /** Create a Gateway maintenance-state stub with configurable health/presence versions. */
 export function createGatewayMaintenanceStateForTest(params?: {

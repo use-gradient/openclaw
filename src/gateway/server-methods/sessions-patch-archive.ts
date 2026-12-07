@@ -28,12 +28,6 @@ import { SessionMutationAuthorizationChangedError } from "../session-sharing.js"
 import { withGatewaySessionEntryReadOnly } from "../session-utils-read-lifetime.js";
 import type { GatewaySessionStoreTargetWithStore } from "../session-utils-store.types.js";
 import { projectSessionsPatchEntry } from "../sessions-patch.js";
-import { WorkerInferenceSessionDrainBusyError } from "../worker-environments/inference-control-internal.js";
-import {
-  prepareSessionWorkerPlacementArchiveCheckAsync,
-  prepareSessionWorkerPlacementMutationCheck,
-  SessionWorkerPlacementStopError,
-} from "../worker-environments/session-placement-lifecycle.js";
 import {
   prepareSessionLifecycleDrain,
   SessionLifecycleWorkspaceRecoveryError,
@@ -47,11 +41,7 @@ import {
   unexpectedPatchError,
 } from "./sessions-patch-errors.js";
 import { resolveSessionPatchTargetError } from "./sessions-patch-expectations.js";
-import {
-  resolveProtectedSessionVisibilityError,
-  prepareSessionWorkerPlacementPatchValidation,
-  sessionLog,
-} from "./sessions-shared.js";
+import { resolveProtectedSessionVisibilityError, sessionLog } from "./sessions-shared.js";
 import type { GatewayRequestContext } from "./types.js";
 
 export async function releaseSessionPatchArchive(
@@ -281,27 +271,11 @@ async function prepareSessionPatchArchiveFromSource(
   if (!preview.ok) {
     return err(preview.error);
   }
-  const placementValidation = await prepareSessionWorkerPlacementPatchValidation({
-    agentId: selected.agentId,
-    cfg,
-    context: params.context,
-    entry: preview.entry,
-    key: target.key,
-    patch: target.fullPatch,
-    sessionKey: canonicalKey,
-    validateModelRuntime: true,
-  });
   const assertCurrent = () => {
     params.personalModelSelection?.assertCurrent();
     const authorizationError = params.commitGuard();
     if (authorizationError) {
       throw new SessionMutationAuthorizationChangedError(authorizationError);
-    }
-    const placementError = placementValidation.validate();
-    if (placementError) {
-      throw new SessionMutationAuthorizationChangedError(
-        errorShape(ErrorCodes.INVALID_REQUEST, placementError),
-      );
     }
     const current = resolveCurrent();
     if (!current.ok) {
@@ -317,7 +291,6 @@ async function prepareSessionPatchArchiveFromSource(
       ...selected.storeKeys,
     ]),
   );
-  let transferred = false;
   try {
     const drain = await prepareSessionLifecycleDrain({
       action: "archive",
@@ -362,36 +335,14 @@ async function prepareSessionPatchArchiveFromSource(
       );
       return err(archiveUnavailableError(target.key, "stopping"));
     }
-    transferred = true;
     return ok({
       canonicalKey,
-      drain: {
-        ...drain,
-        release: () => {
-          try {
-            drain.release();
-          } finally {
-            placementValidation.release();
-          }
-        },
-      },
+      drain,
       ...(planningEntry ? { entry: planningEntry } : {}),
     });
   } catch (error) {
     if (error instanceof SessionLifecycleWorkspaceRecoveryError) {
       return err(error.error);
-    }
-    if (error instanceof WorkerInferenceSessionDrainBusyError) {
-      return err(
-        errorShape(
-          ErrorCodes.UNAVAILABLE,
-          `Session ${target.key} is already being stopped by another archive or delete request. Wait for that request to finish.`,
-          { retryable: true },
-        ),
-      );
-    }
-    if (error instanceof SessionWorkerPlacementStopError) {
-      return err(errorShape(ErrorCodes.UNAVAILABLE, error.message, { retryable: true }));
     }
     if (
       error instanceof SessionMutationAuthorizationChangedError ||
@@ -403,10 +354,6 @@ async function prepareSessionPatchArchiveFromSource(
       `sessions.patch: archive drain failed for ${target.canonicalKey}: ${formatErrorMessage(error)}`,
     );
     return err(archiveUnavailableError(target.key, "stopping"));
-  } finally {
-    if (!transferred) {
-      placementValidation.release();
-    }
   }
 }
 
@@ -454,19 +401,11 @@ export async function prepareSessionPatchArchiveTransition(params: {
 }): Promise<{
   assertCommitAllowed: () => void;
 }> {
-  const placementTarget = {
-    context: params.context,
-    sessionId: params.entry.sessionId,
-  };
-  const placement = await prepareSessionWorkerPlacementArchiveCheckAsync(placementTarget);
-  let assertWorktreeMutationAllowed: (() => void) | undefined;
   const commitGuard = () => {
     const authorizationError = params.authorize();
     if (authorizationError) {
       throw new SessionMutationAuthorizationChangedError(authorizationError);
     }
-    placement.assertCurrent();
-    assertWorktreeMutationAllowed?.();
     if (params.preparation?.drain.hasAuthoritativeWork()) {
       throw new SessionWorktreeLifecycleError(
         "Session worktree is still active; retry the archive after work settles.",
@@ -481,10 +420,6 @@ export async function prepareSessionPatchArchiveTransition(params: {
           entry: params.entry,
           scope: params.scope,
           commitGuard,
-          assertRestoreAllowed: () => {
-            assertWorktreeMutationAllowed =
-              prepareSessionWorkerPlacementMutationCheck(placementTarget);
-          },
         }),
   };
 }

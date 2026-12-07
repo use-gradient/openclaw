@@ -45,11 +45,6 @@ import {
   type OpenClawStateDatabase,
   type OpenClawStateSchemaReadAdmission,
 } from "./openclaw-state-db-contract.js";
-import {
-  assertStateFileSnapshotAllowed,
-  isStatePostgres,
-  openExistingStatePostgresConnection,
-} from "./openclaw-state-db-engine.js";
 import { assertExistingOpenClawStateRuntimeSchema } from "./openclaw-state-db-existing-schema.js";
 import { openTrackedStateDatabaseResult } from "./openclaw-state-db-handle.js";
 import {
@@ -67,8 +62,6 @@ import {
 } from "./openclaw-state-db-schema-version.js";
 import { resolveDatabasePath } from "./openclaw-state-db.paths.js";
 import { hasAdmittedMaintenanceLiveAuthorityReads } from "./openclaw-state-maintenance-context.js";
-import { withPostgresSchemaAdmissionRetry } from "./openclaw-state-postgres-admission.js";
-import { postgresStateReadSnapshot } from "./openclaw-state-postgres-snapshot-context.js";
 import type { OpenClawStateReadOnlyDatabase } from "./openclaw-state-read.types.js";
 
 export type OpenClawStateReadConnection = {
@@ -157,9 +150,6 @@ function borrowStateReadConnection(
   expectedIdentity?: string,
   quarantineStorePath?: string,
 ): OpenClawStateSettledRead<OpenClawStateReadConnection> {
-  if (isStatePostgres()) {
-    return openStateReadConnectionResult(pathname, pathname, expectedIdentity, undefined, true);
-  }
   isExistingOpenClawStateSchema(pathname);
   const identity = readDatabasePathIdentitySync(pathname);
   if (expectedIdentity !== undefined) {
@@ -311,15 +301,13 @@ export function readOpenClawStateReadOnlyLocation<T>(
   let closeAdmission: (() => void) | undefined;
   let result!: OpenClawStateSettledRead<T>;
   try {
-    if (openStateSchemaReadAdmission && !isPostgresSqlConnection(opened.database.db)) {
+    if (openStateSchemaReadAdmission) {
       closeAdmission = openStateSchemaReadAdmission(opened.database.db);
     }
     // Scope and path policy are authority, not ordinary schema SQL failure.
     const existingSchema = isExistingOpenClawStateSchema(pathname, opened.database.db);
     const context = openStateSchemaReadAdmission ? "doctor-maintenance" : "runtime";
     try {
-      let operationStarted = false;
-      const snapshot = postgresStateReadSnapshot.getStore();
       const read = () =>
         runSqliteReadOperationSync(opened.database.db, () => {
           admitStateSchemaFacts(opened.database.db, pathname, context);
@@ -331,39 +319,19 @@ export function readOpenClawStateReadOnlyLocation<T>(
             readContentVersionRow,
             context,
           );
-          operationStarted = true;
           const value = operation(opened.database);
           if (ownedSource === pathname && isPromiseLike(value)) {
             throw new SqliteCoordinatorError("SQLite source read must remain synchronous");
           }
           return value;
         });
-      const readTransaction = () =>
-        isPostgresSqlConnection(opened.database.db)
-          ? opened.database.db.runTransaction(
-              () => {
-                if (snapshot?.path === pathname) {
-                  // sqlite-allow-raw: PostgreSQL imports the retained worker's MVCC snapshot before any read.
-                  opened.database.db.exec(
-                    `SET TRANSACTION SNAPSHOT '${snapshot.snapshot.replaceAll("'", "''")}'`,
-                  );
-                }
-                return read();
-              },
-              undefined,
-              true,
-            )
-          : retained && ownedSource === pathname
-            ? runSqliteReadSnapshotSync(opened.database.db, read)
-            : read();
-      const value = withPostgresSchemaAdmissionRetry(
-        opened.database.db,
-        readTransaction,
-        () => !operationStarted && snapshot?.path !== pathname,
-      );
+      const value =
+        retained && ownedSource === pathname
+          ? runSqliteReadSnapshotSync(opened.database.db, read)
+          : read();
       result = { status: "available", value };
     } catch (error) {
-      if (!isPostgresSqlConnection(opened.database.db) && isSqliteCorruptionError(error)) {
+      if (isSqliteCorruptionError(error)) {
         invalidateOpenClawStateRuntimeIntegrity(opened.database.db);
         corruptedReaders.add(opened.database.db);
       }
@@ -487,18 +455,6 @@ function openStateReadConnectionResult(
   };
   let native: ReturnType<typeof openTrackedStateDatabaseResult>;
   try {
-    if (isStatePostgres()) {
-      if (source !== pathname || snapshotRoot) {
-        assertStateFileSnapshotAllowed();
-      }
-      if (checkSchemaPolicy) {
-        isExistingOpenClawStateSchema(pathname);
-      }
-      const postgres = openExistingStatePostgresConnection(pathname, expectedIdentity);
-      if (postgres) {
-        return { status: "available", value: postgres };
-      }
-    }
     if (expectedIdentity !== undefined) {
       assertExistingDatabaseIdentity(physicalLocation, expectedIdentity);
     }
@@ -643,8 +599,7 @@ export async function openExistingOpenClawStateDatabaseReadOnly(
   );
   const maintenance = getOpenClawDatabaseMaintenanceScope();
   const prepared =
-    isStatePostgres() ||
-    (maintenance && hasAdmittedMaintenanceLiveAuthorityReads(maintenance, pathname))
+    maintenance && hasAdmittedMaintenanceLiveAuthorityReads(maintenance, pathname)
       ? pathname
       : await prepareSqliteReadOnlyLocation(pathname);
   const connection = openOpenClawStateReadConnection(pathname, prepared);

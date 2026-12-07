@@ -51,7 +51,6 @@ import {
 } from "../../../infra/sqlite-worker-identity.js";
 import { hasUpdateDoctorMigrationCapture } from "../../../infra/update-doctor-migration-context.js";
 import { withArtifactPreservingStateReads } from "../../../state/artifact-preserving-state-reads.js";
-import { agentEngineInput } from "../../../state/openclaw-agent-db-engine.js";
 import { assertOpenClawAgentDatabaseIdentity } from "../../../state/openclaw-agent-db-identity.js";
 import { withFreshOpenClawAgentDatabaseReadOnly } from "../../../state/openclaw-agent-db-readonly-open.js";
 import { withOpenClawAgentDatabaseReadOnly } from "../../../state/openclaw-agent-db-readonly.js";
@@ -96,7 +95,7 @@ export async function scanDoctorSessionEntryRecords(
 ): Promise<void> {
   const resolved = resolveSqliteScope({ ...scope, sessionKey: "" });
   const databaseOptions = toDatabaseOptions(resolved);
-  const captured = hasUpdateDoctorMigrationCapture() && !agentEngineInput();
+  const captured = hasUpdateDoctorMigrationCapture();
   const maintenance = getOpenClawDatabaseMaintenanceScope();
   const assertSourceCurrent = () => {
     if (!maintenance?.ownsSchemaMaintenance) {
@@ -261,10 +260,6 @@ function readUncountedCutWindow(
 export async function repairLegacyStartupSessionEntries(
   scope: DoctorSessionScanScope,
   assertCurrent: () => void,
-  visitStartupEntry: (
-    entry: ReturnType<typeof parseSqliteSessionEntryRecord>,
-    sessionKey: string,
-  ) => void,
   warn: (message: string) => void,
 ): Promise<{ repaired: number; terminalUnmatched: number }> {
   assertCurrent();
@@ -308,7 +303,6 @@ export async function repairLegacyStartupSessionEntries(
     expectedIdentity,
     (row, database) => {
       const entry = parseSqliteSessionEntryRecord(row);
-      visitStartupEntry(entry, row.session_key);
       if (readUncountedCutWindow(database, entry) !== undefined) {
         cutKeys.add(row.session_key);
       }
@@ -402,13 +396,11 @@ export async function repairLegacyStartupSessionEntries(
         assertCurrent,
       });
     });
-  const repaired = await (agentEngineInput()
-    ? repair()
-    : withOpenClawAgentDatabaseAsync(
-        toDatabaseOptions(resolveSqliteScope({ ...scope, sessionKey: "" })),
-        repair,
-        assertRepairCurrent,
-      ));
+  const repaired = await withOpenClawAgentDatabaseAsync(
+    toDatabaseOptions(resolveSqliteScope({ ...scope, sessionKey: "" })),
+    repair,
+    assertRepairCurrent,
+  );
   reportWarnings();
   return { repaired, terminalUnmatched };
 }
@@ -524,17 +516,10 @@ export function rewriteDoctorSessionEntries(
               }
               const jsonPath = `$.${JSON.stringify(key)}`;
               // Keep untouched numeric values in SQL instead of rounding them through JSON.parse.
-              if (isPostgresSqlConnection(database.db)) {
-                patched =
-                  value === undefined
-                    ? /* kysely-allow-raw: migration removes one bound top-level member. */ sql<string>`(${patched}::jsonb - ${key}::text)::text`
-                    : /* kysely-allow-raw: a bound text[] names one exact member, including dots and quotes. */ sql<string>`jsonb_set(${patched}::jsonb, ARRAY[${key}]::text[], ${value}::jsonb)::text`;
-              } else {
-                patched =
-                  value === undefined
-                    ? /* kysely-allow-raw: migration removes only changed top-level JSON fields. */ sql<string>`json_remove(${patched}, ${jsonPath})`
-                    : /* kysely-allow-raw: migration changes only owned top-level JSON fields. */ sql<string>`json_set(${patched}, ${jsonPath}, json(${value}))`;
-              }
+              patched =
+                value === undefined
+                  ? /* kysely-allow-raw: migration removes only changed top-level JSON fields. */ sql<string>`json_remove(${patched}, ${jsonPath})`
+                  : /* kysely-allow-raw: migration changes only owned top-level JSON fields. */ sql<string>`json_set(${patched}, ${jsonPath}, json(${value}))`;
             }
             entryJson = executeSqliteQuerySync(
               database.db,

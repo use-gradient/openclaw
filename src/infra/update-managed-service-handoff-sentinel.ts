@@ -47,14 +47,12 @@ export async function resolveManagedHandoffStateEngine(env: NodeJS.ProcessEnv) {
   const source = captureRuntimeWorkerSource(
     resolveRuntimeWorkerUrl(runtimeProcessEntrypoints.managedHandoffEngine),
   );
-  const pool = new WorkerTaskPool<string, "sqlite" | "postgres" | undefined>({
+  const pool = new WorkerTaskPool<string, "sqlite" | undefined>({
     workerUrl: source.moduleUrl,
     maxWorkers: 1,
   });
   try {
-    if ((await pool.run(resolveOpenClawStateSqlitePath(env), {})) === "postgres") {
-      return "postgres";
-    }
+    await pool.run(resolveOpenClawStateSqlitePath(env), {});
   } finally {
     await pool.close();
   }
@@ -138,9 +136,6 @@ export async function executeInstalledHandoffSentinelOperation(
     throw new Error("Managed handoff sentinel config is invalid");
   }
   installDatabaseEngineSelection(await resolveDatabaseEngineSelection(snapshot.config, env));
-  if (getDatabaseEngineSelection()!.effectiveEngines.state !== "postgres") {
-    throw new Error("Managed handoff engine changed before reporting");
-  }
   const gateway = await readActiveGatewayLockIdentity({ env, requireInspection: true });
   assertCurrent();
   if (gateway) {

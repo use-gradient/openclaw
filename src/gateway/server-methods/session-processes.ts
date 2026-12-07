@@ -10,7 +10,6 @@ import {
   readBackgroundProcesses,
   stopBackgroundProcess,
 } from "../../agents/bash-process-observation.js";
-import type { WorkerProcessOperation } from "../../worker/worker-process-observation.js";
 import { authorizeOperatorScopesForMethod } from "../method-scopes.js";
 import {
   SessionMutationAuthorizationChangedError,
@@ -91,46 +90,18 @@ async function observeProcesses(options: GatewayRequestHandlerOptions, stop: boo
     );
     return;
   }
-  const operation: WorkerProcessOperation =
+  const operation: { action: "stop"; processId: string; instanceId: string } | { action: "list" } =
     "processId" in input
       ? { action: "stop", processId: input.processId, instanceId: input.instanceId }
       : { action: "list" };
-  const placement = await context.workerSessionPlacementService?.prepareRuntimeRefresh?.(sessionId);
   const assertCurrent = () => {
     select(projection, selected);
-    placement?.assertCurrent();
   };
   let releaseStopAuthorization: (() => void) | undefined;
   try {
     assertCurrent();
-    const owner = placement?.placement;
-    if (placement?.move || placement?.pendingResult) {
-      throw new Error("Session execution is moving; retry after the move completes.");
-    }
     let result: SessionsProcessesListResult | SessionsProcessesStopResult;
-    if (owner && owner.state !== "local" && owner.state !== "reclaimed") {
-      if (
-        owner.state !== "active" ||
-        owner.executionMode !== "worker-turn" ||
-        !context.workerEnvironmentService?.observeProcesses
-      ) {
-        throw new Error(
-          "This session's remote process owner is unavailable. Reconnect its worker and retry.",
-        );
-      }
-      result = await context.workerEnvironmentService.observeProcesses(
-        {
-          environmentId: owner.environmentId,
-          ownerEpoch: owner.activeOwnerEpoch,
-          sessionId,
-          placementGeneration: owner.generation,
-          operation,
-        },
-        assertCurrent,
-        options.signal,
-      );
-      assertCurrent();
-    } else {
+    {
       const canonicalKey = resolveSessionStoreKey({
         cfg: context.getRuntimeConfig(),
         sessionKey: selected.key,
@@ -186,7 +157,6 @@ async function observeProcesses(options: GatewayRequestHandlerOptions, stop: boo
     });
   } finally {
     releaseStopAuthorization?.();
-    placement?.release();
   }
 }
 

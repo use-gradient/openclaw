@@ -428,10 +428,6 @@ vi.mock("../commands/onboard-helpers.js", () => ({
   probeGatewayConfiguredModel: probeGatewayConfiguredModelMock,
 }));
 
-vi.mock("../tui/tui.js", () => ({ runTui: runTuiMock }));
-
-vi.mock("./tui-cli.js", () => ({ runTuiCliAction: runTuiCliActionMock }));
-
 vi.mock("./progress.js", () => ({ createCliProgress: createCliProgressMock }));
 
 vi.mock("../config/io.js", () => ({

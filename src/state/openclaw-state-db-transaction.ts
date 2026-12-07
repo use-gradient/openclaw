@@ -1,5 +1,4 @@
 import type { EngineConnection } from "../infra/sql-connection.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { runWithSqliteBusyTimeout } from "../infra/sqlite-busy-timeout.js";
 import { withSqlitePostCommitPublications } from "../infra/sqlite-post-commit.js";
 import {
@@ -45,7 +44,7 @@ export function runManagedStateTransaction<T>(
         }
       }
     });
-  return options.busyTimeoutMs === undefined || isPostgresSqlConnection(database)
+  return options.busyTimeoutMs === undefined
     ? transaction()
     : runWithSqliteBusyTimeout(database, options.busyTimeoutMs, transaction);
 }

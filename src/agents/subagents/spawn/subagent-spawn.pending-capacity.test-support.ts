@@ -46,7 +46,6 @@ export async function expectSharedPendingSpawnCapacity(params: {
         raw: { visible: true },
         task: "visible over-cap child",
         label: "",
-        runtime: "subagent",
         sandbox: "inherit",
         expectsCompletionMessage: true,
         options: {

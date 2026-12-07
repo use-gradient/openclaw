@@ -3,7 +3,6 @@ import type { BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { isMainThread } from "node:worker_threads";
 import { sameFileIdentity } from "@openclaw/fs-safe/advanced";
 import { isPathInside } from "@openclaw/fs-safe/path";
 import { walkDirectory } from "@openclaw/fs-safe/walk";
@@ -22,11 +21,9 @@ import { resolveDaemonRuntimePinStorePath } from "../daemon/runtime-pin-store.js
 import { resolvePluginMetadataSnapshot } from "../plugins/plugin-metadata-snapshot.js";
 import { normalizeAgentId } from "../routing/session-key.js";
 import { getOrCreateWeakOwnerMap } from "../shared/weak-owner-map.js";
-import { capturePostgresBackup, readBackupEngineImage } from "../snapshot/database-backup.js";
 import { listDefaultAgentDatabasePaths } from "../state/agent-database-path-discovery.js";
 import type { OpenClawRegisteredAgentDatabase } from "../state/openclaw-agent-db-contract.js";
 import { assertOpenClawAgentDatabaseOwner } from "../state/openclaw-agent-db-maintenance.js";
-import { inspectOpenClawRegisteredAgentDatabases } from "../state/openclaw-agent-db-registry-listing.js";
 import { readOpenClawAgentDatabaseRegistryRows } from "../state/openclaw-agent-db-registry.read.js";
 import { assertOpenClawStateDatabaseOwner } from "../state/openclaw-state-db-maintenance.js";
 import { tableExists } from "../state/openclaw-state-db-schema-helpers.js";
@@ -52,12 +49,9 @@ import { resolveClientCredentialStorePath } from "./client-credential-paths.js";
 import type { ClientCredentialDatabase } from "./client-credential-schema.js";
 import { resolveAgentPortRoots } from "./database-engine/agent-port.js";
 import { readEngineAnchor } from "./database-engine/open.js";
-import { listDatabaseEngineStores, selectDatabaseEngine } from "./database-engine/registry.js";
-import { sha256File } from "./directory-durability.js";
 import { hasErrnoCode, ignoreMissingPath as ignoreMissingSource } from "./errno.js";
 import { collectErrorGraphCandidates, formatErrorMessage } from "./errors.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "./kysely-sync.js";
-import { openNodeSqliteDatabase } from "./node-sqlite.js";
 import {
   isAppleDoubleMetadataFile,
   resolveSqliteDatabaseFilePaths,
@@ -244,13 +238,6 @@ export async function discoverBackupDatabasePaths(params: {
   env?: NodeJS.ProcessEnv;
   agentRegistry?: readonly OpenClawRegisteredAgentDatabase[];
 }): Promise<string[]> {
-  if (
-    isMainThread &&
-    selectDatabaseEngine({ id: "state", postgres: true }, params.config) === "postgres"
-  ) {
-    const { preparePostgresBackupDiscovery } = await import("./backup-database-discovery.js");
-    return (await preparePostgresBackupDiscovery(params)).paths;
-  }
   const discovered = await collectStateDatabasePaths(params);
   const paths = [...discovered.values()].flatMap((database) => database.spellings);
   paths.push(
@@ -260,11 +247,7 @@ export async function discoverBackupDatabasePaths(params: {
     )),
   );
   const plugins = resolvePluginMetadataSnapshot(params);
-  const capable = new Set<string>(
-    listDatabaseEngineStores()
-      .filter((store) => store.postgres)
-      .map((store) => store.id),
-  );
+  const capable = new Set<string>(["state", "agent", "workboard", "logbook", "team-reports"]);
   // Retained engine stores remain downgrade-sensitive when their plugin is disabled.
   const retained = plugins.plugins.flatMap((plugin) =>
     (plugin.backupResources ?? [])
@@ -504,62 +487,6 @@ export async function createBackupSqliteSnapshotPlan(params: {
         `SQLite database cannot be compacted safely for backup: ${archiveSourcePath}. ${formatErrorMessage(error)}. The source must pass full integrity checks, online SQLite backup, and offline compaction with its required SQLite capabilities; a direct file copy was refused because it can retain deleted data. For a plugin-owned database, restore the required SQLite capabilities or use the plugin's own backup procedure before retrying.`,
         { cause: error },
       );
-    }
-    const engine = readBackupEngineImage(sourcePath, sourceDatabasePath);
-    if (engine.engine === "postgres" && params.localCompanion) {
-      postgresAnchors.push({
-        sourcePath: archiveSourcePath,
-        storeId: engine.storeId,
-        namespace: engine.namespace,
-      });
-      if (canonicalSource?.role === "global") {
-        capturedAgents = (
-          await inspectOpenClawRegisteredAgentDatabases({
-            env: { ...process.env, OPENCLAW_STATE_DIR: params.resources.stateDir },
-            includeIncompatibleSchemaVersions: true,
-          })
-        ).map(({ agentId, path: registeredPath }) => ({
-          role: "agent" as const,
-          agentId,
-          sourcePath: registeredPath,
-        }));
-      }
-    } else if (engine.engine === "postgres") {
-      const directory = path.join(
-        `${sourcePath}.postgres`,
-        path.basename(`${archiveSourcePath}.postgres`),
-      );
-      await fs.mkdir(path.dirname(directory), { mode: 0o700 });
-      await capturePostgresBackup({ sourcePath: sourceDatabasePath, directory });
-      if (canonicalSource?.role === "global") {
-        using database = openNodeSqliteDatabase(path.join(directory, "database.sqlite"), {
-          readOnly: true,
-        });
-        captureAgentRegistry(database, canonicalSource.archiveSourcePath);
-      }
-      for (const name of ["anchor.sqlite", "database.sqlite", "manifest.json"]) {
-        snapshots.push({
-          sourcePath: path.join(directory, name),
-          archiveSourcePath: `${archiveSourcePath}.postgres/${name}`,
-          skippedSourcePaths: new Set(),
-        });
-      }
-      const anchorPath = `${sourcePath}.anchor`;
-      await fs.copyFile(
-        path.join(directory, "anchor.sqlite"),
-        anchorPath,
-        fs.constants.COPYFILE_EXCL,
-      );
-      snapshots.push({
-        sourcePath: anchorPath,
-        archiveSourcePath,
-        skippedSourcePaths: new Set(resolveSqliteDatabaseFilePaths(sourceDatabasePath)),
-      });
-      postgresSnapshots.push({
-        sourcePath: archiveSourcePath,
-        manifestSha256: (await sha256File(path.join(directory, "manifest.json"))).digest,
-      });
-      return;
     }
     snapshots.push({
       sourcePath,

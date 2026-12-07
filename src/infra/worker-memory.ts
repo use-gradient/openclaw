@@ -8,10 +8,7 @@ import {
   type GcSample,
 } from "./gc-observer.js";
 import { observeSqliteReaderCounters } from "./sqlite-reader-metrics.js";
-import {
-  getTrackedPostgresBridgeCounters,
-  observeTrackedPostgresBridgeCounters,
-} from "./worker-cpu.js";
+import "./worker-cpu.js";
 
 let diagnosticPort: MessagePort | undefined;
 let nextGcProfileAt = 0;
@@ -44,9 +41,6 @@ export function serveWorkerMemorySamples(
   diagnosticPort = port1;
   const stopReaderCounters = observeSqliteReaderCounters((sqliteReaderCounter) => {
     port1.postMessage({ sqliteReaderCounter });
-  });
-  const stopBridgeCounters = observeTrackedPostgresBridgeCounters(() => {
-    port1.postMessage({ postgresBridgeCounters: getTrackedPostgresBridgeCounters() });
   });
   const heapSizeLimitBytes = process.versions.bun ? undefined : getHeapStatistics().heap_size_limit;
   let gc: GcSample[] | undefined;
@@ -134,7 +128,6 @@ export function serveWorkerMemorySamples(
   );
   port1.once("close", () => {
     diagnosticPort = undefined;
-    stopBridgeCounters();
     stopReaderCounters();
     stopGc?.();
     gc = undefined;
@@ -143,10 +136,7 @@ export function serveWorkerMemorySamples(
   port1.unref();
   sample();
   // Shared counts update without messages; only descendant registration changes travel upstream.
-  parent.postMessage(
-    { status: "memory", port: port2, postgresBridgeCounters: getTrackedPostgresBridgeCounters() },
-    [port2],
-  );
+  parent.postMessage({ status: "memory", port: port2 }, [port2]);
   return {
     setTaskMetrics(enabled: boolean) {
       taskMetrics = enabled;
@@ -157,7 +147,6 @@ export function serveWorkerMemorySamples(
     },
     close(this: void) {
       diagnosticPort = undefined;
-      stopBridgeCounters();
       stopReaderCounters();
       stopGc?.();
       stopGc = undefined;

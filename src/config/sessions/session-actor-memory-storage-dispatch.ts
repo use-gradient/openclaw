@@ -215,7 +215,6 @@ export function mutateSessionActorMemoryStorage(
     case "session.report.abortedPartial":
     case "session.report.append":
     case "session.correction.commit":
-    case "session.workerTranscript.commit":
     case "session.transcript.manualCompact":
       return executeSessionActorMemoryReportCommand(context, command);
     case "session.usage.write":

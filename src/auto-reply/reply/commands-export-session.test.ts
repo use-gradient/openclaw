@@ -32,11 +32,6 @@ const hoisted = await vi.hoisted(async () => {
 const generatedVendorAssets = generateExportHtmlVendorAssets();
 const tempDirs = useAutoCleanupTempDirTracker(afterEach);
 
-// mock-isolation: Export fixtures supply ACP metadata without opening a real session database.
-vi.mock("../../acp/runtime/session-meta-readonly.js", () => ({
-  readAcpSessionMetaForEntryAsync: hoisted.readAcpSessionMetaForEntryAsyncMock,
-}));
-
 vi.mock("../../config/sessions/paths.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../config/sessions/paths.js")>()),
   resolveDefaultSessionStorePath: hoisted.resolveDefaultSessionStorePathMock,

@@ -7,15 +7,8 @@ import { hasErrnoCode } from "../infra/errno.js";
 import { executeSqliteQueryTakeFirstSync, getNodeSqliteKysely } from "../infra/kysely-sync.js";
 import { openNodeSqliteDatabase, resolveImmutableSqliteFileUri } from "../infra/node-sqlite.js";
 import { runSqliteReadOperationSync } from "../infra/sqlite-schema-facts.js";
-import { readSqliteUserVersion } from "../infra/sqlite-user-version.js";
 import { assertDatabaseArtifact, captureDatabaseArtifact } from "../snapshot/database-backup.js";
-import { OPENCLAW_STATE_SCHEMA_VERSION } from "../state/openclaw-schema-versions.js";
 import type { DB } from "../state/openclaw-state-db.generated.js";
-import { requireRepositoryWorkspaceDiskAuthority } from "../state/session-repository-workspaces.authority.js";
-import {
-  readRetainedRecoveryRecords,
-  readRetainedRecoverySource,
-} from "./database-restore-session-dependencies.retained.js";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/u);
 const text = z.string().min(1).max(4096);
@@ -162,41 +155,9 @@ export async function readSessionDependencyInput(directory: string, sha256: stri
   if ((rows.workspace.checkpoint_ref === null) !== (rows.workspace.manifest_hash === null)) {
     throw new Error("Selected workspace has an incomplete checkpoint");
   }
-  let retained;
   if (request.retained) {
-    if (!rows.workspace.disk_authority_json) {
-      throw new Error("Retained recovery requires the original disk authority");
-    }
-    const authority = requireRepositoryWorkspaceDiskAuthority(
-      JSON.parse(rows.workspace.disk_authority_json),
-    );
-    const selection = {
-      workspaceId: request.workspaceId,
-      sessionId: request.sessionId,
-      environmentId: authority.environmentId,
-    };
-    if (readSqliteUserVersion(db) !== OPENCLAW_STATE_SCHEMA_VERSION) {
-      throw new Error("Retained recovery requires a current-schema source image");
-    }
-    const original = runSqliteReadOperationSync(db, () =>
-      readRetainedRecoverySource(db, selection),
-    );
-    const expectedPath = path.join(root, "expected.sqlite");
-    const expectedArtifact = await captureClosedDependencyImage(
-      expectedPath,
-      request.retained.expectedSha256,
-    );
-    using expectedDb = openNodeSqliteDatabase(resolveImmutableSqliteFileUri(expectedPath), {
-      readOnly: true,
-    });
-    if (readSqliteUserVersion(expectedDb) !== OPENCLAW_STATE_SCHEMA_VERSION) {
-      throw new Error("Retained recovery requires a current-schema expected image");
-    }
-    const expected = runSqliteReadOperationSync(expectedDb, () =>
-      readRetainedRecoveryRecords(expectedDb, selection),
-    );
-    await assertDatabaseArtifact(expectedArtifact);
-    retained = { source: original, expected };
+    // Retained worker owners need a cloud worker environment; this Gateway hosts none.
+    throw new Error("Retained recovery requires a cloud worker environment");
   } else if (
     rows.workspace.disk_authority_json !== null ||
     rows.workspace.checkpoint_ref === null
@@ -204,5 +165,5 @@ export async function readSessionDependencyInput(directory: string, sha256: stri
     throw new Error("Retained repository recovery requires its sealed expected owner image");
   }
   await assertDatabaseArtifact(source);
-  return { root, request, rows, sourceSha256: source.sha256, retained };
+  return { root, request, rows, sourceSha256: source.sha256 };
 }

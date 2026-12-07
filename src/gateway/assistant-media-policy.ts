@@ -3,7 +3,6 @@ import {
   asDateTimestampMs,
   resolveTimestampMsToIsoString,
 } from "@openclaw/normalization-core/number-coercion";
-import { isCloudWorkerPlacementState } from "../../packages/gateway-protocol/src/schema/session-placement-state.js";
 import { GATEWAY_OWNER_PROFILE_ID } from "../../packages/gateway-protocol/src/schema/users.js";
 import { resolveSandboxPathMapping } from "../agents/path-policy.js";
 import { resolveSandboxConfigForAgent } from "../agents/sandbox/config.js";
@@ -31,9 +30,7 @@ import { resolveRequestedSessionAgentId } from "./session-request-agent.js";
 import { prepareSessionSharingRead } from "./session-sharing-target-read.js";
 import { createProfileSessionEntryFilter } from "./session-sharing.js";
 import type { GatewaySessionEntryRead } from "./session-utils.js";
-import { resolveSessionWorkerPlacementContext } from "./session-worker-placement-context.js";
 import { resolveSessionWorkspaceRoots } from "./session-workspace-roots.js";
-import { readSessionWorkerPlacementAsync } from "./worker-environments/session-placement-lifecycle.js";
 
 type AssistantMediaSession = {
   sessionKey: string;
@@ -54,14 +51,6 @@ export function assertAssistantMediaPolicyCurrent(
     policy.readSession,
     policy.assertCurrent,
   );
-  if (current?.session) {
-    const placement = policy.placementRead
-      ? policy.placementRead.current()
-      : resolveSessionWorkerPlacementContext()
-          .workerSessionPlacementService?.getMany([current.session.sessionId])
-          .get(current.session.sessionId);
-    current.remote ||= isCloudWorkerPlacementState(placement?.state);
-  }
   if (
     !current ||
     current.session?.sessionKey !== policy.session?.sessionKey ||
@@ -399,36 +388,12 @@ export async function resolveAssistantMediaPolicy(params: AssistantMediaPolicyPa
   if (!policy) {
     return undefined;
   }
-  let releasePlacement: (() => void) | undefined;
-  try {
-    const context = policy.session ? resolveSessionWorkerPlacementContext() : undefined;
-    const placementRead =
-      policy.session && context?.workerSessionPlacementService?.prepareSessionPlacement
-        ? await context.workerSessionPlacementService.prepareSessionPlacement(
-            policy.session.sessionId,
-          )
-        : undefined;
-    releasePlacement = () => placementRead?.release();
-    if (policy.session && context) {
-      const placement = placementRead
-        ? placementRead.current()
-        : await readSessionWorkerPlacementAsync({ context, sessionId: policy.session.sessionId });
-      // Cloud placement owns its filesystem independently of the session exec-node setting.
-      policy.remote ||= isCloudWorkerPlacementState(placement?.state);
-    }
-    return {
-      ...policy,
-      placementRead,
-      release() {
-        placementRead?.release();
-        policy.releaseSession?.();
-      },
-    };
-  } catch (error) {
-    releasePlacement?.();
-    policy.releaseSession?.();
-    throw error;
-  }
+  return {
+    ...policy,
+    release() {
+      policy.releaseSession?.();
+    },
+  };
 }
 
 const CONTROL_UI_ASSISTANT_MEDIA_TICKET_SCOPE = "assistant-media";

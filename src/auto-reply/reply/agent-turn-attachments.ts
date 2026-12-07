@@ -1,5 +1,4 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
-import type { AcpTurnAttachment as AgentTurnAttachment } from "../../acp/control-plane/manager.types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { logVerbose } from "../../globals.js";
 import type { MediaAttachment } from "../../media-understanding/types.js";
@@ -12,8 +11,10 @@ import {
 import { hasInboundMedia } from "./inbound-media.js";
 
 export const loadAgentTurnMediaRuntime = createLazyPromise(
-  () => import("./dispatch-acp-media.runtime.js"),
+  () => import("./agent-turn-media.runtime.js"),
 );
+export type AgentTurnAttachment = { mediaType: string; data: string };
+
 const AGENT_TURN_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 const AGENT_TURN_ATTACHMENT_TIMEOUT_MS = 1_000;
 

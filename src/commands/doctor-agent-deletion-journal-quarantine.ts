@@ -2,11 +2,9 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { resolveStateDir } from "../config/paths.js";
-import { requireNativeDatabaseFile } from "../infra/database-engine/physical-facts.js";
 import { formatErrorMessage } from "../infra/errors.js";
 import { writeTextAtomic } from "../infra/json-files.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "../infra/kysely-sync.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { isSqliteCorruptionError } from "../infra/sqlite-error-diagnostics.js";
 import { SQLITE_SIDECAR_SUFFIXES } from "../infra/sqlite-files.js";
 import { resolveSqliteInspectionSignal } from "../infra/sqlite-readonly-worker-context.js";
@@ -44,17 +42,11 @@ type JournalDatabase = Pick<OpenClawStateDatabase, "db" | "path">;
 function readRecoverySource(database: JournalDatabase) {
   // Recovery must inspect the damaged catalog instead of the runtime's admitted shape.
   const db = database.db;
-  const postgres = isPostgresSqlConnection(db);
-  if (!postgres) {
-    invalidateSqliteSchemaFacts(db);
-  }
+  invalidateSqliteSchemaFacts(db);
   const held = tableExists(database.db, "migration_sources")
     ? readAgentDeletionRecoveryHolds(database)
     : [];
   if (!tableExists(database.db, "agent_deletion_journal")) {
-    if (postgres) {
-      requireNativeDatabaseFile("postgres", "repair");
-    }
     return { missing: true, rows: [], invalid: [], held };
   }
   const rows = executeSqliteQuerySync(
@@ -79,9 +71,6 @@ function readRecoverySource(database: JournalDatabase) {
       return true;
     }
   });
-  if (postgres && invalid.length > 0) {
-    requireNativeDatabaseFile("postgres", "repair");
-  }
   return { missing: false, rows, invalid, held };
 }
 

@@ -27,11 +27,7 @@ import { logVerbose } from "../../globals.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import type { ExecRequestIdentity } from "../../infra/exec-request-context.js";
 import { getPluginRuntimeGatewayRequestScope } from "../../plugins/runtime/gateway-request-scope.js";
-import {
-  isAcpSessionKey,
-  isSubagentSessionKey,
-  normalizeAgentId,
-} from "../../routing/session-key.js";
+import { isSubagentSessionKey, normalizeAgentId } from "../../routing/session-key.js";
 import type { ReplyOperation } from "../../sessions/session-controller.contracts.js";
 import { captureSessionTarget } from "../../sessions/session-controller.lifecycle.js";
 import { captureSessionControllerSourceStopAcknowledgment } from "../../sessions/session-controller.mailbox-source.js";
@@ -53,8 +49,6 @@ import { setAbortMemory } from "./abort-primitives.js";
 import { completeAbortRetirements } from "./abort-retirements.js";
 import type { PreparedFastAbortRequest } from "./abort.js";
 import type { FastAbortRequestParams, FastAbortResult } from "./abort.types.js";
-import { resolveEffectiveResetTargetSessionKey } from "./acp-reset-target.js";
-import { resolveSessionConversationBindingContext } from "./session-conversation-binding.js";
 
 type ChannelStopTarget = SessionControllerInput | ReplyOperation;
 /** Agent/session pair this Stop announces through the explicit run-stopped notification. */
@@ -69,14 +63,6 @@ export type ChannelStopCapture = {
   commands: readonly ReturnType<typeof captureExecRequestCancellation>[];
   requestRunIds: ReadonlySet<string>;
 };
-
-/** Attach one selected conversation's session identity without re-capturing its resources. */
-function withChannelStopSession(
-  capture: ChannelStopCapture,
-  session: ChannelStopSession,
-): ChannelStopCapture {
-  return { ...capture, stoppedSessions: [...capture.stoppedSessions, session] };
-}
 
 function matchesStopCandidate(
   candidate: Pick<
@@ -464,18 +450,6 @@ export async function executeFastAbortRequest(
     };
     // Capture process owners before metadata or channel routing can yield.
     const mainCapture = captureTarget(resolvedTargetKey);
-    const sourceCapture =
-      commandSessionKey && commandSessionKey !== resolvedTargetKey
-        ? captureTarget(commandSessionKey)
-        : undefined;
-    const boundCandidates = captureSessionControllerStopCandidates({ resolveGatewayContext }).map(
-      (candidate) => ({
-        aliases: candidate.aliases,
-        agentId: candidate.agentId,
-        storeScope: candidate.storeScope,
-        channel: captureChannelStopResources(candidate.capture),
-      }),
-    );
     const targetRead = resolveSessionAbortTarget({
       agentId,
       sessionKey: targetKey,
@@ -537,54 +511,7 @@ export async function executeFastAbortRequest(
             if (!authorized) {
               return false;
             }
-            const bindingContext = commandSessionKey
-              ? resolveSessionConversationBindingContext(cfg, ctx)
-              : undefined;
-            const conversationBoundAcpTargetKey =
-              commandSessionKey && bindingContext
-                ? await resolveEffectiveResetTargetSessionKey({
-                    cfg,
-                    ...bindingContext,
-                    activeSessionKey: commandSessionKey,
-                    skipConfiguredFallbackWhenActiveSessionNonAcp: false,
-                    fallbackToActiveAcpWhenUnbound: false,
-                  })
-                : undefined;
-            const captures = [mainCapture];
-            const boundKey = !isAcpSessionKey(resolvedTargetKey)
-              ? conversationBoundAcpTargetKey
-              : undefined;
-            if (boundKey && boundKey !== resolvedTargetKey) {
-              const boundAgentId = resolveSessionAgentId({ config: cfg, sessionKey: boundKey });
-              const boundStorePath = resolveSessionStorePathCore(cfg.session?.store, {
-                agentId: boundAgentId,
-              });
-              captures.push(
-                ...boundCandidates
-                  .filter((candidate) =>
-                    matchesStopCandidate(candidate, {
-                      key: boundKey,
-                      storePath: boundStorePath,
-                      agentId: boundAgentId,
-                    }),
-                  )
-                  .map((candidate) =>
-                    withChannelStopSession(candidate.channel, {
-                      agentId: candidate.agentId ?? boundAgentId,
-                      sessionKey: boundKey,
-                    }),
-                  ),
-              );
-            }
-            if (
-              sourceCapture &&
-              conversationBoundAcpTargetKey &&
-              (conversationBoundAcpTargetKey === resolvedTargetKey ||
-                conversationBoundAcpTargetKey === boundKey)
-            ) {
-              captures.push(sourceCapture);
-            }
-            selectedCapture = combineChannelStopCaptures(captures);
+            selectedCapture = combineChannelStopCaptures([mainCapture]);
             const current = params.isCommandTargetCurrent?.();
             if (
               (typeof current === "boolean" || current === undefined ? current : await current) ===

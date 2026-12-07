@@ -146,16 +146,9 @@ type GuardedFetchPresetOptions = Omit<
 >;
 
 const DEFAULT_MAX_REDIRECTS = 3;
-const OPENCLAW_DEBUG_PROXY_ENABLED = "OPENCLAW_DEBUG_PROXY_ENABLED";
 
 function getRedirectVisitKey(url: string, init: RequestInit | undefined): string {
   return `${init?.method?.toUpperCase() ?? "GET"} ${url}`;
-}
-
-function isTruthyEnvValue(value: string | undefined): boolean {
-  // This flag relaxes an outbound-network security boundary. Keep exact lowercase
-  // tokens so whitespace or case variation cannot accidentally widen access.
-  return value === "1" || value === "true" || value === "yes" || value === "on";
 }
 
 export function withStrictGuardedFetchMode(params: GuardedFetchPresetOptions): GuardedFetchOptions {
@@ -296,18 +289,6 @@ function isAmbientGlobalFetch(params: {
   );
 }
 
-async function prepareGuardedFetchCapture(params: GuardedFetchOptions, fetchImpl: FetchLike) {
-  if (params.capture === false || !isTruthyEnvValue(process.env[OPENCLAW_DEBUG_PROXY_ENABLED])) {
-    return { fetchImpl };
-  }
-  const { prepareHttpCaptureForTransport, resolveDebugProxyFetchTransport } =
-    await import("../../proxy-capture/runtime.js");
-  return {
-    fetchImpl: resolveDebugProxyFetchTransport(fetchImpl),
-    capture: prepareHttpCaptureForTransport(),
-  };
-}
-
 function retainSafeHeadersForCrossOriginRedirect(init?: RequestInit): RequestInit | undefined {
   if (!init?.headers) {
     return init;
@@ -418,11 +399,6 @@ async function fetchWithSsrFGuardInternal(
     (params.fetchImpl !== undefined &&
       !isAmbientGlobalFetch({ fetchImpl: params.fetchImpl, globalFetch })) ||
     isUsingMockedFetch;
-  // Admission precedes DNS and transport awaits. Capture must not resolve a new
-  // session after a delayed request outlives its original capture generation.
-  // Bypass only our exact global wrapper so its owner cannot also record.
-  const captureAdmission = await prepareGuardedFetchCapture(params, defaultFetch);
-
   const maxRedirects =
     typeof params.maxRedirects === "number" && Number.isFinite(params.maxRedirects)
       ? Math.max(0, Math.floor(params.maxRedirects))
@@ -649,7 +625,6 @@ async function fetchWithSsrFGuardInternal(
           ? AbortSignal.any([signal, requestController.signal])
           : requestController.signal,
       };
-      let captureBody = currentInit?.body ?? null;
       if (init.body instanceof Blob) {
         // Node 24.16–24.19 Blob streams pin the request's async context. Fresh per-hop
         // bytes also avoid Fetch's unused body tee while preserving immutable replay.
@@ -666,7 +641,6 @@ async function fetchWithSsrFGuardInternal(
         // nosemgrep: security.opengrep.ghsa-p536-vvpp-9mc8.openclaw.web-fetch-or-media-unbounded-response-read
         const bytes = new Uint8Array(await body.arrayBuffer());
         init.body = bytes;
-        captureBody = captureAdmission.capture ? Buffer.from(bytes) : captureBody;
       }
 
       // Explicit caller stubs and test-installed fetch mocks should win.
@@ -674,46 +648,18 @@ async function fetchWithSsrFGuardInternal(
       // because the default global fetch path will not honor per-request
       // dispatchers.
       const shouldUseRuntimeFetch = Boolean(dispatcher) && !supportsDispatcherInit;
-      const captureParams = {
-        url: parsedUrl.toString(),
-        method: currentInit?.method ?? "GET",
-        signal: process.versions.bun ? (init.signal ?? undefined) : undefined,
-        requestHeaders: currentInit?.headers as Headers | Record<string, string> | undefined,
-        requestBody: captureBody,
-        transport: "http" as const,
-        flowId: params.capture === false ? undefined : params.capture?.flowId,
-        meta: {
-          captureOrigin: "guarded-fetch",
-          ...(params.auditContext ? { auditContext: params.auditContext } : {}),
-          ...(params.capture === false ? {} : params.capture?.meta),
-          ...(params.capture && params.capture.sensitiveRequestHeaderNames
-            ? { sensitiveRequestHeaderNames: params.capture.sensitiveRequestHeaderNames }
-            : {}),
-        },
-      };
-      // Only transport rejection belongs here, not policy or capture failures.
-      let initiated = false;
-      try {
-        response = await effect.initiate(() => {
-          const beforeRequestResult: unknown = params.beforeRequest?.();
-          if (isPromiseLike(beforeRequestResult)) {
-            void Promise.resolve(beforeRequestResult).catch(() => undefined);
-            throw new TypeError("beforeRequest must be synchronous.");
-          }
-          assertCurrent?.();
-          initiated = true;
-          return shouldUseRuntimeFetch
-            ? fetchWithRuntimeDispatcher(parsedUrl.toString(), init)
-            : captureAdmission.fetchImpl(parsedUrl.toString(), init);
-        });
-      } catch (error) {
-        if (initiated) {
-          void captureAdmission.capture?.({ ...captureParams, error });
+      response = await effect.initiate(() => {
+        const beforeRequestResult: unknown = params.beforeRequest?.();
+        if (isPromiseLike(beforeRequestResult)) {
+          void Promise.resolve(beforeRequestResult).catch(() => undefined);
+          throw new TypeError("beforeRequest must be synchronous.");
         }
-        throw error;
-      }
+        assertCurrent?.();
+        return shouldUseRuntimeFetch
+          ? fetchWithRuntimeDispatcher(parsedUrl.toString(), init)
+          : defaultFetch(parsedUrl.toString(), init);
+      });
       params.onResponse?.(response.status);
-      void captureAdmission.capture?.({ ...captureParams, response });
 
       if (isRedirectStatus(response.status)) {
         redirectCount += 1;

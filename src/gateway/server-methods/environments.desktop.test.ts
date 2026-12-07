@@ -64,8 +64,6 @@ it("releases only the requesting connection's unclaimed observation once", async
 it.each([
   ["host", { ...hostRequest, control: true }, true],
   ["node", { source: { kind: "node", nodeId: "node-1" }, credentials: nodeCredentials }, false],
-  ["environment", { source: { kind: "environment", environmentId: "worker:one" } }, false],
-  ["worker alias", { environmentId: "worker:one", control: true }, true],
 ] as const)("binds %s observers to live requester authority", async (source, params, control) => {
   const controller = new AbortController();
   const client = createRequesterClient(controller.signal);

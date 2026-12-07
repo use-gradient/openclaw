@@ -12,7 +12,6 @@ import { throwSettledAggregate } from "../infra/error-graph-internal.js";
 import { cleanupSnapshotOperations } from "../infra/sqlite-readonly-location-cleanup.js";
 import { hasMemoryRuntime } from "../plugins/memory-state.js";
 import { markPluginRegistryRetired } from "../plugins/registry-lifecycle.js";
-import { finalizeActiveDebugProxyCaptures } from "../proxy-capture/runtime-cleanup.js";
 import { closeOpenClawAgentDatabasesAsync } from "../state/openclaw-agent-db-lifecycle.js";
 import { hasOpenClawAgentDatabaseAsyncResources } from "../state/openclaw-agent-db-resources.js";
 import type { CliHarnessCleanup } from "./runtime-cleanup-scope.js";
@@ -76,7 +75,6 @@ export async function finalizeCliResources(cleanup?: CliHarnessCleanup): Promise
         await closeActiveMemorySearchManagersCore();
       }
     },
-    "proxy-capture": finalizeActiveDebugProxyCaptures,
   };
   for (const [name, finalize] of Object.entries(finalizers)) {
     await runCliDisposer(name, finalize, runCleanup);

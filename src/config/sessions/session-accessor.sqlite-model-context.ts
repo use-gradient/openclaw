@@ -3,7 +3,6 @@ import type { AgentMessage, SessionTreeEntry } from "@openclaw/agent-core";
 import { sql } from "kysely";
 import {
   iterateSessionContextEntries,
-  iterateSessionContextMessages,
   projectSessionContextMessage,
 } from "../../../packages/agent-core/src/harness/session/session.js";
 import {
@@ -436,7 +435,7 @@ function withTranscriptContextSnapshot<T>(
             readRows,
             // Historical/fenced, full-fidelity and PostgreSQL reads keep canonical navigation.
             readCompacted:
-              limits && !through && !fence && !isMainThread && !isPostgresSqlConnection(database.db)
+              limits && !through && !fence && !isMainThread
                 ? () => readCompactedModelContextNavigation(database, resolved, readRows)
                 : undefined,
           });
@@ -552,10 +551,6 @@ function withTranscriptContextSnapshot<T>(
             readEntry,
             *readMessages() {
               // PostgreSQL's synchronous adapter buffers a whole result, unlike SQLite's cursor.
-              if (isPostgresSqlConnection(database.db)) {
-                yield* iterateSessionContextMessages(entries, readEntry);
-                return;
-              }
               const selections = iterateSessionContextEntries(entries);
               let next = selections.next();
               while (!next.done) {

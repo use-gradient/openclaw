@@ -1,4 +1,4 @@
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import { createSqliteSchemaEnsurer } from "../infra/sqlite-schema-ensure.js";
 import { extractSqliteTableSchema } from "../infra/sqlite-schema-sql.js";
 import { OPENCLAW_AGENT_SCHEMA_SQL } from "./openclaw-agent-schema.js";
@@ -23,7 +23,5 @@ const ensureNativeSessionTranscriptArchiveSchema = createSqliteSchemaEnsurer(
 
 /** Lazily installs SQLite archives; PostgreSQL admits them with the agent schema. */
 export function ensureSessionTranscriptArchiveSchema(database: EngineConnection): void {
-  if (!isPostgresSqlConnection(database)) {
-    ensureNativeSessionTranscriptArchiveSchema(database);
-  }
+  ensureNativeSessionTranscriptArchiveSchema(database);
 }

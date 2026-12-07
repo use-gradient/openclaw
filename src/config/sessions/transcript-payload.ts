@@ -5,7 +5,6 @@ import {
   jsonRemovePaths,
   jsonValid,
 } from "../../infra/database-engine/json-values.js";
-import { getPostgresPhysicalFacts } from "../../infra/database-engine/physical-facts.js";
 import {
   executeSqliteQuerySync,
   getNodeSqliteKysely,
@@ -105,8 +104,7 @@ export function createTranscriptEventInserter(database: EngineConnection, sessio
   const prepare = (row: TranscriptEventInsertRow): PreparedTranscriptPayload => {
     const prepared = row.preparedPayload;
     return prepared?.eventJson === row.eventJson &&
-      prepared.storageEncoding === readTranscriptStorageEncoding(database) &&
-      (!isPostgresSqlConnection(database) || prepared.payload.event_zstd === null)
+      prepared.storageEncoding === readTranscriptStorageEncoding(database)
       ? prepared
       : prepareTranscriptPayloadForReuse(database, row.eventJson, row.parsedEvent);
   };
@@ -367,9 +365,6 @@ export function createTranscriptPayloadUpdater(database: EngineConnection, sessi
 }
 
 export function readTranscriptStorageEncoding(database: EngineConnection): string {
-  if (isPostgresSqlConnection(database)) {
-    return "UTF-8";
-  }
   const facts = getAdmittedSqliteSchemaFacts(database);
   if (!facts) {
     throw new Error("Transcript payload preparation requires admitted SQLite schema facts");
@@ -424,9 +419,6 @@ export function prepareTranscriptPayload(
   const utf8 = storageEncoding === "UTF-8";
   const identity = identityPayload(eventJson, utf8 ? rawBytes : null);
   // PostgreSQL rows never carry event_zstd; TOAST owns their physical compression.
-  if (isPostgresSqlConnection(database)) {
-    return identity;
-  }
   // Giant identity values stay available to native SQL without a second full buffer or projection.
   // SQLite and JS can disagree on escaped surrogates and embedded NUL; retain the native path.
   if (
@@ -541,9 +533,6 @@ export function transcriptPredicateSql<K extends keyof TranscriptPredicateFields
     /* kysely-allow-raw: closed payload aliases and predicate keys name persisted owner facts. */
     sql.ref<TranscriptPredicateFields[K]>(`${alias}.${field}`);
   // PostgreSQL starts with materialized predicates, including SQLite port imports.
-  if (isPostgresSqlConnection(database)) {
-    return stored;
-  }
   const type =
     /* kysely-allow-raw: the closed payload alias selects the classification marker. */
     sql.ref(`${alias}.navigation_type`);
@@ -716,14 +705,6 @@ export function transcriptEventUtf8BytesSql(
 
 /** Repair and projection rebuilds can run under an admitted predecessor before migration. */
 export function isHistoricalTranscriptActiveFactsSchema(database: EngineConnection): boolean {
-  if (isPostgresSqlConnection(database)) {
-    const schema = getPostgresPhysicalFacts(database);
-    return (
-      schema !== undefined &&
-      schema.version < AGENT_ACTIVE_EVENT_FACTS_SCHEMA_VERSION &&
-      !schema.catalog.some((fact) => fact.table === "session_transcript_active_event_facts")
-    );
-  }
   const schema = getAdmittedSqliteSchemaFacts(database);
   return (
     schema !== undefined &&

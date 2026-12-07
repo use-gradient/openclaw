@@ -11,13 +11,13 @@ import {
   replaceSessionEntry,
 } from "../../config/sessions/session-accessor.js";
 import { prepareGitHubPublicationSession } from "../../gateway/github-publication-availability.js";
-import { localWorkspaceProjectionPath } from "../../gateway/worker-environments/local-workspace-checkout.js";
+import { localWorkspaceProjectionPath } from "../../gateway/workspace/local-workspace-checkout.js";
 import {
   resolveLocalWorkspaceOwner,
   withLocalWorkspaceProjection,
-} from "../../gateway/worker-environments/local-workspace-projection.js";
-import { withLocalWorkspaceStore } from "../../gateway/worker-environments/local-workspace-store.js";
-import { localWorkspaceProjectionFixture } from "../../gateway/worker-environments/local-workspace-store.test-support.js";
+} from "../../gateway/workspace/local-workspace-projection.js";
+import { withLocalWorkspaceStore } from "../../gateway/workspace/local-workspace-store.js";
+import { localWorkspaceProjectionFixture } from "../../gateway/workspace/local-workspace-store.test-support.js";
 import * as nativeSqlite from "../../infra/node-sqlite.js";
 import type { SqliteWorkerAdmissionRequest } from "../../infra/sqlite-worker-operation-admission.js";
 import * as workerStore from "../../infra/sqlite-worker-store.js";

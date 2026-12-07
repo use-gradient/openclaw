@@ -100,12 +100,10 @@ export async function withCompactionSourceRows<T>(
           return decodeEntry(readRow(seq));
         };
         function* readEntries(sequences: Iterable<number>): Iterable<SessionEntry> {
-          if (!isPostgresSqlConnection(database.db)) {
-            for (const seq of sequences) {
-              yield readEntry(seq);
-            }
-            return;
+          for (const seq of sequences) {
+            yield readEntry(seq);
           }
+          return;
           for (const chunk of chunkItems(Array.from(sequences), COMPACTION_PAYLOAD_BATCH_ROWS)) {
             control.throwIfCancelled();
             // The PostgreSQL bridge buffers each result. Bound it before loading

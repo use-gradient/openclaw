@@ -40,8 +40,6 @@ import {
   directSessionReq,
   seedSessionTranscript,
 } from "./test/server-sessions.test-helpers.js";
-import { createWorkerSessionPlacementStore } from "./worker-environments/placement-store.js";
-import { seedAttachedPlacementEnvironment } from "./worker-environments/placement-test-fixtures.js";
 
 const { createSessionStoreDir } = setupSessionCreateHandlerTestHarness();
 
@@ -526,93 +524,6 @@ test("sessions.create rejects a replaced required spawn parent before child crea
   } finally {
     replaceParent.resolve();
     await Promise.allSettled([replacing, creating]);
-  }
-});
-
-test("sessions.create commits no child after its worker turn closes", async () => {
-  const { storePath } = await createSessionStoreDir();
-  const sessionKey = "agent:main:dashboard:worker-turn-race";
-  const database = openOpenClawStateDatabase();
-  const placements = createWorkerSessionPlacementStore({ database });
-  let placement = await placements.startDispatch({
-    agentId: "main",
-    sessionId: "worker-source-session",
-    sessionKey: "agent:main:dashboard:worker-source",
-  });
-  seedAttachedPlacementEnvironment(database, {
-    environmentId: "worker-environment",
-    sessionId: placement.sessionId,
-    ownerEpoch: 7,
-  });
-  for (const [from, to, patch] of [
-    ["requested", "provisioning", { environmentId: "worker-environment" }],
-    ["provisioning", "syncing", { workerBundleHash: "a".repeat(64) }],
-    [
-      "syncing",
-      "starting",
-      { remoteWorkspaceDir: "/workspace/source", workspaceBaseManifestRef: "manifest-source" },
-    ],
-    ["starting", "active", { activeOwnerEpoch: 7 }],
-  ] as const) {
-    placement = await placements.transition({
-      sessionId: placement.sessionId,
-      from,
-      to,
-      expectedGeneration: placement.generation,
-      patch,
-    });
-  }
-  const turnClaim = await placements.claimTurn({
-    agentId: placement.agentId,
-    sessionId: placement.sessionId,
-    sessionKey: placement.sessionKey,
-    claimId: "worker-claim",
-    runId: "worker-run",
-    owner: { kind: "worker", environmentId: "worker-environment", ownerEpoch: 7 },
-  });
-  const context = {};
-  const listed = await directSessionReq("sessions.list", {}, { context });
-  expect(listed.ok, JSON.stringify(listed.error)).toBe(true);
-  const readStarted = createDeferredCore();
-  const readEntry = sessionStoreWorker.loadGatewaySessionEntryReadOnlyInWorker;
-  const lookup = vi
-    .spyOn(sessionStoreWorker, "loadGatewaySessionEntryReadOnlyInWorker")
-    .mockImplementation((input) => {
-      const reading = readEntry(input);
-      readStarted.resolve();
-      return reading;
-    });
-  const { releaseWriter, heldWriter } = await holdSessionWriter(storePath);
-  const creating = directSessionReq(
-    "sessions.create",
-    { agentId: "main", key: sessionKey },
-    {
-      context,
-      sessionMutationAuthorization: {
-        assertCurrent: () => {
-          if (!placements.validateTurnClaim(turnClaim)) {
-            throw new Error("worker turn authority changed");
-          }
-        },
-        assertTargetCurrent: vi.fn(),
-      },
-    },
-  );
-
-  const rejected = expect(creating).rejects.toThrow("worker turn authority changed");
-
-  try {
-    await awaitGateBeforeSettlement(readStarted.promise, creating, "Session read was not queued");
-    await placements.releaseTurn(turnClaim);
-    releaseWriter.resolve();
-    await heldWriter;
-
-    await rejected;
-    expect(loadSessionEntry({ agentId: "main", sessionKey, storePath })).toBeUndefined();
-  } finally {
-    releaseWriter.resolve();
-    await Promise.allSettled([heldWriter, creating]);
-    lookup.mockRestore();
   }
 });
 

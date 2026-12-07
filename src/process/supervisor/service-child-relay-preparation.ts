@@ -2,7 +2,6 @@ import type { ChildProcess } from "node:child_process";
 import type { Writable } from "node:stream";
 import { prepareChildRuntimeFailure } from "../../infra/child-runtime-viability.js";
 import { resolveRuntimeProcessEntrypointUrl } from "../../infra/runtime-process-url.js";
-import type { NodeWorkerCleanupBinding } from "../../node-host/node-worker-launch-receipt.js";
 import { ServiceChildLaunchNotInitiatedError } from "../spawn-broker/relay-integration.js";
 import type { SpawnInitiation } from "../spawn-initiation.js";
 import { prepareSecretInputStdio, type SpawnStdioEntry } from "../spawn-secret-input.js";
@@ -13,6 +12,7 @@ import {
   getInheritedProcessLineageFds,
 } from "./inherited-process-lineage.js";
 import { assertProcessGroupControl } from "./service-child-group-ownership.js";
+import type { NodeWorkerCleanupBinding } from "./service-child-protocol.js";
 import {
   supportsNodeWorkerProcessOwner,
   sendServiceChildMessage,

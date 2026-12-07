@@ -143,8 +143,6 @@ function startConnectionFixture(
     cancel: vi.fn(),
     cancelAll: vi.fn<() => Promise<void>>(async () => undefined),
     setLocalMcpAllowed: vi.fn(),
-    tryPauseForUpdate: vi.fn(async () => true),
-    resumeAfterUpdate: vi.fn(),
     updateGatewayConnection: vi.fn(),
     close: vi.fn().mockResolvedValue(undefined),
   };

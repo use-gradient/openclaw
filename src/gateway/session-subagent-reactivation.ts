@@ -1,4 +1,3 @@
-import { readAcpSessionMetaForEntries } from "../acp/runtime/session-meta-readonly.js";
 import { subagentRuns } from "../agents/subagents/registry/subagent-registry-memory.js";
 import {
   assertSubagentRegistryWriteSourceCurrent,
@@ -57,22 +56,6 @@ export async function reactivateCompletedSubagentSession(params: {
   }
   if (params.gatewayContextResolver && !params.gatewayContextResolver()) {
     return false;
-  }
-  if (params.session) {
-    const [acpMeta] = await readAcpSessionMetaForEntries({
-      cfg: params.session.cfg,
-      entries: [
-        {
-          agentId: params.session.activeSessionAgentId,
-          sessionKey: params.sessionKey,
-          entry: params.session.sessionEntry,
-        },
-      ],
-    });
-    params.assertCurrent?.();
-    if (acpMeta) {
-      return false;
-    }
   }
   const stateContext = captureOpenClawStateWorkerContext();
   const liveSource = () =>

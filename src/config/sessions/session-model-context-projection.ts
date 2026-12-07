@@ -20,7 +20,6 @@ import {
 import { getNodeSqliteKysely } from "../../infra/kysely-sync.js";
 import { supportsNodeSqliteJsonb } from "../../infra/node-sqlite.js";
 import type { EngineConnection } from "../../infra/sql-connection.js";
-import { isPostgresSqlConnection } from "../../infra/sql-connection.js";
 import { MODEL_CONTEXT_PRIVATE_METADATA_KEYS } from "../../shared/model-context-message.js";
 import { projectSessionModelContextEntry } from "./session-model-context-entry.js";
 import {
@@ -88,16 +87,6 @@ export function projectModelContextEventSql(
   role: Expression<unknown> = jsonPathValue(db, event, sql.lit("$.message.role")),
   nativeJsonValid: Expression<unknown> = jsonValid(db, event),
 ): RawBuilder<string> {
-  if (isPostgresSqlConnection(db)) {
-    const model = postgresModelEventSql(event, role);
-    const bounded = toolResultOmission
-      ? /* kysely-allow-raw: Replace only an explicitly omitted tool body in native JSONB. */ sql`CASE WHEN ${toolResultOmission} IS NOT NULL AND ${role} = 'toolResult'
-          THEN jsonb_set(${model}, '{message,content}', jsonb_build_array(jsonb_build_object('type', 'text', 'text', ${toolResultOmission}::text)))
-          ELSE ${model} END`
-      : model;
-    return /* kysely-allow-raw: Serialize once at the model payload boundary. */ sql<string>`(CASE WHEN ${omitCheckpoint} = 1
-      THEN ${bounded} #- '{message,providerReplay}' ELSE ${bounded} END)::text`;
-  }
   const paths = MODEL_CONTEXT_PRIVATE_METADATA_KEYS.map((key) => `$.message.__openclaw.${key}`);
   const projected = jsonRemovePaths(
     db,
@@ -159,23 +148,6 @@ export function projectTranscriptPayloadNavigationSql(
   db: EngineConnection,
   event: Expression<string | Uint8Array>,
 ): RawBuilder<string> {
-  if (isPostgresSqlConnection(db)) {
-    // JSON (not JSONB) preserves duplicate members used by historical navigation.
-    return /* kysely-allow-raw: bounded native member projection preserves duplicate keys and JSON types. */ sql<string>`(
-      SELECT coalesce(json_object_agg(root_member.key, CASE
-        WHEN root_member.key = 'message' AND json_typeof(root_member.value) = 'object' THEN (
-          SELECT coalesce(json_object_agg(message_member.key, CASE
-            WHEN message_member.key = '__openclaw' AND json_typeof(message_member.value) = 'object' THEN (
-              SELECT coalesce(json_object_agg(internal.key, internal.value), '{}'::json)
-              FROM json_each(message_member.value) AS internal
-              WHERE internal.key IN ('runId', 'steerTargetRunId', 'contextFreeCommand'))
-            ELSE message_member.value END), '{}'::json)
-          FROM json_each(root_member.value) AS message_member
-          WHERE message_member.key IN ('role', 'idempotencyKey', 'provenance', 'excludeFromContext', '__openclaw'))
-        ELSE root_member.value END), '{}'::json)::text
-      FROM json_each(${event}::json) AS root_member
-      WHERE root_member.key IN (${sql.join([...MODEL_CONTEXT_NAVIGATION_KEYS, "message"])}))`;
-  }
   const memberValue =
     /* kysely-allow-raw: fixed JSON member cursor declared in the message projection below. */ sql.ref(
       "message_member.value",
@@ -253,32 +225,6 @@ export function projectModelContextNavigationSql(
   entryType?: Expression<unknown>,
   nativeJsonValid: Expression<unknown> = jsonValid(db, event),
 ): RawBuilder<string> {
-  if (isPostgresSqlConnection(db)) {
-    const source =
-      /* kysely-allow-raw: Fixed column in the materialized navigation input below. */ sql.ref<string>(
-        "nav_parts.event",
-      );
-    const message =
-      /* kysely-allow-raw: Fixed message column from the materialized input below. */ sql.ref(
-        "nav_parts.message",
-      );
-    const content =
-      /* kysely-allow-raw: Fixed content column from the materialized input below. */ sql.ref(
-        "nav_parts.content",
-      );
-    const type =
-      entryType ??
-      /* kysely-allow-raw: Discriminant lookup from the once-parsed event. */ sql`${source} ->> 'type'`;
-    // Rows JSONB cannot decode reach their JavaScript readers as the original entry. Bound
-    // writer inputs are plan-time constants, so the cast itself must stay behind the guard.
-    const native = jsonNativeFieldsValid(db, event);
-    return /* kysely-allow-raw: Parse the event once and keep navigation intermediates native. */ sql<string>`CASE WHEN ${native} THEN (
-      WITH nav_input AS MATERIALIZED (SELECT (CASE WHEN ${native} THEN ${event} END)::jsonb AS event),
-      nav_parts AS MATERIALIZED (SELECT event, event -> 'message' AS message,
-        event #> '{message,content}' AS content FROM nav_input)
-      SELECT ${postgresModelNavigationSql(source, message, content, type)}::text FROM nav_parts)
-      ELSE ${event} END`;
-  }
   const sqliteEntryType = entryType ?? jsonPathValue(db, event, sql.lit("$.type"));
   const entry = jsonPickObject(db, event, MODEL_CONTEXT_NAVIGATION_KEYS);
   // Binary intermediates avoid serializing and reparsing the entire message.

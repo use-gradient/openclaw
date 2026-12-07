@@ -14,9 +14,9 @@ import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { runNodeScript } from "../../../test/helpers/run-node-script.js";
 import { createTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import * as proxyCa from "../../proxy-capture/ca.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { mintSecretSentinel } from "../sentinel.js";
+import * as proxyCa from "./ca.js";
 import {
   startSecretEgressProxyServer,
   type SecretEgressProcessGrant,

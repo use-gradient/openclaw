@@ -3,8 +3,6 @@ import { createDeferred } from "../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import "../agents/isolated-completion.js";
 import "../agents/utility-completion.js";
-import type { MeetingSessionRecord } from "../meeting-bot/session-types.js";
-import { createMeetingDurableTranscriptBridge } from "../meeting-bot/transcripts-bridge.runtime.js";
 import * as gatewayWorkAdmission from "../process/gateway-work-admission.js";
 import { AsyncWorkScope } from "../shared/async-work-scope.js";
 import { createTranscriptsStore } from "./capture-operations.js";
@@ -399,63 +397,5 @@ describe("live meeting summaries", () => {
     expect((await fixture.saved())?.transcript.at(-1)).toBe("Newest speech");
     await fixture.advance();
     expectCalls(2);
-  });
-
-  it("refreshes restored browser notes and finalizes the same summary lane", async () => {
-    const updates = trackSummaryUpdates();
-    const stateDir = tempDirs.make("browser-live-notes-");
-    const store = createTranscriptsStore({ stateDir, logger: console });
-    const session: MeetingSessionRecord<"chrome", "agent"> = {
-      id: "browser-meeting",
-      url: "https://meeting.example/room",
-      transport: "chrome",
-      mode: "agent",
-      agentId: "research",
-      state: "active",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      participantIdentity: "Synthetic guest",
-      realtime: { enabled: true, toolPolicy: "safe-read-only" },
-      notes: [],
-    };
-    const previous = {
-      sessionId: session.id,
-      startedAt: session.createdAt,
-      source: { providerId: "meeting", kind: "live-caption" as const },
-    };
-    const opening = { text: "Earlier speech already summarized" };
-    await store.writeSession(previous);
-    await store.appendUtteranceForSession(previous, opening);
-    await store.writeSummary(
-      summarizeTranscripts({ session: previous, utterances: [opening] }),
-      previous,
-    );
-    await store.appendUtteranceForSession(previous, {
-      text: "Speech saved after the previous summary",
-    });
-    const bridge = createMeetingDurableTranscriptBridge({
-      logger: { warn: vi.fn() },
-      options: { providerId: "meeting", providerName: "Meeting", stateDir, openclawConfig: cfg },
-    });
-    await bridge.start(session, async () => {});
-    try {
-      const descriptor = (await store.listSessionEntries())[0]!;
-      await expectLibraryState(store, descriptor.selector, true, true);
-      await advanceSummaryInterval(updates);
-      expectCalls(1);
-      expect(inference()).toMatchObject({ model: "utility", agentId: "research" });
-      expect((await store.readSummary(descriptor.session)).summary?.source).toBe("model");
-      expect((await store.readSummary(descriptor.session)).summary?.transcript).toEqual([
-        "Earlier speech already summarized",
-        "Speech saved after the previous summary",
-      ]);
-      await expectLibraryState(store, descriptor.selector, true, true);
-      await bridge.stop(session, async () => {});
-      expectCalls(2);
-      expect((await store.readSession(session.id))?.stoppedAt).toBeTruthy();
-      await expectLibraryState(store, descriptor.selector, false);
-    } finally {
-      await bridge.stop(session, async () => {});
-    }
   });
 });

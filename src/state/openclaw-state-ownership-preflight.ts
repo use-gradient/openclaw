@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { getDatabaseEngineInput } from "../infra/database-engine/context.js";
 import { withPersistedStateOwnerInspection } from "../infra/gateway-state-owner-record.js";
 import {
   assertStateDatabaseAccessAllowed,
@@ -16,7 +15,6 @@ import { withStateDatabaseSchemaMaintenance } from "../infra/state-database-main
 import { isLiveStateRead } from "./artifact-preserving-state-reads.js";
 import { getOpenClawDatabaseMaintenanceScope } from "./openclaw-state-db-async-lifecycle.js";
 import type { OpenClawStateSchemaReadAdmission } from "./openclaw-state-db-contract.js";
-import { executeExistingOpenClawStateRead } from "./openclaw-state-db-readonly.js";
 import { inspectOpenClawStateOwnershipWithWorker } from "./openclaw-state-ownership-worker.js";
 import {
   assertOwnershipAllowsWrite,
@@ -53,17 +51,6 @@ async function assertWriteAllowed(options: StateWriteAdmissionOptions): Promise<
     return;
   }
   const env = options.env ?? process.env;
-  if (getDatabaseEngineInput("state")) {
-    const read = await executeExistingOpenClawStateRead(
-      { path: databasePath, env },
-      { type: "stateBootstrap.ownership", input: { pathname: databasePath } },
-      { current: true, signal: options.signal },
-    );
-    options.signal?.throwIfAborted();
-    assertStateDatabaseAccessAllowed(databasePath);
-    assertOwnershipAllowsWrite(read?.ownership ?? null, databasePath, env);
-    return;
-  }
   // Offline admission belongs to this process; a child cannot borrow its schema lease.
   if (
     !isLiveStateRead() &&

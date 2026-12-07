@@ -190,28 +190,12 @@ export async function loadSessionDiff(
       timing?.mark("repository");
       using repository = await resolveRepositoryWorkspaceAccess(
         { ...loaded, agentId },
-        context,
         assertCurrent,
       );
       assertCurrent();
       if (repository) {
-        if (repository.kind === "stored") {
-          const result = await loadRepositoryArtifactDiff(repository, params);
-          assertCurrent();
-          return result;
-        }
-        if (!repository.repository.baseCommit) {
-          throw new Error("The cloud repository is still preparing its base revision.");
-        }
-        const result = await repository.inspect("diff", {
-          scope: params.scope ?? "all",
-          commit: params.commit,
-          summaryOnly: params.summaryOnly,
-          baseCommit: repository.repository.baseCommit,
-        });
+        const result = await loadRepositoryArtifactDiff(repository, params);
         assertCurrent();
-        // Remote paths are not Gateway-local checkout or native editor destinations.
-        delete result.root;
         return result;
       }
       const checkoutPending = Boolean(entry.pendingWorktree || entry.pendingProjectGitUrl);
@@ -221,7 +205,7 @@ export async function loadSessionDiff(
       timing?.mark("managedBase");
       const managedBase = hasLocalWorktreeBinding
         ? await (
-            await import("../worker-environments/local-workspace-review.js")
+            await import("../workspace/local-workspace-review.js")
           ).readLocalWorkspaceReviewBase({
             agentId,
             sessionKey: loaded.canonicalKey,

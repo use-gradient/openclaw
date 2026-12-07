@@ -2,7 +2,6 @@ import {
   normalizeLowercaseStringOrEmpty,
   normalizeOptionalString,
 } from "@openclaw/normalization-core/string-coerce";
-import { readAcpSessionMetaForEntries } from "../acp/runtime/session-meta-readonly.js";
 import { resolveModelAgentRuntimeMetadata } from "../agents/agent-runtime-metadata.js";
 import {
   listAgentEntries,
@@ -65,7 +64,7 @@ import { listAgentProvenance } from "../state/agent-provenance.js";
 import { listGatewayAgentsBasic } from "./agent-list.js";
 import type { GatewayAgentOwnership } from "./agent-list.js";
 import { resolveGatewayAssistantAvatar } from "./assistant-avatar.js";
-import { tryResolveSessionCompatibilityOwnerAgentId } from "./session-request-agent.js";
+import { projectSessionAgentRuntime } from "./session-agent-runtime.js";
 import { captureSessionMutationRouting } from "./session-sharing-preparation.js";
 import { resolveGatewayModelThinkingProfile } from "./session-utils-model.js";
 import type { GatewaySessionStoreDiscoveryCache } from "./session-utils-store-candidates.js";
@@ -79,7 +78,6 @@ import {
   omitInternalSessionEffectsEntries,
 } from "./session-utils-store-selection.js";
 import type { GatewayAgentRow, SessionListModelCatalog } from "./session-utils.types.js";
-import { projectWorkerPlacementAgentRuntime } from "./worker-environments/placement-session-runtime.js";
 
 /**
  * Returns the owning agent id if the session key belongs to an agent that is no
@@ -114,39 +112,8 @@ export function resolveDeletedAgentIdFromSessionKey(
 export function prepareDeletedAgentSessionCheck(params: {
   cfg: OpenClawConfig;
   sessionKey: string;
-  entry?: SessionEntry | null;
-  acpMetadataSessionKey?: string | null;
-  assertCurrent?: () => void;
-}): string | null | Promise<string | null> {
-  const deletedAgentId = resolveDeletedAgentIdFromSessionKey(params.cfg, params.sessionKey);
-  if (
-    deletedAgentId === null ||
-    !isAcpSessionKey(params.sessionKey) ||
-    parseAgentSessionKey(params.sessionKey)?.rest.startsWith("acp:binding:")
-  ) {
-    return deletedAgentId;
-  }
-  const keys = new Set([
-    normalizeOptionalString(params.acpMetadataSessionKey) ?? params.sessionKey,
-    params.sessionKey,
-  ]);
-  // The reader captures physical shared-state identity before yielding and binds
-  // both canonical and legacy keys to the selected session lifecycle.
-  params.assertCurrent?.();
-  return readAcpSessionMetaForEntries({
-    cfg: params.cfg,
-    entries: Array.from(keys, (sessionKey) => ({
-      sessionKey,
-      agentId:
-        parseAgentSessionKey(sessionKey)?.agentId ??
-        tryResolveSessionCompatibilityOwnerAgentId(params.cfg, sessionKey) ??
-        deletedAgentId,
-      entry: params.entry ?? undefined,
-    })),
-  }).then((metadata) => {
-    params.assertCurrent?.();
-    return metadata.some(Boolean) ? null : deletedAgentId;
-  });
+}): string | null {
+  return resolveDeletedAgentIdFromSessionKey(params.cfg, params.sessionKey);
 }
 
 export function loadIncognitoGatewaySessionEntryReadOnly(
@@ -566,7 +533,7 @@ export async function listAgentsForGateway(
       );
       // Runtime and thinking describe the configured model; an agent without one has neither.
       const modelFacts = resolvedModel && {
-        agentRuntime: projectWorkerPlacementAgentRuntime(
+        agentRuntime: projectSessionAgentRuntime(
           resolveModelAgentRuntimeMetadata({
             cfg,
             agentId: id,

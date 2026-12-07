@@ -83,12 +83,6 @@ it.each([
   },
 );
 
-it("shows skipped audit text when fast status omits the security audit", async () => {
-  expect(await report({ securityAudit: undefined })).toContain(
-    "Skipped in fast status. Full report: openclaw security audit\nDeep check: openclaw status --deep",
-  );
-});
-
 it.each([false, true])(
   "reports auxiliary health warnings only when degraded=%s",
   async (degraded) => {

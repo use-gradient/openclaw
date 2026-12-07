@@ -1,5 +1,4 @@
 // Loads command handlers behind a runtime boundary for the command dispatcher.
-import { handleAcpCommand } from "./commands-acp.js";
 import { handleAllowlistCommand } from "./commands-allowlist.js";
 import { handleApproveCommandFromContext } from "./commands-approve.js";
 import { handleBashCommand } from "./commands-bash.js";
@@ -85,7 +84,6 @@ export function loadCommandHandlers(): CommandHandler[] {
     handleWhoamiCommand,
     handleSystemAgentCommand,
     handleSubagentsCommand,
-    handleAcpCommand,
     handleMcpCommand,
     handlePluginsCommand,
     handleConfigCommand,

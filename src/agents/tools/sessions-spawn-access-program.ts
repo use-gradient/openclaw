@@ -19,7 +19,6 @@ export const SESSIONS_SPAWN_CYBER_ACCESS_PROGRAM_SCHEMA = optionalStringEnum(
 /** Strict tool schemas send null for omitted optionals; null keeps inheritance. */
 export function readSessionsSpawnCyberAccessProgram(
   params: Record<PropertyKey, unknown>,
-  runtime: "subagent" | "acp",
 ): CyberAccessProgram | undefined {
   const value = params.cyberAccessProgram;
   if (value === undefined || value === null) {
@@ -29,11 +28,6 @@ export function readSessionsSpawnCyberAccessProgram(
   if (!program) {
     throw new ToolInputError(
       `sessions_spawn cyberAccessProgram must be one of: ${CYBER_ACCESS_PROGRAMS.join(", ")}.`,
-    );
-  }
-  if (runtime === "acp") {
-    throw new ToolInputError(
-      'sessions_spawn cyberAccessProgram requires runtime="subagent"; ACP harnesses do not apply OpenAI Access. Omit cyberAccessProgram or use runtime="subagent".',
     );
   }
   return program;

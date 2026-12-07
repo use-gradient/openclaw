@@ -44,41 +44,6 @@ async function healthRows(health: Partial<HealthSummary>) {
     .rows;
 }
 
-it("prioritizes critical audit findings, caps warnings, and preserves remediation", async () => {
-  const lines = await report({
-    securityAudit: {
-      ts: 1,
-      summary: { critical: 1, warn: 6, info: 2 },
-      findings: [
-        ...Array.from({ length: 6 }, (_, index) => ({
-          checkId: `warn-${index}`,
-          severity: "warn" as const,
-          title: `Warn ${index}`,
-          detail: "warn detail",
-        })),
-        {
-          checkId: "critical",
-          severity: "critical",
-          title: "Critical first",
-          detail: "critical\ndetail",
-          remediation: "fix it",
-        },
-      ],
-    },
-  });
-  const start = lines.indexOf("Security audit") + 1;
-  expect(lines.slice(start, start + 4)).toEqual([
-    "Summary: 1 critical · 6 warn · 2 info",
-    "  CRITICAL Critical first",
-    "    critical detail",
-    "    Fix: fix it",
-  ]);
-  expect(lines).toContain("… +1 more");
-  expect(lines).not.toContain("  WARN Warn 5");
-  expect(lines).toContain("Full report: openclaw security audit");
-  expect(lines).toContain("Deep check: openclaw security audit --deep");
-});
-
 it("distinguishes pinned sessions from automatic fallbacks in a session report", async () => {
   const params = createStatusCommandReportDataParams();
   const lines = await report({

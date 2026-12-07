@@ -10,7 +10,6 @@ import type { OpenClawIdTunnelPrincipal } from "../openclaw-id/tunnel-principal.
 import type { GatewayOperatorAccessAuthority } from "../operator-access-policy.types.js";
 import type { GatewayOperatorRoleActor } from "../operator-role-actor.js";
 import type { PluginNodeCapabilityClient } from "../plugin-node-capability.js";
-import type { WorkerConnectionIdentity } from "../worker-environments/connection-identity.js";
 import type {
   GatewayAuthenticatedUserProfile,
   GatewayWsBrowserOrigin,
@@ -49,7 +48,7 @@ export type GatewayWsClient = PluginNodeCapabilityClient & {
   /** Service grant lifetime, independent of individual socket retirement. */
   remoteControlUiIngress?: RemoteControlUiIngressContext;
   connectionKind?: GatewayWsConnectionKind;
-  worker?: WorkerConnectionIdentity;
+
   isDeviceTokenAuth?: boolean;
   /** Client id verified against the server-approved device pairing record. */
   pairedClientId?: string;

@@ -48,18 +48,13 @@ import type { GatewaySessionStoreReadSources } from "./session-utils-store.types
 /** Source and run facts live only for one history operation, on its admitted database. */
 function createBoundSessionHistorySubagentProjection(
   readSnapshot: <T>(read: (projection: CurrentTranscriptProjection) => T) => T,
-  stateDatabase: PreparedSessionHistoryReadTarget["stateDatabase"],
   readSourceDatabases: () => GatewaySessionStoreReadSources | undefined,
 ): SubagentCoordinationDisplayResolver {
   const runs = new Map<
     string,
     ReturnType<typeof readSessionTranscriptRunInputVisibilityFromProjection>
   >();
-  const readSource = createBoundSessionHistorySubagentSource(
-    readSnapshot,
-    stateDatabase,
-    readSourceDatabases,
-  );
+  const readSource = createBoundSessionHistorySubagentSource(readSnapshot, readSourceDatabases);
   return {
     isSubagentSession: readSource,
     isSubagentRunMessage(runId, messageSeq) {
@@ -157,7 +152,6 @@ export function createReadonlySessionHistoryReader(
   };
   const subagentCoordination = createBoundSessionHistorySubagentProjection(
     readSnapshot,
-    target.stateDatabase,
     () => (sourceDatabases ??= resolveSourceDatabases?.()),
   );
   return {

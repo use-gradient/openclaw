@@ -76,7 +76,7 @@ async function settleWorkspace(store: Store, record: SandboxPersistentExecRecord
   };
   const runtime = await assertWorkspace();
   const { withSettledLocalWorkspaceProjectionPath } =
-    await import("../../gateway/worker-environments/local-workspace-settlement.js");
+    await import("../../gateway/workspace/local-workspace-settlement.js");
   await withSettledLocalWorkspaceProjectionPath(
     {
       projectionPath: record.workspaceBinding.workspaceDir,

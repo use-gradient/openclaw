@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { withEngineStoreAdmission } from "../infra/database-engine/admission-scope.js";
 import { clearNodeSqliteKyselyCacheForDatabase } from "../infra/kysely-sync-cache-state.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
 import { setSqliteBusyTimeout } from "../infra/sqlite-busy-timeout.js";
@@ -34,11 +33,6 @@ import {
   OPENCLAW_STATE_SCHEMA_VERSION,
   type OpenClawStateDatabaseOptions,
 } from "./openclaw-state-db-contract.js";
-import {
-  ensureStatePostgresFragment,
-  isStatePostgres,
-  openExistingStatePostgresConnection,
-} from "./openclaw-state-db-engine.js";
 import { assertExistingOpenClawStateRuntimeSchema } from "./openclaw-state-db-existing-schema.js";
 import { openTrackedStateDatabase, closeTrackedStateDatabase } from "./openclaw-state-db-handle.js";
 import { assertStateDatabaseIntegrityOnce } from "./openclaw-state-db-integrity-admission.js";
@@ -49,14 +43,12 @@ import {
 } from "./openclaw-state-db-schema-policy.js";
 import {
   admitStateSchemaFacts,
-  requireStatePostgresPhysicalFacts,
   assertSupportedStateSchemaVersion,
 } from "./openclaw-state-db-schema-version.js";
 import { recoverOrphanTaskDeliveryRows } from "./openclaw-state-db-task-delivery-recovery.js";
 import { runManagedStateTransaction } from "./openclaw-state-db-transaction.js";
 import { resolveDatabasePath } from "./openclaw-state-db.paths.js";
 import { assertOpenClawStateWriteAllowed } from "./openclaw-state-ownership.js";
-import { withPostgresSchemaAdmissionRetry } from "./openclaw-state-postgres-admission.js";
 
 type ExistingWriteOptions = OpenClawStateDatabaseOptions & { busyTimeoutMs?: number };
 type ExistingWriteContract = Pick<SqliteTransactionOptions, "beginLockFailureReporting"> & {
@@ -193,9 +185,6 @@ function createExistingOpenClawStateWriter(
   };
   assertSameFile();
   openClawStateDatabaseCache.assertOpenClawStateDatabaseFreshOpenAllowedAtPath(pathname, env);
-  if (isStatePostgres()) {
-    return createExistingPostgresStateWriter(pathname, contract, assertSameFile);
-  }
   const db = openTrackedStateDatabase(pathname, {
     existingOnly: true,
     // Match Doctor: inbound dependents must fail validation, never cascade away.
@@ -336,80 +325,5 @@ function createExistingOpenClawStateWriter(
       }
     },
     close,
-  };
-}
-
-/** Reuse the admitted physical schema without running the candidate's version migrations. */
-function createExistingPostgresStateWriter(
-  pathname: string,
-  contract: OneShotWriteContract,
-  assertSameFile: () => void,
-) {
-  const connection = withEngineStoreAdmission(() => openExistingStatePostgresConnection(pathname));
-  if (!connection) {
-    throw new Error("Existing PostgreSQL state writer requires its selected engine");
-  }
-  const { db } = connection.database;
-  const tables = getCanonicalSqliteTableNames(contract.schemaSql);
-  return {
-    run<T>(operation: ExistingWriteOperation<T>, options: ExistingWriteOptions) {
-      if (!db.isOpen) {
-        throw new Error("Existing-state writer is closed.");
-      }
-      if (options.database || options.readOnly) {
-        throw new Error("Existing-state writes require their own tracked writable connection.");
-      }
-      const env = options.env ?? process.env;
-      if (resolveDatabasePath({ path: options.path, env }) !== pathname) {
-        throw new Error("Existing-state writer cannot change its database path.");
-      }
-      let callbackEntered = false;
-      return withEngineStoreAdmission(() =>
-        withPostgresSchemaAdmissionRetry(
-          db,
-          () =>
-            runManagedStateTransaction(
-              db,
-              () => {
-                assertSameFile();
-                assertOpenClawStateWriteAllowed({ database: db, databasePath: pathname, env });
-                const catalog = requireStatePostgresPhysicalFacts(db).catalog;
-                for (const table of tables) {
-                  if (contract.initializeAdditiveSchema) {
-                    ensureStatePostgresFragment(db, table);
-                  } else if (
-                    !catalog.some((fact) => fact.kind === "table" && fact.table === table)
-                  ) {
-                    throw new Error(`Existing PostgreSQL state schema is missing ${table}`);
-                  }
-                }
-                callbackEntered = true;
-                const value = operation({ db, path: pathname, recoveryChanges: [] });
-                assertSameFile();
-                return value;
-              },
-              {
-                databaseLabel: pathname,
-                operationLabel: contract.operationLabel,
-                beginLockFailureReporting: contract.beginLockFailureReporting,
-              },
-            ),
-          () => !callbackEntered,
-        ),
-      );
-    },
-    assertSettled() {
-      assertSameFile();
-      assertTransactionUsable(db);
-      if (!db.isOpen) {
-        throw new Error("Existing-state writer retained a closed PostgreSQL connection");
-      }
-      if (db.isTransaction) {
-        throw new Error("Existing-state writer retained an unsettled transaction");
-      }
-    },
-    close() {
-      connection.close();
-    },
   };
 }

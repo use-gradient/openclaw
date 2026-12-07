@@ -69,11 +69,9 @@ type GatewayRequestContextRuntime = Pick<
   | "nodeUnsubscribe"
   | "nodeUnsubscribeAll"
   | "nodeRegistry"
-  | "workerEnvironmentService"
   | "hostDesktopService"
   | "openclawIdService"
   | "gatewayComputerService"
-  | "githubPublicationService"
   | "validateAgentRuntimeApprovalAuthority"
   | "terminalSessions"
   | "agentRunSeq"
@@ -105,7 +103,6 @@ type GatewayRequestContextRuntime = Pick<
     | "hasTalkNodeConnected"
     | "sharedGatewaySessionGenerationState"
     | "resolveSharedGatewaySessionGenerationForRuntimeSnapshot"
-    | "workerPlacementControlAvailable"
     | "getAttachedGatewayMethodRegistry"
     | "getReadiness"
   > & {
@@ -161,17 +158,6 @@ type GatewayRequestContextRuntime = Pick<
         "getReloadStatus"
       >;
     };
-    workerEnvironmentStartup:
-      | Pick<NonNullable<GatewayCoreRuntime["workerEnvironmentStartup"]>, "placementStore">
-      | undefined;
-    workerPlacementRuntime:
-      | {
-          diskSpace: GatewayRequestContext["workerPlacementDiskSpaceReader"];
-          runnerAvailability: GatewayRequestContext["workerPlacementRunnerAvailabilityReader"];
-          runtimeInstall?: GatewayRequestContext["workerPlacementRuntimeInstallReader"];
-          repositoryWorkspaceMutationService: GatewayRequestContext["workerRepositoryWorkspaceMutationService"];
-        }
-      | undefined;
   };
 
 type GatewayRequestContextParams = {
@@ -241,13 +227,7 @@ export function createGatewayRequestContext(
     sessionActivitySummaries,
   } = runtime;
   const { getPortalService } = runtime.transportBridge;
-  const workerSessionPlacementService = runtime.workerEnvironmentStartup?.placementStore;
-  const workerPlacementDiskSpaceReader = runtime.workerPlacementRuntime?.diskSpace;
-  const workerPlacementRunnerAvailabilityReader =
-    runtime.workerPlacementRuntime?.runnerAvailability;
-  const workerPlacementRuntimeInstallReader = runtime.workerPlacementRuntime?.runtimeInstall;
-  const workerRepositoryWorkspaceMutationService =
-    runtime.workerPlacementRuntime?.repositoryWorkspaceMutationService;
+
   const {
     invalidateSessionsForDevice: invalidateDeviceTransports,
     disconnectSessionsForDevice: disconnectDeviceTransports,
@@ -530,28 +510,15 @@ export function createGatewayRequestContext(
     ...(runtime.nodeDesktopService
       ? { [NODE_DESKTOP_SERVICE_CONTEXT]: runtime.nodeDesktopService }
       : {}),
-    ...(runtime.workerEnvironmentService
-      ? { workerEnvironmentService: runtime.workerEnvironmentService }
-      : {}),
+
     ...(runtime.hostDesktopService ? { hostDesktopService: runtime.hostDesktopService } : {}),
     ...(runtime.openclawIdService ? { openclawIdService: runtime.openclawIdService } : {}),
     ...(runtime.gatewayComputerService
       ? { gatewayComputerService: runtime.gatewayComputerService }
       : {}),
-    ...(workerSessionPlacementService ? { workerSessionPlacementService } : {}),
-    ...(workerPlacementDiskSpaceReader ? { workerPlacementDiskSpaceReader } : {}),
-    ...(workerPlacementRunnerAvailabilityReader ? { workerPlacementRunnerAvailabilityReader } : {}),
-    ...(workerPlacementRuntimeInstallReader ? { workerPlacementRuntimeInstallReader } : {}),
-    ...(workerRepositoryWorkspaceMutationService
-      ? { workerRepositoryWorkspaceMutationService }
-      : {}),
+
     validateAgentRuntimeApprovalAuthority: runtime.validateAgentRuntimeApprovalAuthority,
-    ...(runtime.workerPlacementControlAvailable
-      ? { workerPlacementDispatchService: runtime.workerPlacementControlAvailable }
-      : {}),
-    ...(runtime.githubPublicationService
-      ? { githubPublicationService: runtime.githubPublicationService }
-      : {}),
+
     terminalSessions: runtime.terminalSessions,
     agentRunSeq: runtime.agentRunSeq,
     chatRunState: runtime.chatRunState,

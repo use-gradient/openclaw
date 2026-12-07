@@ -78,7 +78,6 @@ export function createGatewayCloseTestDepsFactory(mocks: GatewayCloseFixtureMock
       closeProviderTransportDispatcherPool: mocks.closeProviderTransportDispatcherPool,
       cron: { stop: vi.fn() },
       stopScheduledServices: vi.fn(async () => {}),
-      updateCheckStop: null,
       maintenance: {
         stopPeriodicTasks: vi.fn(async () => {}),
         startMediaCleanup: vi.fn(),

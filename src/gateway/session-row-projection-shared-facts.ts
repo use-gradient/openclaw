@@ -1,10 +1,4 @@
-import {
-  buildAcpDatabaseSessionKey,
-  readPublishedAcpSessionRows,
-} from "../acp/runtime/session-meta-keys.js";
-import { rowToAcpSessionMeta } from "../acp/runtime/session-meta-readonly.js";
 import { reconcileSessionWorktreeAvailability } from "../agents/worktrees/session-lifecycle.js";
-import { normalizeStoreSessionKey } from "../config/sessions/store-entry.js";
 import { executeExistingOpenClawStateRead } from "../state/openclaw-state-db-readonly.js";
 import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths.js";
 import type { OpenClawStateReadResult } from "../state/openclaw-state-read.types.js";
@@ -32,29 +26,14 @@ export function prepareSessionRowSharedFacts({
     if (!prepared) {
       return [];
     }
-    if (!prepared.entry) {
-      prepared.acpMeta = null;
-    }
-    if (prepared.acpMeta === undefined) {
-      const published = readPublishedAcpSessionRows(databasePath, [
-        {
-          keys: [buildAcpDatabaseSessionKey(normalizeStoreSessionKey(row.key), row.agentId)],
-          entry: prepared.entry,
-        },
-      ]);
-      if (published) {
-        prepared.acpMeta = published[0] ? rowToAcpSessionMeta(published[0]) : null;
-      }
-    }
+    prepared.acpMeta = null;
     if (!prepared.entry?.worktree) {
       prepared.worktree = null;
     }
     if (!prepared.entry?.repositoryWorkspaceId) {
       prepared.repositoryWorkspace = null;
     }
-    return prepared.acpMeta !== undefined &&
-      prepared.repositoryWorkspace !== undefined &&
-      prepared.worktree !== undefined
+    return prepared.repositoryWorkspace !== undefined && prepared.worktree !== undefined
       ? []
       : [{ row, prepared }];
   });
@@ -70,20 +49,6 @@ export function prepareSessionRowSharedFacts({
         entries: sharedRows.map(({ row, prepared }) => ({
           ...(prepared.worktree === undefined && prepared.entry?.worktree
             ? { worktreeId: prepared.entry.worktree.id }
-            : {}),
-          ...(prepared.acpMeta === undefined
-            ? {
-                acp: {
-                  keys: [
-                    buildAcpDatabaseSessionKey(normalizeStoreSessionKey(row.key), row.agentId),
-                  ],
-                  entry: {
-                    sessionId: prepared.entry?.sessionId,
-                    lifecycleRevision: prepared.entry?.lifecycleRevision,
-                    sessionStartedAt: prepared.entry?.sessionStartedAt,
-                  },
-                },
-              }
             : {}),
           ...(prepared.repositoryWorkspace === undefined && prepared.entry?.repositoryWorkspaceId
             ? {
@@ -109,9 +74,6 @@ export function prepareSessionRowSharedFacts({
             env,
             shared.admission.assertCurrent,
           );
-        }
-        if (prepared.acpMeta === undefined) {
-          prepared.acpMeta = sharedFacts?.acp ? rowToAcpSessionMeta(sharedFacts.acp) : null;
         }
         if (prepared.repositoryWorkspace === undefined) {
           prepared.repositoryWorkspace = sharedFacts?.repositoryWorkspace ?? null;

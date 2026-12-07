@@ -512,7 +512,6 @@ export async function readTranscriptArchivePageInWorker(
           const sourceFalse = selection.membership("coord-source-false");
           const source = createBoundSessionHistorySubagentSource(
             (read) => read({ database, resolved: { agentId: plan.logicalAgentId } }),
-            plan.projectionSources?.stateDatabase,
             () => plan.projectionSources?.sourceDatabases,
             {
               get: (key) => (sourceTrue.has(key) ? true : sourceFalse.has(key) ? false : undefined),

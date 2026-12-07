@@ -10,7 +10,6 @@ import {
   withConsoleLogsRoutedToStderrForJson,
 } from "../json-output-mode.js";
 import { isNodesMachineOutput } from "../nodes-cli/output-mode.js";
-import { isProxyMachineOutput } from "../proxy-output-mode.js";
 import { isSkillsMachineOutput } from "../skills-output-mode.js";
 import { isSystemMachineOutput } from "../system-output-mode.js";
 import {
@@ -134,7 +133,6 @@ describe("formatCliParseErrorOutput", () => {
       'Missing required option "--device <id>".',
       isDevicesMachineOutput,
     ],
-    ["proxy blob", "<blobId>", 'Missing required argument "blobId".', isProxyMachineOutput],
     [
       "system heartbeat last --unknown",
       "",

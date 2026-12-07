@@ -2,7 +2,6 @@ import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { resolveStateDir } from "../config/paths.js";
 import {
-  completeUnshippedDaemonRuntimePinMigrationAsync,
   daemonRuntimePinMigrationSourcesMatch,
   type DaemonRuntimePinDatabase,
   readDaemonRuntimePinMigrationReceipt,
@@ -10,7 +9,6 @@ import {
   withPreparedDaemonRuntimePinStore,
 } from "../daemon/runtime-pin-store.js";
 import { deleteConfigMachineState } from "../state/config-machine-state-write.js";
-import { isStatePostgres } from "../state/openclaw-state-db-engine.js";
 import { withExistingOpenClawStateDatabaseCurrentReadOnly } from "../state/openclaw-state-db-readonly.js";
 import type { DB } from "../state/openclaw-state-db.generated.js";
 import {
@@ -23,7 +21,6 @@ import {
   executeSqliteQueryTakeFirstSync,
   getNodeSqliteKysely,
 } from "./kysely-sync.js";
-import { isPostgresSqlConnection } from "./sql-connection.js";
 import { getAdmittedSqliteSchemaFacts } from "./sqlite-schema-facts.js";
 import { runSqliteImmediateTransactionSync } from "./sqlite-transaction.js";
 import { withLegacyMigrationStateLock } from "./state-migrations.lock.js";
@@ -73,9 +70,6 @@ function assertNoPinConflict(target: DatabaseSync, rows: readonly LegacyPinRow[]
 
 /** Profile producers can finish the handoff without custody when no legacy pins exist. */
 export function initializeFreshDaemonRuntimePinMigration(env: NodeJS.ProcessEnv): void {
-  if (isStatePostgres()) {
-    return;
-  }
   // Copied and foreign-source receipts still require Doctor to reconcile their history.
   if (readDaemonRuntimePinMigrationReceipt(env)) {
     return;
@@ -145,9 +139,6 @@ export function copyDaemonRuntimePins(env: NodeJS.ProcessEnv): void {
 }
 
 export async function migrateDaemonRuntimePins(env: NodeJS.ProcessEnv): Promise<MigrationMessages> {
-  if (await completeUnshippedDaemonRuntimePinMigrationAsync(env)) {
-    return { changes: [], warnings: [] };
-  }
   const sourceState = resolveOpenClawStateSqlitePath(env);
   const migrationComplete = (stateEnv: NodeJS.ProcessEnv) => {
     const previous = readDaemonRuntimePinMigrationReceipt(stateEnv);
@@ -186,9 +177,6 @@ export async function migrateDaemonRuntimePins(env: NodeJS.ProcessEnv): Promise<
           ? openOpenClawStateDatabase({ env: lockedEnv })
           : undefined;
         const sourceDatabase = sourceHandle?.db ?? target.database;
-        if (isPostgresSqlConnection(sourceDatabase)) {
-          throw new Error("Daemon runtime pin migration requires its native SQLite source.");
-        }
         const moved = await runUpdateSqliteMigrationAsync(
           sourceDatabase,
           sourceHandle?.path ?? target.path,

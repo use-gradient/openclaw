@@ -267,7 +267,6 @@ type AsyncSessionStateEventOptions = Pick<OpenClawStateDatabaseOptions, "path" |
   sessionEntryCurrent?: SessionEntryCurrentCheck;
   onlyIfWatched?: boolean;
   expectedUpstream?: SessionUpstreamLink;
-  acpControl?: import("../acp/runtime/session-meta-control.types.js").AcpSessionControlConstraint;
 };
 
 export async function recordSessionStateEventAsync(
@@ -319,7 +318,6 @@ export async function recordSessionStateEventsAsync(
             now,
             onlyIfWatched: options.onlyIfWatched,
             expectedUpstream: options.expectedUpstream,
-            acpControl: options.acpControl,
             sessionEntryCurrentSource: sessionEntryCurrent?.source,
           },
         });

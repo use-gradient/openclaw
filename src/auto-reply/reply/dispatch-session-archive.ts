@@ -1,6 +1,5 @@
 import type { SessionEntry } from "../../config/sessions/types.js";
 import { SessionWorkStartChangedError } from "../../config/sessions/work-start-error.js";
-import type { SessionWorkerPlacementContext } from "../../gateway/worker-environments/session-placement-lifecycle.js";
 import { restoreArchivedSession } from "../../sessions/session-archive-restore.js";
 import { classifySessionStateActor } from "../../sessions/session-state-events.js";
 import { isNativeCommandTurn } from "../command-turn-context.js";
@@ -12,7 +11,6 @@ export async function restoreArchivedDispatchSession(params: {
   ctx: FinalizedMsgContext;
   entry?: SessionEntry;
   hasPluginOwnedBinding: boolean;
-  placementContext?: SessionWorkerPlacementContext;
   sessionKey?: string;
   storePath?: string;
 }): Promise<SessionEntry | undefined> {

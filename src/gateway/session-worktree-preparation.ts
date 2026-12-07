@@ -71,8 +71,7 @@ import {
   createSessionWorktreeBinding,
   prepareSessionWorktreeCwd,
 } from "./session-worktree-binding.js";
-import type { createRepositoryWorkspaceMutationService } from "./worker-environments/repository-workspace-mutation.js";
-import { forkSessionRepositoryWorkspace } from "./worker-environments/session-repository-checkpoints.js";
+import { forkSessionRepositoryWorkspace } from "./workspace/session-repository-checkpoints.js";
 
 /**
  * Resolve registered sources identically for dashboard and native child sessions.
@@ -467,7 +466,6 @@ export async function prepareSessionWorktreeCreation(params: {
   inheritParentKey?: string;
   /** Inherited children receive the parent's source, so the child's requester must reach it. */
   projectRequester: ProjectRequester;
-  repositoryMutations?: Pick<ReturnType<typeof createRepositoryWorkspaceMutationService>, "fork">;
   projectGitUrl?: string;
   name?: string;
   baseRef?: string;
@@ -560,7 +558,7 @@ export async function prepareSessionWorktreeCreation(params: {
       runSetupScript: params.runSetupScript,
       assertCurrent,
     };
-    if (repository.diskAuthority && !params.repositoryMutations) {
+    if (repository.diskAuthority) {
       return err(
         errorShape(
           ErrorCodes.UNAVAILABLE,
@@ -568,21 +566,12 @@ export async function prepareSessionWorktreeCreation(params: {
         ),
       );
     }
-    const workspace = repository.diskAuthority
-      ? await params.repositoryMutations!.fork({
-          ...options,
-          target,
-          repository,
-          sessionId: parentSource.sessionId,
-          agentId: repository.agentId,
-          sessionKey: repository.sessionKey,
-        })
-      : await forkSessionRepositoryWorkspace({
-          ...options,
-          ...target,
-          store,
-          sourceWorkspaceId: repository.workspaceId,
-        });
+    const workspace = await forkSessionRepositoryWorkspace({
+      ...options,
+      ...target,
+      store,
+      sourceWorkspaceId: repository.workspaceId,
+    });
     return ok({
       repositoryWorkspaceId: workspace.workspaceId,
       withCommit: (run) => run(assertCurrent, signal),

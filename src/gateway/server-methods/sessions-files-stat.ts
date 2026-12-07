@@ -110,7 +110,6 @@ export async function handleSessionFilesStat(
             ) || indices.some((index) => syntaxSensitive(params.files[index]!.path));
           const loaded = await loadSessionFiles(
             source,
-            context,
             assertSourceCurrent,
             assertReaderCurrent,
             undefined,

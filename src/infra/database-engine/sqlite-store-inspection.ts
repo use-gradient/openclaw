@@ -7,7 +7,6 @@ import { admitSqliteSchema, getAdmittedSqliteSchemaFacts } from "../sqlite-schem
 import type { DatabaseStoreDiagnostic } from "./diagnostic-record.js";
 import { readEngineAnchorIdentity } from "./physical-store-inspection.js";
 import type { BackupEngine } from "./physical-store.js";
-import type { PortDescriptor } from "./port-types.js";
 
 export function observeLease(
   result: DatabaseStoreDiagnostic,
@@ -43,11 +42,7 @@ export function observeVersion(result: DatabaseStoreDiagnostic, version: number)
   }
 }
 
-function inspectSqlite(
-  result: DatabaseStoreDiagnostic,
-  db: DatabaseSync,
-  descriptor?: PortDescriptor,
-) {
+function inspectSqlite(result: DatabaseStoreDiagnostic, db: DatabaseSync) {
   admitSqliteSchema(db);
   const facts = getAdmittedSqliteSchemaFacts(db)!;
   result.connectivity = "local";
@@ -62,14 +57,6 @@ function inspectSqlite(
         pathname: "shared-state diagnostic snapshot",
       });
       observeVersion(result, version);
-    } else if (descriptor?.inspectSqliteSource) {
-      const source = descriptor.inspectSqliteSource(db);
-      observeVersion(result, source.version);
-      if (source.migrationRequired && source.version === result.schema.expectedVersion) {
-        // Port preparation includes same-version repairs; it is not a schema-version gap.
-        result.issues.push("Store preparation is required before porting.");
-        result.nextSteps.push("Database porting performs this preparation on a private copy.");
-      }
     } else if (result.schema.versioning === "versioned") {
       observeVersion(result, version);
     }
@@ -96,7 +83,6 @@ export function inspectSqliteStoreImage(
   result: DatabaseStoreDiagnostic,
   db: DatabaseSync,
   sourcePath: string,
-  descriptor?: PortDescriptor,
 ): BackupEngine {
   const engine = readEngineAnchorIdentity(db, sourcePath);
   result.observed = engine.engine;
@@ -105,14 +91,10 @@ export function inspectSqliteStoreImage(
     result.issues.push(
       `Configured ${result.configured.effective}, but the physical store is ${engine.engine}.`,
     );
-    result.nextSteps.push(
-      result.configured.fixedLocal
-        ? "Restore the fixed-local SQLite store from its verified backup."
-        : `Stop the Gateway and run openclaw database port --family ${result.family} --to ${result.configured.effective}, or restore the matching engine configuration.`,
-    );
+    result.nextSteps.push("Restore the SQLite store from its verified backup.");
   }
   if (engine.engine === "sqlite") {
-    inspectSqlite(result, db, descriptor);
+    inspectSqlite(result, db);
   }
   return engine;
 }

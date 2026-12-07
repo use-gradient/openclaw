@@ -3,7 +3,6 @@ import type { EventEmitter } from "node:events";
 // Node runtime messages to the process that owns executable selection and restart.
 const CHANNEL_MARKER = Symbol.for("openclaw.node-host.launcher-channel");
 const CHILD_MARKER = Symbol.for("openclaw.node-host.launcher-child");
-const MANAGED_STATE_MARKER = Symbol.for("openclaw.node-host.managed-state-path");
 
 type LauncherChannel = EventEmitter & {
   connected: boolean;
@@ -50,19 +49,11 @@ export function isNodeHostLauncherChild(): boolean {
   );
 }
 
-export function getManagedNodeHostStatePath(): string | undefined {
-  if (!isNodeHostLauncherChild()) {
-    return undefined;
-  }
-  const path: unknown = Reflect.get(process, MANAGED_STATE_MARKER);
-  return typeof path === "string" ? path : undefined;
-}
-
 function sendLauncherMessage(message: object): Promise<void> {
   return new Promise((resolve, reject) => {
     const target = launcherChannel() ?? process;
     if (!isNodeHostLauncherChild() || !target.send) {
-      reject(new Error("The node runtime has no connected update supervisor."));
+      reject(new Error("The node runtime has no connected launcher."));
       return;
     }
     target.send(message, (error) => (error ? reject(error) : resolve()));
@@ -91,16 +82,6 @@ export function requestNodeHostLauncherBootstrap(params: {
   );
 }
 
-export function requestNodeHostLauncherRestart(params: {
-  runtimeRoot: string;
-  version: string;
-}): Promise<void> {
-  return requestLauncherReply(
-    { type: "openclaw.node.restart", ...params },
-    "openclaw.node.restart-result",
-  );
-}
-
 function requestLauncherReply(request: object, responseType: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const channel = launcherChannel();
@@ -115,7 +96,7 @@ function requestLauncherReply(request: object, responseType: string): Promise<vo
       cleanup();
       reject(error);
     };
-    const onDisconnect = () => fail(new Error("The node update supervisor disconnected."));
+    const onDisconnect = () => fail(new Error("The node launcher disconnected."));
     const onMessage = (message: unknown) => {
       if (
         !message ||
@@ -133,13 +114,13 @@ function requestLauncherReply(request: object, responseType: string): Promise<vo
           new Error(
             "error" in message && typeof message.error === "string"
               ? message.error
-              : "The node update supervisor rejected the restart.",
+              : "The node launcher rejected the request.",
           ),
         );
       }
     };
     const timer = setTimeout(
-      () => fail(new Error("The node update supervisor did not acknowledge the restart.")),
+      () => fail(new Error("The node launcher did not acknowledge the request.")),
       30_000,
     );
     target.on("message", onMessage);

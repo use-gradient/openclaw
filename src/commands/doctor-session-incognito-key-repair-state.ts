@@ -1,16 +1,13 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { sql } from "kysely";
-import { getPostgresPhysicalFacts } from "../infra/database-engine/physical-facts.js";
 import {
   executeSqliteQuerySync,
   executeSqliteQueryTakeFirstSync,
   getNodeSqliteKysely,
 } from "../infra/kysely-sync.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { isIncognitoSessionKey } from "../routing/session-key.js";
 import { mapNestedStrings } from "../shared/map-nested-strings.js";
-import { readTableColumns } from "../state/openclaw-state-db-schema-helpers.js";
 import type { DB as OpenClawStateKyselyDatabase } from "../state/openclaw-state-db.generated.js";
 
 export type ReservedKeyRename = { from: string; to: string };
@@ -51,27 +48,21 @@ function listSharedStateSessionKeyColumns(
   database: EngineConnection,
 ): SharedStateSessionKeyColumn[] {
   const db = getNodeSqliteKysely<SharedStateSchemaDatabase>(database);
-  const tables = isPostgresSqlConnection(database)
-    ? (getPostgresPhysicalFacts(database)
-        ?.catalog.filter((fact) => fact.kind === "table")
-        .map((fact) => ({ name: fact.table })) ?? [])
-    : executeSqliteQuerySync(
-        database,
-        db
-          .selectFrom("sqlite_schema")
-          .select("name")
-          .where("type", "=", "table")
-          .where("name", "not like", "sqlite_%"),
-      ).rows;
+  const tables = executeSqliteQuerySync(
+    database,
+    db
+      .selectFrom("sqlite_schema")
+      .select("name")
+      .where("type", "=", "table")
+      .where("name", "not like", "sqlite_%"),
+  ).rows;
   return tables.flatMap(({ name: table }) => {
-    const columns = isPostgresSqlConnection(database)
-      ? [...readTableColumns(database, table)].map((name) => ({ name }))
-      : (executeSqliteQuerySync(
-          database,
-          db
-            .selectFrom(sql`pragma_table_info(${table})`.as("pragma_columns"))
-            .select(sql`name`.as("name")),
-        ).rows as Array<{ name: string }>);
+    const columns = executeSqliteQuerySync(
+      database,
+      db
+        .selectFrom(sql`pragma_table_info(${table})`.as("pragma_columns"))
+        .select(sql`name`.as("name")),
+    ).rows as Array<{ name: string }>;
     return columns.flatMap(({ name: column }): SharedStateSessionKeyColumn[] => {
       if (column === "session_key" || column.endsWith("_session_key")) {
         return [{ table, column, json: false }];

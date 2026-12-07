@@ -1,7 +1,5 @@
 import { expectDefined } from "@openclaw/normalization-core/expect";
 import {
-  ErrorCodes,
-  errorShape,
   type ErrorShape,
   type SessionsPatchParams,
 } from "../../../packages/gateway-protocol/src/index.js";
@@ -98,23 +96,12 @@ export async function prepareSessionPatchTargets(params: {
   getCurrentConfig: () => OpenClawConfig;
   prepared: readonly PreparedPatchTarget[];
   targets: readonly MutationTarget[];
-  placementChecks: ReadonlyMap<number, { validate: () => string | undefined }>;
   outcomes: Array<MutationOutcome | undefined>;
   operatorAuthority?: Promise<{ authority: AdmittedRunOperatorAuthority } | undefined>;
   followSharingRegistration?: SessionMutationAuthorization["followRegistration"];
   personalModelSelection: UserModelAccountSelection | undefined;
 }) {
-  const mutationTargets = params.targets.map((target, index) => ({
-    ...target,
-    commitGuard: () => {
-      const error = target.commitGuard();
-      if (error) {
-        return error;
-      }
-      const placementError = params.placementChecks.get(index)?.validate();
-      return placementError ? errorShape(ErrorCodes.INVALID_REQUEST, placementError) : undefined;
-    },
-  }));
+  const mutationTargets = params.targets.map((target) => ({ ...target }));
   const originalCommitGuards = mutationTargets.map((target) => target.commitGuard);
   let operatorAuthority: AdmittedRunOperatorAuthority | undefined;
   const ready = params.operatorAuthority

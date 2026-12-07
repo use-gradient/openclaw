@@ -12,7 +12,7 @@ export async function settleRestoredProjection(
   phase: "restoreSnapshot" | "finishRestore" = "restoreSnapshot",
 ) {
   const { withSettledLocalWorkspace } =
-    await import("../../gateway/worker-environments/local-workspace-projection.js");
+    await import("../../gateway/workspace/local-workspace-projection.js");
   await withSettledLocalWorkspace(
     { worktree, env, assertCurrent, workerAuthority, [phase]: true },
     async () => {},

@@ -111,24 +111,4 @@ export const ASYNC_SQLITE_PREPARATION_COMPAT_RECORDS = [
       "openclaw/plugin-sdk/approval-native-runtime.doesApprovalRequestSelectChannelAccount",
     ],
   },
-  {
-    ...PREPARATION,
-    code: "debug-proxy-sync-capture",
-    replacement:
-      "Acquire acquireDebugProxyCaptureStoreAsync, await store operations, and await lease.release in finally. Use createDebugProxyCaptureReaderAsync and await reads. Use initializeDebugProxyCaptureAsync, captureHttpExchangeAsync, captureWsEventAsync, and finalizeDebugProxyCaptureAsync, including the context captureWsEventAsync companion. Do not fire and forget persistence or fall back after an async failure.",
-    docsPath: "/plugins/sdk-migration/how-to-migrate#await-debug-proxy-capture",
-    surfaces: [
-      "openclaw/plugin-sdk/proxy-capture.DebugProxyCaptureReader",
-      "openclaw/plugin-sdk/proxy-capture.DebugProxyCaptureStore",
-      "openclaw/plugin-sdk/proxy-capture.getDebugProxyCaptureStore",
-      "openclaw/plugin-sdk/proxy-capture.acquireDebugProxyCaptureStore",
-      "openclaw/plugin-sdk/proxy-capture.closeDebugProxyCaptureStore",
-      "openclaw/plugin-sdk/proxy-capture.createDebugProxyCaptureReader",
-      "openclaw/plugin-sdk/proxy-capture.initializeDebugProxyCapture",
-      "openclaw/plugin-sdk/proxy-capture.captureHttpExchange",
-      "openclaw/plugin-sdk/proxy-capture.captureWsEvent",
-      "openclaw/plugin-sdk/proxy-capture.finalizeDebugProxyCapture",
-      "DebugProxyCaptureContext.captureWsEvent",
-    ],
-  },
 ] as const satisfies readonly PluginCompatRecord[];

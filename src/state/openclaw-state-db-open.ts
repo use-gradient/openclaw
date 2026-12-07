@@ -1,11 +1,6 @@
 import { statSync, type BigIntStats } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import {
-  bindFreshClientCredentialStore,
-  prepareClientCredentialMigration,
-  prepareClientCredentialMigrationCustody,
-} from "../infra/client-credential-migration.js";
-import { isNativeClientCredentialBootstrap } from "../infra/client-credential-native-bootstrap.js";
+import { prepareClientCredentialMigrationCustody } from "../infra/client-credential-migration.js";
 import type { ClientCredentialCustody } from "../infra/client-credential-store.js";
 import { withEngineStoreAdmission } from "../infra/database-engine/admission-scope.js";
 import { openEngineStore } from "../infra/database-engine/open.js";
@@ -56,20 +51,9 @@ import { getStateRuntimeSchemaAdmission } from "./openclaw-state-db-admission.js
 import { openClawStateDatabaseCache } from "./openclaw-state-db-cache.js";
 import {
   OPENCLAW_STATE_SCHEMA_VERSION,
-  CLIENT_CREDENTIAL_CUTOVER_SCHEMA_VERSION,
   type OpenClawStateDatabase,
 } from "./openclaw-state-db-contract.js";
-import {
-  CRON_DEFAULT_STORE_IDENTITY_SCHEMA_VERSION,
-  migrateCronDefaultStoreIdentity,
-  resolveCronIdentityMigrationDefaultStoreKey,
-} from "./openclaw-state-db-cron-identity-migration.js";
-import { stateEngineInput } from "./openclaw-state-db-engine-input.js";
-import {
-  admitStatePostgres,
-  inspectStateSqlite,
-  stateEngineSchema,
-} from "./openclaw-state-db-engine.js";
+import { inspectStateSqlite, stateEngineSchema } from "./openclaw-state-db-engine.js";
 import { openTrackedStateDatabase } from "./openclaw-state-db-handle.js";
 import {
   prepareStateDatabaseInitialization,
@@ -77,14 +61,12 @@ import {
 } from "./openclaw-state-db-initialization.js";
 import { assertStateDatabaseIntegrityOnce } from "./openclaw-state-db-integrity-admission.js";
 import { ensureOpenClawStatePermissions } from "./openclaw-state-db-permissions.js";
-import { executeExistingOpenClawStateRead } from "./openclaw-state-db-readonly.js";
 import {
   admitStateSchemaFacts,
   assertSupportedStateSchemaVersion,
   readStateSchemaContentVersion,
 } from "./openclaw-state-db-schema-version.js";
 import { assertOpenClawStateWriteAllowed } from "./openclaw-state-ownership.js";
-import { advanceStateSchemaContentVersion } from "./openclaw-state-schema-publication.js";
 
 const stateDbLog = createSubsystemLogger("state/db");
 
@@ -271,7 +253,6 @@ function* openNativeStateDatabase(
     assertSameFile();
     enableNodeSqliteKyselyStatementCache(db);
     setSqliteBusyTimeout(db, busyTimeoutMs);
-    const engine = stateEngineInput();
     let credentialCustody: ClientCredentialCustody | null | undefined;
     const initializeSqliteSchema = () => {
       params.ensureSchema(db, initialization, credentialCustody);
@@ -286,64 +267,11 @@ function* openNativeStateDatabase(
         return db;
       }
       admitStateSchemaFacts(db, params.pathname);
-      if (engine && isNativeClientCredentialBootstrap(db)) {
-        throw new Error(
-          "Native credential bootstrap cannot become a PostgreSQL anchor. Start the Gateway once on SQLite and run openclaw doctor --fix, then use openclaw database port before selecting PostgreSQL.",
-        );
-      }
       return openEngineStore({
         anchor: db,
         schema: stateEngineSchema,
-        input: engine,
-        existingOnly: params.existingSchema,
         inspectSqlite: () => inspectStateSqlite(db),
         prepareAnchor: () => {},
-        onFreshAnchor: (anchor) =>
-          bindFreshClientCredentialStore(anchor, {
-            path: params.pathname,
-            env: params.env,
-            custody: credentialCustody,
-          }),
-        admitPostgres: (database, fresh) => {
-          admitStatePostgres(database, fresh);
-          if (fresh) {
-            migrateCronDefaultStoreIdentity(database, {
-              previousVersion: 0,
-              legacyDefaultStoreKey: resolveCronIdentityMigrationDefaultStoreKey(params.env),
-              fresh: true,
-            });
-            bindFreshClientCredentialStore(database, {
-              path: params.pathname,
-              env: params.env,
-              custody: credentialCustody,
-            });
-          }
-        },
-        beforeMigrate: (database, fromVersion, sourceTables) => {
-          prepareClientCredentialMigration(database, {
-            path: params.pathname,
-            env: params.env,
-            fromVersion,
-            custody: credentialCustody,
-          });
-          if (fromVersion === CLIENT_CREDENTIAL_CUTOVER_SCHEMA_VERSION - 1) {
-            advanceStateSchemaContentVersion(database, {
-              fromVersion,
-              toVersion: CLIENT_CREDENTIAL_CUTOVER_SCHEMA_VERSION,
-            });
-          }
-          if (fromVersion === CRON_DEFAULT_STORE_IDENTITY_SCHEMA_VERSION - 1) {
-            migrateCronDefaultStoreIdentity(database, {
-              previousVersion: fromVersion,
-              legacyDefaultStoreKey: resolveCronIdentityMigrationDefaultStoreKey(params.env),
-              sourceTables,
-            });
-          }
-        },
-        closeOnFailure: (connection, error) => {
-          selected = connection;
-          throw error;
-        },
         openSqlite: () => {
           assertOpenClawStateWriteAllowed({
             database: db,
@@ -430,45 +358,15 @@ function* openNativeStateDatabase(
         };
     yield {
       run() {
-        selected = engine
-          ? openSelected()
-          : runUpdateSqliteMigration(db, params.pathname, openSelected, {
-              beforeExclusive,
-              created: original === undefined,
-            });
+        selected = runUpdateSqliteMigration(db, params.pathname, openSelected, {
+          beforeExclusive,
+          created: original === undefined,
+        });
       },
       async runAsync() {
         let fromVersion = params.clientCredentialMigrationFromVersion;
         if (fromVersion === undefined) {
-          if (engine && inspectStateSqlite(db).hasEngineAnchor) {
-            const read = await executeExistingOpenClawStateRead(
-              { path: params.pathname, env: params.env },
-              {
-                type: "stateBootstrap.inspect",
-                input: {
-                  pathname: params.pathname,
-                  supportedVersion: OPENCLAW_STATE_SCHEMA_VERSION,
-                  purpose: "maintenance",
-                  scope: "state",
-                },
-              },
-              { signal: resolveSqliteInspectionSignal(getAsyncWorkSignal()), current: true },
-            );
-            if (
-              !read ||
-              read.inspection.schemas.indeterminate.length > 0 ||
-              read.inspection.schemas.incompatible.length > 0
-            ) {
-              throw new Error(
-                "Cannot prepare PostgreSQL credentials without its supported state schema. Restore the matching state schema and anchor before retrying Doctor.",
-              );
-            }
-            fromVersion =
-              read.inspection.schemas.pendingMigrations?.[0]?.foundVersion ??
-              OPENCLAW_STATE_SCHEMA_VERSION;
-          } else {
-            fromVersion = engine || !original ? 0 : readStateSchemaContentVersion(db);
-          }
+          fromVersion = !original ? 0 : readStateSchemaContentVersion(db);
         }
         const custody = await prepareClientCredentialMigrationCustody({
           path: params.pathname,
@@ -477,35 +375,21 @@ function* openNativeStateDatabase(
         });
         credentialCustody = custody ?? null;
         try {
-          if (engine) {
-            const open = () => {
-              // Retain a successful connection before its postimage observation can fail.
-              selected = withEngineStoreAdmission(openSelected);
-              return selected;
-            };
-            selected = custody
-              ? await runUpdateSqliteMigrationAsync(custody.database, custody.path, open, {
-                  created: custody.created,
-                  retainExclusive: true,
-                })
-              : open();
-          } else {
-            selected = await runUpdateSqliteMigrationAsync(
-              db,
-              params.pathname,
-              () => {
-                assertSameFile();
-                return openSelected();
-              },
-              {
-                beforeExclusive,
-                created: original === undefined,
-                companions: custody
-                  ? [{ database: custody.database, path: custody.path, created: custody.created }]
-                  : [],
-              },
-            );
-          }
+          selected = await runUpdateSqliteMigrationAsync(
+            db,
+            params.pathname,
+            () => {
+              assertSameFile();
+              return openSelected();
+            },
+            {
+              beforeExclusive,
+              created: original === undefined,
+              companions: custody
+                ? [{ database: custody.database, path: custody.path, created: custody.created }]
+                : [],
+            },
+          );
         } finally {
           credentialCustody = undefined;
           custody?.close();

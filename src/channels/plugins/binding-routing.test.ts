@@ -24,8 +24,6 @@ const acp = vi.hoisted(() => ({
   resolveAcpBindingTargetBySessionKey: vi.fn(),
   resetConfiguredAcpBindingTargetInPlace: vi.fn(),
 }));
-// mock-isolation: Readiness timeout tests must not initialize ACP backend registries or Gateway reset state.
-vi.mock("./acp-stateful-target-driver.js", () => acp);
 
 const conversation = { channel: "demo", accountId: "default", conversationId: "room-1" };
 const peer = { kind: "group", id: "room-1" } as const;

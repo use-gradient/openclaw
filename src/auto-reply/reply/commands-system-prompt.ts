@@ -1,4 +1,3 @@
-import { isAcpRuntimeSpawnAvailable } from "../../acp/runtime/availability.js";
 import { resolveAgentWorkspaceDir } from "../../agents/agent-scope-config.js";
 import { createOpenClawCodingToolsAsync } from "../../agents/agent-tools.async.js";
 import { makeBootstrapWarn, resolveBootstrapContextForRun } from "../../agents/bootstrap-files.js";
@@ -208,10 +207,6 @@ export async function resolveCommandsSystemPromptBundle(params: HandleCommandsPa
     toolNames,
     contextFiles: injectedFiles,
     skillsPrompt,
-    acpEnabled: isAcpRuntimeSpawnAvailable({
-      config: params.cfg,
-      sandboxed: sandboxRuntime.sandboxed,
-    }),
     promptSurface,
     nativeCommandGuidanceLines: listRegisteredPluginAgentPromptGuidance({
       surface: promptSurface,

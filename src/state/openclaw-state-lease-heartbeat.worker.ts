@@ -2,7 +2,6 @@ import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import { coerceErrorMessage, toErrorObject } from "@openclaw/normalization-core/error-coercion";
 import { installDatabaseEngineSelection } from "../infra/database-engine/context.js";
 import { assertStateDatabaseAccessAllowed } from "../infra/gateway-state-owner.js";
-import { bindPostgresPool } from "../infra/postgres-sync/pool-state.js";
 import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
 import { runWithSqliteBusyTimeout } from "../infra/sqlite-busy-timeout.js";
 import { withSqliteDatabaseAdmissionExchange } from "../infra/sqlite-database-admission.js";
@@ -16,7 +15,6 @@ import { exchangeSqliteDatabaseAdmissions } from "../infra/sqlite-worker-databas
 import { assertExistingDatabaseIdentity } from "../infra/sqlite-worker-identity.js";
 import { serveWorkerMemorySamples } from "../infra/worker-memory.js";
 import { getFileLockProcessStartTime } from "../shared/pid-alive.js";
-import { stateEngineInput } from "./openclaw-state-db-engine-input.js";
 import {
   openTrackedStateDatabase,
   closeTrackedStateDatabase,
@@ -57,9 +55,6 @@ type HeartbeatDatabase = {
   references: number;
 };
 const databases = new Map<string, HeartbeatDatabase>();
-let openExistingStatePostgresConnection:
-  | typeof import("./openclaw-state-db-engine.js").openExistingStatePostgresConnection
-  | undefined;
 
 async function startHeartbeat(
   params: LeaseHeartbeatWorkerData,
@@ -102,15 +97,6 @@ async function startHeartbeat(
     return expiresAt;
   }
   function openHeartbeatDatabaseOnce() {
-    const postgres = openExistingStatePostgresConnection?.(params.path, params.expectedIdentity);
-    if (postgres) {
-      return {
-        database: postgres.database.db,
-        close: () => {
-          postgres.close();
-        },
-      };
-    }
     const database = openTrackedStateDatabase(params.path, {
       existingOnly: true,
       expectedIdentity: params.expectedIdentity,
@@ -159,21 +145,7 @@ async function startHeartbeat(
     }
     db = database.database;
     assertDatabaseAccess();
-    try {
-      return operation();
-    } catch (error) {
-      if (!isPostgresSqlConnection(db) || db.isOpen) {
-        throw error;
-      }
-      // Only heartbeat reads and conditional renewals are repeated. Each renewal
-      // still requires the same persisted owner and an unexpired lease, even if
-      // the interrupted write committed. A second failure keeps the loss path.
-      database.close();
-      Object.assign(database, openHeartbeatDatabaseOnce());
-      db = database.database;
-      assertDatabaseAccess();
-      return operation();
-    }
+    return operation();
   }
   let processOwner = params.processOwner;
   let heartbeat: ReturnType<typeof setTimeout> | undefined;
@@ -317,7 +289,7 @@ async function startHeartbeat(
         return undefined;
       }
       contentionError = error;
-      if (!isPostgresSqlConnection(db) && Atomics.load(shared, state.ownerFence) === 1n) {
+      if (Atomics.load(shared, state.ownerFence) === 1n) {
         // The owner holds this file's only writer. Its committed expiry cannot
         // establish loss until that transaction settles. Resume renewal afterward.
         clearTimeout(heartbeat);
@@ -512,21 +484,8 @@ async function startHeartbeat(
     runAutomatic(() => receive(request), "automatic-renewal");
   }
   try {
-    if (params.postgresPool) {
-      bindPostgresPool(params.postgresPool);
-    }
     if (params.databaseEngineSelection) {
       installDatabaseEngineSelection(params.databaseEngineSelection);
-    }
-    if (stateEngineInput() && !openExistingStatePostgresConnection) {
-      openExistingStatePostgresConnection = (await import("./openclaw-state-db-engine.js"))
-        .openExistingStatePostgresConnection;
-      if (
-        Atomics.load(shared, state.status) !== state.starting ||
-        Math.min(startupDeadline, Number(Atomics.load(shared, state.expiresAt))) <= Date.now()
-      ) {
-        throw new Error("state lease heartbeat startup deadline expired or owner stopped");
-      }
     }
     const existingDatabase = databases.get(databaseKey);
     if (existingDatabase) {

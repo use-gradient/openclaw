@@ -62,14 +62,10 @@ export const SESSIONS_SPAWN_SESSION_SCHEMA = {
   ),
 };
 
-export function validateVisibleSpawnOptions(
-  raw: Record<string, unknown>,
-  runtime: "subagent" | "acp",
-): void {
+export function validateVisibleSpawnOptions(raw: Record<string, unknown>): void {
   // A visible session starts one run; empty attachment fields request no staging.
   const requestedMode = raw.mode === "run" ? undefined : raw.mode;
   const unsupported = [
-    ["runtime", runtime === "subagent" ? undefined : runtime, 'supports runtime="subagent" only'],
     [
       "thinking",
       readToolStringParam(raw, "thinking"),

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, expect, it } from "vitest";
 import { createExecTool } from "../agents/bash-tools.js";
 import { quoteCliArg } from "../cli/quote-cli-arg.js";
-import { prepareLocalWorkspaceCheckout } from "../gateway/worker-environments/local-workspace-checkout.js";
+import { prepareLocalWorkspaceCheckout } from "../gateway/workspace/local-workspace-checkout.js";
 import { withEnvAsync } from "../test-utils/env.js";
 import { withTempDir } from "../test-utils/temp-dir.js";
 import { buildAgentGitShimInstallCommand } from "./agent-git-shim-install.js";

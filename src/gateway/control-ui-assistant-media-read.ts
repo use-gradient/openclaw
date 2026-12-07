@@ -126,8 +126,7 @@ export async function openAssistantMedia(
     throw new LocalMediaAccessError("invalid-path", "File is on another computer");
   }
   if (sandbox && reference.kind === "local" && isPathInside(sandbox.hostRoot, reference.path)) {
-    const { readLocalWorkspacePath } =
-      await import("./worker-environments/local-workspace-read.js");
+    const { readLocalWorkspacePath } = await import("./workspace/local-workspace-read.js");
     assertCurrent();
     const backing = await readLocalWorkspacePath({
       cwd: sandbox.hostRoot,

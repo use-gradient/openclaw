@@ -57,7 +57,6 @@ export async function runStatusJsonCommand(params: {
     return;
   }
   const updateRunStatus = await readUpdateRunStatus();
-  const includeSecurityAudit = opts.all === true || opts.deep === true;
   const inspectionReason = "Local plugin inspection is not collected in online status.";
   const snapshot = await resolveStatusRuntimeSnapshot({
     config: scan.cfg,
@@ -72,7 +71,6 @@ export async function runStatusJsonCommand(params: {
       ? { gatewayStartupPhase: scan.gatewayProbe.startupPhase }
       : {}),
     ...(scan.gatewayProbe?.error ? { gatewayProbeError: scan.gatewayProbe.error } : {}),
-    includeSecurityAudit: includeSecurityAudit && !scan.collection,
     suppressHealthErrors: true,
     ...(scan.collection && opts.usage
       ? {
@@ -97,7 +95,7 @@ export async function runStatusJsonCommand(params: {
   if (!snapshot) {
     return;
   }
-  const { securityAudit, usage, health, lastHeartbeat, gatewayService, nodeService } = snapshot;
+  const { usage, health, lastHeartbeat, gatewayService, nodeService } = snapshot;
 
   const databaseEngines = await resolveStatusDatabaseEngines(scan.cfg, scan.summary.databaseStores);
   const backups = await readBackupRunFreshness(scan.env ?? {});
@@ -108,10 +106,6 @@ export async function runStatusJsonCommand(params: {
     nodeService,
     databaseEngines,
   };
-  const projectedSecurityAudit =
-    includeSecurityAudit && scan.collection
-      ? { collected: false, reason: inspectionReason }
-      : securityAudit;
   const pluginCompatibility = opts.all === true ? scan.pluginCompatibility : undefined;
   const channelInfo = resolveStatusUpdateChannelInfo({
     updateConfigChannel: surface.cfg.update?.channel,
@@ -154,7 +148,6 @@ export async function runStatusJsonCommand(params: {
     agents: scan.agentStatus,
     ...(scan.configDiagnostics ? { configDiagnostics: scan.configDiagnostics } : {}),
     secretDiagnostics: scan.secretDiagnostics,
-    ...(projectedSecurityAudit ? { securityAudit: projectedSecurityAudit } : {}),
     ...(pluginCompatibility
       ? {
           // Keep warnings grouped with a count so consumers can test compatibility status cheaply.
@@ -182,12 +175,7 @@ export async function runStatusJsonCommand(params: {
       ? {
           collection: {
             ...scan.collection,
-            notCollected: [
-              ...scan.collection.notCollected,
-              ...(includeSecurityAudit
-                ? [{ fields: ["securityAudit"], reason: inspectionReason }]
-                : []),
-            ],
+            notCollected: [...scan.collection.notCollected],
           },
           ...(opts.all === true
             ? {

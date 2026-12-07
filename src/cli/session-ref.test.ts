@@ -9,11 +9,7 @@ vi.mock("../gateway/call.js", async (importOriginal) => {
   return { ...actual, callGateway: callGatewayMock };
 });
 
-import {
-  parseBareSessionInvocation,
-  parseSessionTargetInput,
-  SessionTargetParseError,
-} from "./session-ref.js";
+import { parseSessionTargetInput, SessionTargetParseError } from "./session-ref.js";
 import { resolveSessionTarget } from "./session-target.js";
 
 function errorText(run: () => unknown): string {
@@ -99,53 +95,6 @@ describe("session target parsing", () => {
     expect(() =>
       parseSessionTargetInput("ws://gateway.example/dashboard/main/movies-a1166b81"),
     ).toThrow("SECURITY ERROR: Gateway URL");
-  });
-});
-
-describe("bare-root session URL options", () => {
-  const target = "https://gateway.example/dashboard/main/movies-a1166b81";
-  const value = "https://example.com/article";
-  const parse = (...args: string[]) => parseBareSessionInvocation(["node", "openclaw", ...args]);
-
-  it.each([
-    ["--message", value, target],
-    [`--message=${value}`, target],
-    [target, "--message", value],
-    [target, `--message=${value}`],
-  ])("parses --message around the URL, split or inline: %j", (...args) => {
-    expect(parse(...args)).toEqual({ target, options: { message: value } });
-  });
-
-  it("parses boolean options on either side and preserves root globals", () => {
-    expect(
-      parse(
-        "--no-color",
-        "--profile",
-        "work",
-        "--deliver",
-        target,
-        "--log-level=debug",
-        "--token=direct-token",
-      ),
-    ).toEqual({ target, options: { deliver: true, token: "direct-token" } });
-    expect(parse(target, "--deliver")).toEqual({ target, options: { deliver: true } });
-  });
-
-  it.each([["gateway.example/main/a1166b81"], ["unowned-command", target]])(
-    "leaves non-bare invocations to their owner: %j",
-    (...args) => {
-      expect(parse(...args)).toBeNull();
-    },
-  );
-
-  it.each([
-    [["--token", target], "--token requires a value"],
-    [[target, "--token"], "--token requires a value"],
-    [[target, "--typo=do-not-print-me"], "Unsupported bare session URL option: --typo"],
-    [[target, "--"], "Unsupported bare session URL option: --"],
-    [[target, "do-not-print-me"], "Unexpected extra argument"],
-  ] as const)("rejects %j without reflecting values", (args, expected) => {
-    expectRedacted(() => parse(...args), expected);
   });
 });
 

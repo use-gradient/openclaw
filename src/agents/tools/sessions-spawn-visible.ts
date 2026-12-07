@@ -15,7 +15,6 @@ import { buildDashboardSessionTitleSource } from "../../gateway/dashboard-sessio
 import { ADMIN_SCOPE } from "../../gateway/method-scopes.js";
 import { resolveWorkspacePathContainment } from "../../gateway/server-methods/workspace-path-containment.js";
 import { resolveGatewaySessionStoreTargetInWorker } from "../../gateway/session-utils-store-worker.js";
-import { resolveWorkerPlacementDestination } from "../../gateway/worker-environments/placement-destination.js";
 import { readExecRequestOwners, withExecRequestOwners } from "../../infra/exec-request-context.js";
 import { isPathInside } from "../../infra/path-guards.js";
 import { getCanonicalGatewayContextResolver } from "../../plugins/runtime/gateway-request-scope.js";
@@ -41,11 +40,7 @@ import { registerSubagentRun } from "../subagents/registry/subagent-registry.js"
 import { getSubagentDepthFromSessionStoreInWorker } from "../subagents/spawn/subagent-depth.js";
 import { resolveSpawnBillingRoute } from "../subagents/spawn/subagent-spawn-billing-route.js";
 import { terminateAcceptedCollectorRun } from "../subagents/spawn/subagent-spawn-cleanup.js";
-import {
-  callNativeSubagentGateway,
-  captureSubagentSpawnGatewayContext,
-  resolveSubagentAgentGatewayTimeoutMs,
-} from "../subagents/spawn/subagent-spawn-gateway.js";
+import { captureSubagentSpawnGatewayContext } from "../subagents/spawn/subagent-spawn-gateway.js";
 import { resolveSubagentSpawnOwnership } from "../subagents/spawn/subagent-spawn-ownership.js";
 import {
   resolveConfiguredSubagentRunTimeoutSeconds,
@@ -66,7 +61,6 @@ import {
   runWithGatewayToolCleanupContext,
   type InProcessGatewayCaller,
 } from "./in-process-gateway.js";
-import { startVisibleCloudSession } from "./sessions-spawn-cloud.js";
 import type { VisibleSessionSpawnParams } from "./sessions-spawn-options.js";
 import {
   cleanupVisibleSpawnSession,
@@ -106,8 +100,7 @@ export async function maybeSpawnVisibleSession(
     );
   }
   // Hidden native checkout selectors only apply when worktree is explicitly enabled.
-  const checkoutParams =
-    worktree || params.raw.visible === true || params.runtime === "acp" ? params.raw : {};
+  const checkoutParams = worktree || params.raw.visible === true ? params.raw : {};
   const worktreeName = readToolStringParam(checkoutParams, "worktreeName", {
     trim: false,
     allowEmpty: true,
@@ -137,23 +130,15 @@ export async function maybeSpawnVisibleSession(
           `Omit these options to keep the hidden runtime. Corrected visible call: ${correctedVisibleSpawnCall(params.raw)}`,
       );
     }
-    if (params.runtime === "acp" && (projectId || worktree || worktreeName || worktreeBaseRef)) {
-      throw new ToolInputError(
-        'Managed worktree parameters are unavailable with runtime="acp". Use runtime="subagent" with worktree=true, or omit projectId, worktree, worktreeName, and worktreeBaseRef for ACP.',
-      );
-    }
     return undefined;
   }
   const modelOverride = normalizeToolModelOverride(readToolStringParam(params.raw, "model"));
   const requestedCwd = readToolStringParam(params.raw, "cwd");
   const spawnedCwd = requestedCwd ? resolveUserPath(requestedCwd) : undefined;
-  validateVisibleSpawnOptions(params.raw, params.runtime);
+  validateVisibleSpawnOptions(params.raw);
 
-  const {
-    gatewayContextResolver: resolveGatewayContext,
-    requester,
-    creatorProfileId,
-  } = captureSubagentSpawnGatewayContext();
+  const { gatewayContextResolver: resolveGatewayContext, creatorProfileId } =
+    captureSubagentSpawnGatewayContext();
   const cloudGateway = placement ? resolveGatewayContext?.() : undefined;
   if (placement && (!cloudGateway || cloudGateway.localEmbedded === true)) {
     return {
@@ -164,10 +149,8 @@ export async function maybeSpawnVisibleSession(
   }
   const cfg = params.options?.config ?? getRuntimeConfig();
   if (placement) {
-    const destination = resolveWorkerPlacementDestination({ cfg, ...placement });
-    if (!destination.ok) {
-      return { status: "error", error: destination.error };
-    }
+    // This Gateway hosts no cloud or device workers.
+    return { status: "error", error: "cloud worker dispatch is not configured" };
   }
   const ownership = resolveSubagentSpawnOwnership({
     cfg,
@@ -511,8 +494,6 @@ export async function maybeSpawnVisibleSession(
     }
     const childSessionKey = response.key?.trim();
     const sessionId = response.sessionId?.trim();
-    const cloudGatewayCall: InProcessGatewayCaller = (method, request, options) =>
-      gatewayCall(method, request, { ...options, resolveGatewayContext });
     const cleanupGateway = resolveGatewayContext
       ? (getCanonicalGatewayContextResolver(resolveGatewayContext) ?? resolveGatewayContext)
       : undefined;
@@ -535,54 +516,6 @@ export async function maybeSpawnVisibleSession(
           }),
         cleanupGateway,
       );
-    if (placement && childSessionKey && sessionId) {
-      response = {
-        ...response,
-        ...(await startVisibleCloudSession({
-          cfg,
-          key: childSessionKey,
-          sessionId,
-          target:
-            placement.kind === "device"
-              ? { deviceId: placement.deviceId }
-              : {
-                  profileId: placement.profileId,
-                  ...(placement.os ? { os: placement.os } : {}),
-                  ...(placement.machineClass ? { machineClass: placement.machineClass } : {}),
-                },
-          task: taskMessage,
-          runTimeoutSeconds,
-          callGateway: cloudGatewayCall,
-          launchAgent: async (request, assertDispatchCurrent) => {
-            if (params.options?.callGateway) {
-              assertDispatchCurrent();
-              return await runWithAgentToolSourceExecutionScope(assertActive, () =>
-                cloudGatewayCall("agent", request, {
-                  sessionMutationCommitGuard: assertDispatchCurrent,
-                  timeoutMs: null,
-                }),
-              );
-            }
-            return (
-              await runWithAgentToolSourceExecutionScope(assertActive, () =>
-                callNativeSubagentGateway(
-                  {
-                    method: "agent",
-                    params: request,
-                    assertDispatchCurrent,
-                    timeoutMs: resolveSubagentAgentGatewayTimeoutMs(runTimeoutSeconds),
-                  },
-                  { gatewayContextResolver: resolveGatewayContext, requester },
-                ),
-              )
-            ).response;
-          },
-          terminateRun: (runId) => terminateCloudRun(childSessionKey, runId),
-          assertActive,
-          signal: params.options?.signal,
-        })),
-      };
-    }
     const runId = response.runId?.trim();
     const lifecycleRevision = response.entry?.lifecycleRevision;
     const err = response.runError;
@@ -670,9 +603,7 @@ export async function maybeSpawnVisibleSession(
               params.options?.assertActive?.();
             },
           },
-          !placement && params.runtime === "subagent" && params.options
-            ? readExecRequestOwners(params.options)
-            : undefined,
+          !placement && params.options ? readExecRequestOwners(params.options) : undefined,
         ),
       );
     } catch (error) {

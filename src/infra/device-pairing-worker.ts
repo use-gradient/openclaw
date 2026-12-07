@@ -1,7 +1,5 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
-import { reserveWorkerEnvironmentNativePublication } from "../gateway/worker-environments/store-native-publication.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
-import { sessionChanges } from "../sessions/session-row-changes.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 import { notifyListeners, registerListener } from "../shared/listeners.js";
 import { captureOpenClawStateWorkerContext } from "../state/openclaw-state-worker-context.js";
@@ -123,7 +121,6 @@ export function executeDevicePairingMutation<Key extends keyof DevicePairingWork
     let admission: SqliteWorkerOperationAdmission | undefined;
     let published = false;
     let cacheCleanup: Promise<boolean> | undefined;
-    let publishEnvironment: ReturnType<typeof reserveWorkerEnvironmentNativePublication>;
     const install = () => {
       if (!mutation) {
         return;
@@ -142,15 +139,6 @@ export function executeDevicePairingMutation<Key extends keyof DevicePairingWork
             return false;
           });
         }
-        const environment = receipt.workerEnvironment;
-        let environmentPublished = false;
-        if (environment && publishEnvironment) {
-          context.admission.assertCurrent();
-          environmentPublished = publishEnvironment(environment.environmentId, {
-            nodeDeviceId: environment.nodeDeviceId,
-            updatedAtMs: environment.updatedAtMs,
-          });
-        }
         // A callback can throw or read publication recursively; the commit is already installed.
         published = true;
         mutation.publish(receipt);
@@ -158,9 +146,6 @@ export function executeDevicePairingMutation<Key extends keyof DevicePairingWork
           options.onNodeApproved?.(receipt.nodeApproval);
         }
         invalidatePairedCardRendererCache();
-        if (environmentPublished) {
-          sessionChanges.emit({ all: true, scope: "worker-environments" });
-        }
         if (receipt.tokensReplaced) {
           options.onTokensReplaced?.(receipt.tokensReplaced.deviceId, receipt.tokensReplaced.roles);
         }
@@ -189,11 +174,6 @@ export function executeDevicePairingMutation<Key extends keyof DevicePairingWork
               options.assertCurrent?.();
               for (const fact of admissionFacts(request.facts)) {
                 options.admit?.(fact);
-              }
-              if (request.stage === "commit" && captured.type === "bootstrap.consume") {
-                publishEnvironment = reserveWorkerEnvironmentNativePublication(
-                  context.admission.identity,
-                );
               }
               if (!grant()) {
                 throw new DevicePairingAuthorityRefusedError();

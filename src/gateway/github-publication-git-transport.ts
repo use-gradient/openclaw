@@ -403,7 +403,7 @@ export async function captureGitHubPublicationWorkspaceSnapshot(params: {
   }
   const context = captureOpenClawStateWorkerContext();
   const { withSettledLocalWorkspacePath } =
-    await import("./worker-environments/local-workspace-projection.js");
+    await import("./workspace/local-workspace-projection.js");
   return await withSettledLocalWorkspacePath(params, async (custody) => {
     custody?.markPhase?.("operation.sourceAdmission");
     const admittedPaths = await custody?.canonicalPaths?.();

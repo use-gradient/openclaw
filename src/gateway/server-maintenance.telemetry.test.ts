@@ -60,7 +60,7 @@ vi.mock("../config/sessions/tool-usage.js", () => ({
 }));
 
 // mock-isolation: Worker-free timers reject accidental default manifest database sweeps.
-vi.mock("./worker-environments/local-workspace-gc.js", () => ({
+vi.mock("./workspace/local-workspace-gc.js", () => ({
   sweepLocalWorkspaceManifests: () => forbiddenDefaultAdapter("workspace manifest GC"),
 }));
 

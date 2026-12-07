@@ -2,7 +2,6 @@ import {
   pruneSupersededSilentPairedDevices,
   type PrunedSupersededPairedDevice,
 } from "../infra/device-pairing.js";
-import { reconcileRevokedDeviceWorker } from "./device-worker-revocation.js";
 import { clearRemovedNodeRuntimeState } from "./node-runtime-state.js";
 import type { GatewayRequestContext } from "./server-methods/types.js";
 
@@ -12,8 +11,6 @@ type PruneContext = Pick<
   | "hasConnectedClientsForDevice"
   | "invalidateClientsForDevice"
   | "disconnectClientsForDevice"
-  | "workerEnvironmentService"
-  | "workerPlacementDispatchService"
 > & {
   logGateway: Pick<GatewayRequestContext["logGateway"], "info" | "warn">;
   nodeRegistry: Pick<GatewayRequestContext["nodeRegistry"], "updateSurface">;
@@ -50,7 +47,6 @@ export async function pruneSupersededSilentPairingsAfterApproval(params: {
       // queues, wake lifecycles, and runtime metadata before session teardown.
       clearRemovedNodeRuntimeState({ nodeId: entry.deviceId, context });
     }
-    await reconcileRevokedDeviceWorker(context, entry.deviceId);
     if (entry.roles.includes("node")) {
       context.broadcast(
         "node.pair.resolved",

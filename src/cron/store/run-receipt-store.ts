@@ -5,7 +5,7 @@ import {
   executeSqliteQueryTakeFirstSync,
   getNodeSqliteKysely,
 } from "../../infra/kysely-sync.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import { type EngineConnection } from "../../infra/sql-connection.js";
 import { createSqliteSchemaEnsurer } from "../../infra/sqlite-schema-ensure.js";
 import { getOpenClawStateFeatureSchemaSql } from "../../state/openclaw-state-feature-schema.js";
 import {
@@ -40,9 +40,7 @@ const ensureNativeCronRunReceiptSchema = createSqliteSchemaEnsurer(
 
 export function ensureCronRunReceiptSchema(database: EngineConnection): void {
   // PostgreSQL's physical schema owner admits these tables before worker operations.
-  if (!isPostgresSqlConnection(database)) {
-    ensureNativeCronRunReceiptSchema(database);
-  }
+  ensureNativeCronRunReceiptSchema(database);
 }
 
 function query(database: EngineConnection) {

@@ -5,7 +5,6 @@ import { expectDefined } from "@openclaw/normalization-core";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { createDeferred, withinTest } from "../../test/helpers/promise.js";
 import { createTempDirTracker } from "../../test/helpers/temp-dir.js";
-import { upsertAcpSessionMeta } from "../acp/runtime/session-meta.js";
 import { bindActiveOperatorTurnAuthority } from "../agents/cron-creator-authority-context.js";
 import type { EmbeddedAgentQueueHandle } from "../agents/run-shared/run-state.js";
 import { detachActiveEmbeddedRun, attachActiveEmbeddedRun } from "../agents/run-shared/runs.js";
@@ -514,41 +513,6 @@ async function fetchChatMessage(
     throw new Error(`chat.message.get rpc failed: ${JSON.stringify(res.error ?? null)}`);
   }
   return res.payload ?? {};
-}
-
-async function prepareUnconfiguredAcpHarnessSession(options?: { withMetadata?: boolean }) {
-  openDirectChatSession({ fresh: true });
-  const sessionKey = `agent:codex:acp:${randomUUID()}`;
-  const config: OpenClawConfig = {
-    agents: { entries: { main: {} } },
-    acp: { enabled: true, backend: "acpx", allowedAgents: ["codex"] },
-  };
-  testState.agentsConfig = config.agents;
-  await writeGatewayConfig(config);
-  if (options?.withMetadata === false) {
-    await writeSessionStore({
-      agentId: "codex",
-      entries: {
-        [sessionKey]: { sessionId: "sess-acp-codex", updatedAt: Date.now() },
-      },
-    });
-  } else {
-    await upsertAcpSessionMeta({
-      sessionKey,
-      agentId: "codex",
-      cfg: getRuntimeConfig(),
-      now: () => 1,
-      mutate: () => ({
-        backend: "acpx",
-        agent: "codex",
-        runtimeSessionName: sessionKey,
-        mode: "persistent",
-        state: "idle",
-        lastActivityAt: Date.now(),
-      }),
-    });
-  }
-  return sessionKey;
 }
 
 describe("gateway server chat", () => {

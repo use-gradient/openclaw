@@ -8,15 +8,6 @@ const postAttachMocks = vi.hoisted(() => {
   const resumeMarkedSessions = vi.fn(discoverResume);
   const commitInternalHooks = vi.fn(() => true);
   const startupHookEvent = { type: "gateway", action: "startup", sessionKey: "gateway:startup" };
-  const updateCheck = {
-    initialize: vi.fn(async () => ({
-      root: null,
-      status: { root: null, installKind: "unknown" as const, packageManager: "unknown" as const },
-      installReceipt: null,
-    })),
-    start: vi.fn(),
-    stop: vi.fn(async () => {}),
-  };
   return {
     startPluginServices: vi.fn<typeof import("../plugins/services.js").startPluginServices>(
       async (params) => {
@@ -32,14 +23,10 @@ const postAttachMocks = vi.hoisted(() => {
     startupHookEvent,
     createInternalHookEvent: vi.fn(() => startupHookEvent),
     triggerInternalHook: vi.fn(async () => {}),
-    updateCheck,
-    createGatewayUpdateCheck: vi.fn(() => updateCheck),
     logGatewayStartup: vi.fn(),
     activateSubagentRegistry: vi.fn(async () => {}),
     resumeMarkedSessions,
     resetResume: () => resumeMarkedSessions.mockReset().mockImplementation(discoverResume),
-    getAcpRuntimeBackend: vi.fn<(id?: string) => unknown>(() => null),
-    reconcilePendingSessionIdentities: vi.fn(async () => ({ checked: 0, resolved: 0, failed: 0 })),
     isCliProvider: vi.fn(() => false),
     resolveConfiguredModelRef: vi.fn(() => ({ provider: "openai", model: "gpt-5.4" })),
     resolveHooksGmailModel: vi.fn<() => { provider: string; model: string } | null>(() => null),
@@ -117,31 +104,9 @@ vi.mock("../plugins/services.js", () => ({
   startPluginServices: postAttachMocks.startPluginServices,
 }));
 
-// mock-isolation: Observe identity reconciliation without acquiring the process-wide ACP manager.
-vi.mock("../acp/control-plane/manager.js", () => ({
-  getAcpSessionManager: vi.fn(() => ({
-    reconcilePendingSessionIdentities: postAttachMocks.reconcilePendingSessionIdentities,
-  })),
-}));
-
-// mock-isolation: Fixture cleanup must not dispose the real process-wide ACP manager.
-vi.mock("../acp/control-plane/manager.lifecycle.js", () => ({
-  disposeAcpSessionManagerInstance: vi.fn(async () => undefined),
-}));
-
-// mock-isolation: Control ACP backend readiness without accessing registered live runtimes.
-vi.mock("../acp/runtime/registry.js", () => ({
-  getAcpRuntimeBackend: postAttachMocks.getAcpRuntimeBackend,
-}));
-
 // mock-isolation: Capture startup logging without selecting a native SQLite library or reading worker state.
 vi.mock("./server-startup-log.js", () => ({
   logGatewayStartup: postAttachMocks.logGatewayStartup,
-}));
-
-// mock-isolation: Control update-check lifetime without network refreshes or persistent update campaigns.
-vi.mock("../infra/update-startup-scheduler.js", () => ({
-  createGatewayUpdateCheck: postAttachMocks.createGatewayUpdateCheck,
 }));
 
 // mock-isolation: Config publication owns the current-config producer, not external auth discovery.

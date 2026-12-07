@@ -9,14 +9,12 @@ import {
   resolveOpenClawCompileCacheRespawnEnv,
 } from "../node-compile-cache.mjs";
 import { forwardToReleaseLauncher } from "../release-launcher-forward.mjs";
-import { resolveCliArgvInvocation } from "./cli/argv-invocation.js";
 import { resolveCliDatabaseProcessRole } from "./cli/database-process-role.js";
 import { isForegroundGatewayRunArgv } from "./cli/gateway-run-argv.js";
 import {
   isForegroundGmailRunArgv,
   shouldKeepNativeHookRelayInProcess,
 } from "./cli/respawn-policy.js";
-import { tryRunUpdateAdmissionBeforeStartup } from "./cli/run-main-update-admission.js";
 import {
   configureGatewayStartupTraceConsoleFormatting,
   createGatewayDispatchStartupTrace,
@@ -34,10 +32,7 @@ if (isMain) {
 }
 const packageRootUrl = new URL("../", import.meta.url);
 // A converted install's older entry points run the current release through its launcher.
-const handledAdmission =
-  isMain &&
-  ((await forwardToReleaseLauncher(packageRootUrl)) ||
-    (await tryRunUpdateAdmissionBeforeStartup(resolveCliArgvInvocation(process.argv))));
+const handledAdmission = isMain && (await forwardToReleaseLauncher(packageRootUrl));
 if (
   !handledAdmission &&
   !existsSync(new URL("entry.ts", import.meta.url)) &&

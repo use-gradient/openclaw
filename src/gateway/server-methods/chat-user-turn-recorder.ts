@@ -8,11 +8,7 @@ import type { InternalGetReplyOptions } from "../../auto-reply/reply/get-reply.t
 import { normalizeMessageClientSources } from "../../chat/message-client-source.js";
 import { hasSessionActiveAutoModelFallback } from "../../config/sessions/model-override-provenance.js";
 import { bindUserTurnInputActor } from "../../config/sessions/session-input-actor.js";
-import {
-  composeSessionSourceAssertion,
-  prepareSessionSourceAuthority,
-  type SessionSourceAssertion,
-} from "../../config/sessions/session-source-authority.js";
+import { type SessionSourceAssertion } from "../../config/sessions/session-source-authority.js";
 import type { SessionTranscriptTurnLifecyclePatch } from "../../config/sessions/session-transcript-turn-lifecycle.types.js";
 import {
   measureDiagnosticsTimelineSpan,
@@ -36,7 +32,6 @@ import { INTERNAL_MESSAGE_CHANNEL } from "../../utils/message-channel.js";
 import type { MentionInbox } from "../mention-inbox.types.js";
 import { hasGatewayAdminScope } from "../operator-scopes.js";
 import { readQueuedChatInputAdmission } from "../queued-chat-input-admission.js";
-import { captureWorkerTurnInputSource } from "../worker-environments/worker-turn-transcript-target.js";
 import { formatForLog } from "../ws-log.js";
 import type { AdmittedChatSend } from "./chat-send-admission.js";
 import type { createChatSendGoalCommitGuard } from "./chat-send-goal-admission.js";
@@ -191,14 +186,6 @@ export function createGatewayChatUserTurnController(params: {
   let mentionCommit: Promise<void> | undefined;
   const onPersistenceError = (error: unknown) =>
     params.warn(`gateway user transcript persistence failed: ${formatForLog(error)}`);
-  const captureWorkerGoalSource = () =>
-    captureWorkerTurnInputSource({
-      agentId: session.agentId,
-      sessionId: getRpcSourceIdentity(admission.sourceRef).sessionId,
-      sessionKey: session.sessionKey,
-    });
-  const prepareWorkerGoalSource = async () =>
-    prepareSessionSourceAuthority(captureWorkerGoalSource());
   const selectedCommittedMentions = (message: UserTurnOriginalInputCommit["message"]) => {
     const stored = message["__openclaw"]?.humanMentions;
     const text =
@@ -224,13 +211,6 @@ export function createGatewayChatUserTurnController(params: {
         );
     return { retained, text };
   };
-  const workerGoalSource: SessionSourceAssertion | undefined =
-    admission.runtimeGoal === "worker"
-      ? Object.assign(() => captureWorkerGoalSource()(), {
-          prepareSessionSource: prepareWorkerGoalSource,
-          prepareSessionSourceScope: prepareWorkerGoalSource,
-        })
-      : undefined;
   const recorder: UserTurnTranscriptRecorder = createUserTurnTranscriptRecorder({
     onMessagePersisted: params.onMessagePersisted,
     ...(request.activeSteer ? { trackInputCompletion: true } : {}),
@@ -260,13 +240,7 @@ export function createGatewayChatUserTurnController(params: {
             operation: request.goalOperation,
             runId: session.clientRunId,
             ...params.goalCommitGuard,
-            assertCurrent:
-              admission.runtimeGoal === "worker"
-                ? composeSessionSourceAssertion([
-                    params.goalCommitGuard?.assertCurrent,
-                    workerGoalSource,
-                  ])
-                : params.goalCommitGuard?.assertCurrent,
+            assertCurrent: params.goalCommitGuard?.assertCurrent,
           },
         }
       : {}),

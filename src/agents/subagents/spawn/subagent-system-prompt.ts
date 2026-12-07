@@ -108,7 +108,6 @@ export function buildSubagentSpawnEnvelope(params: {
   requesterOrigin?: DeliveryContext;
   childSessionKey: string;
   label?: string;
-  acpEnabled?: boolean;
   /** Plugin-owned prompt guidance for registered native slash commands. */
   nativeCommandGuidanceLines?: string[];
   childDepth?: number;
@@ -133,16 +132,7 @@ export function buildSubagentSpawnEnvelope(params: {
         : "Follow each descendant's accepted completion mode; synthesize all required results before your final reply.",
       ...(params.completionMode === "collector"
         ? []
-        : [
-            ...normalizeUniqueStringEntries(params.nativeCommandGuidanceLines),
-            ...(params.acpEnabled
-              ? [
-                  "ACP harness: use the available ACP spawn capability; set `agentId` unless default. Codex only explicit ACP/acpx.",
-                  "Local subagent list/status tools cover OpenClaw runtime=subagent only; ACP ids come from `acp.allowedAgents`.",
-                  "Never ask the user for slash/CLI or exec openclaw/acpx when delegation tools can act.",
-                ]
-              : []),
-          ]),
+        : [...normalizeUniqueStringEntries(params.nativeCommandGuidanceLines)]),
       "",
     );
   }

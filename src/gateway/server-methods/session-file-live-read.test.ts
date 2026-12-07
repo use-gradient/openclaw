@@ -13,7 +13,7 @@ import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { resolveAssistantMediaPolicy } from "../assistant-media-policy.js";
 import { openAssistantMedia } from "../control-ui-assistant-media-read.js";
-import { withLocalWorkspaceProjection } from "../worker-environments/local-workspace-projection.js";
+import { withLocalWorkspaceProjection } from "../workspace/local-workspace-projection.js";
 import { sessionFileWorkspaceMatches } from "./session-file-read-authority.js";
 import { prepareSessionFileReadPath } from "./session-file-read.js";
 import { sessionsFilesHandlers } from "./sessions-files.js";

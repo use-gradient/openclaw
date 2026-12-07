@@ -44,7 +44,6 @@ import {
   retireUnmanifestedRecovery,
   selectUnmanifestedRecovery,
 } from "./update-cleanup-unmanifested.js";
-import { discardDatabaseSnapshotServerCaptures } from "./update-database-snapshot-cleanup.js";
 import { retireDisplacedDatabases } from "./update-displaced-database-cleanup.js";
 
 type RecoveryCleanupProgress = {
@@ -444,12 +443,6 @@ export async function retireOwnedSessionSqliteRecovery(
     selected: captures,
     identities: captureIdentities,
     assertCurrent: () => authority.assertCurrent(),
-    // Server-side captures go first; their manifests stay until the drop succeeds.
-    beforeRemove: async (item) => {
-      if (item.kind === "database-snapshot") {
-        await discardDatabaseSnapshotServerCaptures(item.path, currentConfig);
-      }
-    },
     onProgress: (item, index) =>
       params.onProgress?.({
         phase: "removing-capture",

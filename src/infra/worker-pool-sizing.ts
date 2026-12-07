@@ -28,17 +28,10 @@ export function resolveSqliteBrokerWorkerCount(): number {
 // History and search retain the same bounded isolate budget as other readers.
 export const SESSION_TRANSCRIPT_FOREGROUND_WORKERS = resolveWorkerPoolSize("reader");
 
-// PostgreSQL history readers spend most of a request blocked on bridge replies, so CPU count
-// understates useful concurrency. Each reader retains at most two idle backends.
-const POSTGRES_SESSION_HISTORY_WORKERS = 4;
-
 export function resolveSessionHistoryWorkerCount(
-  selection: DatabaseEngineSelection | undefined,
+  _selection: DatabaseEngineSelection | undefined,
 ): number {
-  if (selection?.effectiveEngines.agent !== "postgres") {
-    return resolveWorkerPoolSize("reader");
-  }
-  return Math.min(POSTGRES_SESSION_HISTORY_WORKERS, 2 * resolveWorkerComputeLimit());
+  return resolveWorkerPoolSize("reader");
 }
 
 export function resolveUpdateHashWorkerCount(): number {

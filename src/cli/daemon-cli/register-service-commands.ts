@@ -6,25 +6,6 @@ import { inheritOptionFromParent } from "../command-options.js";
 import { resolveGatewayRpcOptionsWithLocalPort } from "../gateway-rpc.js";
 import type { DaemonLifecycleOptions } from "./types.js";
 
-function updateExecutorOption(): Option {
-  return new Option("--update-executor <mode>", "Private update executor")
-    .choices(["check", "run"])
-    .hideHelp();
-}
-
-async function runUpdateCommand(
-  mode: string | undefined,
-  action: "install" | "stop" | "restart",
-  operation: () => Promise<void>,
-): Promise<void> {
-  if (mode === undefined) {
-    await operation();
-    return;
-  }
-  const { runGatewayServiceUpdateCommand } = await import("./update-executor.js");
-  await runGatewayServiceUpdateCommand(mode, action, operation);
-}
-
 function resolveJsonOption(cmdOpts: { json?: boolean }, command?: Command): boolean {
   const parentJson = inheritOptionFromParent<boolean>(command, "json", "cli");
   return Boolean(cmdOpts.json || parentJson);
@@ -101,25 +82,22 @@ export function addGatewayServiceCommands(parent: Command, opts?: { statusDescri
       new Option("--stage-only", "Refresh installed service files without starting").hideHelp(),
     )
     .option("--json", "Output JSON", false)
-    .addOption(updateExecutorOption())
     .action(async (cmdOpts, command) => {
-      await runUpdateCommand(cmdOpts.updateExecutor, "install", async () => {
-        const { runDaemonInstall } = await import("./install.js");
-        const parentForce = inheritOptionFromParent<boolean>(command, "force");
-        const parentPort = inheritOptionFromParent<string>(command, "port");
-        const parentToken = inheritOptionFromParent<string>(command, "token");
-        const parentAllowUnconfigured = inheritOptionFromParent<boolean>(
-          command,
-          "allowUnconfigured",
-        );
-        await runDaemonInstall({
-          ...cmdOpts,
-          force: Boolean(cmdOpts.force || parentForce),
-          port: cmdOpts.port ?? parentPort,
-          token: cmdOpts.token ?? parentToken,
-          allowUnconfigured: cmdOpts.allowUnconfigured ?? parentAllowUnconfigured,
-          json: resolveJsonOption(cmdOpts, command),
-        });
+      const { runDaemonInstall } = await import("./install.js");
+      const parentForce = inheritOptionFromParent<boolean>(command, "force");
+      const parentPort = inheritOptionFromParent<string>(command, "port");
+      const parentToken = inheritOptionFromParent<string>(command, "token");
+      const parentAllowUnconfigured = inheritOptionFromParent<boolean>(
+        command,
+        "allowUnconfigured",
+      );
+      await runDaemonInstall({
+        ...cmdOpts,
+        force: Boolean(cmdOpts.force || parentForce),
+        port: cmdOpts.port ?? parentPort,
+        token: cmdOpts.token ?? parentToken,
+        allowUnconfigured: cmdOpts.allowUnconfigured ?? parentAllowUnconfigured,
+        json: resolveJsonOption(cmdOpts, command),
       });
     });
 
@@ -139,7 +117,6 @@ export function addGatewayServiceCommands(parent: Command, opts?: { statusDescri
 
   parent
     .command("stop")
-    .addOption(updateExecutorOption())
     .description("Stop the Gateway service (launchd/systemd/schtasks)")
     .option("--force", "Allow stop from a non-interactive shell", false)
     .option("--json", "Output JSON", false)
@@ -149,15 +126,12 @@ export function addGatewayServiceCommands(parent: Command, opts?: { statusDescri
       false,
     )
     .action(async (cmdOpts, command) => {
-      await runUpdateCommand(cmdOpts.updateExecutor, "stop", async () => {
-        const { runDaemonStop } = await import("./lifecycle.js");
-        await runDaemonStop(resolveLifecycleOptions(cmdOpts, command));
-      });
+      const { runDaemonStop } = await import("./lifecycle.js");
+      await runDaemonStop(resolveLifecycleOptions(cmdOpts, command));
     });
 
   parent
     .command("restart")
-    .addOption(updateExecutorOption())
     .description("Restart the Gateway service (launchd/systemd/schtasks)")
     .option("--preserve-definition", "Keep the native service definition", false)
     .option("--force", "Begin restart now; drain admitted work within the shutdown budget", false)
@@ -179,21 +153,19 @@ export function addGatewayServiceCommands(parent: Command, opts?: { statusDescri
     )
     .option("--json", "Output JSON", false)
     .action(async (cmdOpts, command) => {
-      await runUpdateCommand(cmdOpts.updateExecutor, "restart", async () => {
-        const { runDaemonRestart } = await import("./lifecycle.js");
-        const options = resolveLifecycleOptions(cmdOpts, command);
-        const safeFromGateway =
-          process.platform === "win32" &&
-          isGatewayServiceEnv(process.env) &&
-          !isGatewayExternallySupervised() &&
-          !options.force &&
-          cmdOpts.wait === undefined &&
-          !cmdOpts.preserveDefinition &&
-          !cmdOpts.skipDeferral;
-        await runDaemonRestart({
-          ...options,
-          safe: cmdOpts.safe || safeFromGateway,
-        });
+      const { runDaemonRestart } = await import("./lifecycle.js");
+      const options = resolveLifecycleOptions(cmdOpts, command);
+      const safeFromGateway =
+        process.platform === "win32" &&
+        isGatewayServiceEnv(process.env) &&
+        !isGatewayExternallySupervised() &&
+        !options.force &&
+        cmdOpts.wait === undefined &&
+        !cmdOpts.preserveDefinition &&
+        !cmdOpts.skipDeferral;
+      await runDaemonRestart({
+        ...options,
+        safe: cmdOpts.safe || safeFromGateway,
       });
     });
 }

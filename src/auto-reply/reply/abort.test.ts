@@ -60,13 +60,6 @@ vi.mock("../../config/sessions/session-accessor.js", async (importOriginal) => {
   };
 });
 
-vi.mock("../../acp/control-plane/manager.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../acp/control-plane/manager.js")>()),
-  getAcpSessionManager: () => ({
-    cancelSession: acpManagerMocks.cancelSession,
-  }),
-}));
-
 describe("abort handling", () => {
   const abortFixture = useChatAbortRegistryFixture();
   const trackedAbortMemoryKeys = new Set<string>();

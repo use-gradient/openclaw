@@ -2,7 +2,6 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasNonEmptyString } from "@openclaw/normalization-core/string-coerce";
-import { readAcpSessionMetaForEntryAsync } from "../../acp/runtime/session-meta-readonly.js";
 import { isSessionFileEntry } from "../../agents/sessions/session-file-parser.js";
 import {
   migrateSessionEntries,
@@ -144,21 +143,8 @@ export async function buildExportSessionReply(params: HandleCommandsParams): Pro
     sessionEntry: entry,
   });
 
-  const acpRead = {
-    cfg: params.cfg,
-    sessionKey: params.sessionKey,
-    entry,
-  };
-  let hasStoredAcpSession = Boolean(acpRead.entry.acp);
-  if (!hasStoredAcpSession) {
-    try {
-      hasStoredAcpSession = Boolean(await readAcpSessionMetaForEntryAsync(acpRead));
-    } catch {
-      hasStoredAcpSession = false;
-    }
-  }
   const hasBackendSession =
-    hasStoredAcpSession ||
+    Boolean(entry.acp) ||
     hasNonEmptyString(entry.claudeCliSessionId) ||
     Object.values(entry.cliSessionBindings ?? {}).some((binding) =>
       hasNonEmptyString(binding?.sessionId),

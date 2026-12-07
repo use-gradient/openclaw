@@ -11,11 +11,7 @@ import {
 // The cache-state module keeps this lifecycle edge off the kysely value graph
 // so cold control-plane paths using transactions do not load kysely.
 import { clearNodeSqliteKyselyCacheForDatabase } from "./kysely-sync-cache-state.js";
-import {
-  assertSyncTransactionResult,
-  isPostgresSqlConnection,
-  type PostgresSqlConnection,
-} from "./sql-connection.js";
+import { assertSyncTransactionResult } from "./sql-connection.js";
 import {
   readSqliteBusyTimeout,
   runWithSqliteBusyTimeout,
@@ -63,10 +59,7 @@ type TransactionDatabase = DatabaseSync & {
   [abortedTransactionSymbol]?: { error: unknown };
 };
 
-export function assertTransactionUsable(db: TransactionDatabase | PostgresSqlConnection): void {
-  if (isPostgresSqlConnection(db)) {
-    return;
-  }
+export function assertTransactionUsable(db: TransactionDatabase): void {
   const aborted = db[abortedTransactionSymbol];
   if (aborted) {
     throw aborted.error;
@@ -414,13 +407,10 @@ function runSqliteTransactionSync<T>(
 
 /** Settle a reservation acquired by the closed, multi-database worker fence. */
 export function runSqliteReservedTransactionSync<T, CommitResult = void>(
-  db: DatabaseSync | PostgresSqlConnection,
+  db: DatabaseSync,
   operation: SynchronousSqliteCallback<T>,
   options: SqliteWorkerTransactionOptions<CommitResult>,
 ): T {
-  if (isPostgresSqlConnection(db)) {
-    return db.runTransaction(operation, options, false, true);
-  }
   assertTransactionUsable(db);
   if (isMainThread || !db.isTransaction) {
     throw new Error("SQLite reserved settlement requires a worker-owned transaction");
@@ -567,13 +557,10 @@ function settleSqliteTransactionSync<T>(
 
 /** Run synchronous reads against one deferred SQLite snapshot. */
 export function runSqliteDeferredTransactionSync<T>(
-  db: DatabaseSync | PostgresSqlConnection,
+  db: DatabaseSync,
   operation: () => T,
   options?: SqliteTransactionOptions,
 ): T {
-  if (isPostgresSqlConnection(db)) {
-    return db.runTransaction(operation, options);
-  }
   assertTransactionUsable(db);
   return withSqlitePostCommitPublications(db, () =>
     runSqliteTransactionSync(db, operation, "deferred", options),
@@ -582,18 +569,10 @@ export function runSqliteDeferredTransactionSync<T>(
 
 /** Read-only composition reuses the caller's snapshot and rollback owner. */
 export function runSqliteReadSnapshotSync<T>(
-  db: DatabaseSync | PostgresSqlConnection,
+  db: DatabaseSync,
   operation: () => T,
   options?: SqliteTransactionOptions,
 ): T {
-  if (isPostgresSqlConnection(db)) {
-    if (db.isTransaction) {
-      const result = operation();
-      assertSyncTransactionResult(result);
-      return result;
-    }
-    return db.runTransaction(operation, options, true);
-  }
   assertTransactionUsable(db);
   if (!db.isTransaction) {
     return runSqliteDeferredTransactionSync(db, operation, options);
@@ -605,23 +584,16 @@ export function runSqliteReadSnapshotSync<T>(
 }
 
 export function runSqliteImmediateTransactionSync<T>(
-  ...args: [
-    db: DatabaseSync | PostgresSqlConnection,
-    operation: () => T,
-    options?: SqliteTransactionOptions,
-  ]
+  ...args: [db: DatabaseSync, operation: () => T, options?: SqliteTransactionOptions]
 ): T;
 export function runSqliteImmediateTransactionSync<T>(
   ...args: [db: DatabaseSync, operation: () => T, options?: SqliteTransactionOptions]
 ): T;
 export function runSqliteImmediateTransactionSync<T>(
-  db: DatabaseSync | PostgresSqlConnection,
+  db: DatabaseSync,
   operation: () => T,
   options?: SqliteTransactionOptions,
 ): T {
-  if (isPostgresSqlConnection(db)) {
-    return db.runTransaction(operation, options);
-  }
   assertTransactionUsable(db);
   return withSqlitePostCommitPublications(db, () =>
     runSqliteTransactionSync(db, operation, "immediate", options),
@@ -633,20 +605,9 @@ export function runSqliteImmediateTransactionSync<T>(
  * calling; the callback must not do fallible work after the native statement.
  * Existing transactions retain their savepoint and outer publication owner.
  */
-export function runSqliteSingleStatementSync<T>(
-  db: DatabaseSync | PostgresSqlConnection,
-  statement: () => T,
-): T;
 export function runSqliteSingleStatementSync<T>(db: DatabaseSync, statement: () => T): T;
-export function runSqliteSingleStatementSync<T>(
-  db: DatabaseSync | PostgresSqlConnection,
-  statement: () => T,
-): T {
-  if (isPostgresSqlConnection(db)) {
-    // The store mutex also fences other connections' authority reads through
-    // commit (including agent retirement), so single writes must still join it.
-    return db.runTransaction(statement);
-  }
+export function runSqliteSingleStatementSync<T>(db: DatabaseSync, statement: () => T): T;
+export function runSqliteSingleStatementSync<T>(db: DatabaseSync, statement: () => T): T {
   assertTransactionUsable(db);
   return withSqlitePostCommitPublications(db, () => {
     const location = writeAdmissionServices.size > 0 ? writeAdmissionLocation(db) : null;
@@ -664,21 +625,11 @@ export function runSqliteSingleStatementSync<T>(
 /** Obtain host admission before taking the writer lock; revalidate before physical commit. */
 export function runSqliteWorkerTransactionSync<T, CommitResult = void>(
   context: Omit<SqliteWorkerDatabaseContext, "database"> & {
-    database: DatabaseSync | PostgresSqlConnection;
+    database: DatabaseSync;
   },
   operation: SynchronousSqliteCallback<T>,
   options?: SqliteWorkerTransactionOptions<CommitResult>,
 ): T {
-  if (isPostgresSqlConnection(context.database)) {
-    context.admit("transaction");
-    return context.database.runTransaction(operation, {
-      ...options,
-      withCommit(commit) {
-        context.admit("commit");
-        return options?.withCommit ? options.withCommit(commit) : commit();
-      },
-    });
-  }
   assertTransactionUsable(context.database);
   context.admit("transaction");
   return runSqliteImmediateTransactionSync(context.database, operation, {
@@ -692,29 +643,11 @@ export function runSqliteWorkerTransactionSync<T, CommitResult = void>(
 
 /** Prepare outside the transaction; yield for admission without replaying admitted writes. */
 export async function runSqliteImmediateTransaction<T>(
-  db: DatabaseSync | PostgresSqlConnection,
+  db: DatabaseSync,
   prepare: () => Promise<(() => T) | undefined>,
   options?: SqliteTransactionOptions,
   admit: (write: () => T) => T | Promise<T> = (write) => write(),
 ): Promise<T | undefined> {
-  if (isPostgresSqlConnection(db)) {
-    if (db.isTransaction) {
-      throw new Error("Asynchronous SQLite preparation cannot join an existing transaction");
-    }
-    const operation = await prepare();
-    if (db.isTransaction) {
-      throw new Error("SQLite preparation left a transaction open");
-    }
-    if (!operation) {
-      return undefined;
-    }
-    return await admit(() => {
-      if (db.isTransaction) {
-        throw new Error("Asynchronous SQLite preparation cannot join an existing transaction");
-      }
-      return db.runTransaction(operation, options);
-    });
-  }
   assertTransactionUsable(db);
   if (db.isTransaction) {
     throw new Error("Asynchronous SQLite preparation cannot join an existing transaction");

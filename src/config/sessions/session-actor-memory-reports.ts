@@ -20,7 +20,6 @@ import type {
   SessionActorMemoryReportsWrites,
 } from "./session-actor-memory-reports-contract.js";
 import type { SessionActorMemoryStorageContext } from "./session-actor-memory-storage-context.js";
-import { commitSessionActorMemoryWorkerTranscript } from "./session-actor-memory-worker-transcript.js";
 import { projectManuallyCompactedSessionEntry } from "./session-manual-compact-entry.js";
 import { selectManualCompactTranscriptLines } from "./session-manual-compact-selection.js";
 import { SqliteTranscriptMutationConflictError } from "./session-mutation-conflict-error.js";
@@ -323,8 +322,6 @@ export function executeSessionActorMemoryReportCommand(
       }
       return selected.result;
     }
-    case "session.workerTranscript.commit":
-      return commitSessionActorMemoryWorkerTranscript(context, command.input);
     default:
       throw new Error("Unsupported memory transcript operation");
   }

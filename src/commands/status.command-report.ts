@@ -13,7 +13,6 @@ import { formatDurationCompact } from "../infra/format-time/format-duration.js";
 import { formatTimeAgo } from "../infra/format-time/format-relative.js";
 import type { resolveOsSummary } from "../infra/os-summary.js";
 import { formatPluginCompatibilityNotice } from "../plugins/status-compatibility.js";
-import type { SecurityAuditReport } from "../security/audit.js";
 import { readBackupRunFreshness } from "../state/backup-run-records.js";
 import {
   formatConfigReloadHealthLine,
@@ -49,7 +48,6 @@ export async function buildStatusCommandReportLines(
     publish?: StatusScanResult["publish"];
     opts: { deep?: boolean; verbose?: boolean };
     osSummary: ReturnType<typeof resolveOsSummary>;
-    securityAudit?: SecurityAuditReport;
     usageLines?: string[];
     channels: {
       rows: Array<Parameters<typeof buildStatusChannelsTableRows>[0]["rows"][number]>;
@@ -92,60 +90,6 @@ export async function buildStatusCommandReportLines(
     // Verbose mode exposes prompt-cache details because it can widen rows substantially.
     ...(params.opts.verbose ? [{ key: "Cache", header: "Cache", minWidth: 16, flex: true }] : []),
   ] satisfies TableColumn[];
-  const securityAudit = params.securityAudit;
-  let securityAuditLines: string[];
-  if (securityAudit) {
-    const fmtSummary = (value: { critical: number; warn: number; info: number }) => {
-      return [
-        theme.error(`${value.critical} critical`),
-        theme.warn(`${value.warn} warn`),
-        theme.muted(`${value.info} info`),
-      ].join(" · ");
-    };
-    securityAuditLines = [theme.muted(`Summary: ${fmtSummary(securityAudit.summary)}`)];
-    const importantFindings = securityAudit.findings.filter(
-      (f) => f.severity === "critical" || f.severity === "warn",
-    );
-    if (importantFindings.length === 0) {
-      securityAuditLines.push(theme.muted("No critical or warn findings detected."));
-    } else {
-      const severityLabel = (sev: "critical" | "warn" | "info") =>
-        sev === "critical"
-          ? theme.error("CRITICAL")
-          : sev === "warn"
-            ? theme.warn("WARN")
-            : theme.muted("INFO");
-      const sevRank = (sev: "critical" | "warn" | "info") =>
-        sev === "critical" ? 0 : sev === "warn" ? 1 : 2;
-      const shown = importantFindings
-        // Always show critical findings before warnings, regardless of audit insertion order.
-        .toSorted((a, b) => sevRank(a.severity) - sevRank(b.severity))
-        .slice(0, 6);
-      for (const finding of shown) {
-        securityAuditLines.push(`  ${severityLabel(finding.severity)} ${finding.title}`);
-        securityAuditLines.push(`    ${shortenText(finding.detail.replaceAll("\n", " "), 160)}`);
-        if (finding.remediation?.trim()) {
-          securityAuditLines.push(`    ${theme.muted(`Fix: ${finding.remediation.trim()}`)}`);
-        }
-      }
-      if (importantFindings.length > shown.length) {
-        securityAuditLines.push(theme.muted(`… +${importantFindings.length - shown.length} more`));
-      }
-    }
-    securityAuditLines.push(
-      theme.muted(`Full report: ${formatCliCommand("openclaw security audit")}`),
-    );
-    securityAuditLines.push(
-      theme.muted(`Deep check: ${formatCliCommand("openclaw security audit --deep")}`),
-    );
-  } else {
-    securityAuditLines = [
-      theme.muted(
-        `Skipped in fast status. Full report: ${formatCliCommand("openclaw security audit")}`,
-      ),
-      theme.muted(`Deep check: ${formatCliCommand("openclaw status --deep")}`),
-    ];
-  }
   const width = params.tableWidth;
   const pluginCompatibilityLines =
     params.pluginCompatibility.length === 0
@@ -358,7 +302,6 @@ export async function buildStatusCommandReportLines(
   if (modelSelectionLines.length > 0) {
     appendStatusReportLines(report, "Model selection", modelSelectionLines);
   }
-  appendStatusReportLines(report, "Security audit", securityAuditLines);
   for (const [title, columns, rows, emptyMessage] of [
     ["Channels", channelsColumns, channelsRows, "No channels configured"],
     ["Sessions", sessionsColumns, sessionsRows, "No sessions"],

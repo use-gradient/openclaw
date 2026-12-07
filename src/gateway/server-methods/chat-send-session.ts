@@ -232,7 +232,7 @@ export async function prepareChatSendSession(params: {
   const loadedValue = loaded.value;
   const { request, client } = params;
   const { p } = request;
-  const { cfg, agentId, sessionKey, entry, legacyKey } = loadedValue;
+  const { cfg, agentId, sessionKey, entry } = loadedValue;
   if (isIncognitoSessionKey(sessionKey) && !entry) {
     return { ok: false as const, error: `Incognito session "${sessionKey}" was not found.` };
   }
@@ -241,17 +241,7 @@ export async function prepareChatSendSession(params: {
     return { ok: false as const, error: missingHarnessSessionError };
   }
 
-  const deletedAgent = prepareDeletedAgentSessionCheck({
-    cfg,
-    sessionKey,
-    entry,
-    acpMetadataSessionKey: legacyKey,
-    assertCurrent: params.assertCurrent,
-  });
-  const deletedAgentId = deletedAgent instanceof Promise ? await deletedAgent : deletedAgent;
-  if (deletedAgent instanceof Promise) {
-    params.assertCurrent?.();
-  }
+  const deletedAgentId = prepareDeletedAgentSessionCheck({ cfg, sessionKey });
   if (deletedAgentId !== null) {
     return {
       ok: false as const,

@@ -4,12 +4,12 @@ import { isIncognitoSessionKey } from "../../routing/session-key.js";
 import { operatorScopeSatisfied } from "../../shared/operator-scope-compat.js";
 import { captureResidentUserProfileAccess } from "../../state/user-profile-list.js";
 import type { PersonalGitHubAction } from "../github-personal-oauth.js";
-import type { PersonalGitHubSessionActionV2 } from "../github-personal-publication.js";
 import {
   currentGitHubPublicationConfig,
   prepareGitHubPublicationSession,
 } from "../github-publication-availability.js";
 import { GitHubPublicationSessionChangedError } from "../github-publication-failure.js";
+import type { PersonalGitHubSessionActionV2 } from "../github-publication-request.types.js";
 import { prepareGitHubPublicationRequesterV2 } from "../github-publication-requester.js";
 import { operatorSessionCap } from "../operator-role-policy.js";
 import type { SessionMutationTarget } from "../session-mutation-authorization-error.js";

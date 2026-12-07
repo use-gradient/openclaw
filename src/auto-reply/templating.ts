@@ -375,11 +375,6 @@ export type MsgContext = Partial<CanonicalInboundText> & {
   CommandSource?: "text" | "native";
   CommandInterpretationSuppressed?: boolean;
   CommandTargetSessionKey?: string;
-  /**
-   * Internal flag: command handling prepared trailing prompt text for ACP dispatch.
-   * Used for `/new <prompt>` and `/reset <prompt>` on ACP-bound sessions.
-   */
-  AcpDispatchTailAfterReset?: boolean;
   /** Gateway client scopes when the message originates from the gateway. */
   GatewayClientScopes?: string[];
   /** Gateway client capabilities when the message originates from the gateway. */

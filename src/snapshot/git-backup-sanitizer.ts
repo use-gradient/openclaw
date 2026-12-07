@@ -1,6 +1,5 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { stripPluginModelCatalogCredentials } from "../agents/plugin-model-catalog-repair.js";
-import type { PortRow } from "../infra/database-engine/port-descriptor.js";
 import {
   AGENT_SECRET_TABLE_NAMES,
   STATE_SECRET_CONFIG_STATE_KEY_PREFIXES,
@@ -12,24 +11,12 @@ import type { SnapshotDatabaseIdentity } from "./snapshot-provider.js";
 type RedactionIdentity = Pick<SnapshotDatabaseIdentity, "role">;
 const modelCatalogScopes = ["plugin-model-catalog-v1", "plugin-model-catalog-migration-v1"];
 
-function resolveRedactionIdentity(
-  identity: RedactionIdentity,
-  postgresFamily?: string,
-): RedactionIdentity {
-  // A retained store's Git scope need not be its database family (for example Matrix state).
-  return {
-    role:
-      postgresFamily === "state" ? "global" : postgresFamily === "agent" ? "agent" : identity.role,
-  };
-}
-
 export function gitBackupRedaction(
   identity: RedactionIdentity,
   tables: ReadonlySet<string>,
   excludeSecrets: boolean,
-  postgresFamily?: string,
 ) {
-  const owner = resolveRedactionIdentity(identity, postgresFamily);
+  const owner: RedactionIdentity = { role: identity.role };
   const secretTables =
     owner.role === "global" ? STATE_SECRET_TABLE_NAMES : AGENT_SECRET_TABLE_NAMES;
   return {
@@ -106,24 +93,4 @@ function redactPluginJsonFields(value: unknown, fields: readonly string[]): stri
   } catch {
     return null;
   }
-}
-
-/** Redact before materialization so credential bytes never enter the portable image. */
-export function createGitBackupRowTransform(
-  identity: RedactionIdentity,
-  postgresFamily: string,
-  tables: ReadonlySet<string>,
-): (table: string, row: PortRow) => PortRow | undefined {
-  const owner = resolveRedactionIdentity(identity, postgresFamily);
-  const redaction = gitBackupRedaction(owner, tables, true);
-  const excludedTables = new Set<string>(redaction.excludedTables);
-  return (table, row) => {
-    if (
-      excludedTables.has(table) ||
-      !redactGitBackupRow(table, row, owner, redaction.excludedConfigStateKeyPrefixes)
-    ) {
-      return undefined;
-    }
-    return row;
-  };
 }

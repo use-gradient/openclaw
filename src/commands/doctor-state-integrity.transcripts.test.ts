@@ -25,7 +25,6 @@ import {
   closeOpenClawStateDatabaseForTest,
 } from "../state/openclaw-state-db.js";
 import { captureEnv, deleteTestEnvValue, setTestEnvValue } from "../test-utils/env.js";
-import { readTuiLastSessionKey, writeTuiLastSessionKey } from "../tui/tui-last-session.js";
 import {
   doctorChangesText,
   hasRepairPromptMessage,
@@ -234,33 +233,6 @@ describe("doctor transcript and heartbeat session repairs", () => {
     expect(entry?.modelOverride).toBeUndefined();
     expect(entry?.modelProvider).toBeUndefined();
     expect(fs.existsSync(storePath)).toBe(false);
-  });
-
-  it("repairs a multi-chunk transcript and clears only matching TUI pointers without reading the whole file", async () => {
-    const repeats = Math.ceil((80 * 1024) / heartbeatLine.length);
-    const transcriptPath = legacyMain(heartbeatLine.repeat(repeats));
-    expect(fs.statSync(transcriptPath).size).toBeGreaterThan(64 * 1024);
-    await writeTuiLastSessionKey({ scopeKey: "default", sessionKey: mainKey, stateDir });
-    await writeTuiLastSessionKey({
-      scopeKey: "telegram",
-      sessionKey: "agent:main:telegram:thread",
-      stateDir,
-    });
-    const readFile = vi.spyOn(fs, "readFileSync");
-    await run();
-    expect(readFile.mock.calls.map(([file]) => file)).not.toContain(transcriptPath);
-    expect(stateIntegrityText()).toContain(`${repeats} heartbeat-only user message(s)`);
-    const store = readLegacy();
-    expect(store[mainKey]).toBeUndefined();
-    const recovered = recoveredKeys(Object.keys(store));
-    expect(recovered).toHaveLength(1);
-    expect(store[recovered[0] ?? ""]?.sessionId).toBe("session");
-    await expect(readTuiLastSessionKey({ scopeKey: "default", stateDir })).resolves.toBeNull();
-    await expect(readTuiLastSessionKey({ scopeKey: "telegram", stateDir })).resolves.toBe(
-      "agent:main:telegram:thread",
-    );
-    expect(doctorChangesText()).toContain("Moved heartbeat-owned main session agent:main:main");
-    expect(doctorChangesText()).toContain("Cleared 1 stale TUI last-session pointer");
   });
 
   it("preserves real user activity after 400 heartbeat turns even with synthetic ownership metadata", async () => {

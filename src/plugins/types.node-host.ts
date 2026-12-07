@@ -81,7 +81,7 @@ type OpenClawPluginNodeHostCommandBase = {
   ) => (() => void | Promise<void>) | void;
   /** Release command-owned state when the active Gateway connection closes. */
   onDisconnect?: () => Promise<void> | void;
-  /** Return false only when retained work and cleanup are idle; an absent hook defers auto-update. */
+  /** Return false only when retained work and cleanup are idle. */
   hasActiveWork?: () => boolean;
   /** Synchronous Computer Use declaration; must not acquire a driver or probe native availability. */
   computerUse?: (context: OpenClawPluginNodeHostCommandAvailabilityContext) => unknown;

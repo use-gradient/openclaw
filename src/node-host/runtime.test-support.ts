@@ -40,23 +40,6 @@ vi.mock("./node-invoke-progress.js", () => ({
   })),
 }));
 
-// mock-isolation: runtime lifecycle tests control worker activity and settlement without workers.
-vi.mock("./node-worker-supervisor.js", () => ({
-  createNodeWorkerSupervisor: vi.fn(() => ({
-    initialize: async () => undefined,
-    hasActiveWork: mocks.workerHasActiveWork,
-    retireIdle: mocks.retireIdleWorkers,
-    close: mocks.closeWorkerSupervisor,
-  })),
-}));
-
-vi.mock("./node-worker-workspace.js", () => ({
-  NodeWorkerWorkspaceRuntime: class {
-    readonly exec = vi.fn();
-    readonly checkAdmission = vi.fn(async () => undefined);
-  },
-}));
-
 vi.mock("./plugin-node-host.js", () => ({
   ensureNodeHostPluginRegistry: vi.fn(async () => undefined),
   hasRegisteredNodeHostCommandActiveWork: mocks.pluginHasActiveWork,

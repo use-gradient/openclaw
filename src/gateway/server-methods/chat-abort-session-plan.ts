@@ -37,7 +37,6 @@ import {
   captureGatewayScopeMatcher,
   captureRpcSourceScopeMatcher,
 } from "../session-runtime-scope.js";
-import type { WorkerInferenceCancellation } from "../worker-environments/inference-control-internal.js";
 import {
   bindChatAbortManagedSession,
   canRequesterAbortChatRun,
@@ -50,11 +49,7 @@ import type { ChatSessionAbortParams, ChatSessionAbortResult } from "./chat-abor
 import { createSessionAbortPersistence } from "./session-abort-persistence.js";
 
 /** Resolve once at the cancellation boundary; persist captured partials only after Stop. */
-export function prepareChatSessionAbort(
-  params: ChatSessionAbortParams,
-  workerCancellation: WorkerInferenceCancellation | undefined,
-  selectedRunId?: string,
-) {
+export function prepareChatSessionAbort(params: ChatSessionAbortParams, selectedRunId?: string) {
   const requester = bindChatAbortManagedSession(params.requester, params.session);
   const sessionKeys = [params.sessionKey, ...(params.sessionKeyAliases ?? [])];
   const session = params.session?.ok ? params.session.value : undefined;
@@ -128,14 +123,6 @@ export function prepareChatSessionAbort(
   });
   const hasAuthorizedGatewayRuns = authorizedRuns.length > 0 || queuedPlan.authorized.length > 0;
   const isLifecycleAbort = Boolean(params.cascadeDescendants);
-  const hasWorkerRun = Boolean(
-    (!hasAuthorizedGatewayRuns || isLifecycleAbort) && workerCancellation?.runIds.length,
-  );
-  // The worker manager admits at most one active inference per session, and a
-  // worker-backed turn shares its controller's runId. One exact match therefore
-  // represents the only worker owner instead of inventing a second owner.
-  const hasControllerRepresentedWorkerRun =
-    hasWorkerRun && matchedActiveRunIds.some((runId) => workerCancellation?.runIds.includes(runId));
   const capturedTargets = [...queuedPlan.authorized, ...authorizedRuns];
   const targetByInput = new Map(capturedTargets.map((target) => [target.entry.input, target]));
   const targets =
@@ -204,16 +191,12 @@ export function prepareChatSessionAbort(
     hasUnauthorizedActiveRuns ||
     queuedPlan.hasUnauthorizedRuns ||
     refusedInputs.size > 0 ||
-    refusedOperations.size > 0 ||
-    (hasWorkerRun && !hasControllerRepresentedWorkerRun && !params.requester.isAdmin);
+    refusedOperations.size > 0;
   const hasProtectedLifecycleRuns = hasProtectedActiveRuns || queuedPlan.hasProtectedRuns;
   const hasUnauthorizedProtectedOwner =
     hasUnauthorizedProtectedActiveRuns || queuedPlan.hasUnauthorizedProtectedRuns;
   const hasUnauthorizedLifecycleOwner = isLifecycleAbort && hasUnauthorizedProtectedOwner;
   const canRunLifecycleCleanup = !hasUnauthorizedOwner && !hasProtectedLifecycleRuns;
-  // Keep ordinary chat.abort's admin worker behavior; only the injected broad
-  // lifecycle path must preserve hidden or explicitly preserved Gateway runs.
-  const canCancelWorkerSession = !isLifecycleAbort || !hasProtectedLifecycleRuns;
   const controllerStop = captureSessionControllerStop({
     pendingCaptures: [candidates],
     inputs: candidateInputs.filter((input) => !refusedInputs.has(input)),
@@ -276,13 +259,9 @@ export function prepareChatSessionAbort(
       ...capturedTargets.map(({ runId }) => runId),
       ...[...controllerRuns.values()].map(({ runId }) => runId),
       ...stopCapture.effects.flatMap((effect) => (effect.run?.runId ? [effect.run.runId] : [])),
-      ...(params.requester.isAdmin && canCancelWorkerSession
-        ? (workerCancellation?.runIds ?? [])
-        : []),
     ]),
   ];
 
-  let workerCancellationPersistence: Promise<string[]> | undefined;
   let stopExecution: SessionStopExecution | undefined;
   // Reentrant cancellation can revoke the next effect. Keep committed outcomes
   // available to the partial-persistence owner even when abort() then throws.
@@ -292,15 +271,6 @@ export function prepareChatSessionAbort(
     if (!result.runIds.includes(runId)) {
       result.runIds.push(runId);
     }
-  };
-  const cancelWorker = () => {
-    workerCancellationPersistence = workerCancellation?.cancel({
-      assertCurrent: params.assertCurrent,
-      onCancelled: recordRun,
-    });
-    // The synchronous abort owner must return before persistence settles. Observe
-    // rejection now, but finish() still joins the original operation and its cause.
-    void workerCancellationPersistence?.catch(() => undefined);
   };
   const abortAuthorizedRuns = () => {
     params.assertCurrent?.();
@@ -386,13 +356,6 @@ export function prepareChatSessionAbort(
     const afterParent = () => {
       if (!result.unauthorized && !result.error) {
         params.assertCurrent?.();
-        if (
-          params.requester.isAdmin &&
-          canCancelWorkerSession &&
-          workerCancellation?.runIds.length
-        ) {
-          cancelWorker();
-        }
         if (commands.cancel()) {
           result.aborted = true;
         }
@@ -452,8 +415,7 @@ export function prepareChatSessionAbort(
   const hasOtherWork =
     matchedActiveRunIds.some((runId) => runId !== selectedRunId) ||
     queuedPlan.matchedRunIds.some((runId) => runId !== selectedRunId) ||
-    stopCapture.effects.some((effect) => effect.run?.runId !== selectedRunId) ||
-    (hasWorkerRun && (!selectedRunId || !workerCancellation?.runIds.includes(selectedRunId)));
+    stopCapture.effects.some((effect) => effect.run?.runId !== selectedRunId);
   return {
     canCascade: canRunLifecycleCleanup && !hasUnauthorizedLifecycleOwner,
     hasOtherWork,
@@ -473,9 +435,8 @@ export function prepareChatSessionAbort(
         stopFailure = error;
       }
       const abortedRunIds = new Set(result.runIds);
-      const [worker, terminal, exec] = await waitForChatAbortAcknowledgment(
+      const [terminal, exec] = await waitForChatAbortAcknowledgment(
         Promise.allSettled([
-          workerCancellationPersistence,
           Promise.all([
             ...terminalWrites,
             ...capturedTargets
@@ -490,7 +451,7 @@ export function prepareChatSessionAbort(
       if (stopFailure !== undefined) {
         failures.add(stopFailure);
       }
-      for (const settled of [worker, terminal, exec]) {
+      for (const settled of [terminal, exec]) {
         if (settled.status === "rejected") {
           failures.add(settled.reason);
         }

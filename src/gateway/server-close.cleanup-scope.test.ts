@@ -12,9 +12,8 @@ import {
   setActivePluginRegistry,
 } from "../plugins/runtime.js";
 import { runWithProcessCleanupBudget } from "../process/supervisor/cleanup-budget.js";
-import { registerActiveDebugProxyCapture } from "../proxy-capture/runtime-cleanup.js";
 import { trackAsyncWork } from "../shared/async-work-scope.js";
-import { createDeferredCore, type Deferred } from "../shared/deferred.js";
+import { createDeferredCore } from "../shared/deferred.js";
 import { resolveGlobalMap } from "../shared/global-singleton.js";
 import { createTestGatewayScheduler } from "../test-utils/gateway-scheduler-clock.js";
 import { reserveTestPortListener } from "../test-utils/port-claims.js";
@@ -43,16 +42,6 @@ function closeGateway(
   return prepareGatewayClose(params, options).then((preparation) =>
     completeGatewayClose(params, preparation),
   );
-}
-
-async function observeMediaDrain(entered: Deferred) {
-  const media = await import("./server-media-cleanup-lifecycle.js");
-  const wait = media.waitForMediaCleanupDrainsToSettle;
-  vi.spyOn(media, "waitForMediaCleanupDrainsToSettle").mockImplementation(() => {
-    entered.resolve();
-    return wait();
-  });
-  return wait;
 }
 
 beforeEach(() => {
@@ -118,54 +107,6 @@ it.each(
       await releaseListener();
     }
     await claim.release();
-  }
-});
-
-it("finalizes capture after media drains even when stopping media cleanup fails", async () => {
-  const mediaCleanup = await import("./server-media-cleanup-lifecycle.js");
-  const releaseMedia = createDeferredCore();
-  const drainEntered = createDeferredCore();
-  mediaCleanup.registerMediaCleanupDrain(releaseMedia.promise);
-  await observeMediaDrain(drainEntered);
-  const captureEntered = createDeferredCore();
-  const releaseCapture = createDeferredCore();
-  const finalizeCapture = vi.fn(async () => {
-    captureEntered.resolve();
-    await releaseCapture.promise;
-  });
-  const unregisterCapture = registerActiveDebugProxyCapture(finalizeCapture);
-  const registry = createEmptyPluginRegistry();
-  setActivePluginRegistry(registry);
-  const owner = createPluginRegistryOwner(registry);
-  const params = createGatewayCloseTestDeps({
-    closePluginRegistry: owner.close,
-    pluginMetadata: retainGatewayPluginMetadata(createTestGatewayScheduler()),
-    stopMediaCleanup: async () => {
-      throw new Error("media cleanup stop failed");
-    },
-  });
-  let closed = false;
-  const closing = closeGateway(params).then((result) => {
-    closed = true;
-    return result;
-  });
-  try {
-    await Promise.race([drainEntered.promise, captureEntered.promise, closing]);
-    expect(finalizeCapture).not.toHaveBeenCalled();
-    expect(closed).toBe(false);
-    expect(sharedStateLifecycle.has("open")).toBe(true);
-    releaseMedia.resolve();
-    await Promise.race([captureEntered.promise, closing]);
-    expect(finalizeCapture).toHaveBeenCalledOnce();
-    expect(closed).toBe(false);
-    releaseCapture.resolve();
-    await expect(closing).resolves.toMatchObject({ warnings: ["media-cleanup"] });
-    expect(sharedStateLifecycle.size).toBe(0);
-  } finally {
-    releaseMedia.resolve();
-    releaseCapture.resolve();
-    await closing.catch(() => {});
-    unregisterCapture();
   }
 });
 

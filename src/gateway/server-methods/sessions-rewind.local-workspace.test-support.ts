@@ -10,8 +10,8 @@ import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import {
   resolveLocalWorkspaceOwner,
   withLocalWorkspaceProjection,
-} from "../worker-environments/local-workspace-projection.js";
-import type { LocalWorkspaceOwner } from "../worker-environments/local-workspace-types.js";
+} from "../workspace/local-workspace-projection.js";
+import type { LocalWorkspaceOwner } from "../workspace/local-workspace-types.js";
 import {
   cfg,
   seedMessageCutSource,

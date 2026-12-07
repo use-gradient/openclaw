@@ -67,7 +67,6 @@ vi.mock("./channel-auth.js", () => ({
   runChannelLogin: programMocks.runChannelLogin,
   runChannelLogout: programMocks.runChannelLogout,
 }));
-vi.mock("../tui/tui.js", () => ({ runTui: programMocks.runTui }));
 vi.mock("../commands/system-agent-with-inference.js", () => ({
   runSystemAgentWithInference: programMocks.runSystemAgentWithInference,
 }));

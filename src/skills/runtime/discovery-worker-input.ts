@@ -1,4 +1,3 @@
-import { isAcpRuntimeSpawnAvailable } from "../../acp/runtime/availability.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { getCurrentPluginMetadataSnapshotRuntime } from "../../plugins/plugin-metadata-snapshot.runtime.js";
 import type { PluginMetadataSnapshot } from "../../plugins/plugin-metadata-snapshot.types.js";
@@ -26,7 +25,6 @@ export function captureSkillsSourcePlanInput(
       allowWorkspaceScopedSnapshot: true,
       allowSynchronousPolicyRead: false,
     });
-  const acpRuntimeAvailable = isAcpRuntimeSpawnAvailable({ config: options.config });
   return {
     workspaceDir,
     environment: captureSkillsDiscoveryEnvironment(),
@@ -38,13 +36,11 @@ export function captureSkillsSourcePlanInput(
       bundledSkillsDir: options.bundledSkillsDir,
       pluginSkillsDir: options.pluginSkillsDir,
     },
-    acpRuntimeAvailable,
     ...(pluginMetadataSnapshot
       ? {
           pluginContributions: capturePluginSkillContributions({
             metadataSnapshot: pluginMetadataSnapshot,
             config: options.config,
-            acpRuntimeAvailable,
           }),
           agentSkillsDirs: capturePluginAgentSkillsDirs({
             metadataSnapshot: pluginMetadataSnapshot,

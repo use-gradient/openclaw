@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import { withLocalWorkspaceStore } from "../../gateway/worker-environments/local-workspace-store.js";
+import { withLocalWorkspaceStore } from "../../gateway/workspace/local-workspace-store.js";
 import * as backoff from "../../infra/backoff.js";
 import { runCommandBuffered } from "../../process/exec.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";

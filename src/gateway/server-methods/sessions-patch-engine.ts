@@ -58,7 +58,6 @@ import type {
   MutationTarget,
   PreparedPatchTarget,
 } from "./sessions-patch-types.js";
-import { prepareSessionWorkerPlacementPatchValidation } from "./sessions-shared.js";
 import type {
   GatewayClient,
   GatewayRequestContext,
@@ -110,17 +109,6 @@ export async function executeSessionPatchMutations(params: {
 
   const outcomes = Array.from<MutationOutcome | undefined>({ length: params.targets.length });
   const permissionErrors = new Map<number, ErrorShape>();
-  const placementChecks = new Map<
-    number,
-    Awaited<ReturnType<typeof prepareSessionWorkerPlacementPatchValidation>>
-  >();
-  using _ = {
-    [Symbol.dispose]: () => {
-      for (const validation of placementChecks.values()) {
-        validation.release();
-      }
-    },
-  };
   const prepared: PreparedPatchTarget[] = [];
   const preparedByIndex = Array.from<PreparedPatchTarget | undefined>({
     length: params.targets.length,
@@ -172,25 +160,6 @@ export async function executeSessionPatchMutations(params: {
       outcomes[index] = invalidSessionRequest(expectationError);
       continue;
     }
-    let placementValidation: Awaited<
-      ReturnType<typeof prepareSessionWorkerPlacementPatchValidation>
-    >;
-    try {
-      placementValidation = await prepareSessionWorkerPlacementPatchValidation({
-        agentId: resolved.agentId,
-        cfg,
-        context: params.context,
-        entry: initialEntry,
-        key,
-        patch: fullPatch,
-        sessionKey: canonicalKey,
-        validateModelRuntime: false,
-      });
-    } catch (error) {
-      outcomes[index] = { ok: false, error: unexpectedPatchError(key, error) };
-      continue;
-    }
-    placementChecks.set(index, placementValidation);
     const preparedTarget: PreparedPatchTarget = {
       archiveActor,
       canonicalKey,
@@ -213,7 +182,6 @@ export async function executeSessionPatchMutations(params: {
     getCurrentConfig,
     prepared,
     targets: params.targets,
-    placementChecks,
     outcomes,
     operatorAuthority: params.operatorAuthority,
     followSharingRegistration: params.followSharingRegistration,
@@ -473,7 +441,7 @@ export async function executeSessionPatchMutations(params: {
                           operatorAuthority,
                           catalog: (await catalogs.available(target.targetAgentId))?.entries,
                           validateModelSelection: projected.validateModelSelection,
-                          placement: { context: params.context, sessionKey: primaryKey },
+                          placement: { sessionKey: primaryKey },
                         });
                       groupTiming?.mark("projection");
                       if (!runtimeSelection.ok) {

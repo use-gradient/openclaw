@@ -7,7 +7,6 @@ import {
 } from "@openclaw/normalization-core/error-coercion";
 import { asOptionalObjectRecord, isRecord } from "@openclaw/normalization-core/record-coerce";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
-import { POSTGRES_QUERY_CANCELED_ERROR_NAME } from "./postgres-sync/protocol.js";
 import {
   hasSqliteWorkerErrorCode,
   hasSqliteWorkerOutcomeUnknown,
@@ -188,14 +187,6 @@ function classifyStorageFailure(error: unknown): GatewayStorageFailure | undefin
     readOwnErrorDataProperty(fields, "errorType") === "SqliteWorkerError"
   ) {
     return "unavailable";
-  }
-  // The decoder's name survives the actor's name/message-only error projection.
-  // A provider's unrelated 57014 code must not acquire storage semantics.
-  if (
-    readOwnErrorDataProperty(fields, "errorType") === POSTGRES_QUERY_CANCELED_ERROR_NAME ||
-    readOwnErrorDataProperty(fields, "name") === POSTGRES_QUERY_CANCELED_ERROR_NAME
-  ) {
-    return "57014";
   }
   if (code === "ENOSPC") {
     return "SQLITE_FULL";

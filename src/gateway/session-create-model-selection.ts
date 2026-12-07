@@ -48,7 +48,6 @@ import {
   prepareSessionPermissionModeAuthorization,
   readSessionPermissionAuthority,
 } from "./session-permission-authorization.js";
-import { resolveSessionWorkerPlacementContext } from "./session-worker-placement-context.js";
 
 /** Creation and adoption retain the settings mutation owner's native permission guard. */
 export async function prepareSessionCreateRuntimeSelection(params: {
@@ -79,10 +78,6 @@ export async function prepareSessionCreateRuntimeSelection(params: {
   | { ok: false; error: ErrorShape }
 > {
   const { request, entry, existingEntry, sessionKey } = params;
-  const context =
-    request.agentRuntime !== undefined || request.model !== undefined
-      ? resolveSessionWorkerPlacementContext()
-      : undefined;
   const selection = await prepareSessionPatchRuntimeSelection({
     cfg: request.cfg,
     agentId: params.agentId,
@@ -96,7 +91,9 @@ export async function prepareSessionCreateRuntimeSelection(params: {
     hydrateThinkingCatalog: false,
     prepareNativeCatalog: request.waitForModelCatalog ?? ((operation) => operation()),
     validateModelSelection: params.validateModelSelection,
-    ...(context ? { placement: { context, sessionKey } } : {}),
+    ...(request.agentRuntime !== undefined || request.model !== undefined
+      ? { placement: { sessionKey } }
+      : {}),
   });
   if (
     !selection.ok ||
@@ -139,7 +136,6 @@ export async function prepareSessionCreateRuntimeSelection(params: {
       await import("./server-methods/sessions-patch-sandbox.runtime.js");
     const validatePermissions = await prepareSessionPatchSandboxChange({
       client: null,
-      context: context ?? resolveSessionWorkerPlacementContext(),
       patch: { key: sessionKey },
       existingEntry,
       entry,

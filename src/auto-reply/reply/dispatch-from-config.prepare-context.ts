@@ -249,7 +249,6 @@ export async function prepareDispatchOperationContext(state: PrepareDispatchDeli
     scheduledAutomation: params.replyOptions?.scheduledAutomation !== undefined,
     strictMessageToolOnly: ctx.InboundEventKind === "room_event" && !isInternalWebchatTurn,
     sendPolicy,
-    suppressAcpChildUserDelivery: state.suppressAcpChildUserDelivery,
     explicitSuppressTyping: params.replyOptions?.suppressTyping === true,
     shouldSuppressTyping: state.shouldSuppressTyping,
     messageToolAvailable,

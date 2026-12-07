@@ -37,7 +37,6 @@ import {
   sessionChangeScopeAffectsStoredRows,
   sessionChanges,
 } from "../sessions/session-row-changes.js";
-import { resolveSessionWorkerPlacementContext } from "./session-worker-placement-context.js";
 
 function currentLocalRunSessions(cfg: OpenClawConfig) {
   let unboundSince = Infinity;
@@ -109,11 +108,6 @@ export async function prepareScratchMaintenanceTargets(
   const assertInventory = captureWorktreeRegistryAuthority(context, [
     { id: "*", fields: ["identity", "removal", "leases"] },
   ]);
-  const placementService = resolveSessionWorkerPlacementContext().workerSessionPlacementService;
-  if (!placementService?.prepareMaintenancePlacements) {
-    throw new Error("Scratch cleanup deferred: worker run custody is unavailable");
-  }
-  const placements = await placementService.prepareMaintenancePlacements();
   const changedKeys = new Set<string>();
   let allChanged = false;
   let runsChanged = true;
@@ -134,7 +128,6 @@ export async function prepareScratchMaintenanceTargets(
   const release = () => {
     stop();
     stopMetrics();
-    placements.release();
   };
   try {
     const [state, projects, sandboxes] = await Promise.all([
@@ -232,14 +225,7 @@ export async function prepareScratchMaintenanceTargets(
       ]),
     );
     const runSessions = () => {
-      placements.assertCurrent();
       const current = currentLocalRunSessions(cfg);
-      for (const placement of placements.placements) {
-        if (placement.turnClaim) {
-          current.keys.add(placement.sessionKey);
-          current.needsBinding.add(placement.sessionKey);
-        }
-      }
       if (hasSandboxWorkspaces) {
         for (const key of current.keys) {
           current.needsBinding.add(key);
@@ -326,7 +312,6 @@ export async function prepareScratchMaintenanceTargets(
     let unboundSince = Infinity;
     const isLive = (root: string, worktreeIds: readonly string[]) => {
       guards.get(root)!();
-      placements.assertCurrent();
       // This pass consumes prepared custody facts until their owners publish a change.
       // Custody checks do not rescan every run or query session storage.
       if (runsChanged) {

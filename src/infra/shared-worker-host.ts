@@ -93,11 +93,6 @@ export function claimsSharedHostSlot(url: URL, key?: string): boolean {
   if (!getSqliteRuntimeCapabilities().explicitSqliteCloseReleasesNativeResources) {
     return false;
   }
-  // The Postgres bridge binds one pool per isolate; hosted endpoints cannot share it.
-  const engines = getDatabaseEngineSelection()?.effectiveEngines;
-  if (engines && Object.values(engines).includes("postgres")) {
-    return false;
-  }
   const host = state.host;
   return !host || (!host.failure && !host.hasEndpoint(key ?? kind));
 }

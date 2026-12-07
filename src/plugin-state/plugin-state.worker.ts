@@ -1,8 +1,7 @@
 import { err, ok } from "@openclaw/normalization-core/result";
 import { requestSessionEntriesCurrentAdmission } from "../config/sessions/session-entry-current-admission.worker.js";
 import { getDatabaseEngineInput } from "../infra/database-engine/context.js";
-import { executeSqliteQuerySync, iterateSqliteQuerySync } from "../infra/kysely-sync.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
+import { iterateSqliteQuerySync } from "../infra/kysely-sync.js";
 import { runSqliteReadSnapshotSync } from "../infra/sqlite-transaction.js";
 import type { SqliteWorkerCommand } from "../infra/sqlite-worker-contract.js";
 import { captureOpenClawStateDatabaseReadAdmission } from "../state/openclaw-state-db-cache.js";
@@ -80,27 +79,6 @@ function loadPluginStateNamespaceRows(
     .where("namespace", "=", params.namespace)
     .limit(PLUGIN_STATE_NAMESPACE_MAX_ROWS + 1);
   const payload = query.select(["entry_key", "value_json", "created_at", "expires_at"]);
-  if (isPostgresSqlConnection(store.db)) {
-    // The PG adapter buffers results; size metadata bounds the payload before materialization.
-    return runSqliteReadSnapshotSync(store.db, () => {
-      const sizes = executeSqliteQuerySync(
-        store.db,
-        query.select((eb) => [
-          eb.fn<number>("octet_length", ["entry_key"]).as("key_bytes"),
-          eb.fn<number>("octet_length", ["value_json"]).as("value_bytes"),
-        ]),
-      ).rows;
-      // UTF-8 byte lengths conservatively bound the retained UTF-16 strings.
-      const bytes = sizes.reduce(
-        (sum, row) => sum + 128 + 2 * (row.key_bytes + row.value_bytes),
-        0,
-      );
-      if (sizes.length > PLUGIN_STATE_NAMESPACE_MAX_ROWS || bytes > params.maxBytes) {
-        return undefined;
-      }
-      return executeSqliteQuerySync(store.db, payload).rows;
-    });
-  }
   const rows: PluginStateReadRow[] = [];
   let bytes = 0;
   for (const row of iterateSqliteQuerySync(store.db, payload)) {

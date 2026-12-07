@@ -6,10 +6,6 @@ import {
 } from "@openclaw/normalization-core/error-coercion";
 import { getDatabaseEngineSelection } from "../infra/database-engine/context.js";
 import { captureStateDatabaseAccess } from "../infra/gateway-state-owner.js";
-import {
-  createPostgresPoolEndpoints,
-  postgresPoolTransferList,
-} from "../infra/postgres-sync/pool.js";
 import { runtimeProcessEntrypoints } from "../infra/runtime-process-entrypoints.js";
 import {
   resolveRuntimeWorkerThreadExecArgv,
@@ -524,7 +520,6 @@ export function startOpenClawStateLeaseHeartbeat(
       databaseEngineSelection,
       databaseAdmissionPort: databaseAdmission.port,
       lossPort: workerLossPort,
-      postgresPool: createPostgresPoolEndpoints(databaseEngineSelection),
       path: databasePath,
       expectedIdentity,
       ...(startupContext ? { deferActivation: true as const } : {}),
@@ -549,11 +544,7 @@ export function startOpenClawStateLeaseHeartbeat(
             runInDetachedAsyncContext(() => {
               const native = createCpuTrackedWorker(url, {
                 workerData: data,
-                transferList: [
-                  databaseAdmission.port,
-                  workerLossPort,
-                  ...postgresPoolTransferList(data.postgresPool),
-                ],
+                transferList: [databaseAdmission.port, workerLossPort],
                 env: sourceTsconfig ? { TSX_TSCONFIG_PATH: sourceTsconfig } : {},
                 execArgv,
                 stdout: true,

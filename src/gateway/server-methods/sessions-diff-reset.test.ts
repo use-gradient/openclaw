@@ -14,7 +14,7 @@ import { resetPluginRuntimeStateForTest, setActivePluginRegistry } from "../../p
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { performGatewaySessionReset } from "../session-reset-service.js";
 import { loadGatewaySessionEntryReadOnlyAsync } from "../session-utils-store.js";
-import { readLocalWorkspaceProjection } from "../worker-environments/local-workspace-store.test-support.js";
+import { readLocalWorkspaceProjection } from "../workspace/local-workspace-store.test-support.js";
 import { loadSessionDiff } from "./sessions-diff.js";
 import { initRepo, seedManagedReview } from "./sessions-diff.test-support.js";
 

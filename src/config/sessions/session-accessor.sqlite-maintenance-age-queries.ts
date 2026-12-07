@@ -104,23 +104,7 @@ export const readSessionMaintenanceAgeQueries = createSqliteQueryCache((database
         ">",
         parameter(({ minimum }) => minimum),
       );
-      if (!postgres) {
-        return query;
-      }
-      const timestamp = parameter(({ minimum, previous }) => previous?.updated_at ?? minimum);
-      return query
-        .where("updated_at", ">=", timestamp)
-        .where((eb) =>
-          eb.or([
-            eb("updated_at", ">", timestamp),
-            eb(
-              "session_key",
-              "<",
-              parameter(({ previous }) => previous?.session_key ?? null),
-            ),
-          ]),
-        )
-        .limit(pageSize);
+      return query;
     },
   );
 

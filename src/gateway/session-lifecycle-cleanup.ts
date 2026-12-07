@@ -8,7 +8,6 @@ import { getGlobalHookRunner } from "../plugins/hook-runner-global.js";
 import { runPluginHostCleanup } from "../plugins/host-hook-cleanup.js";
 import { getActivePluginRegistry } from "../plugins/runtime.js";
 import { isSubagentSessionKey } from "../routing/session-key.js";
-import { closeAcpRuntimeForSession, closeChildAcpRuntimesForParent } from "./session-reset-acp.js";
 import { ensureSessionRuntimeCleanup } from "./session-reset-runtime-cleanup.js";
 import type { GatewaySessionStoreTarget } from "./session-utils-store.types.js";
 
@@ -106,27 +105,6 @@ export async function cleanupSessionBeforeMutation(params: {
     },
   });
   params.assertCurrent?.();
-  const parentSessionKey = params.target.canonicalKey;
-  const parentAcpError = await closeAcpRuntimeForSession({
-    cfg: params.cfg,
-    sessionKey: parentSessionKey,
-    agentId: params.target.agentId,
-    fallbackSessionKeys: [params.canonicalKey, params.legacyKey, params.key],
-    reason: params.reason,
-    assertCurrent: params.assertCurrent,
-  });
-  params.assertCurrent?.();
-  await closeChildAcpRuntimesForParent({
-    cfg: params.cfg,
-    parentKey: parentSessionKey,
-    parentAgentId: params.target.agentId,
-    reason: params.reason,
-    assertCurrent: params.assertCurrent,
-  });
-  params.assertCurrent?.();
-  if (parentAcpError) {
-    return parentAcpError;
-  }
   if (params.entry?.sessionId) {
     // Clear physical harness ownership after the old run drains but before the
     // store can expose a successor generation to a new turn.

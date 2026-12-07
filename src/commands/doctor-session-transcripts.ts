@@ -2,7 +2,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { walkDirectory } from "@openclaw/fs-safe/walk";
 import { note } from "../../packages/terminal-core/src/note.js";
-import { repairAcpSessionMetaKeysForDoctor } from "../acp/runtime/session-meta-doctor.js";
 import { resolveAgentSessionDirs } from "../agents/session-dirs.js";
 import { formatCliCommand } from "../cli/command-format.js";
 import { resolveStateDir } from "../config/paths.js";
@@ -260,11 +259,6 @@ export async function noteSessionTranscriptHealth(options?: {
     const deliveryReport = await repairCanonicalSessionDeliveryStates(rowRepairParams);
     await repairLegacySessionExecPolicy(rowRepairParams);
     await repairLegacyDashboardChatTypes(rowRepairParams);
-    const acpKeyReport = await repairAcpSessionMetaKeysForDoctor({
-      ...rowRepairParams,
-      authority: maintenanceAuthority,
-      integrityCheck: params.integrityCheck,
-    });
     const titleReport = await repairLegacySessionTitles({
       ...rowRepairParams,
       authority: maintenanceAuthority,
@@ -283,7 +277,6 @@ export async function noteSessionTranscriptHealth(options?: {
       resolvedSkillsReport,
       reservedKeyReport,
       deliveryReport,
-      acpKeyReport,
       titleReport,
       worktreeWorkspaceReport,
     };
@@ -392,7 +385,6 @@ export async function noteSessionTranscriptHealth(options?: {
   const {
     report,
     worktreeWorkspaceReport,
-    acpKeyReport,
     titleReport,
     reservedKeyReport,
     canonicalKeyReport,
@@ -411,19 +403,6 @@ export async function noteSessionTranscriptHealth(options?: {
       ? `- Repaired saved workspace metadata for ${worktreeWorkspaceReport.repaired} of ${worktreeWorkspaceReport.found} managed-worktree session(s). Check project/worktree ownership for any remaining entries.`
       : `- Found ${worktreeWorkspaceReport.found} managed-worktree session(s) missing saved workspace metadata. Run "openclaw doctor --fix" to repair them.`,
   );
-  if (acpKeyReport.found > 0 || acpKeyReport.warnings.length > 0) {
-    params.onWarnings?.(acpKeyReport.warnings);
-    note(
-      [
-        params.shouldRepair
-          ? `- Repaired ${acpKeyReport.repaired} of ${acpKeyReport.found} legacy ACP metadata record(s).`
-          : `- Found ${acpKeyReport.found} legacy ACP metadata record(s). Run "openclaw doctor --fix" to repair them.`,
-        ...(acpKeyReport.backups ?? []).map((backup) => `- Saved ACP metadata backup: ${backup}`),
-        ...acpKeyReport.warnings,
-      ].join("\n"),
-      "ACP session keys",
-    );
-  }
   if (titleReport.found > 0 || titleReport.warnings.length > 0) {
     note(
       [

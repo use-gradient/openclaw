@@ -19,8 +19,6 @@ import { warn } from "../globals.js";
 import { formatErrorMessage } from "../infra/errors.js";
 import { fetchWithSsrFGuard } from "../infra/net/fetch-guard.js";
 import { redactSensitiveText } from "../logging/redact.js";
-import { createDebugProxyWebSocketAgent, resolveDebugProxySettings } from "../proxy-capture/env.js";
-import { captureWsEvent, captureWsEventAsync } from "../proxy-capture/runtime.js";
 import { createRealtimeTranscriptionWebSocketSession } from "../realtime-transcription/websocket-session.js";
 import { createLazyRuntimeMethod, createLazyRuntimeModule } from "../shared/lazy-runtime.js";
 import { resolveCompatibleRuntimePluginRegistry } from "./active-runtime-registry.js";
@@ -165,10 +163,6 @@ const loaderBindings: NativePluginLoadBindings = {
         (await import("./runtime/runtime-model-auth.runtime.js")).resolveProviderRuntimeApiKey(
           params,
         ),
-      captureWsEvent,
-      captureWsEventAsync,
-      createDebugProxyWebSocketAgent,
-      resolveDebugProxySettings,
       fetchWithSsrFGuard,
       createProviderHttpError,
       readProviderJsonResponse,

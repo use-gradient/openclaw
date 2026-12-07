@@ -94,7 +94,6 @@ export async function prepareDispatchOperation(state: PrepareDispatchOperationCo
       ctx,
       entry: archivedSource,
       hasPluginOwnedBinding: Boolean(pluginOwnedBinding),
-      placementContext: params.sessionWorkerPlacementContext,
       sessionKey: sourceSessionKey,
       storePath: state.operationSessionStoreEntry.storePath,
     });

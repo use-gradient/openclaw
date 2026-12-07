@@ -14,9 +14,7 @@ import {
 } from "../infra/backup-archive-path-policy.js";
 import { createBackupProgressLogger, type ReportBackupProgress } from "../infra/backup-progress.js";
 import { readEngineAnchor } from "../infra/database-engine/open.js";
-import { readEngineAnchorIdentity } from "../infra/database-engine/physical-store-inspection.js";
 import { loadSqliteVecExtension } from "../infra/database-engine/sqlite-vec.js";
-import { sha256File } from "../infra/directory-durability.js";
 import { formatErrorMessage, hasErrnoCode } from "../infra/errors.js";
 import { openNodeSqliteDatabase } from "../infra/node-sqlite.js";
 import { SQLITE_SIDECAR_SUFFIXES } from "../infra/sqlite-files.js";
@@ -184,117 +182,15 @@ function assertExpectedSqliteRole(
   }
 }
 
-async function verifyPostgresSnapshots(
-  archivePath: string,
-  entries: NormalizedArchiveEntry[],
+function refusePostgresArchiveContent(
   captures: ReturnType<typeof resolvePostgresRestoreEntries>["captures"],
-  spool: BackupArchiveSpool,
-): Promise<void> {
-  if (!captures.length) {
-    return;
-  }
-  const paths = new Set(
-    captures.flatMap(({ directoryPath, anchorPath }) => [
-      anchorPath,
-      ...["manifest.json", "anchor.sqlite", "database.sqlite", ".pending"].map(
-        (name) => `${directoryPath}/${name}`,
-      ),
-    ]),
-  );
-  const artifacts = entries.filter((entry) => paths.has(entry.normalized));
-  await assertSnapshotExtractionBudget({
-    entries: artifacts,
-    tempRoot: spool.tempRoot,
-    postgres: true,
-    spool,
-  });
-  const tempDir = await prepareDatabaseArtifacts(archivePath, spool, artifacts);
-  const { readBackupEngineImage, verifyMatchedPostgresBackup } =
-    await import("../snapshot/database-backup.js");
-  for (const { directoryPath, anchorPath, manifestSha256 } of captures) {
-    const manifestPath = path.join(tempDir, directoryPath, "manifest.json");
-    if (manifestSha256 && (await sha256File(manifestPath)).digest !== manifestSha256) {
-      throw new Error(`PostgreSQL capsule does not match its capture inventory: ${directoryPath}`);
-    }
-    const anchor = readBackupEngineImage(path.join(tempDir, anchorPath), anchorPath);
-    if (anchor.engine !== "postgres") {
-      throw new Error(`PostgreSQL backup has an invalid outer anchor: ${anchorPath}`);
-    }
-    await verifyMatchedPostgresBackup(path.join(tempDir, directoryPath), "user-backup", anchor);
-  }
-}
-
-async function verifyLocalCompanionAnchors(
-  archivePath: string,
-  entries: NormalizedArchiveEntry[],
   manifest: BackupManifest,
-  spool: BackupArchiveSpool,
-): Promise<SqliteSnapshotOwner[]> {
-  if (manifest.profile !== "local-companion") {
-    return [];
-  }
-  // A companion must not silently preserve undeclared exports that look recoverable.
-  if (
-    entries.some((entry) =>
-      entry.normalized.split("/").some((part) => part.toLowerCase().endsWith(".postgres")),
-    )
-  ) {
-    throw new Error("Local-companion checkpoint contains an undeclared PostgreSQL export.");
-  }
-  const anchors = (manifest.postgresAnchors ?? []).map((anchor) => ({
-    sourcePath: anchor.sourcePath,
-    storeId: anchor.storeId,
-    namespace: anchor.namespace,
-    archivePath: buildBackupArchivePath(manifest.archiveRoot, anchor.sourcePath),
-  }));
-  const byPath = new Map(entries.map((entry) => [entry.normalized, entry]));
-  const portablePaths = new Set(
-    entries.map((entry) => resolvePortableArchivePathKey(entry.normalized)),
-  );
-  const artifacts = anchors.map((anchor) => {
-    const entry = byPath.get(anchor.archivePath);
-    if (
-      !entry ||
-      !isRegularArchiveFile(entry.type) ||
-      SQLITE_SIDECAR_SUFFIXES.some((suffix) =>
-        portablePaths.has(resolvePortableArchivePathKey(`${anchor.archivePath}${suffix}`)),
-      )
-    ) {
-      throw new Error(
-        `Local-companion anchor is missing, invalid, or has sidecars: ${anchor.archivePath}`,
-      );
-    }
-    return entry;
-  });
-  if (!artifacts.length) {
-    return [];
-  }
-  assertCanonicalStateAssetRoot(manifest);
-  await assertSnapshotExtractionBudget({ entries: artifacts, tempRoot: spool.tempRoot, spool });
-  const tempDir = await prepareDatabaseArtifacts(archivePath, spool, artifacts);
-  const verified: SqliteSnapshotOwner[] = [];
-  for (const [index, anchor] of anchors.entries()) {
-    const imagePath = path.join(tempDir, anchor.archivePath);
-    await assertSqliteSnapshotFileShape(imagePath, anchor.archivePath, artifacts[index]!.size!);
-    using database = openNodeSqliteDatabase(imagePath, { readOnly: true });
-    configureSqliteReadOnlyPragmas(database);
-    assertSqliteIntegrity(database, anchor.archivePath);
-    const identity = readEngineAnchorIdentity(database, anchor.archivePath);
-    if (
-      identity.engine !== "postgres" ||
-      identity.storeId !== anchor.storeId ||
-      identity.namespace !== anchor.namespace
-    ) {
-      throw new Error(`Local-companion PostgreSQL identity mismatch: ${anchor.archivePath}`);
-    }
-    const owner = manifest.sqliteSnapshots?.find(
-      (snapshot) => snapshot.sourcePath === anchor.sourcePath,
+): void {
+  if (captures.length > 0 || manifest.profile === "local-companion") {
+    throw new Error(
+      "Backup archive contains PostgreSQL stores; this build verifies SQLite archives only.",
     );
-    if (owner) {
-      verified.push({ ...owner, archivePath: anchor.archivePath });
-    }
   }
-  return verified;
 }
 
 async function verifySqliteSnapshots(params: {
@@ -632,8 +528,7 @@ async function verifyResolvedBackupArchive(
     entries,
     manifest,
   );
-  await verifyPostgresSnapshots(archivePath, entries, databaseRestoreCandidates, spool);
-  const companionOwners = await verifyLocalCompanionAnchors(archivePath, entries, manifest, spool);
+  refusePostgresArchiveContent(databaseRestoreCandidates, manifest);
   const verifiedSnapshots = await verifySqliteSnapshots({
     archivePath,
     entries,
@@ -647,10 +542,7 @@ async function verifyResolvedBackupArchive(
       ),
     ),
   });
-  verifyBackupSqliteCoverage(manifest, requiredSnapshots, [
-    ...verifiedSnapshots,
-    ...companionOwners,
-  ]);
+  verifyBackupSqliteCoverage(manifest, requiredSnapshots, [...verifiedSnapshots]);
   if (manifest.profile === "local-companion") {
     warnings.push(
       "Local-companion checkpoint contains no PostgreSQL rows and is not disaster recovery; restore keeps the same PostgreSQL stores and namespaces.",

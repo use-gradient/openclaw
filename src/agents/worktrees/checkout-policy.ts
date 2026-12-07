@@ -33,7 +33,7 @@ export async function usesSourceOnlyWorktreeGit(
     import("../../config/sessions/paths.js"),
     import("../agent-scope.js"),
     import("../sandbox/runtime-status.js"),
-    import("../../gateway/worker-environments/local-workspace-store.js"),
+    import("../../gateway/workspace/local-workspace-store.js"),
   ]);
   if (await hasLocalWorkspaceProjection(record.id, env)) {
     return true;

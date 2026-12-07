@@ -86,7 +86,6 @@ export type Job = {
 };
 export type Slot = {
   carrierClass?: "agent" | "shared-state" | "external";
-  postgresPoolSent?: boolean;
   custody: SqliteWorkerSlotCustody;
   databaseAdmissionCursor: SqliteDatabaseAdmissionCursor;
   runtimeGeneration?: RuntimeWorkerGeneration;

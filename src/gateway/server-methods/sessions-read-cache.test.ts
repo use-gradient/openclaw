@@ -52,7 +52,6 @@ import {
 import { getSessionRowProjection } from "../session-row-projection-access.js";
 import type { GatewaySessionRow } from "../session-utils.types.js";
 import { createRpcSourceForTest } from "../test-helpers.rpc-source.js";
-import { activePlacement } from "../worker-environments/placement-suite.test-support.js";
 import {
   captureRpcTargetForTest,
   createActiveRpcSourceForTest,
@@ -278,35 +277,6 @@ it("refreshes reply activity including previously rejected candidates", () =>
       expect((await list()).sessions).toEqual([]);
     } finally {
       active.release();
-    }
-  }));
-
-it("presents current runner availability from resident bindings", () =>
-  withOpenClawTestState({ scenario: "minimal" }, async () => {
-    const config = await seedSessions();
-    let runnerAvailable = true;
-    const placement = activePlacement("main-active", { sessionKey: mainKey });
-    const context = {
-      ...requestContext(config),
-      workerSessionPlacementService: {
-        getMany: () => new Map([[placement.sessionId, placement]]),
-      },
-      workerPlacementRunnerAvailabilityReader: {
-        version: () => Number(!runnerAvailable),
-        read: () => ({
-          kind: "device" as const,
-          status: runnerAvailable ? ("available" as const) : ("offline" as const),
-        }),
-      },
-    } as GatewayRequestContext;
-    const { list } = reader(config, { ...allRows, agentId: "main" }, context);
-
-    for (const available of [true, false]) {
-      runnerAvailable = available;
-      const result = available ? await stableRows(list) : await list();
-      expect(mainRow(result)?.placement).toMatchObject({
-        runner: { kind: "device", status: available ? "available" : "offline" },
-      });
     }
   }));
 

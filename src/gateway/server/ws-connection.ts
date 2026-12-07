@@ -1,6 +1,5 @@
 // Physical WebSocket ingress adapts into the shared Gateway connection owner.
 import type { WebSocketServer } from "ws";
-import { WORKER_PROTOCOL_MAX_PAYLOAD_BYTES } from "../../../packages/gateway-protocol/src/index.js";
 import {
   hasInternalDiagnosticEventInterest,
   onInternalDiagnosticEventInterest,
@@ -17,14 +16,9 @@ import { MAX_PREAUTH_PAYLOAD_BYTES } from "../server-constants.js";
 import { startWebSocketKeepalive } from "../websocket-keepalive.js";
 import { attachGatewayConnection, type GatewayConnectionOptions } from "./connection.js";
 import type { PreauthConnectionBudget } from "./preauth-connection-budget.js";
-import { takePublicWorkerIngress } from "./public-worker-ingress-context.js";
 import { installGatewayDeflateCodec } from "./ws-compression.js";
 import { isWsPayloadLimitError, resolveSocketAddress } from "./ws-connection-diagnostics.js";
 import type { WsOriginCheckMetrics } from "./ws-connection/message-handler-types.js";
-import {
-  attachWorkerWsMessageHandler,
-  type WorkerConnectionService,
-} from "./ws-connection/worker-connection.js";
 import { prepareGatewayReceiverHandoff } from "./ws-receiver.js";
 import { createGatewayWebSocketTransport } from "./ws-transport.js";
 import {
@@ -39,7 +33,6 @@ export type AttachGatewayWsConnectionHandlerParams = GatewayConnectionOptions & 
   port: number;
   gatewayHost?: string;
   pluginSurfaceScheme?: "http" | "https";
-  workerConnectionService?: WorkerConnectionService;
 };
 
 export function attachGatewayWsConnectionHandler(params: AttachGatewayWsConnectionHandlerParams) {
@@ -82,8 +75,7 @@ export function attachGatewayWsConnectionHandler(params: AttachGatewayWsConnecti
     const transport = createGatewayWebSocketTransport(socket, upgradeReq.socket, compression);
     const ingressSocket = socket as GatewayIngressWebSocket;
     const connectionKind = ingressSocket[GATEWAY_WS_CONNECTION_KIND_PROPERTY] ?? "gateway";
-    const publicWorkerIngress =
-      connectionKind === "worker" ? takePublicWorkerIngress(socket) : undefined;
+
     const preauthBudget =
       ingressSocket[GATEWAY_WS_PREAUTH_BUDGET_PROPERTY] ?? params.preauthConnectionBudget;
     const preauthBudgetKey = ingressSocket["__openclawPreauthBudgetKey"];
@@ -143,23 +135,14 @@ export function attachGatewayWsConnectionHandler(params: AttachGatewayWsConnecti
           if (isWsPayloadLimitError(err)) {
             logRejectedLargePayload({
               surface: client ? "gateway.ws.frame" : "gateway.ws.preauth",
-              limitBytes:
-                connectionKind === "worker"
-                  ? WORKER_PROTOCOL_MAX_PAYLOAD_BYTES
-                  : client
-                    ? MAX_PAYLOAD_BYTES
-                    : MAX_PREAUTH_PAYLOAD_BYTES,
+              limitBytes: client ? MAX_PAYLOAD_BYTES : MAX_PREAUTH_PAYLOAD_BYTES,
               reason: client ? "ws_frame_limit" : "preauth_frame_limit",
             });
           }
           params.logWsControl.warn(
             `error conn=${lifecycle.connId} remote=${addresses.remoteAddr ?? "?"}: ${formatError(err)}`,
           );
-          if (connectionKind === "worker") {
-            lifecycle.close(1008, client ? "invalid-frame" : "invalid-handshake");
-          } else {
-            lifecycle.close();
-          }
+          lifecycle.close();
         });
         socket.on("pong", () => {
           const client = lifecycle.getClient();
@@ -170,15 +153,6 @@ export function attachGatewayWsConnectionHandler(params: AttachGatewayWsConnecti
             touchPresence(client.presenceKey);
           }
         });
-        if (connectionKind === "worker") {
-          return attachWorkerWsMessageHandler({
-            ...lifecycle,
-            socket,
-            transport,
-            service: params.workerConnectionService,
-            publicAdmission: publicWorkerIngress,
-          });
-        }
         return undefined;
       },
     });

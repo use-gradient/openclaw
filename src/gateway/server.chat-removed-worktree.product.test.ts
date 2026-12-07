@@ -23,7 +23,7 @@ import { buildMockOpenAiResponsesProvider } from "./test-openai-responses-model.
 import {
   resolveLocalWorkspaceOwner,
   withLocalWorkspaceProjection,
-} from "./worker-environments/local-workspace-projection.js";
+} from "./workspace/local-workspace-projection.js";
 
 it("explains a removed active session worktree without a snapshot before preparing its sandbox", async () => {
   const state = await createProductState("chat-removed-worktree");

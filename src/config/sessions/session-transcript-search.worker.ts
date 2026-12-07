@@ -123,10 +123,8 @@ function* readSessionTranscriptSearch(
     offset(count: number): PageQuery<Row>;
   };
   function* iterateRows<Row>(statement: PageQuery<Row>): IterableIterator<Row> {
-    if (!postgres) {
-      yield* iterateSqliteQuerySync(database.db, statement);
-      return;
-    }
+    yield* iterateSqliteQuerySync(database.db, statement);
+    return;
     // The PostgreSQL adapter buffers each statement; keep its authorized-candidate windows bounded too.
     for (let offset = 0; ; offset += limit + 1) {
       const page = executeSqliteQuerySync(

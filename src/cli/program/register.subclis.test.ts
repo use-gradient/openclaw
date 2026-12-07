@@ -54,14 +54,10 @@ vi.mock("../gateway-cli/run-command.js", () => ({ addGatewayRunCommand: mocks.ga
 vi.mock("../nodes-cli.js", () => ({ registerNodesCli: mocks.nodes }));
 // mock-isolation: Synthetic registrar; do not initialize live services.
 vi.mock("../capability-cli.js", () => ({ registerCapabilityCli: mocks.infer }));
-// mock-isolation: Synthetic registrar; do not initialize live services.
-vi.mock("../tui-cli.js", () => ({ registerTuiCli: mocks.tui }));
 // mock-isolation: Synthetic registrar; do not initialize pairing stores.
 vi.mock("../pairing-cli.js", () => ({ registerPairingCli: mocks.pairing }));
 // mock-isolation: Synthetic registrar; do not initialize live plugins.
 vi.mock("../plugins-cli.js", () => ({ registerPluginsCli: mocks.plugins }));
-// mock-isolation: Synthetic registrar; do not initialize live services.
-vi.mock("../resume-cli.js", () => ({ registerResumeCli: mocks.resume }));
 // mock-isolation: Synthetic registrar; do not initialize live plugins.
 vi.mock("../../plugins/cli.js", () => ({
   registerPluginCliCommandsFromValidatedConfig: mocks.pluginCommands,

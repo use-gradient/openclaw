@@ -14,7 +14,6 @@ import {
   type OpenClawDatabaseMaintenanceScope,
 } from "../state/openclaw-state-db-async-lifecycle.js";
 import { closeOpenClawStateDatabaseByPathAsync } from "../state/openclaw-state-db-cache.js";
-import { isStatePostgres } from "../state/openclaw-state-db-engine.js";
 import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths.js";
 import { admitOpenClawMaintenanceLiveAuthorityReads } from "../state/openclaw-state-maintenance-context.js";
 import { assertDoctorAgentLeaseAdmission } from "./doctor-agent-lease-refusal.js";
@@ -271,7 +270,7 @@ export async function createDoctorMaintenanceState(options: {
       }
       // An idle captured WAL must retain its commit header until native migration
       // custody. Current authority stays on fresh private snapshots before then.
-      if (!capture || isStatePostgres()) {
+      if (!capture) {
         resources!.run(() =>
           admitOpenClawMaintenanceLiveAuthorityReads(resolveOpenClawStateSqlitePath(selectedEnv)),
         );

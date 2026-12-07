@@ -14,7 +14,6 @@ import { createAbortError } from "../../infra/abort-signal.js";
 import { assertAgentRunLifecycleGenerationCurrent } from "../../infra/agent-events.js";
 import { resolveAgentExplicitRecipientSession } from "../../infra/outbound/agent-delivery.js";
 import { buildOutboundSessionContext } from "../../infra/outbound/session-context.js";
-import { labelRuntimeContextText } from "../../llm/types.js";
 import { resolvePluginMetadataSnapshotAsync } from "../../plugins/plugin-metadata-snapshot.js";
 import {
   classifySessionKeyShape,
@@ -47,8 +46,7 @@ import {
   resolveAgentWorkspaceDir,
 } from "../agent-scope.js";
 import { DEFAULT_PROVIDER } from "../defaults.js";
-import { resolveAcpPromptBody, resolveInternalEventTranscriptBody } from "../internal-events.js";
-import { projectRuntimeContextFragments } from "../internal-runtime-context.js";
+import { resolveInternalEventTranscriptBody } from "../internal-events.js";
 import { AGENT_LANE_SUBAGENT } from "../lanes.js";
 import type { ModelManifestNormalizationContext } from "../model-ref-shared.js";
 import { buildConfiguredModelCatalog, resolveConfiguredModelRef } from "../model-selection.js";
@@ -61,7 +59,6 @@ import { resolveAgentTimeoutMs } from "../timeout.js";
 import { ensureAgentWorkspace } from "../workspace.js";
 import { acquireWorktreeRunLease, resolveWorktreeForPath } from "../worktrees/run-lease.js";
 import { resolveSessionWorktree } from "../worktrees/session-lifecycle.js";
-import { loadAcpManagerRuntime } from "./runtime-loaders.js";
 import { resolveSession } from "./session.js";
 import type { AgentCommandOpts } from "./types.js";
 
@@ -278,29 +275,15 @@ export async function prepareAgentCommandExecution(
   const agentWorkspaceDir = resolveAgentWorkspaceDir(cfg, sessionAgentId);
   const workspaceDirRaw = normalizedSpawned.workspaceDir ?? agentWorkspaceDir;
   const workspaceDir = resolveUserPath(workspaceDirRaw);
-  const { getAcpSessionManager } = await loadAcpManagerRuntime();
-  const acpManager = getAcpSessionManager();
-  const assertAcpPreparationCurrent = () => {
+  const assertWorkspacePreparationCurrent = () => {
     assertPreparationCurrent();
     assertAgentDatabaseAdmitted(sessionAgentId);
   };
-  const acpResolution = sessionKey
-    ? await acpManager.resolveSessionAsync({
-        cfg,
-        sessionKey,
-        agentId: sessionAgentId,
-        assertCurrent: assertAcpPreparationCurrent,
-      })
-    : null;
-  assertAcpPreparationCurrent();
-  // Configured run cwd is a Gateway-local path; ACP-placed sessions ("ready" or
-  // "stale") execute on their own node with a node-owned execCwd, so the config
-  // fallback applies only to ordinary sessions and never bridges into a node.
-  const isAcpPlacedSession = acpResolution !== null && acpResolution.kind !== "none";
+  assertWorkspacePreparationCurrent();
   const cwd =
     normalizeOptionalString(opts.cwd) ??
     normalizeOptionalString(sessionEntryRaw?.spawnedCwd) ??
-    (isAcpPlacedSession ? undefined : resolveAgentRunCwd(cfg, sessionAgentId));
+    resolveAgentRunCwd(cfg, sessionAgentId);
   const agentDir = resolveAgentDir(cfg, sessionAgentId);
   const pluginsEnabled = cfg.plugins?.enabled !== false;
   const preparedMetadataSnapshot = runtimeContext?.pluginGeneration.pluginMetadataSnapshot;
@@ -416,7 +399,7 @@ export async function prepareAgentCommandExecution(
         !agentCfg?.skipBootstrap && !opts.deferWorkspaceBootstrap && !opts.oneShotCliRun,
       skipOptionalBootstrapFiles: agentCfg?.skipOptionalBootstrapFiles,
       provisioning: workspaceProvisioning,
-      guard: { assertHost: assertAcpPreparationCurrent },
+      guard: { assertHost: assertWorkspacePreparationCurrent },
     });
     const runId = opts.runId?.trim() || sessionId;
     let promptMessage = message;
@@ -463,16 +446,7 @@ export async function prepareAgentCommandExecution(
         promptMessage = expansion.body;
       }
     }
-    const acpRuntimeContext = projectRuntimeContextFragments(opts.runtimeContextFragments ?? []);
-    const body =
-      !isRawModelRun && acpResolution?.kind === "ready"
-        ? [
-            acpRuntimeContext ? labelRuntimeContextText(acpRuntimeContext) : "",
-            resolveAcpPromptBody(promptMessage, opts.internalEvents, opts.inputProvenance),
-          ]
-            .filter(Boolean)
-            .join("\n\n")
-        : promptMessage;
+    const body = promptMessage;
     const transcriptBody =
       opts.transcriptMessage ??
       resolveInternalEventTranscriptBody(message, opts.internalEvents, opts.inputProvenance);
@@ -511,8 +485,6 @@ export async function prepareAgentCommandExecution(
       modelManifestContext,
       runId,
       isSubagentLane,
-      acpManager,
-      acpResolution,
       runLease,
     };
   } catch (error) {

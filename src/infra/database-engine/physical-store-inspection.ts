@@ -18,21 +18,12 @@ export function readBackupEngineImage(imagePath: string, sourcePath: string): Ba
 }
 
 export function readEngineAnchorIdentity(db: DatabaseSync, sourcePath: string): BackupEngine {
-  const rows = readEngineAnchor(db);
-  if (!rows) {
-    return { engine: "sqlite" };
+  if (readEngineAnchor(db)) {
+    throw new Error(
+      `${sourcePath} anchors an external database store; this build only supports SQLite. Restore a SQLite backup.`,
+    );
   }
-  const row = rows[0];
-  if (
-    rows.length !== 1 ||
-    row?.engine !== "postgres" ||
-    typeof row.store_id !== "string" ||
-    typeof row.schema !== "string" ||
-    !/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(row.schema)
-  ) {
-    throw new Error(`Invalid PostgreSQL anchor: ${sourcePath}. Restore its matched backup.`);
-  }
-  return { engine: "postgres", storeId: row.store_id, namespace: row.schema };
+  return { engine: "sqlite" };
 }
 
 /** Child-only: ordinary live reads need only the schema and anchor pages. */

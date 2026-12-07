@@ -57,18 +57,11 @@ export async function runNodeHostWorker(
   let generation = 0;
   let connected = false;
   let readySent = false;
-  let workerHostingEnabled = false;
   let currentManifest = prepared.manifest;
   const runtime = startNodeHostConnection({
     prepared,
     client,
     writeStderrLine,
-    onWorkerHostingChanged: (enabled) => {
-      workerHostingEnabled = enabled;
-      if (readySent) {
-        writeMessage({ type: "worker-hosting", enabled });
-      }
-    },
     onManifestChanged: (manifest) => {
       currentManifest = manifest;
       if (readySent) {
@@ -83,7 +76,8 @@ export async function runNodeHostWorker(
     type: "ready",
     version: VERSION,
     manifest: currentManifest,
-    workerHostingEnabled,
+    // The macOS app protocol keeps this field; this node never hosts cloud workers.
+    workerHostingEnabled: false,
   });
 
   readySent = true;

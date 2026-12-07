@@ -27,7 +27,6 @@ import { attachErrorDiagnostic } from "../../infra/error-diagnostics.js";
 import { requestRpcSourceCancellation } from "../../sessions/session-controller.rpc-sources.js";
 import { rpcSourceTesting } from "../../sessions/session-lifecycle-admission.test-support.js";
 import { createCanonicalAgentConfigFixture } from "../../test-utils/config-roster.js";
-import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { useSessionStoreTempDirs } from "../../test-utils/session-state-cleanup.js";
 import { waitForAgentJob } from "../agent-turn/agent-job.js";
 import { dispatchAgentRunFromGateway } from "../agent-turn/agent-run-dispatch.js";
@@ -50,7 +49,6 @@ import {
   registerYieldedRequesterSettlementCase,
 } from "./agent.settlement.test-utils.js";
 import {
-  confirmedAcpMeta,
   createPluginSubagentTestLifetime,
   mockGlobalSessionAgentRoster,
   mockSpawnedChildSessionEntry,
@@ -65,7 +63,6 @@ import {
   getAgentTestMocks,
   operatorWriteCliClient,
   makeContext,
-  type AgentHandlerArgs,
   waitForAssertion,
   requireValue,
   expectRecordFields,
@@ -1819,57 +1816,6 @@ describe("gateway agent handler", () => {
   });
 
   describe("spawned child execution", () => {
-    it("registers plugin subagent completion for ACP-shaped child sessions", async () => {
-      await withOpenClawTestState({ label: "acp-plugin", layout: "state-only" }, async (state) => {
-        const root = state.stateDir;
-        await resetSubagentRegistryForTests({ persist: false });
-        const childSessionKey = "agent:main:acp:plugin-child";
-        const runId = "acp-plugin-subagent-run";
-        await using fixture = createPluginSubagentTestLifetime({ root, runId, childSessionKey });
-        await writeSubagentSessionEntry({
-          stateDir: root,
-          agentId: "main",
-          sessionKey: childSessionKey,
-          defaultSessionId: "spawned-child-session",
-        });
-        mockSpawnedChildSessionEntry(childSessionKey, root);
-        mocks.readAcpSessionMetaAsync.mockResolvedValue(confirmedAcpMeta);
-
-        const baseClient = requireValue(backendGatewayClient(), "expected backend client");
-        const pluginClient: AgentHandlerArgs["client"] = {
-          connect: baseClient.connect,
-          internal: {
-            ...baseClient.internal,
-            agentRunTracking: "plugin_subagent",
-            pluginRuntimeOwnerId: "memory-core",
-          },
-        };
-
-        await fixture.work.track(() =>
-          invokeAgent(
-            {
-              message: "plugin subagent over acp child",
-              sessionKey: childSessionKey,
-              acpTurnSource: "manual_spawn",
-              idempotencyKey: runId,
-            },
-            { reqId: runId, client: pluginClient },
-          ),
-        );
-        await waitForAgentCommandCall();
-
-        await waitForAssertion(() => {
-          expectRecordFields(subagentRuns.get(runId), {
-            runId,
-            childSessionKey,
-            label: "plugin:memory-core",
-          });
-        });
-        // Detached announcement must finish before withTestDir removes its database.
-        await fixture.cleanupCompleted;
-      });
-    });
-
     it("accepts and completes native subagent child runs", async () => {
       await withPluginSubagentTestState(
         "openclaw-gateway-native-subagent-",

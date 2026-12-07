@@ -6,8 +6,8 @@ import path from "node:path";
 import { isMainThread } from "node:worker_threads";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import { requireWorkspaceResultGit } from "../gateway/worker-environments/workspace-result-git.js";
-import { runWorkspaceInventoryCommandToFile } from "../gateway/worker-environments/workspace-sync-inventory.js";
+import { requireWorkspaceResultGit } from "../gateway/workspace/workspace-result-git.js";
+import { runWorkspaceInventoryCommandToFile } from "../gateway/workspace/workspace-sync-inventory.js";
 import {
   onDiagnosticEvent,
   resetDiagnosticEventsForTest,

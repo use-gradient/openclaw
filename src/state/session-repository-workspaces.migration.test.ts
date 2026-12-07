@@ -2,7 +2,6 @@ import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
-import { createWorkerSessionPlacementStore } from "../gateway/worker-environments/placement-store.js";
 import { loadStatePortDescriptor } from "../infra/database-engine/state-port-descriptor.js";
 import { runSqliteReadOperationSync } from "../infra/sqlite-schema-facts.js";
 import { useStateDatabaseTempDirs } from "../test-utils/state-database-temp-dirs.js";
@@ -66,79 +65,6 @@ function legacyDatabase(refuse = false, repositoryPresent = true) {
   };
 }
 
-it.each(["runtime", "doctor", "absent-repository"] as const)(
-  "migrates v37 through %s without reinterpreting accepted mirror results",
-  async (owner) => {
-    const f = legacyDatabase(false, owner !== "absent-repository");
-    await withStateMigrationBackupForTest(f.options, async () => {
-      using scope = new DatabaseSync(f.pathname);
-      await assertSqliteMigrationScopePreserved(
-        scope,
-        [
-          "operator_approvals",
-          "session_repository_workspaces",
-          "worker_workspace_pending_results",
-          "worker_environments",
-          "schema_meta",
-          "config_machine_state",
-        ],
-        () => {
-          if (owner === "doctor") {
-            expect(repairOpenClawStateDatabaseSchema(f.options).warnings).toEqual([]);
-          }
-          openOpenClawStateDatabase(f.options);
-        },
-      );
-      const database = openOpenClawStateDatabase(f.options);
-      expect(database.db.prepare("PRAGMA user_version").get()).toEqual({
-        user_version: OPENCLAW_STATE_SCHEMA_VERSION,
-      });
-      expect(
-        runSqliteReadOperationSync(scope, () =>
-          inspectStateDatabaseSchema(scope, {
-            pathname: f.pathname,
-            supportedVersion: 37,
-            scope: "state",
-            purpose: "runtime",
-          }),
-        ).schemas.incompatible,
-      ).toMatchObject([{ foundVersion: OPENCLAW_STATE_SCHEMA_VERSION, supportedVersion: 37 }]);
-      expect(database.db.prepare("SELECT * FROM worker_workspace_pending_results").get()).toEqual({
-        ...f.pending,
-        repository_disk_authority_json: null,
-      });
-      if (f.repository) {
-        expect(database.db.prepare("SELECT * FROM session_repository_workspaces").get()).toEqual({
-          ...f.repository,
-          disk_authority_json: null,
-        });
-      } else {
-        expect(
-          database.db
-            .prepare("SELECT 1 FROM sqlite_schema WHERE name = 'session_repository_workspaces'")
-            .get(),
-        ).toBeUndefined();
-      }
-      await closeOpenClawStateDatabaseAsync();
-      const reopened = openOpenClawStateDatabase(f.options);
-      const [pending] = await createWorkerSessionPlacementStore({
-        database: reopened,
-      }).listPendingWorkspaceResultsAsync();
-      expect(pending).toMatchObject({
-        repositoryWorkspaceId: workspaceId,
-        workspaceAcceptedAtMs: 42,
-        stagedResultRef: "refs/openclaw/worker-results/accepted",
-      });
-      expect(pending).not.toHaveProperty("repositoryDiskAuthority");
-      if (f.repository) {
-        expect(
-          await createSessionRepositoryWorkspaceStore({ path: f.pathname }).get(workspaceId),
-        ).not.toHaveProperty("diskAuthority");
-      }
-    });
-  },
-);
-
 it("rolls back authority DDL and both schema markers on publication refusal", async () => {
   const f = legacyDatabase(true);
   await expect(
@@ -173,33 +99,3 @@ it("keeps PostgreSQL predecessor descriptors and optional repository storage ali
   expect(migration.schema.postgres).toContain('"repository_disk_authority_json" text COLLATE "C",');
   expect(migration.sql).toContain("ALTER TABLE IF EXISTS session_repository_workspaces");
 });
-
-it.each(["repository", "pending"] as const)(
-  "refuses an empty persisted %s authority instead of restoring mirror semantics",
-  async (kind) => {
-    const f = legacyDatabase();
-    await withStateMigrationBackupForTest(f.options, async () => {
-      openOpenClawStateDatabase(f.options);
-      await closeOpenClawStateDatabaseAsync();
-      const table =
-        kind === "repository"
-          ? "session_repository_workspaces"
-          : "worker_workspace_pending_results";
-      const column =
-        kind === "repository" ? "disk_authority_json" : "repository_disk_authority_json";
-      using offline = new DatabaseSync(f.pathname);
-      offline.prepare("UPDATE " + table + " SET " + column + " = ''").run();
-      const reopened = openOpenClawStateDatabase(f.options);
-      const result =
-        kind === "repository"
-          ? createSessionRepositoryWorkspaceStore({ path: f.pathname }).get(workspaceId)
-          : createWorkerSessionPlacementStore({
-              database: reopened,
-            }).listPendingWorkspaceResultsAsync();
-      await expect(result).rejects.toBeInstanceOf(SyntaxError);
-      expect(offline.prepare("SELECT " + column + " AS authority FROM " + table).get()).toEqual({
-        authority: "",
-      });
-    });
-  },
-);

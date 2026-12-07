@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { decodePostgresError } from "../../infra/postgres-sync/protocol.js";
 import { formatUserFacingAssistantErrorText } from "../embedded-agent-helpers/error-text.js";
 import { isNonProviderRuntimeCoordinationError } from "../failover-error.js";
 import { makeAssistantMessageFixture as makeAssistant } from "../test-helpers/assistant-message-fixtures.js";
@@ -96,34 +95,6 @@ describe("renderAssistantRequestFailureCopy", () => {
     expect(copy).toContain("restart OpenClaw");
     expect(copy).not.toContain("Session actor");
     expect(renderRecordedAssistantFailureCopy(assistant)).toBe(copy);
-  });
-
-  it.each([
-    ["user request", "57014"],
-    ["statement timeout", "57014"],
-    ["user request", undefined],
-  ])("retains storage guidance for %s (code=%s) in live and saved replies", (cause, errorCode) => {
-    const error = decodePostgresError({
-      name: "error",
-      code: "57014",
-      message: `canceling statement due to ${cause} PRIVATE_STORAGE_DETAIL`,
-    });
-    expectBoth(
-      `⚠️ PostgreSQL canceled a database operation or its statement timed out. Check the conversation for completed work before trying again. If it happens again, ask the operator to check PostgreSQL timeouts and server activity. ${ERROR_DETAILS_HINT}`,
-      {
-        errorMessage: error.message,
-        errorType: error.name,
-        errorCode,
-      },
-    );
-  });
-
-  it("keeps provider-owned 57014 errors out of storage cancellation handling", () => {
-    expectBoth("⚠️ The AI service needs a short break. Please try again in a few minutes.", {
-      errorCode: "57014",
-      errorType: "rate_limit_error",
-      errorMessage: "Rate limit reached PRIVATE_PROVIDER_DETAIL",
-    });
   });
 
   it("renders loading facts consistently in live replies and saved history without provider prose", () => {

@@ -31,7 +31,7 @@ import {
   waitForChatAbortAcknowledgment,
   waitForChatAbortTerminalPersistence,
 } from "../chat-abort-lifecycle-internal.js";
-import { captureWorkerInferenceForSession, createChatAbortOps } from "../chat-abort-ops.js";
+import { createChatAbortOps } from "../chat-abort-ops.js";
 import { createChatAbortSignalReason } from "../chat-abort.js";
 import { formatStopRequest } from "../control-plane-audit.js";
 import {
@@ -43,7 +43,6 @@ import {
   captureRpcSourceScopeMatcher,
 } from "../session-runtime-scope.js";
 import { resolveSessionStoreKey } from "../session-utils.js";
-import { getWorkerInferenceSessionControl } from "../worker-environments/inference-control-internal.js";
 import {
   bindChatAbortManagedSession,
   canRequesterAbortChatRun,
@@ -344,18 +343,6 @@ export async function handleChatAbortRequestWithLifecycle(
     : reserved
       ? getSessionControllerSourceIdentity(reserved)
       : undefined;
-  const workerTarget = getWorkerInferenceSessionControl(
-    context.workerEnvironmentService,
-  )?.resolveSessionTargetForRunId(runId);
-  if (workerTarget && requiredSessionId !== undefined && !authorizeRunTarget(workerTarget)) {
-    return;
-  }
-
-  const workerCancellation = captureWorkerInferenceForSession({
-    context,
-    sessionId: activeIdentity?.sessionId ?? workerTarget?.sessionId ?? abortSessionEntry?.sessionId,
-    runId,
-  });
   let inputWithdrawn = false;
   if (discardPendingInput) {
     if (active && !authorizeRunTarget(getChatRunAbortAuthority(active))) {
@@ -419,29 +406,8 @@ export async function handleChatAbortRequestWithLifecycle(
     respond(true, { ok: true, aborted: inputWithdrawn, runIds: inputWithdrawn ? [runId] : [] });
     return;
   }
-  const workerRunIds = new Set<string>();
-  let workerSettlement: Promise<string[]> | undefined;
-  const cancelWorker = () => {
-    if (!requester.isAdmin || !workerCancellation?.runIds.length) {
-      return;
-    }
-    assertCurrent();
-    const settlement = workerCancellation.cancel({
-      assertCurrent,
-      onCancelled: (id) => {
-        workerRunIds.add(id);
-        lifecycle.onExactRunAborted?.(id);
-      },
-    });
-    workerSettlement = settlement;
-    void settlement.catch(() => undefined);
-  };
-  const respondWithWorkerRuns = async (
-    localRunIds: string[],
-    commandAborted = false,
-  ): Promise<void> => {
-    await workerSettlement;
-    const runIds = new Set([...localRunIds, ...workerRunIds]);
+  const respondWithRuns = async (localRunIds: string[], commandAborted = false): Promise<void> => {
+    const runIds = new Set(localRunIds);
     if (!abortSession.ok) {
       throw abortSession.error;
     }
@@ -484,7 +450,6 @@ export async function handleChatAbortRequestWithLifecycle(
           sessionKey: activeIdentity.sessionKey,
           sessionId: activeIdentity.sessionId,
         },
-        afterParent: cancelWorker,
         onCancelled: (target) => {
           if (target === reserved) {
             aborted = true;
@@ -519,7 +484,7 @@ export async function handleChatAbortRequestWithLifecycle(
         respond(false, undefined, descendantError);
         return;
       }
-      await respondWithWorkerRuns(aborted ? [runId] : []);
+      await respondWithRuns(aborted ? [runId] : []);
       return;
     }
     // A no-source run (for example, a restart resume or scheduled turn) owns its
@@ -555,7 +520,6 @@ export async function handleChatAbortRequestWithLifecycle(
         sessionEntry: abortSessionEntry,
         assertCurrent,
         hookContext: stopHookContext,
-        afterParent: cancelWorker,
         onAborted: lifecycle.onExactRunAborted,
       });
       const error = descendantAbortError(descendants, "Parent run");
@@ -563,7 +527,7 @@ export async function handleChatAbortRequestWithLifecycle(
         respond(false, undefined, error);
         return;
       }
-      await respondWithWorkerRuns(aborted ? [runId] : []);
+      await respondWithRuns(aborted ? [runId] : []);
       return;
     }
     if (commands.owners.length > 0) {
@@ -602,7 +566,7 @@ export async function handleChatAbortRequestWithLifecycle(
           if (getRpcSourceForGateway(runId, resolveGatewayContext)) {
             throw new Error("Run changed before cancellation; retry Stop.");
           }
-          await stopWithoutCapturedRun("rpc", cancelWorker);
+          await stopWithoutCapturedRun("rpc");
           return true;
         },
         stopSource: "client-run",
@@ -612,24 +576,14 @@ export async function handleChatAbortRequestWithLifecycle(
         respond(false, undefined, error);
         return;
       }
-      await respondWithWorkerRuns([], descendants?.execAborted);
+      await respondWithRuns([], descendants?.execAborted);
       return;
     }
-    if (!workerCancellation?.runIds.length) {
-      if (!abortSession.ok) {
-        throw abortSession.error;
-      }
-      await stopWithoutCapturedRun();
-      respond(true, { ok: true, aborted: false, runIds: [] });
-      return;
+    if (!abortSession.ok) {
+      throw abortSession.error;
     }
-    if (!requester.isAdmin) {
-      respondError(respond, ErrorCodes.INVALID_REQUEST, "unauthorized");
-      return;
-    }
-    cancelWorker();
-    await stopWithoutCapturedRun("rpc");
-    await respondWithWorkerRuns([]);
+    await stopWithoutCapturedRun();
+    respond(true, { ok: true, aborted: false, runIds: [] });
     return;
   }
   if (!authorizeRunTarget(getChatRunAbortAuthority(active))) {
@@ -654,7 +608,6 @@ export async function handleChatAbortRequestWithLifecycle(
         : undefined,
     assertCurrent: assertActive,
     hookContext: stopHookContext,
-    afterParent: cancelWorker,
     // Control UI and native chat clients Stop ordinary local runs with an exact runId; that
     // accepted Stop is announced exactly like a session Stop.
     stoppedSession: { agentId: agentId ?? abortAgentId, sessionKey },
@@ -696,7 +649,7 @@ export async function handleChatAbortRequestWithLifecycle(
     respond(false, undefined, descendantError);
     return;
   }
-  await respondWithWorkerRuns(aborted ? [runId] : []);
+  await respondWithRuns(aborted ? [runId] : []);
 }
 
 export async function handleChatAbortRequest(options: GatewayRequestHandlerOptions): Promise<void> {

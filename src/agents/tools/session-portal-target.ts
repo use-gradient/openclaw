@@ -1,5 +1,3 @@
-import { getSessionRowProjection } from "../../gateway/session-row-projection-access.js";
-import { captureSessionPortalTarget } from "../../gateway/worker-environments/session-portal-target.js";
 import {
   assertGatewayOwnerToolAuthority,
   resolveGatewayOwnerOnlyToolDenylist,
@@ -11,7 +9,6 @@ import {
   bindCronRequesterGrant,
 } from "../cron-creator-authority-context.js";
 import { AUTOMATIONS_TOOL_NAME } from "./automations-tool-name.js";
-import { getInProcessGatewayToolContext } from "./in-process-gateway.js";
 
 export type SessionPortalToolTarget = {
   sessionKey: string;
@@ -78,79 +75,11 @@ export function prepareSessionPortalToolAccess(input: {
 }
 
 /** Availability uses resident execution facts; the scoped RPC still authorizes every call. */
-export function prepareSessionPortalToolTarget(input: {
+export function prepareSessionPortalToolTarget(_input: {
   sessionKey?: string;
   agentId?: string;
   sessionId?: string;
 }): SessionPortalToolTarget | undefined {
-  if (!input.sessionId || !input.sessionKey || !input.agentId) {
-    return undefined;
-  }
-  const context = getInProcessGatewayToolContext();
-  const environments = context?.workerEnvironmentService;
-  const projection = getSessionRowProjection(context);
-  const query = { agentId: input.agentId, key: input.sessionKey };
-  const readCurrentTarget = () => {
-    const row = projection?.capture(query);
-    const state = projection?.sharingTargetState(query);
-    if (
-      !row?.storedEntry ||
-      row.unresolvedDatabaseFacts ||
-      !projection?.isCurrent(row) ||
-      state?.status !== "ready" ||
-      state.target.generation !== row.generation ||
-      state.target.agentId !== row.agentId ||
-      state.target.canonicalKey !== row.key ||
-      state.target.storePath !== row.storeTarget.storePath ||
-      state.target.entry.sessionId !== row.storedEntry.sessionId ||
-      state.target.entry.lifecycleRevision !== row.storedEntry.lifecycleRevision ||
-      row.storedEntry.modelSelectionLocked === true
-    ) {
-      return undefined;
-    }
-    return state.target;
-  };
-  const row = readCurrentTarget();
-  const generation = row?.generation;
-  const record = row && {
-    agentId: row.agentId,
-    sessionKey: row.canonicalKey,
-    sessionId: row.entry.sessionId,
-    sessionLifecycleRevision: row.entry.lifecycleRevision,
-  };
-  if (
-    !context?.portalService ||
-    !environments ||
-    !record ||
-    record.sessionKey !== input.sessionKey ||
-    record.agentId !== input.agentId ||
-    record.sessionId !== input.sessionId
-  ) {
-    return undefined;
-  }
-  try {
-    const target = captureSessionPortalTarget(environments, record);
-    return {
-      sessionKey: record.sessionKey,
-      agentId: record.agentId,
-      environmentId: target.binding.environmentId,
-      assertCurrent: () => {
-        if (getInProcessGatewayToolContext() !== context) {
-          throw new Error("Session preview belongs to a different or retired Gateway");
-        }
-        const current = readCurrentTarget();
-        if (
-          !current ||
-          current.generation !== generation ||
-          current.entry.sessionId !== record.sessionId ||
-          current.entry.lifecycleRevision !== record.sessionLifecycleRevision
-        ) {
-          throw new Error("Conversation preview policy or session identity changed");
-        }
-        target.assertCurrent();
-      },
-    };
-  } catch {
-    return undefined;
-  }
+  // Session previews tunnel to an attached cloud worker environment; this Gateway hosts none.
+  return undefined;
 }

@@ -6,7 +6,6 @@ import { isGatewayMachineOutput } from "../gateway-cli/output-mode.js";
 import { hasMachineOutputOption } from "../machine-output-argv.js";
 import { isModelsPlainMachineOutput, isModelsStatusJsonOutput } from "../models-output-mode.js";
 import { isNodesMachineOutput } from "../nodes-cli/output-mode.js";
-import { isProxyMachineOutput } from "../proxy-output-mode.js";
 import { isSkillsMachineOutput } from "../skills-output-mode.js";
 import { isSystemMachineOutput } from "../system-output-mode.js";
 import type { RegisteredCommandDescriptor } from "./command-group-descriptors.js";
@@ -40,15 +39,11 @@ const registerCapability: SubCliRegistration = async (program, argv) =>
 const registerApprovals: SubCliRegistration = async (program) =>
   (await import("../exec-approvals-cli.js")).registerExecApprovalsCli(program);
 
-const registerTui: SubCliRegistration = async (program) =>
-  (await import("../tui-cli.js")).registerTuiCli(program);
-
 const registerCron: SubCliRegistration = async (program) =>
   (await import("../cron-cli.js")).registerCronCli(program);
 
 // Implementations are exhaustive over the metadata catalog; parsing never imports this map.
 const registrations = {
-  acp: { register: async (program) => (await import("../acp-cli.js")).registerAcpCli(program) },
   gateway: {
     register: async (program) => (await import("../gateway-cli.js")).registerGatewayCli(program),
     machineOutput: ({ argv }) => isGatewayMachineOutput(argv),
@@ -103,9 +98,6 @@ const registrations = {
   connect: {
     register: async (program) => (await import("../connect-cli.js")).registerConnectCli(program),
   },
-  worker: {
-    register: async (program) => (await import("../worker-cli.js")).registerWorkerCli(program),
-  },
   sandbox: {
     register: async (program) => (await import("../sandbox-cli.js")).registerSandboxCli(program),
   },
@@ -116,20 +108,10 @@ const registrations = {
   attach: {
     register: async (program) => (await import("../attach-cli.js")).registerAttachCli(program),
   },
-  tui: { register: registerTui },
-  resume: {
-    register: async (program) => (await import("../resume-cli.js")).registerResumeCli(program),
-  },
-  terminal: { register: registerTui },
-  chat: { register: registerTui },
   cron: { register: registerCron, machineOutput: ({ argv }) => isCronMachineOutput(argv) },
   automations: { register: registerCron, machineOutput: ({ argv }) => isCronMachineOutput(argv) },
   dns: { register: async (program) => (await import("../dns-cli.js")).registerDnsCli(program) },
   docs: { register: async (program) => (await import("../docs-cli.js")).registerDocsCli(program) },
-  proxy: {
-    register: async (program) => (await import("../proxy-cli.js")).registerProxyCli(program),
-    machineOutput: ({ argv }) => isProxyMachineOutput(argv),
-  },
   hooks: {
     register: async (program) => (await import("../hooks-cli.js")).registerHooksCli(program),
   },
@@ -164,9 +146,6 @@ const registrations = {
     register: async (program) =>
       (await import("../directory-cli.js")).registerDirectoryCli(program),
   },
-  security: {
-    register: async (program) => (await import("../security-cli.js")).registerSecurityCli(program),
-  },
   secrets: {
     register: async (program) => (await import("../secrets-cli.js")).registerSecretsCli(program),
   },
@@ -174,9 +153,6 @@ const registrations = {
     register: async (program, argv) =>
       (await import("../skills-cli.js")).registerSkillsCli(program, argv),
     machineOutput: ({ argv }) => isSkillsMachineOutput(argv),
-  },
-  update: {
-    register: async (program) => (await import("../update-cli.js")).registerUpdateCli(program),
   },
   completion: {
     register: async (program) =>

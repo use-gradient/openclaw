@@ -4,7 +4,6 @@ import { isMainThread } from "node:worker_threads";
 import type { AgentHarness } from "../agents/harness/types.js";
 import { PREPARED_MODEL_RUNTIME_LIFETIMES_KEY } from "../agents/prepared-model-runtime.types.js";
 import type { GatewayScheduler } from "../infra/gateway-scheduler.js";
-import { closePostgresPool } from "../infra/postgres-sync/pool-state.js";
 import { NATIVE_WORKER_LIFETIMES_KEY } from "../infra/worker-native-lifecycle.types.js";
 import { prepareFileLogWriter } from "../logging/logger-file-transport.js";
 import { createLegacyPluginSdkReplyDispatch } from "../plugins/legacy-sdk-reply-dispatch.js";
@@ -140,7 +139,6 @@ export async function withCliCommandCleanup<T>(
           await runCliDisposerAfterPending("shared-state", async () => {
             await resetGlobalSingletonLifecycleState(STATE_DATABASE_LIFECYCLE_KEY);
             await resetGlobalSingletonLifecycleState(NATIVE_WORKER_LIFETIMES_KEY);
-            await closePostgresPool();
           });
         }
       }),

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import {
   openSqliteWritableSchema,
   withSqliteWritableSchema,
@@ -73,9 +73,6 @@ export function openDoctorStateSchemaReadAdmission(
   database: EngineConnection,
 ): (() => void) | undefined {
   // PostgreSQL readers already hold catalog admission; damaged SQLite indexes do not apply.
-  if (isPostgresSqlConnection(database)) {
-    return undefined;
-  }
   invalidateSqliteSchemaFacts(database);
   if (!hasDanglingSkillWorkshopCollectionReviewIndex(database)) {
     return undefined;

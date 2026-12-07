@@ -12,7 +12,7 @@ import { createSessionMembershipProjection } from "./session-membership-projecti
 import { createSessionProjectionDrain, yieldSessionListWork } from "./session-projection-work.js";
 import { createSessionRowChildProjection } from "./session-row-child-activity.js";
 import * as rowMembership from "./session-row-membership-read.js";
-import { createSessionRowPlacementProjection } from "./session-row-placement-projection.js";
+import { createSessionRowPreparation } from "./session-row-preparation.js";
 import type { readPreparedSessionRows } from "./session-row-prepared-read.js";
 import * as rowRelations from "./session-row-projection-ancestors.js";
 import {
@@ -86,8 +86,7 @@ export async function createSessionRowProjection(params: records.ProjectionOptio
     runAsOwner: inOwnerContext,
   });
   const prepareRegistryFacts = () => inOwnerContext(metadata.prepareRuntimeFacts);
-  const placementFacts = createSessionRowPlacementProjection(
-    params.placementFactsReader,
+  const rowPreparation = createSessionRowPreparation(
     () => (!disposed && topologyDirty ? topology() : prepareRegistryFacts()),
     env,
   );
@@ -179,9 +178,6 @@ export async function createSessionRowProjection(params: records.ProjectionOptio
       revisions.publishSelection(row, true);
       // Cold dependents reselect only after the removed parent is absent from the inventory.
       markRelated(row);
-      if (row.entry && !byKey.has(`id:${row.entry.sessionId}`)) {
-        placementFacts.forget(row.entry.sessionId);
-      }
     }
     dirty.delete(id);
     backfill.remove(id);
@@ -198,9 +194,7 @@ export async function createSessionRowProjection(params: records.ProjectionOptio
     recents.update(row);
     rowFacts.track(row, row.unresolvedDatabaseFacts);
     rowIdentities.indexSessionRow(row, indexes, false, previous);
-    placementFacts.update(row, previous, (sessionId) =>
-      [...(byKey.get(`id:${sessionId}`) ?? [])].flatMap((id) => rows.get(id) ?? []),
-    );
+
     // Index updates are synchronous; publish only after the accepted row is installed.
     revisions.replace(previous, row);
   }
@@ -244,7 +238,7 @@ export async function createSessionRowProjection(params: records.ProjectionOptio
     registryFactsReady: () => Boolean(inOwnerContext(subagents.snapshotIdentity)),
     acquireEntry,
     markRelated,
-    placement: placementFacts,
+
     invalidateFacts: (row, domain) => {
       const categoryOnly = rowFacts.invalidate(row, domain);
       recents.track(row);
@@ -329,7 +323,7 @@ export async function createSessionRowProjection(params: records.ProjectionOptio
       const entryPublication = !broad && change.scope === "session-entry";
       revisions.invalidate(!catalogOnly && (!entryPublication || Boolean(change.factsInvalidated)));
     }
-    placementFacts.invalidateChange(change);
+
     if (broad) {
       if (isSessionStoreTopologyChange(change) || change.scope === "config") {
         topologyDirty = true;
@@ -415,16 +409,13 @@ export async function createSessionRowProjection(params: records.ProjectionOptio
       revisions: metadata.materializedRevisions,
       context: metadata.current,
       subagentInputs: metadata.subagentInputs,
-      gatewayContext: params.context,
-      placementFactsReader: placementFacts,
+
       links,
       readSourceEntry: (key) => readSourceEntry(row, key, databaseFacts !== undefined),
       databaseFacts,
       repositoryWorkspace,
     });
-    if (!isIncognitoSessionKey(row.key)) {
-      placementFacts.register(row.entry.sessionId);
-    }
+
     revisions.materialized(row, {
       ...prepared,
       materializedSequence: ++materializedCount,
@@ -461,7 +452,6 @@ export async function createSessionRowProjection(params: records.ProjectionOptio
     prepareRegistryFacts,
     topology,
     catalog,
-    placementFacts,
     membership,
     metadataReady: () => Boolean(inOwnerContext(() => metadata.readPrepared(epoch))),
     prepare: () => {
@@ -552,7 +542,7 @@ export async function createSessionRowProjection(params: records.ProjectionOptio
     childRows.clear();
     catalog.dispose();
     membership.dispose();
-    placementFacts.dispose();
+    rowPreparation.dispose();
     transcriptUpdates.dispose();
     backfill.dispose();
     for (const unsubscribe of stop) {
@@ -651,7 +641,7 @@ export async function createSessionRowProjection(params: records.ProjectionOptio
       retainArchiveRows: archive.retainRows,
       describe,
       inOwnerContext,
-      placementFacts,
+      rowPreparation,
       membership: {
         prepare: prepareMembershipFacts,
         needsPreparation: needsExactMembershipPreparation,

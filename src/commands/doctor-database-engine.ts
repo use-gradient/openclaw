@@ -131,8 +131,7 @@ export async function noteDatabaseEngines(
     return `${family.label}: default=${family.default}, override=${override}, effective=${family.effective} (configured)${physical}`;
   });
   for (const { path, physical } of inspection.stateRoots) {
-    const namespace = physical.engine === "postgres" ? `, namespace=${physical.namespace}` : "";
-    lines.push(`Shared state root: ${path} (physical=${physical.engine}${namespace})`);
+    lines.push(`Shared state root: ${path} (physical=${physical.engine})`);
   }
   for (const store of inspection.stores ?? []) {
     lines.push(formatDatabaseStoreDiagnostic(store));

@@ -28,7 +28,7 @@ import {
   isRpcSourceRegistered,
 } from "../../sessions/session-controller.rpc-sources.js";
 import { isExplicitRunStopSource } from "../../sessions/session-run-stopped.js";
-import { captureWorkerInferenceForSession, createChatAbortOps } from "../chat-abort-ops.js";
+import { createChatAbortOps } from "../chat-abort-ops.js";
 import { resolveChatRunOwnerAgentId } from "../chat-run-owner.js";
 import { errorShapeFromError } from "../error-shape.js";
 import { resolveSessionStoreKey } from "../session-utils.js";
@@ -244,10 +244,6 @@ export function abortDormantSubagentSession(
                 cascadeDescendants: true,
                 includeProtectedRuns: params.runId ? true : params.includeProtectedRuns,
               },
-              captureWorkerInferenceForSession({
-                context: params.context,
-                sessionId: params.sessionId,
-              }),
               entry.runId,
             );
             if (params.runId && plan.hasOtherWork) {
@@ -326,7 +322,7 @@ export async function abortChatRunsForSessionKeyWithPartials(
         : { aborted: false, runIds: [], unauthorized: false, error: result.error };
     }
   }
-  let plan = prepareChatSessionAbort(params, captureWorkerInferenceForSession(params));
+  let plan = prepareChatSessionAbort(params);
   let result = plan.result;
   const prepare = prepareSession
     ? async () => {
@@ -336,7 +332,7 @@ export async function abortChatRunsForSessionKeyWithPartials(
           session,
           sessionId: session.ok ? session.value.entry?.sessionId : params.sessionId,
         };
-        plan = prepareChatSessionAbort(params, captureWorkerInferenceForSession(params));
+        plan = prepareChatSessionAbort(params);
         result = plan.result;
         return { execCancellation: plan.commands, sessionOrigin: plan.sessionOrigin };
       }

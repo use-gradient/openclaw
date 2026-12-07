@@ -59,7 +59,7 @@ export function normalizeLegacyWorkboardDatabaseConfig(
   // released physical layout qualifies; real PostgreSQL state keeps its default.
   if (
     !runSqliteReadOnlyWorkerSync(statePath, undefined, "state-sqlite-populated") ||
-    readBackupEngine(workboardPath).engine !== "postgres"
+    readBackupEngine(workboardPath).engine === "sqlite"
   ) {
     return raw;
   }

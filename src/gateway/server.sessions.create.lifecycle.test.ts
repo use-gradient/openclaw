@@ -41,7 +41,6 @@ import {
   beforeResetHookMocks,
   beforeResetHookState,
 } from "./test/server-sessions.test-helpers.js";
-import { createWorkerSessionPlacementStore } from "./worker-environments/placement-store.js";
 
 const { createSessionStoreDir, openClient } = setupPersistentSessionCreateTestHarness();
 let storePath: string;
@@ -431,78 +430,6 @@ test("sessions.create rechecks Fast Mode before interrupting reset work", async 
     });
   } finally {
     admission.release();
-  }
-});
-test("sessions.create rejects a Fast Mode change completed by draining work before reset cleanup", async () => {
-  const key = "agent:main:main";
-  const initialEntry = sessionStoreEntry("sess-fast-drain", { fastMode: false });
-  await writeSessionStore({ entries: { main: initialEntry } });
-  const placements = createWorkerSessionPlacementStore({ database: openOpenClawStateDatabase() });
-  const claim = await placements.claimTurn({
-    agentId: "main",
-    sessionKey: key,
-    sessionId: initialEntry.sessionId,
-    owner: { kind: "local" },
-    claimId: "fast-drain-claim",
-    runId: "fast-drain-run",
-  });
-  const interrupted = createDeferredCore();
-  const admission = await beginSessionEffect({
-    scope: storePath,
-    identities: [key, initialEntry.sessionId],
-    assertAllowed: () => undefined,
-    onInterrupt: () => interrupted.resolve(),
-  });
-  const writerEntered = createDeferredCore();
-  const releaseWriter = createDeferredCore();
-  const heldWriter = runExclusiveSqliteSessionWrite(
-    resolveSqliteStoreScope(storePath, { agentId: "main" }),
-    async () => {
-      writerEntered.resolve();
-      await releaseWriter.promise;
-    },
-    "session.transcript.batch",
-  );
-  await writerEntered.promise;
-  const persisted = persistReplySessionEntry({
-    storePath,
-    sessionKey: key,
-    initialEntry,
-    entry: { ...initialEntry, fastMode: true },
-    touchedFields: ["fastMode"],
-  });
-  const { performGatewaySessionReset } = await import("./session-reset-service.js");
-  const reset = performGatewaySessionReset({
-    key,
-    reason: "new",
-    commandSource: "test",
-    fastModeSelection: { value: false, allowExistingChange: false },
-    workerPlacementContext: { workerSessionPlacementService: placements },
-  });
-  try {
-    await interrupted.promise;
-    releaseWriter.resolve();
-    await heldWriter;
-    expect(await persisted).toMatchObject({ status: "current", entry: { fastMode: true } });
-    await placements.releaseTurn(claim);
-    admission.release();
-    expect(await reset).toMatchObject(missingAdmin);
-    expect(sessionHookMocks.triggerInternalHook).not.toHaveBeenCalled();
-    expect(sessionLifecycleHookMocks.runSessionEnd).not.toHaveBeenCalled();
-    expect(embeddedRunMock.abortCalls).toEqual([]);
-    expect(placements.get(initialEntry.sessionId)).toMatchObject({ state: "local" });
-    expect(readEntry(key)).toMatchObject({
-      sessionId: initialEntry.sessionId,
-      fastMode: true,
-    });
-  } finally {
-    releaseWriter.resolve();
-    await heldWriter;
-    if (placements.validateTurnClaim(claim)) {
-      await placements.releaseTurn(claim);
-    }
-    admission.release();
-    await reset;
   }
 });
 

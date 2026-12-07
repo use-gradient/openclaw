@@ -1,10 +1,6 @@
 import type { Compilable } from "kysely";
 import type { SessionMessageEntry } from "../../agents/sessions/session-manager-types.js";
 import { jsonObjectTextEntries } from "../../infra/database-engine/json-values.js";
-import {
-  getPostgresPhysicalFacts,
-  type PostgresPhysicalFacts,
-} from "../../infra/database-engine/physical-facts.js";
 import { executeSqliteQuerySync } from "../../infra/kysely-sync.js";
 import type { EngineConnection } from "../../infra/sql-connection.js";
 import {
@@ -31,7 +27,7 @@ import {
 } from "./session-pending-input-value.js";
 
 type PendingInputScope = SessionAccessScope & { agentId: string; sessionId: string };
-const receiptSchemas = new WeakMap<SqliteSchemaFacts | PostgresPhysicalFacts, boolean>();
+const receiptSchemas = new WeakMap<SqliteSchemaFacts, boolean>();
 
 /** The transcript transaction promotes or moves every source; a partial update rolls back. */
 function updateCollectedInputReceipts(
@@ -145,8 +141,7 @@ export function listSessionPendingInputReceipts(
   }
   const resolved = resolveSqliteTranscriptScope(scope);
   const result = withOpenClawAgentDatabaseReadOnly((database) => {
-    const schema =
-      getAdmittedSqliteSchemaFacts(database.db) ?? getPostgresPhysicalFacts(database.db);
+    const schema = getAdmittedSqliteSchemaFacts(database.db);
     if (!schema) {
       throw new Error("Pending input receipt reads require admitted schema facts");
     }

@@ -31,7 +31,7 @@ import {
   runWithGatewayIndependentRootWorkAdmission,
 } from "../process/gateway-work-admission.js";
 import { prepareScratchMaintenanceTargets } from "./scratch-maintenance-custody.js";
-import { sweepLocalWorkspaceManifests } from "./worker-environments/local-workspace-gc.js";
+import { sweepLocalWorkspaceManifests } from "./workspace/local-workspace-gc.js";
 
 type MaintenanceRequest = { jobId?: string; retryDeferred?: boolean };
 type MaintenanceOwner = {

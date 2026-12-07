@@ -230,13 +230,6 @@ export function createStatusCommandReportDataParams(
     ...createStatusCommandFields(),
     opts: { deep: true, verbose: true },
     osSummary: { label: "macOS" } as never,
-    securityAudit: {
-      ts: Date.now(),
-      summary: { critical: 0, warn: 1, info: 0 },
-      findings: [
-        { checkId: "warn-first", severity: "warn", title: "Warn first", detail: "warn detail" },
-      ],
-    },
     usageLines: ["usage line"],
     channels: {
       rows: [{ id: "quietchat", label: "QuietChat", enabled: true, state: "ok", detail: "ready" }],

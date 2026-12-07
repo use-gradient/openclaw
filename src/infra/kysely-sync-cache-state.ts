@@ -5,11 +5,7 @@
 import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 import { registerListener } from "../shared/listeners.js";
-import {
-  isPostgresSqlConnection,
-  type EngineConnection,
-  type SqlStatement,
-} from "./sql-connection.js";
+import { type EngineConnection, type SqlStatement } from "./sql-connection.js";
 
 export const { kyselyByDatabase, queryErrorHandlerByDatabase } = resolveGlobalSingleton(
   Symbol.for("openclaw.sqliteKyselyCacheState"),
@@ -216,9 +212,6 @@ export function executeWithCachedStatement<Result>(
   execute: (statement: SqlStatement) => Result,
   scheduleRelease?: (release: () => void) => void,
 ): Result {
-  if (isPostgresSqlConnection(db)) {
-    return execute(db.prepare(sql));
-  }
   const owner: StatementCacheOwner = db;
   const executeLeased = (statement: StatementSync, release: () => void): Result => {
     if (scheduleRelease) {

@@ -11,7 +11,6 @@ import {
 } from "../../test-utils/channel-plugins.js";
 import { resolveCommandAuthorization } from "../command-auth.js";
 import type { MsgContext } from "../templating.js";
-import { handleAcpCommand } from "./commands-acp.js";
 import { handleSubagentsCommand } from "./commands-subagents.js";
 import type { HandleCommandsParams } from "./commands-types.js";
 import { buildCommandTestParams } from "./commands.test-harness.js";
@@ -93,10 +92,6 @@ describe("subagents command dispatch", () => {
     expect(result?.reply?.text).toContain("/subagents list");
     expect(result?.reply?.text).toContain("/session unbind");
     expect(readContextMock).not.toHaveBeenCalled();
-  });
-
-  it("does not dispatch ACP lookalikes", async () => {
-    expect(await handleAcpCommand(buildParams("/acpXYZ"), true)).toBeNull();
   });
 
   it("rejects native subagents commands from non-owner senders when the plugin enforces owner-only commands", async () => {

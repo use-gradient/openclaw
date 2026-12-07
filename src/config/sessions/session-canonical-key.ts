@@ -1,5 +1,4 @@
 import { sql } from "kysely";
-import { getPostgresPhysicalFacts } from "../../infra/database-engine/physical-facts.js";
 import { registerNodeSqliteDisposeCallback } from "../../infra/kysely-sync-cache-state.js";
 import {
   createSqliteQueryCache,
@@ -8,11 +7,7 @@ import {
   iterateSqliteQuerySync,
   prepareSqliteQueryTakeFirstSync,
 } from "../../infra/kysely-sync.js";
-import {
-  isPostgresSqlConnection,
-  sqlPublicationAnchor,
-  type EngineConnection,
-} from "../../infra/sql-connection.js";
+import { sqlPublicationAnchor, type EngineConnection } from "../../infra/sql-connection.js";
 import {
   getSqliteDatabaseAdmission,
   readSqliteDatabaseWriteRevision,
@@ -521,12 +516,6 @@ export function canonicalSessionValidationQuery(
 export function hasCanonicalSessionValidationProjection(database: {
   db: EngineConnection;
 }): boolean {
-  if (isPostgresSqlConnection(database.db)) {
-    return (
-      (getPostgresPhysicalFacts(database.db)?.version ?? 0) >=
-      CANONICAL_SESSION_VALIDATION_SCHEMA_VERSION
-    );
-  }
   const version =
     getAdmittedSqliteSchemaFacts(database.db)?.userVersion ?? readSqliteUserVersion(database.db);
   if (version < CANONICAL_SESSION_VALIDATION_SCHEMA_VERSION) {

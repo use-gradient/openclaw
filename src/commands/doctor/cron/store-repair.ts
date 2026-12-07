@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { safeParseJsonRecord } from "@openclaw/normalization-core/json-coercion";
@@ -12,10 +12,7 @@ import {
   resolveCronStoreKeyInDatabase,
   type CronStoreSelection,
 } from "../../../cron/store/paths.js";
-import {
-  inspectCronJobsReadOnly,
-  readCronJobOwnerRowsReadOnly,
-} from "../../../cron/store/read-only.js";
+import { inspectCronJobsReadOnly } from "../../../cron/store/read-only.js";
 import {
   deleteCronJobRowInDatabase,
   loadCronRows,
@@ -37,21 +34,12 @@ import type {
 } from "../../../plugins/doctor-contract-module.js";
 import { normalizeAgentId } from "../../../routing/session-key.js";
 import {
-  capturePostgresBackup,
-  fingerprintPostgresBackup,
-} from "../../../snapshot/database-backup.js";
-import {
   readCronDefaultStoreKeyInDatabase,
   readCronStorePartitionInventoryInDatabase,
   selectCronDefaultStoreIdentityInDatabase,
 } from "../../../state/openclaw-state-db-cron-identity-migration.js";
-import { stateEngineInput } from "../../../state/openclaw-state-db-engine-input.js";
-import { isStatePostgres } from "../../../state/openclaw-state-db-engine.js";
 import { withMaintenanceOpenClawStateDatabaseReadOnly } from "../../../state/openclaw-state-db-readonly-reuse.js";
-import {
-  withExistingOpenClawStateDatabaseArtifactPreservingReadOnlyAsync,
-  withExistingOpenClawStateDatabaseReadOnly,
-} from "../../../state/openclaw-state-db-readonly.js";
+import { withExistingOpenClawStateDatabaseArtifactPreservingReadOnlyAsync } from "../../../state/openclaw-state-db-readonly.js";
 import { runOpenClawStateWriteTransaction } from "../../../state/openclaw-state-db.js";
 import { resolveOpenClawStateSqlitePath } from "../../../state/openclaw-state-db.paths.js";
 import { inspectCronOwnerRowsForDoctor, inspectCronRowsForDoctor } from "./store-inventory.js";
@@ -59,9 +47,6 @@ import { inspectCronOwnerRowsForDoctor, inspectCronRowsForDoctor } from "./store
 type DoctorCronScope = { env: NodeJS.ProcessEnv };
 
 export async function inspectCronJobOwnersForDoctor(scope: DoctorCronScope, storePath: string) {
-  if (isStatePostgres()) {
-    return await readCronJobOwnerRowsReadOnly(storePath, scope.env);
-  }
   return (
     (await withExistingOpenClawStateDatabaseArtifactPreservingReadOnlyAsync(
       ({ db }) =>
@@ -373,39 +358,6 @@ export async function backupCronStoreForDoctor(
 ): Promise<{ backupPath?: string; warnings: string[] }> {
   repair.assertCurrent();
   const sourcePath = resolveOpenClawStateSqlitePath(scope.env);
-  const input = stateEngineInput();
-  if (input) {
-    const assertSource = () => {
-      repair.assertCurrent();
-      const present = withExistingOpenClawStateDatabaseReadOnly(({ db }) => {
-        repair.assertRowsUnchanged(db);
-        return true;
-      }, scope);
-      if (!present) {
-        throw new Error("Cron state disappeared before the PostgreSQL repair backup.");
-      }
-    };
-    assertSource();
-    const backupPath = `${sourcePath}.doctor-cron-${Date.now()}-${randomUUID()}.bak`;
-    const config = { database: { engine: "postgres" as const, postgres: input } };
-    const before = await fingerprintPostgresBackup(sourcePath, config);
-    repair.assertCurrent();
-    await capturePostgresBackup({
-      sourcePath,
-      directory: backupPath,
-      profile: "exact",
-      config,
-      assertCurrent: repair.assertCurrent,
-    });
-    repair.assertCurrent();
-    const after = await fingerprintPostgresBackup(sourcePath, config);
-    repair.assertCurrent();
-    if (before !== after) {
-      throw new Error(`PostgreSQL changed during the cron repair backup: ${backupPath}`);
-    }
-    assertSource();
-    return { backupPath, warnings: [] };
-  }
   const { backupDoctorSqliteDatabases } = await import("../../doctor-migration-backup.js");
   const backup = await backupDoctorSqliteDatabases({
     env: scope.env,

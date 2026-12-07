@@ -99,7 +99,6 @@ function bindValidationLifetime(
       if (
         schema &&
         (!observed ||
-          schema.postgres ||
           schema.facts.schemaVersion !== observed.schemaVersion ||
           schema.facts.userVersion !== observed.userVersion)
       ) {

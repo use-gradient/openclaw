@@ -7,11 +7,9 @@ import { settleCurrentReadPreparations } from "../../shared/current-read-authori
 import { readAgentDatabaseAdmissionRefusal } from "../../state/agent-database-admission.js";
 import { prepareAgentDatabaseDeletionSnapshotRead } from "../../state/agent-deletion-journal.read.js";
 import { AGENT_DATABASE_PREFLIGHT_CONCURRENCY } from "../../state/openclaw-agent-db-contract.js";
-import { agentEngineInput } from "../../state/openclaw-agent-db-engine.js";
 import {
   closeOpenClawAgentDatabaseByPathAsync,
   isOpenClawAgentDatabaseOpen,
-  openOpenClawAgentDatabase,
   withOpenClawAgentDatabaseAsync,
   resolveOpenClawAgentSqlitePath,
   type OpenClawAgentDatabaseOptions,
@@ -73,21 +71,9 @@ export async function runSessionStartupMigration(params: {
       registeredDatabases: registeredDatabaseRows,
     }),
   );
-  const { assertAcpSessionKeysMigratedForStartup, assertEmbeddedAcpMetadataMigratedForStartup } =
-    await import("../../acp/runtime/session-meta-startup.js");
   const { migrateLegacyMainSessionKeys } = await import("./legacy-main-session-migration.js");
-  // Both inspections are read-only; join them before repair, including on refusal.
-  const [, result] = await settleCurrentReadPreparations([
-    params.agentIds
-      ? undefined
-      : assertAcpSessionKeysMigratedForStartup(
-          params.cfg,
-          env,
-          targets.map((target) => target.agentId),
-          undefined,
-          params.assertCurrent,
-          discovery.excludeTarget,
-        ),
+  // The inspection is read-only; join it before repair, including on refusal.
+  const [result] = await settleCurrentReadPreparations([
     // Fleet-wide guidance belongs to boot; a deferred agent must not wait on other stores.
     params.agentIds
       ? undefined
@@ -136,18 +122,11 @@ export async function runSessionStartupMigration(params: {
           !registeredDatabases.has(`${options.agentId}\0${databasePath}`) ||
           !isCanonicalSqliteSessionMainKeyCurrent(options, mainKey)
         ) {
-          if (agentEngineInput()) {
-            withEngineStoreAdmission(() => {
-              params.assertCurrent?.();
-              setCanonicalSqliteSessionMainKey(openOpenClawAgentDatabase(options), mainKey);
-            });
-          } else {
-            await withOpenClawAgentDatabaseAsync(
-              options,
-              (database) => setCanonicalSqliteSessionMainKey(database, mainKey),
-              params.assertCurrent,
-            );
-          }
+          await withOpenClawAgentDatabaseAsync(
+            options,
+            (database) => setCanonicalSqliteSessionMainKey(database, mainKey),
+            params.assertCurrent,
+          );
         }
       } catch (error) {
         params.assertCurrent?.();
@@ -155,15 +134,9 @@ export async function runSessionStartupMigration(params: {
           `session: SQLite startup maintenance failed for ${target.agentId}; continuing: ${String(error)}`,
         );
       }
-      let embeddedAcpSessionKey: string | undefined;
       const repaired = await repairLegacyStartupSessionEntries(
         { agentId: options.agentId, env, storePath: databasePath },
         () => params.assertCurrent?.(),
-        (entry, sessionKey) => {
-          if (embeddedAcpSessionKey === undefined && entry?.acp != null) {
-            embeddedAcpSessionKey = sessionKey;
-          }
-        },
         params.log.warn,
       );
       repairedSessions += repaired.repaired;
@@ -184,17 +157,6 @@ export async function runSessionStartupMigration(params: {
         certifySessionCanonicalValidationPending(options, withWorker, params.assertCurrent),
       );
       params.assertCurrent?.();
-      if (params.agentIds) {
-        await assertAcpSessionKeysMigratedForStartup(
-          params.cfg,
-          env,
-          targets.map((admittedTarget) => admittedTarget.agentId),
-          options,
-          params.assertCurrent,
-          discovery.excludeTarget,
-        );
-      }
-      assertEmbeddedAcpMetadataMigratedForStartup(options, embeddedAcpSessionKey);
       const handoffDatabase = params.handoffDatabase;
       if (handoffDatabase) {
         // Runtime readiness failures must propagate; only successful handoff

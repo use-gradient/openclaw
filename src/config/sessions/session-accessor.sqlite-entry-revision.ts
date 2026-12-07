@@ -1,5 +1,4 @@
-import { getPostgresPhysicalFacts } from "../../infra/database-engine/physical-facts.js";
-import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-connection.js";
+import { type EngineConnection } from "../../infra/sql-connection.js";
 import { readSqliteDatabaseSiblingWriteRevision } from "../../infra/sqlite-database-admission.js";
 import {
   getAdmittedSqliteSchemaFacts,
@@ -26,18 +25,6 @@ export function readSessionNodesGeneration(database: EngineConnection): number {
 export function readSessionEntryCacheValidityToken(
   database: EngineConnection,
 ): SqliteSessionEntryRevision {
-  if (isPostgresSqlConnection(database)) {
-    const schema = getPostgresPhysicalFacts(database);
-    if (!schema) {
-      throw new Error("Session entry caching requires admitted PostgreSQL schema facts");
-    }
-    // PG lacks scoped cache coverage; never certify reuse with native row-cache receipts.
-    return {
-      siblingWriteRevision: undefined,
-      sessionNodesGeneration: undefined,
-      schemaVersion: schema.version,
-    };
-  }
   const schema = getAdmittedSqliteSchemaFacts(database);
   if (!schema) {
     throw new Error("SQLite session entry caching requires admitted schema facts");

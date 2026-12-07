@@ -55,10 +55,6 @@ vi.mock("../../channels/plugins/binding-targets.js", () => ({
   resetConfiguredBindingTargetInPlace: resetMocks.resetConfiguredBindingTargetInPlace,
 }));
 
-vi.mock("./commands-acp/targets.js", () => ({
-  resolveBoundAcpThreadSessionKey: resetMocks.resolveBoundAcpThreadSessionKey,
-}));
-
 vi.mock("./route-reply.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./route-reply.js")>()),
   routeReply: (params: unknown) => routeReplyMock(params),

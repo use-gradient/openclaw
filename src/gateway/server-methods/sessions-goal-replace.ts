@@ -32,7 +32,6 @@ import {
 } from "../chat-abort-lifecycle-internal.js";
 import { resolveSessionMutationAuthorizationAsync } from "../session-sharing-authorization-async.js";
 import type { resolveSessionSharingTargetAsync } from "../session-sharing.js";
-import { getWorkerInferenceSessionControl } from "../worker-environments/inference-control-internal.js";
 import { handleChatAbortRequestWithLifecycle } from "./chat-abort-handler.js";
 import { isDirectChatGoalSession } from "./chat-send-goal-admission.js";
 import { handleSessionGoalResumeChat } from "./chat-send-handler.js";
@@ -204,7 +203,6 @@ export async function replaceExecutingSessionGoal(params: {
                 !isDirectChatGoalSession({
                   entry,
                   allowVisibleSpawn: true,
-                  acpMeta: entry.acp ?? null,
                   sessionKey: target.canonicalKey,
                   requestedSessionId: request.sessionId,
                 })
@@ -217,16 +215,6 @@ export async function replaceExecutingSessionGoal(params: {
                 request.expectedRunId,
                 context.resolveGatewayContext,
               );
-              const workerControl = getWorkerInferenceSessionControl(
-                context.workerEnvironmentService,
-              );
-              const worker = workerControl?.resolveSessionTargetForRunId(request.expectedRunId);
-              const workerCancellation = worker
-                ? workerControl!.captureSessionCancellation(
-                    request.sessionId,
-                    request.expectedRunId,
-                  )
-                : undefined;
               const activeIdentity = active && getRpcSourceIdentity(active);
               if (
                 !(
@@ -235,12 +223,6 @@ export async function replaceExecutingSessionGoal(params: {
                   activeIdentity?.sessionId === request.sessionId &&
                   activeIdentity.agentId === target.agentId &&
                   activeIdentity.sessionKey === target.canonicalKey
-                ) &&
-                !(
-                  workerCancellation?.executing &&
-                  worker?.sessionId === request.sessionId &&
-                  worker.agentId === target.agentId &&
-                  worker.sessionKey === target.canonicalKey
                 )
               ) {
                 changed(
@@ -317,9 +299,6 @@ export async function replaceExecutingSessionGoal(params: {
                   changed(
                     "Interruption was not accepted for the original turn; review the goal before retrying.",
                   );
-                }
-                if (workerCancellation) {
-                  await waitForChatAbortAcknowledgment(workerCancellation.settled);
                 }
                 if (settlement) {
                   await waitForChatAbortAcknowledgment(settlement);

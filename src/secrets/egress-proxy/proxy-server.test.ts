@@ -13,7 +13,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { createTempDirTracker } from "../../../test/helpers/temp-dir.js";
 import { gitNullConfigPath } from "../../infra/git-exec.js";
 import { PROXY_ENV_KEYS } from "../../infra/net/proxy-env.js";
-import { generateLocalProxyLeaf } from "../../proxy-capture/ca.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { resolveTestNodeExecPath } from "../../test-utils/node-process.js";
 import { reserveTestPortListener, type TestPortClaim } from "../../test-utils/port-claims.js";
@@ -24,6 +23,7 @@ import {
   SECRET_SENTINEL_MAX_LENGTH,
   SECRET_SENTINEL_PREFIX,
 } from "../sentinel.js";
+import { generateLocalProxyLeaf } from "./ca.js";
 import {
   startSecretEgressProxyServer,
   type SecretEgressProxyAuditEvent,

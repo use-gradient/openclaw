@@ -7,7 +7,6 @@ import {
   getNodeSqliteKysely,
 } from "../infra/kysely-sync.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { invalidateSqliteSchemaFacts } from "../infra/sqlite-schema-facts.js";
 import { readSqliteUserVersion, writeSqliteUserVersion } from "../infra/sqlite-user-version.js";
 import { ABANDONED_UPDATE_RUN_MS } from "../infra/update-run-timeouts.js";
@@ -135,9 +134,6 @@ function stateReaderFloor(
   version: number,
   minReader: number,
 ): { min_reader?: number | null } {
-  if (isPostgresSqlConnection(db)) {
-    return {};
-  }
   const explicit = minReader < version;
   if (explicit) {
     ensureColumn(db, "config_machine_state", "min_reader INTEGER");
@@ -152,10 +148,7 @@ export function writeStateSchemaContentVersion(
   db: EngineConnection,
   minReader = OPENCLAW_STATE_SCHEMA_VERSION,
 ): void {
-  if (
-    !isPostgresSqlConnection(db) &&
-    readStateSchemaContentVersion(db) > OPENCLAW_STATE_SCHEMA_VERSION
-  ) {
+  if (readStateSchemaContentVersion(db) > OPENCLAW_STATE_SCHEMA_VERSION) {
     return;
   }
   const floor = stateReaderFloor(db, OPENCLAW_STATE_SCHEMA_VERSION, minReader);

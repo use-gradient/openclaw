@@ -23,7 +23,6 @@ import { encodeBackupManifest, type BackupManifest } from "../commands/backup-ve
 import { resolveGatewayLockDir } from "../config/paths.js";
 import { withCommandProcessScope } from "../process/exec-spawn.js";
 import { createLazyRuntimeModule } from "../shared/lazy-runtime.js";
-import { runOfflineDatabaseBackup } from "../snapshot/database-backup.js";
 import { withArtifactPreservingStateReads } from "../state/artifact-preserving-state-reads.js";
 import { resolveHomeDir } from "../utils.js";
 import { resolveRuntimeServiceVersion } from "../version.js";
@@ -72,8 +71,6 @@ import {
 } from "./backup-sqlite-snapshot.js";
 import { writeTarArchiveWithRetry } from "./backup-tar-retry.js";
 import { walkBackupTar } from "./backup-tar-walk.js";
-import { withDatabaseEngineSelection } from "./database-engine/context.js";
-import { listDatabaseEngineStores } from "./database-engine/registry.js";
 import { safeStat } from "./path-existence.js";
 import { assertDeferredSqliteContent } from "./sqlite-snapshot-file.js";
 import { isUpdateCapturePath } from "./update-capture-paths.js";
@@ -332,32 +329,14 @@ async function createBackupArchiveInScope(opts: BackupCreateOptions): Promise<Ba
   opts.onProgress?.({ stage: "plan", phase: "start" });
   const plan = await resolveBackupPlanFromDisk(options);
   opts.onProgress?.({ stage: "plan", phase: "done" });
-  const selection = plan.databaseSelection;
   const capture = () =>
     withBackupSqliteDiscoveryRetry(
       (requiredPaths) => createBackupArchiveAttempt(options, plan, requiredPaths),
       opts.log,
     );
   if (opts.localCompanion) {
-    if (
-      onlyConfig ||
-      !selection?.postgres ||
-      listDatabaseEngineStores().some(
-        (store) => store.postgres && selection.effectiveEngines[store.id] !== "postgres",
-      )
-    ) {
-      throw new Error(
-        "Local companion capture requires PostgreSQL for all portable database families.",
-      );
-    }
-    return withDatabaseEngineSelection(selection, capture);
-  }
-  if (!opts.dryRun && selection?.postgres && plan.databaseConfig) {
-    return runOfflineDatabaseBackup(
-      plan.stateDir,
-      capture,
-      { config: plan.databaseConfig, selection },
-      { online: true },
+    throw new Error(
+      "Local companion capture requires PostgreSQL database families; this build only supports SQLite.",
     );
   }
   return capture();

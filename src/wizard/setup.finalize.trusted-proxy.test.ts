@@ -183,9 +183,6 @@ vi.mock("../../packages/terminal-core/src/restore.js", () => ({
   restoreTerminalState,
 }));
 
-// mock-isolation: Onboarding handoff fixtures isolate the interactive terminal graph.
-vi.mock("../tui/tui.js", () => ({ runTui }));
-
 vi.mock("../commands/auth-choice.js", () => ({
   applyAuthChoice: vi.fn(),
   resolveDefaultModelCatalogFacts,

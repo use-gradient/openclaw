@@ -1,5 +1,4 @@
 import { isPromiseLike } from "@openclaw/normalization-core/promise-like";
-import { prepareAcpSessionEntryRead } from "../acp/runtime/session-meta-read.js";
 import { readSessionRuntimeOwnershipAsync } from "../agents/harness/session-runtime-ownership.js";
 import { listSubagentSessionListRunsForControllers } from "../agents/subagents/registry/subagent-registry-read.js";
 import { readRegistryWorktree } from "../agents/worktrees/registry-read.js";
@@ -81,17 +80,6 @@ export async function withMemorySessionRows<T>(
           return;
         }
         const entry = snapshot.entry;
-        const acp = await prepareAcpSessionEntryRead({
-          cfg,
-          env,
-          sessionKey: query.key,
-          agentId: selected.agentId,
-          assertCurrent,
-        });
-        if (!acp) {
-          throw new Error("Memory session row requires its selected ACP reader");
-        }
-        releases.push(() => acp.release());
         const runtime = await capturePluginStateReadDependencies(() =>
           readSessionRuntimeOwnershipAsync({
             config: cfg,
@@ -140,7 +128,7 @@ export async function withMemorySessionRows<T>(
           activitySummaryWatermark: readSessionActivitySummary(entry)
             ? snapshot.transcript.watermark
             : undefined,
-          acpMeta: acp.session?.acp ?? null,
+          acpMeta: null,
           runtimeOwnership: runtime.value ?? null,
           runtimeOwnershipDependencies: runtime.dependencies,
           worktree: entry.worktree
@@ -215,7 +203,6 @@ export async function withMemorySessionRows<T>(
           relatedRows,
           durable,
           present() {
-            acp.assertCurrent();
             runtime.assertCurrent();
             const current = actor.snapshot(authority);
             if (!current?.entry) {

@@ -126,7 +126,7 @@ describe("buildGuardedModelFetch", () => {
       await expect(response.text()).resolves.toBe("ok");
       expect(release).toHaveBeenCalledOnce();
       expect(resolveProviderRequestPolicyConfigMock).toHaveBeenCalledWith(
-        expect.objectContaining({ request: { proxy: undefined } }),
+        expect.objectContaining({ request: undefined }),
       );
     } finally {
       vi.unstubAllEnvs();

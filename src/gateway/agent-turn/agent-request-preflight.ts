@@ -2,7 +2,6 @@ import path from "node:path";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import { GATEWAY_CLIENT_MODES } from "../../../packages/gateway-protocol/src/client-info.js";
 import { ErrorCodes, errorShape } from "../../../packages/gateway-protocol/src/index.js";
-import { readAcpSessionMetaForEntries } from "../../acp/runtime/session-meta-readonly.js";
 import { tryResolveLegacyCompatibilityAgentId } from "../../agents/agent-scope.js";
 import { parseExecApprovalFollowupApprovalId } from "../../agents/bash-tools.exec-approval-followup-state.js";
 import type { BootstrapContextRunKind } from "../../agents/bootstrap-mode.js";
@@ -242,31 +241,9 @@ export async function prepareAgentRequestPreflight(params: {
           )
         : undefined;
     const sourceEntry = sourceTarget ? sourceTarget.store[sourceTarget.canonicalKey] : undefined;
-    let sourceIsSubagent = Boolean(
+    const sourceIsSubagent = Boolean(
       sourceTarget && isSubagentSessionFromEntry(sourceTarget.canonicalKey, sourceEntry),
     );
-    if (
-      !sourceIsSubagent &&
-      sourceTarget &&
-      sourceEntry &&
-      (sourceEntry.parentSessionKey || sourceEntry.spawnedBy)
-    ) {
-      const [sourceAcp] = await readAcpSessionMetaForEntries({
-        entries: [
-          {
-            sessionKey: sourceTarget.canonicalKey,
-            agentId: sourceTarget.agentId,
-            entry: sourceEntry,
-          },
-        ],
-        cfg,
-      });
-      sourceIsSubagent = isSubagentSessionFromEntry(
-        sourceTarget.canonicalKey,
-        sourceEntry,
-        sourceAcp,
-      );
-    }
     if (sourceIsSubagent) {
       inputProvenance.sourceRole = "subagent";
     } else {

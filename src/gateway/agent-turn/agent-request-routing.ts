@@ -190,9 +190,8 @@ export async function prepareAgentRequestRouting(params: {
         requestedSessionId,
         isRawModelRun: params.isRawModelRun,
         respond: params.respond,
-        assertCurrent: params.assertCurrent,
       });
-      if (unavailable instanceof Promise ? await unavailable : unavailable) {
+      if (unavailable) {
         params.clearDedupe();
         return undefined;
       }

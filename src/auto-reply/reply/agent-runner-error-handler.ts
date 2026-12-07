@@ -20,7 +20,6 @@ import { GatewayOperatorRecoveryAuthorizationError } from "../../infra/restart-r
 import { GatewayDrainingError } from "../../process/command-queue.js";
 import { defaultRuntime } from "../../runtime.js";
 import { hasReplyOperationExecutionStarted } from "../../sessions/session-controller.state.js";
-import { WorkerNodeLostError } from "../../worker/worker-node-loss.js";
 import { setReplyPayloadMetadata } from "../reply-payload.js";
 import { SILENT_REPLY_TOKEN } from "../tokens.js";
 import type { ReplyPayload } from "../types.js";
@@ -43,7 +42,6 @@ import {
   resolveReplyOperationTerminationFields,
   resolveRestartLifecycleError,
 } from "./reply-operation-abort.js";
-import { resolveReplyOperationRunState } from "./reply-operation-run-state.js";
 
 const MAX_LIVE_SWITCH_RETRIES = 2;
 
@@ -167,11 +165,6 @@ export async function handleAgentExecutionError(params: {
   const replyOperationAbortAction = resolveReplyOperationAbortAction(err);
   if (replyOperationAbortAction) {
     return replyOperationAbortAction;
-  }
-  if (err instanceof WorkerNodeLostError) {
-    const runState = resolveReplyOperationRunState(turn.opts);
-    delete runState?.replyCompletion;
-    return settleFailure({ text: `${err.message} This turn will not be continued automatically.` });
   }
   if (err instanceof GatewayOperatorRecoveryAuthorizationError) {
     return settleFailure({ text: err.message });

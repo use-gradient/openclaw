@@ -25,7 +25,7 @@ import {
   writeExecApprovalsConfigRow,
 } from "./exec-approvals-sqlite.js";
 import { pathMayExistSync } from "./path-existence.js";
-import { isPostgresSqlConnection, type EngineConnection } from "./sql-connection.js";
+import { type EngineConnection } from "./sql-connection.js";
 import {
   hasLegacySqliteExecApprovals,
   repairLegacySqliteExecApprovals,
@@ -438,13 +438,6 @@ async function decideAndRecordMigration(params: {
       { env: params.env },
       { operationLabel: "state-migration.exec-approvals" },
     );
-  if (isPostgresSqlConnection(source.db)) {
-    return credentials
-      ? await runUpdateSqliteMigrationAsync(credentials.database, credentials.path, write, {
-          retainExclusive: true,
-        })
-      : write();
-  }
   return await runUpdateSqliteMigrationAsync(source.db, source.path, write, {
     companions: credentials ? [credentials] : [],
   });

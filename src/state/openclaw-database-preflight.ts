@@ -57,10 +57,7 @@ import {
   OPENCLAW_SQLITE_BUSY_TIMEOUT_MS,
   OPENCLAW_STATE_SCHEMA_VERSION,
 } from "./openclaw-state-db-contract.js";
-import {
-  executeExistingOpenClawStateRead,
-  getActiveOpenClawStateDatabaseReadSnapshotAsync,
-} from "./openclaw-state-db-readonly.js";
+import { getActiveOpenClawStateDatabaseReadSnapshotAsync } from "./openclaw-state-db-readonly.js";
 import * as schemaRead from "./openclaw-state-db-schema-migration-required.js";
 import { resolveOpenClawStateSqlitePath } from "./openclaw-state-db.paths.js";
 import {
@@ -265,129 +262,107 @@ export async function preflightOpenClawDatabaseSchemas(
   }
   try {
     if (statePresence.status === "present") {
-      if (getDatabaseEngineInput("state")) {
-        const read = await executeExistingOpenClawStateRead(
-          { env: options.env },
-          {
-            type: "stateBootstrap.inspect",
-            input: {
-              pathname: statePath,
-              supportedVersion: supportedVersions.state,
-              purpose,
-              scope: options.scope,
-            },
-          },
-          { signal: options.signal, current: true },
-        );
-        if (!read) {
-          throw new Error("Shared state disappeared during PostgreSQL startup admission");
+      // Reuse the admitted source: live at startup, private for offline inspection.
+      const activeSnapshot = await getActiveOpenClawStateDatabaseReadSnapshotAsync({
+        env: options.env,
+      });
+      const assertStateSource = activeSnapshot ? undefined : assertPreparedStateSchema;
+      // Doctor also requests runtime classification; its child cannot borrow offline custody.
+      const liveState =
+        purpose === "runtime" &&
+        (isLiveStateRead() ||
+          (!getOpenClawDatabaseMaintenanceScope() && options.preserveSourceArtifacts !== true)) &&
+        (!activeSnapshot || activeSnapshot.location === statePath);
+      let stateLocation =
+        activeSnapshot?.location ?? (liveState || assertStateSource ? statePath : undefined);
+      options.signal?.throwIfAborted();
+      const input: StateSchemaInspectionInput = {
+        pathname: statePath,
+        supportedVersion: supportedVersions.state,
+        requireStartupMigrationReadiness: options.requireStartupMigrationReadiness,
+        verifyCurrentSchemaShape: options.verifyCurrentSchemaShape,
+        scope: options.scope,
+        purpose,
+      };
+      const inspectSource =
+        stateLocation === undefined && options.preserveSourceArtifacts === false;
+      await using reader =
+        !assertStateSource &&
+        (purpose === "runtime" || inspectSource) &&
+        (!options.requireStartupMigrationReadiness || liveState) &&
+        !options.openStateSchemaReadAdmission
+          ? createAgentSchemaInspectionWorker()
+          : undefined;
+      // Online inspection needs one native read transaction, not a payload-sized copy.
+      // Keep it in the child: closing a source here could release this process's writer locks.
+      let inspection =
+        reader && (inspectSource || liveState)
+          ? await reader.inspectState(input, options.signal)
+          : null;
+      if (!inspection) {
+        if (stateLocation === undefined) {
+          stateSnapshot = await prepareSqliteReadOnlyLocation(realpathSync.native(statePath), {
+            preserveSourceArtifacts: options.preserveSourceArtifacts ?? true,
+            allowLiveOwner: options.preserveSourceArtifacts !== false,
+            signal: options.signal,
+            // Any failed removal refuses admission; keep its cause for the Bun EBUSY deferral.
+            requireCleanup: true,
+            reuse: true,
+          });
+          stateLocation = stateSnapshot.location;
         }
-        Object.assign(result, read.inspection.schemas);
-        registeredDatabases = read.inspection.registeredDatabases ?? [];
-        deletionJournal = read.inspection.deletionJournal ?? deletionJournal;
-      } else {
-        // Reuse the admitted source: live at startup, private for offline inspection.
-        const activeSnapshot = await getActiveOpenClawStateDatabaseReadSnapshotAsync({
-          env: options.env,
-        });
-        const assertStateSource = activeSnapshot ? undefined : assertPreparedStateSchema;
-        // Doctor also requests runtime classification; its child cannot borrow offline custody.
-        const liveState =
-          purpose === "runtime" &&
-          (isLiveStateRead() ||
-            (!getOpenClawDatabaseMaintenanceScope() && options.preserveSourceArtifacts !== true)) &&
-          (!activeSnapshot || activeSnapshot.location === statePath);
-        let stateLocation =
-          activeSnapshot?.location ?? (liveState || assertStateSource ? statePath : undefined);
         options.signal?.throwIfAborted();
-        const input: StateSchemaInspectionInput = {
-          pathname: statePath,
-          supportedVersion: supportedVersions.state,
-          requireStartupMigrationReadiness: options.requireStartupMigrationReadiness,
-          verifyCurrentSchemaShape: options.verifyCurrentSchemaShape,
-          scope: options.scope,
-          purpose,
-        };
-        const inspectSource =
-          stateLocation === undefined && options.preserveSourceArtifacts === false;
-        await using reader =
-          !assertStateSource &&
-          (purpose === "runtime" || inspectSource) &&
-          (!options.requireStartupMigrationReadiness || liveState) &&
-          !options.openStateSchemaReadAdmission
-            ? createAgentSchemaInspectionWorker()
-            : undefined;
-        // Online inspection needs one native read transaction, not a payload-sized copy.
-        // Keep it in the child: closing a source here could release this process's writer locks.
-        let inspection =
-          reader && (inspectSource || liveState)
-            ? await reader.inspectState(input, options.signal)
-            : null;
-        if (!inspection) {
-          if (stateLocation === undefined) {
-            stateSnapshot = await prepareSqliteReadOnlyLocation(realpathSync.native(statePath), {
-              preserveSourceArtifacts: options.preserveSourceArtifacts ?? true,
-              allowLiveOwner: options.preserveSourceArtifacts !== false,
-              signal: options.signal,
-              // Any failed removal refuses admission; keep its cause for the Bun EBUSY deferral.
-              requireCleanup: true,
-              reuse: true,
-            });
-            stateLocation = stateSnapshot.location;
-          }
-          options.signal?.throwIfAborted();
-          if (reader) {
-            inspection = await reader.inspectState(input, options.signal, stateLocation);
-          } else {
-            // Boot admission exposes this native handle to its enclosing migration owner.
-            stateDatabase = openNodeSqliteDatabase(stateLocation, {
-              readOnly: true,
-              timeout: OPENCLAW_SQLITE_BUSY_TIMEOUT_MS,
-            });
-            closeStateSchemaReadAdmission = options.openStateSchemaReadAdmission?.(stateDatabase);
-            const admittedDatabase = stateDatabase;
-            assertStateSource?.();
-            inspection =
-              assertStateSource || stateLocation === statePath
-                ? runSqliteDeferredTransactionSync(
-                    admittedDatabase,
-                    () => inspectStateDatabaseSchema(admittedDatabase, input),
-                    { operationLabel: "state.schema-preflight" },
-                  )
-                : inspectStateDatabaseSchema(stateDatabase, input);
-            assertStateSource?.();
-          }
+        if (reader) {
+          inspection = await reader.inspectState(input, options.signal, stateLocation);
+        } else {
+          // Boot admission exposes this native handle to its enclosing migration owner.
+          stateDatabase = openNodeSqliteDatabase(stateLocation, {
+            readOnly: true,
+            timeout: OPENCLAW_SQLITE_BUSY_TIMEOUT_MS,
+          });
+          closeStateSchemaReadAdmission = options.openStateSchemaReadAdmission?.(stateDatabase);
+          const admittedDatabase = stateDatabase;
+          assertStateSource?.();
+          inspection =
+            assertStateSource || stateLocation === statePath
+              ? runSqliteDeferredTransactionSync(
+                  admittedDatabase,
+                  () => inspectStateDatabaseSchema(admittedDatabase, input),
+                  { operationLabel: "state.schema-preflight" },
+                )
+              : inspectStateDatabaseSchema(stateDatabase, input);
+          assertStateSource?.();
         }
-        if (!inspection) {
-          throw new Error("Missing state schema inspection result");
-        }
-        Object.assign(result, inspection.schemas);
-        Object.assign(stateMetrics, inspection.startupMetrics);
-        stateInspectionErrors.push(...inspection.inspectionErrors);
-        inspection.schemas.indeterminate.forEach((row, index) => {
-          const error = inspection.inspectionErrors[index];
-          indeterminateCauses.set(
-            row,
-            options.requireStartupMigrationReadiness
-              ? schemaRead.annotateStartupStateInspectionFailure(error, statePath, options.signal)
-              : error,
-          );
-        });
-        if (
-          startup &&
-          inspection.inspectionErrors.length === 0 &&
-          inspection.schemas.incompatible.length === 0 &&
-          inspection.schemas.indeterminate.length === 0 &&
-          !inspection.schemas.pendingMigrations?.length
-        ) {
-          startup.recordStateSchemaPreparation(options.env);
-        }
-        if (options.scope === "state" || !inspection.deletionJournal) {
-          return result;
-        }
-        registeredDatabases = inspection.registeredDatabases ?? [];
-        deletionJournal = inspection.deletionJournal;
       }
+      if (!inspection) {
+        throw new Error("Missing state schema inspection result");
+      }
+      Object.assign(result, inspection.schemas);
+      Object.assign(stateMetrics, inspection.startupMetrics);
+      stateInspectionErrors.push(...inspection.inspectionErrors);
+      inspection.schemas.indeterminate.forEach((row, index) => {
+        const error = inspection.inspectionErrors[index];
+        indeterminateCauses.set(
+          row,
+          options.requireStartupMigrationReadiness
+            ? schemaRead.annotateStartupStateInspectionFailure(error, statePath, options.signal)
+            : error,
+        );
+      });
+      if (
+        startup &&
+        inspection.inspectionErrors.length === 0 &&
+        inspection.schemas.incompatible.length === 0 &&
+        inspection.schemas.indeterminate.length === 0 &&
+        !inspection.schemas.pendingMigrations?.length
+      ) {
+        startup.recordStateSchemaPreparation(options.env);
+      }
+      if (options.scope === "state" || !inspection.deletionJournal) {
+        return result;
+      }
+      registeredDatabases = inspection.registeredDatabases ?? [];
+      deletionJournal = inspection.deletionJournal;
     }
   } catch (error) {
     // Accepted stop must not turn cancellation or failed cleanup into a

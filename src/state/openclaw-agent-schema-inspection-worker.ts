@@ -1,16 +1,10 @@
 import { fork } from "node:child_process";
-import { existsSync } from "node:fs";
 import type { FileIdentityStat } from "@openclaw/fs-safe/advanced";
 import { toStringifiedError } from "@openclaw/normalization-core/error-coercion";
-import { normalizeNullableString } from "@openclaw/normalization-core/string-coerce";
 import {
   assertChildRuntimeAvailable,
   observeChildRuntime,
 } from "../infra/child-runtime-viability.js";
-import {
-  getDatabaseEngineInput,
-  getDatabaseEngineSelection,
-} from "../infra/database-engine/context.js";
 import { resolveRuntimeProcessEntrypointUrl } from "../infra/runtime-process-url.js";
 import { resolveRuntimeWorkerArgv } from "../infra/runtime-worker-url.js";
 import {
@@ -25,7 +19,6 @@ import {
   readSqliteInspectionBudget,
   sqliteInspectionTimeoutError,
 } from "../infra/sqlite-readonly-worker.js";
-import { quoteSqliteIdentifier } from "../infra/sqlite-schema-sql.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import { agentSchemaMetadataKey } from "./openclaw-agent-db-metadata.js";
 import { agentDatabaseValidationKey } from "./openclaw-agent-db-validation-facts.js";
@@ -127,117 +120,8 @@ export function createAgentSchemaInspectionWorker() {
       }
       busy = true;
       try {
-        const schemaOnly =
-          kind === "agent" &&
-          !input.verifyCurrentSchemaShape &&
-          !input.requireStartupMigrationReadiness &&
-          !input.inspectEmptyStore;
-        let postgresAgent = Boolean(getDatabaseEngineInput("agent"));
-        let postgresAgentId: string | undefined;
-        const selection = getDatabaseEngineSelection();
-        if (schemaOnly && selection?.postgres) {
-          // Update admission includes retained stores that can differ from the selected engine.
-          if (!existsSync(snapshotPath ?? input.pathname)) {
-            return null;
-          }
-          const [{ readBackupEngine }, { readBackupEngineImage }] = await Promise.all([
-            import("../infra/database-engine/physical-store.js"),
-            import("../infra/database-engine/physical-store-inspection.js"),
-          ]);
-          const physical = snapshotPath
-            ? readBackupEngineImage(snapshotPath, input.pathname)
-            : readBackupEngine(input.pathname);
-          signal?.throwIfAborted();
-          if (physical.engine === "sqlite") {
-            if (postgresAgent && !snapshotPath) {
-              // The caller assumed PostgreSQL; defer to its artifact-preserving SQLite copy.
-              return null;
-            }
-            postgresAgent = false;
-          } else {
-            // Admission reads the server version; a runtime open could demand migration custody.
-            const { withPostgresStoreMetadata } =
-              await import("../infra/database-engine/postgres-store-metadata.js");
-            const result = await withPostgresStoreMetadata(
-              selection.postgres,
-              physical,
-              async (client, metadata) => {
-                if (metadata.store !== "agent") {
-                  throw new Error("PostgreSQL agent inspection requires an agent store.");
-                }
-                const floor =
-                  metadata.minReader !== metadata.version ? { minReader: metadata.minReader } : {};
-                if (!input.inspectOwnership) {
-                  return { version: metadata.version, ...floor };
-                }
-                const { rows } = await client.query<{
-                  agent_id: string | null;
-                  role: string | null;
-                  schema_version: number | null;
-                }>(`SELECT agent_id, role, schema_version::integer AS schema_version
-                    FROM ${quoteSqliteIdentifier(physical.namespace)}.schema_meta WHERE meta_key = 'primary'`);
-                const row = rows[0];
-                return {
-                  version: metadata.version,
-                  ...floor,
-                  agentSchemaMeta: row
-                    ? {
-                        agentId: normalizeNullableString(row.agent_id),
-                        role: row.role,
-                        schemaVersion: row.schema_version,
-                        ...floor,
-                      }
-                    : null,
-                };
-              },
-            );
-            signal?.throwIfAborted();
-            inspectionCount += 1;
-            return result;
-          }
-        }
-        if (kind === "agent" && postgresAgent) {
-          if (snapshotPath) {
-            throw new Error(
-              "PostgreSQL agent inspection requires its live engine owner, not a SQLite snapshot.",
-            );
-          }
-          const { getPendingOpenClawAgentDatabasePreparation } =
-            await import("./openclaw-agent-execution.js");
-          await getPendingOpenClawAgentDatabasePreparation(input.pathname);
-          signal?.throwIfAborted();
-          let agentId =
-            input.agentId ??
-            getOrLoadSqliteDatabaseAdmissionForPath(
-              input.pathname,
-              agentSchemaMetadataKey,
-              () => undefined,
-            )?.agentId;
-          if (!agentId) {
-            const { prepareSqliteTargetFromSessionStorePath } =
-              await import("../config/sessions/session-sqlite-target.js");
-            const target = await prepareSqliteTargetFromSessionStorePath(
-              input.pathname,
-              { env: input.env ?? process.env },
-              signal,
-            );
-            if (
-              !target.agentId ||
-              (target.ownerSource !== undefined &&
-                target.ownerSource !== "database-path" &&
-                target.ownerSource !== "database-registry")
-            ) {
-              throw new Error(
-                "PostgreSQL schema inspection could not establish the custom store owner.",
-              );
-            }
-            agentId = target.agentId;
-          }
-          postgresAgentId = agentId;
-        }
         if (
           kind !== "state" &&
-          !postgresAgent &&
           !snapshotPath &&
           input.requireStartupMigrationReadiness &&
           readSqliteDatabaseCleanClose(input.pathname)
@@ -394,12 +278,10 @@ export function createAgentSchemaInspectionWorker() {
               requestId,
               input: {
                 ...input,
-                ...(postgresAgentId ? { agentId: postgresAgentId } : {}),
                 // Advanced IPC cannot clone the Windows case-insensitive env Proxy.
                 ...("env" in input && input.env ? { env: { ...input.env } } : {}),
               },
               snapshot,
-              ...(kind === "agent" && postgresAgent ? { databaseEngineSelection: selection } : {}),
             },
             (error) => {
               if (error) {

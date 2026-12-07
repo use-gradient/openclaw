@@ -15,11 +15,6 @@ import {
 } from "../node-registry-private.js";
 import { NodeRegistry } from "../node-registry.js";
 import type { GatewayWsClient } from "../server/ws-types.js";
-import { resolveDevicePlacementEligibility } from "../worker-environments/device-placement-eligibility.js";
-import {
-  bindDeviceWorkerAvailability,
-  createDeviceWorkerRuntime,
-} from "../worker-environments/device-provider.js";
 import { environmentsHandlers } from "./environments.js";
 import { createDevicePairingNodeSnapshot, pairedNodeDevice } from "./environments.test-support.js";
 import { nodeHandlers } from "./nodes.js";
@@ -270,87 +265,6 @@ describe("nodeHandlers node.runnerInventory.update", () => {
     await publish({ protocolFeatures: [] });
 
     expect(persistConsent.mock.calls.map(([params]) => params.sessionHost)).toEqual([false, false]);
-  });
-
-  it("keeps a failed session host available for desktop while refusing session placement", async () => {
-    const config = { gateway: { nodes: { commands: { allow: [NODE_DESKTOP_STREAM_COMMAND] } } } };
-    const { nodeRegistry: registry, nodeWorkerSupervisorTransport: transport } =
-      createNodeRegistryRuntime(() => new NodeRegistry({ getConfig: () => config }));
-    const client = nodeClient();
-    client.connect.commands = [NODE_DESKTOP_STREAM_COMMAND];
-    const paired = pairedNodeDevice("node-1", { commands: [NODE_DESKTOP_STREAM_COMMAND] });
-    const snapshot = createDevicePairingNodeSnapshot([paired]);
-    const binding = expectDefined(snapshot.bindings.get("node-1"), "paired node binding");
-    const node = register(registry, client, {
-      pairingIdentity: binding.identity,
-      pairingGeneration: binding.generation,
-    });
-    vi.mocked(readDevicePairingNodeSnapshot).mockResolvedValue(snapshot);
-    const device = createDeviceWorkerRuntime({ getPairedDevice: async () => paired });
-    device.bindNodeTransport(transport);
-    const service = {};
-    bindDeviceWorkerAvailability(service, device.resolveAvailability);
-    const inventoryChanged = vi.fn();
-    setNodeRunnerStateChangedListener(registry, inventoryChanged);
-    const connected = [node];
-    const reason = "state directory /srv/node is group-writable; run chmod go-w /srv/node";
-    inventoryChanged.mockClear();
-    await publishInventory(registry, client, {
-      protocolFeatures: [NODE_WORKER_SUPERVISOR_PROTOCOL_FEATURE],
-      workerHost: { enabled: false, reason },
-    });
-    expect(inventoryChanged).toHaveBeenCalledWith("node-1", {
-      inventoryChanged: true,
-      availabilityChanged: false,
-    });
-    const issue = { code: "worker-host-unavailable", message: reason };
-    expect(transport.getIssue?.("node-1")).toEqual(issue);
-    const catalog = collectNodeCatalogRuntimeState(registry, connected);
-    expect(catalog.issuesByNodeId.get("node-1")).toEqual([issue]);
-    expect([catalog.sessionHostNodeIds.size, catalog.workerSlotsByNodeId.size]).toEqual([0, 0]);
-    await expectCurrentNodes(transport);
-    for (const method of ["environments.list", "environments.status"] as const) {
-      const respond = vi.fn();
-      await environmentsHandlers[method]?.({
-        params: method === "environments.list" ? {} : { environmentId: "node:node-1" },
-        respond,
-        context: { nodeRegistry: registry, getRuntimeConfig: () => config },
-      } as never);
-      const expected = {
-        id: "node:node-1",
-        status: "available",
-        desktop: true,
-        sessionHost: false,
-        issues: [issue],
-      };
-      expect(respond.mock.calls[0]?.slice(0, 2)).toEqual([
-        true,
-        expect.objectContaining(
-          method === "environments.list"
-            ? { environments: expect.arrayContaining([expect.objectContaining(expected)]) }
-            : expected,
-        ),
-      ]);
-    }
-    await expect(
-      resolveDevicePlacementEligibility({
-        environmentService: service,
-        deviceId: "node-1",
-        executionMode: "worker-turn",
-        requirement: { requiredNodeCommands: [], consumesWorkerSlot: true },
-        config,
-      }),
-    ).resolves.toEqual({
-      ok: false,
-      error: `device worker node node-1 cannot host sessions: ${reason}`,
-    });
-    expect(persistConsent.mock.calls.map(([params]) => params.sessionHost)).toEqual([false]);
-
-    await publishInventory(registry, client, availableHost);
-    expect(transport.getIssue?.("node-1")).toBeUndefined();
-    expect(collectNodeCatalogRuntimeState(registry, connected).issuesByNodeId.size).toBe(0);
-    registry.unregister("conn-1");
-    expect(transport.getIssue?.("node-1")).toBeUndefined();
   });
 
   it("returns a retryable failure when durable consent does not commit", async () => {

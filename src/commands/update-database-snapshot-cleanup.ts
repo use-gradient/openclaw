@@ -1,8 +1,6 @@
 /** Pre-migration `.databases` snapshot directories update runs left behind, in update cleanup. */
 import fs from "node:fs";
 import path from "node:path";
-import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { formatErrorMessage } from "../infra/errors.js";
 import { resolveRequiredHomeDir, resolveUserPath } from "../infra/home-dir.js";
 import { hasSymbolicLinkInDirectoryPath } from "../infra/session-sqlite-migration-manifest.js";
 import { readUpdateDatabaseSnapshotReceipt } from "../infra/update-database-snapshot-receipt.js";
@@ -149,45 +147,4 @@ export function collectUpdateDatabaseSnapshots(params: {
     }
   }
   return { artifacts, identities };
-}
-
-/**
- * Drops the PostgreSQL server captures a snapshot's export manifests name, as the update
- * that owns a snapshot does before removing it. The manifests are the only record of those
- * server schemas, so a failed drop must leave the directory for a later cleanup.
- */
-export async function discardDatabaseSnapshotServerCaptures(
-  directory: string,
-  config: OpenClawConfig,
-): Promise<void> {
-  const exports: string[] = [];
-  const visit = (current: string) => {
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-      if (!entry.isDirectory()) {
-        continue;
-      }
-      // A PostgreSQL store's export sits beside its anchor image as `<image>.postgres` and
-      // holds a manifest. Without one it is a mirrored source directory of that name, or an
-      // export whose captures an interrupted removal already dropped.
-      const child = path.join(current, entry.name);
-      if (entry.name.endsWith(".postgres") && fs.existsSync(path.join(child, "manifest.json"))) {
-        exports.push(child);
-      } else {
-        visit(child);
-      }
-    }
-  };
-  visit(directory);
-  if (exports.length === 0) {
-    return;
-  }
-  try {
-    const { discardPostgresSchemaCaptures } = await import("../snapshot/database-backup.js");
-    await discardPostgresSchemaCaptures(config, exports);
-  } catch (error) {
-    throw new Error(
-      `PostgreSQL capture cleanup remains pending at ${directory}: ${formatErrorMessage(error)}`,
-      { cause: error },
-    );
-  }
 }

@@ -8,7 +8,6 @@ import {
 } from "openclaw/plugin-sdk/memory-core-host-engine-knn";
 import {
   isPostgresSqlConnection,
-  getDatabaseEngineSelection,
   DatabaseSearchCapabilityUnavailableError,
   readCuratedMemoryTriggerCandidates,
   readCuratedProjectMemoryCandidates,
@@ -134,23 +133,6 @@ serveWorkerTasks(async (input): Promise<MemorySearchWorkerOutput> => {
     return { kind: "prewarm" };
   }
   if (request.kind === "presence") {
-    if (getDatabaseEngineSelection()?.effectiveEngines.agent === "postgres") {
-      const result = withOpenClawAgentDatabaseReadOnly(
-        ({ db }) => {
-          if (!tableExists(db, MEMORY_INDEX_STATE_TABLE)) {
-            return false;
-          }
-          const facts = readMemoryDatabaseFacts(db);
-          return (
-            facts.meta !== null ||
-            facts.hasIndexedChunks ||
-            Boolean(db.prepare("SELECT 1 FROM memory_index_sources LIMIT 1").get())
-          );
-        },
-        { agentId: request.agentId ?? "main", path: request.databasePath },
-      );
-      return { kind: "presence", present: result.found && result.value };
-    }
     // This pre-manager probe also recognizes shipped memory-only databases.
     return { kind: "presence", present: inspectMemoryIndexPresenceInWorker(request.databasePath) };
   }

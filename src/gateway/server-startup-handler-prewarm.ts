@@ -192,7 +192,7 @@ export function scheduleGatewayPrewarm(
       waitForReady: params.waitForPostReadyWork,
       run: async (signal) => {
         const { prewarmLocalWorkspaceTemplates } =
-          await import("./worker-environments/local-workspace-prewarm.js");
+          await import("./workspace/local-workspace-prewarm.js");
         signal.throwIfAborted();
         await prewarmLocalWorkspaceTemplates({
           getConfig: params.getConfig,

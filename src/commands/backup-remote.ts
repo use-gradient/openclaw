@@ -312,7 +312,6 @@ export async function backupRemoteRestoreCommand(
       target: opts.target,
       json: opts.json,
       localCompanion: opts.localCompanion,
-      postgresConnectionEnv: opts.postgresConnectionEnv,
     });
   });
 }

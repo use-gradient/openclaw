@@ -18,7 +18,6 @@ import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { prepareGatewayRecipientProfile } from "../expected-profile.js";
 import { createDirectChatContext } from "../server-chat.agent-events.test-helpers.js";
 import { sharingPolicyClient } from "../session-sharing.test-utils.js";
-import { createWorkerSessionPlacementStore } from "../worker-environments/placement-store.js";
 import { handleChatMetadataRequest } from "./chat-metadata-handler.js";
 import type { GatewayRequestContext, RespondFn } from "./types.js";
 
@@ -117,40 +116,6 @@ it("chat.metadata serves an invited member but never prepares metadata for a non
     const outsider = fixture.dispatch(fixture.nonmember);
     await outsider.pending;
     expectHidden(outsider.respond);
-    expect(fixture.readChatMetadata).not.toHaveBeenCalled();
-  }));
-
-it("chat.metadata rechecks membership after asynchronous placement preparation", async ({
-  signal,
-}) =>
-  withInvitedMetadata(async (fixture) => {
-    const placement = createWorkerSessionPlacementStore();
-    fixture.context.workerSessionPlacementService = placement;
-    const entered = createDeferred();
-    const release = createDeferred();
-    const getMany = placement.getManyAsync.bind(placement);
-    vi.spyOn(placement, "getManyAsync").mockImplementationOnce(async (ids) => {
-      const result = await getMany(ids);
-      entered.resolve();
-      await release.promise;
-      return result;
-    });
-    const request = fixture.dispatch(fixture.client, signal);
-    try {
-      await withinTest(
-        awaitGateBeforeSettlement(
-          entered.promise,
-          request.pending,
-          "metadata did not reach placement preparation",
-        ),
-        signal,
-      );
-      await fixture.revoke();
-    } finally {
-      release.resolve();
-      await request.pending;
-    }
-    expectHidden(request.respond);
     expect(fixture.readChatMetadata).not.toHaveBeenCalled();
   }));
 

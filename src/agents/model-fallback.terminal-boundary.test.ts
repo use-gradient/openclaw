@@ -23,7 +23,6 @@ import { testApi as loggerTestApi } from "../logging/logger.test-support.js";
 import { loggingState } from "../logging/state.js";
 import { createDiagnosticLogRecordCapture } from "../logging/test-helpers/diagnostic-log-capture.js";
 import { createError, identifyError } from "../state/openclaw-state-worker-error-identity.js";
-import { WorkerNodeLostError } from "../worker/worker-node-loss.js";
 import {
   AgentRunTerminalOutcomeError,
   findAgentRunTerminalOutcome,
@@ -124,108 +123,6 @@ function transportedSessionReadFailure() {
   }
   return decodeSessionTranscriptWorkerReadError(failure);
 }
-it.each([
-  [
-    "session event config authority",
-    () => {
-      const policy = captureSessionEventConfigPolicy({}, "main");
-      try {
-        policy.assertCurrent({ tools: { deny: ["exec"] } }, []);
-      } catch (cause) {
-        return new Error("Session target preparation outlived its attempt", {
-          cause: new Error("This agent run is no longer active. Start a new turn to retry.", {
-            cause,
-          }),
-        });
-      }
-      throw new Error("Expected policy refusal");
-    },
-    false,
-  ],
-  ...[SessionDeliveryGenerationUnavailableError, SessionDeliveryGenerationRevokedError].map(
-    (Failure) =>
-      [
-        Failure.name,
-        () =>
-          new Error("Session target preparation outlived its attempt", {
-            cause: new Error("This agent run is no longer active. Start a new turn to retry.", {
-              cause: new Failure(),
-            }),
-          }),
-        false,
-      ] as const,
-  ),
-  [
-    "unscoped preflight",
-    () =>
-      new PolicyRefusal("handoff refused", {
-        cause: new FailoverError("529 overloaded", { reason: "overloaded", status: 529 }),
-      }),
-    false,
-  ],
-  ["missing controller admission", () => new SessionControllerAdmissionRequiredError(), false],
-  [
-    "superseded publication",
-    () => new PreparedModelRuntimePublicationSupersededError("publication failed"),
-    false,
-  ],
-  ["transcript conflict", transcriptConflict, false],
-  ...[
-    new SqliteSessionMutationConflictError("session-entry.patch"),
-    new SessionEntryLifecycleUpsertConflictError("agent:main:subagent:test"),
-  ].map(
-    (conflict) =>
-      [
-        `${conflict.name} from the state worker`,
-        () => createError({ ...identifyError(conflict), message: conflict.message }),
-        false,
-      ] as const,
-  ),
-  ["session read failure through worker cleanup transport", transportedSessionReadFailure, false],
-  [
-    "transcript admission identity change",
-    () =>
-      new SessionTranscriptReadFenceError(
-        "Current-turn transcript admission identity changed: fixture",
-      ),
-    false,
-  ],
-  [
-    "session reader invalidation",
-    () =>
-      new SessionWorkStartChangedError(
-        "Session reader operation is no longer current. Retry the turn.",
-      ),
-    false,
-  ],
-  [
-    "wrapped serialized session invalidation",
-    () =>
-      new Error("503 overloaded", {
-        cause: { code: "SESSION_WORK_START_INVALIDATED", message: "Session work invalidated" },
-      }),
-    false,
-  ],
-  [
-    "wrapped transcript conflict",
-    () => new Error("worker operation failed", { cause: transcriptConflict() }),
-    false,
-  ],
-  [
-    "wrapped deployment denial",
-    () => new Error("run failed", { cause: new AgentHarnessModelRequestPolicyError() }),
-    true,
-  ],
-  ["cyclic recorded stop", cyclicRecordedStop, true],
-  ["recorded supersession", createAgentRunSupersededAbortError, true],
-  ["node loss with unknown tool effects", () => new WorkerNodeLostError(), true],
-] as const)("does not replay %s", async (_name, make, terminal) => {
-  const error = make();
-  if (terminal) {
-    expect(resolveModelFallbackError(error)).toEqual({ kind: "terminal", error });
-  }
-  await expectTerminalStop(error);
-});
 
 it("retains closed ownership when async disposal also fails", async () => {
   const closed = createSessionPlacementSettlementClosedAbortError();

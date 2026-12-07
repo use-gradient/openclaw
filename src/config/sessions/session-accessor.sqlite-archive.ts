@@ -5,10 +5,6 @@ import { toStringifiedError } from "@openclaw/normalization-core/error-coercion"
 import { DEFAULT_WORKER_PENDING_TASKS, WorkerTaskError } from "@openclaw/worker-runtime";
 import { getDatabaseEngineSelection } from "../../infra/database-engine/context.js";
 import { captureStateDatabaseAccess } from "../../infra/gateway-state-owner.js";
-import {
-  createPostgresPoolEndpoints,
-  postgresPoolTransferList,
-} from "../../infra/postgres-sync/pool.js";
 import { runtimeProcessEntrypoints } from "../../infra/runtime-process-entrypoints.js";
 import {
   resolveRuntimeWorkerThreadExecArgv,
@@ -84,17 +80,15 @@ export function createSqliteTranscriptArchiveWorker(
     }
   };
   let worker: Worker;
-  const postgresPool = createPostgresPoolEndpoints();
   try {
     worker = createCpuTrackedWorker(workerUrl, {
       resourceLimits: { maxOldGenerationSizeMb: 512 },
       workerData: {
         ...workerData,
-        postgresPool,
         databaseAdmissionPort: admission.port,
         databaseEngineSelection: getDatabaseEngineSelection(),
       },
-      transferList: [admission.port, ...postgresPoolTransferList(postgresPool)],
+      transferList: [admission.port],
       execArgv: resolveRuntimeWorkerThreadExecArgv(workerUrl),
     });
   } catch (error) {

@@ -3,8 +3,6 @@ import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GatewayClientInfo } from "../../../packages/gateway-protocol/src/client-info.js";
 import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
-import { seedCanonicalAcpSessionMeta } from "../../acp/runtime/session-meta-fixture.test-support.js";
-import * as acpReads from "../../acp/runtime/session-meta-readonly.js";
 import { getRuntimeConfig } from "../../config/config.js";
 import * as sessionAccessor from "../../config/sessions/session-accessor.js";
 import {
@@ -40,7 +38,6 @@ import {
   installGatewayTestHooks,
   writeSessionStore,
 } from "../test-helpers.js";
-import { createWorkerSessionPlacementStore } from "../worker-environments/placement-store.js";
 import { registerChatCollectedInputReplayCases } from "./chat-send-collected-input-replay.test-support.js";
 import { registerChatHistoryDeliveryCases } from "./chat-send-history-delivery.test-support.js";
 import {
@@ -417,118 +414,6 @@ describe("ordinary chat input admission", () => {
       expect.objectContaining({ aborted: true }),
     ]);
   });
-
-  it.each([{ acp: false }, { acp: true }, { acp: true, restart: true }])(
-    "keeps idle input custody with its runtime (%j)",
-    async ({ acp, restart }) => {
-      await using fixture = await createBrowserFollowupFixture({ active: false });
-      if (acp) {
-        seedCanonicalAcpSessionMeta({
-          sessionKey: fixture.scope.sessionKey,
-          sessionId: fixture.scope.sessionId,
-          meta: {
-            backend: "acpx",
-            agent: "main",
-            runtimeSessionName: "idle-custody",
-            mode: "persistent",
-            state: "idle",
-            lastActivityAt: 1,
-          },
-        });
-      }
-      const clone = vi.spyOn(globalThis, "structuredClone");
-      const sql = observeHostDataSql();
-      const read = acpReads.readAcpSessionMetaForEntries;
-      const restarting = restart
-        ? vi
-            .spyOn(acpReads, "readAcpSessionMetaForEntries")
-            .mockImplementationOnce(async (...args) => {
-              const result = await read(...args);
-              rotateAgentEventLifecycleGeneration();
-              return result;
-            })
-        : undefined;
-      let transcriptAtAck: ReturnType<typeof loadTranscriptEventsSync> | undefined;
-      const respond = vi.fn<RespondFn>((ok) => {
-        if (ok) {
-          transcriptAtAck = loadTranscriptEventsSync(fixture.scope);
-        }
-      });
-      try {
-        await fixture.send(respond);
-        expectNoPlacementQueries(sql.queries);
-        if (restart) {
-          expectNotStarted(respond);
-          expect(dispatchInboundMessageMock).not.toHaveBeenCalled();
-          await expectUncommitted(fixture);
-          return;
-        }
-        expectStarted(respond, acp ? {} : { messageSeq: 2 });
-        if (acp) {
-          expect(transcriptAtAck).toEqual(fixture.activeTranscript);
-          expect(await pending(fixture)).toMatchObject({ total: 1 });
-          expect(loadSessionEntry(fixture.scope)).not.toHaveProperty("acp");
-        } else {
-          expect(transcriptAtAck).toHaveLength(fixture.activeTranscript.length + 1);
-          expect(transcriptAtAck?.at(-1)).toMatchObject({
-            message: {
-              role: "user",
-              content: fixture.params.message,
-              idempotencyKey: `${fixture.params.idempotencyKey}:user`,
-            },
-          });
-          expect(await pending(fixture)).toEqual({ items: [], total: 0 });
-        }
-        expect(
-          clone.mock.calls.filter(
-            ([entry]) => isRecord(entry) && entry.sessionId === "unrelated-browser-session",
-          ).length,
-        ).toBeLessThanOrEqual(1);
-      } finally {
-        sql.restore();
-        restarting?.mockRestore();
-        clone.mockRestore();
-      }
-    },
-  );
-
-  it.each(["worker-turn", "remote-exec"] as const)(
-    "holds an idle %s browser input in custody while its workspace is syncing",
-    async (executionMode) => {
-      await using fixture = await createBrowserFollowupFixture({ active: false });
-      const placements = createWorkerSessionPlacementStore();
-      const requested = await placements.startDispatch({ ...fixture.scope, executionMode });
-      const provisioning = await placements.transition({
-        sessionId: fixture.scope.sessionId,
-        from: "requested",
-        to: "provisioning",
-        expectedGeneration: requested.generation,
-        patch: { environmentId: "setup-environment" },
-      });
-      await placements.transition({
-        sessionId: fixture.scope.sessionId,
-        from: "provisioning",
-        to: "syncing",
-        expectedGeneration: provisioning.generation,
-        patch: { workerBundleHash: "a".repeat(64) },
-      });
-      fixture.context.workerSessionPlacementService = placements;
-      const sql = observeHostDataSql();
-      try {
-        const respond = await fixture.send();
-        expectNoPlacementQueries(sql.queries);
-        expectStarted(respond);
-        expect(respond.mock.calls[0]?.[1]).not.toHaveProperty("messageSeq");
-        expect(fixture.readTranscript()).toEqual(fixture.activeTranscript);
-        expect(await pending(fixture)).toMatchObject({
-          total: 1,
-          items: [{ state: "queued", runId: fixture.params.idempotencyKey }],
-        });
-      } finally {
-        sql.restore();
-      }
-    },
-  );
 
   it("retries a failed custody write with the same request identity without acknowledging lost input", async () => {
     const fixture = await createBrowserFollowupFixture();

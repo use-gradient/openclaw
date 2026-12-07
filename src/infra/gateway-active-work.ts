@@ -3,7 +3,6 @@ import type {
   GatewayWriteCustody,
 } from "../../packages/gateway-protocol/src/schema/gateway-suspend.js";
 // Collects process activity shared by restart and host-suspension decisions.
-import { getActiveAcpTurnCount } from "../acp/control-plane/active-turns.js";
 import { getActiveBackgroundExecSessionCount } from "../agents/bash-process-registry.js";
 import { getActiveMediaGenerationRunCount } from "../agents/media-generation-activity.js";
 import { getTotalPendingReplies } from "../auto-reply/reply/dispatcher-registry.js";
@@ -42,7 +41,6 @@ const defaultInspectors = {
   getBackgroundExecSessions: getActiveBackgroundExecSessionCount,
   getCronRuns: () => Math.max(getActiveCronJobCount(), getSuspensionVisibleCronTaskRunCount()),
   getAgentRuns: getActiveAgentRunContextCount,
-  getAcpRuns: getActiveAcpTurnCount,
   getMediaRuns: getActiveMediaGenerationRunCount,
   getRootRequests: () => getActiveGatewayRootWorkCount({ excludeCurrent: true }),
   getRootRequestHolders: () => getActiveGatewayRootWorkHolders({ excludeCurrent: true }),
@@ -92,7 +90,6 @@ export function createGatewayActiveWorkSnapshot(
     embeddedRuns: normalizeCount(resolved.getEmbeddedRuns()),
     backgroundExecSessions: normalizeCount(resolved.getBackgroundExecSessions()),
     agentRuns: normalizeCount(resolved.getAgentRuns()),
-    acpRuns: normalizeCount(resolved.getAcpRuns()),
     mediaRuns: normalizeCount(resolved.getMediaRuns()),
     sessionAdmissions: normalizeCount(resolved.getSessionAdmissions()),
     chatRuns: normalizeCount(resolved.getChatRuns()),
@@ -145,7 +142,6 @@ export function createGatewayActiveWorkSnapshot(
   add(counts.backgroundExecSessions, "background-exec", "active background exec session(s)");
   add(counts.cronRuns, "cron-run", "active cron run(s)");
   add(counts.agentRuns, "agent-run", "admitted agent run(s)");
-  add(counts.acpRuns, "acp-run", "active ACP turn(s)");
   add(counts.mediaRuns, "media-generation", "active media generation(s)");
   add(
     counts.rootRequests,

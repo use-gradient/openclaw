@@ -75,9 +75,7 @@ export async function streamTranscriptExportInWorker(
       isPostgresSqlConnection(db) ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN",
     );
     assertStateReadSchema(db, input.databasePath);
-    if (!isPostgresSqlConnection(db)) {
-      admitSqliteSchema(db);
-    }
+    admitSqliteSchema(db);
     onAdmitted();
     const iterator: Generator<string | TranscriptUtterance, TranscriptExportRead | void> =
       command.format === "library"
@@ -127,7 +125,7 @@ export async function streamTranscriptExportInWorker(
         error: { type: error.type, message: error.message, maxBytes: error.maxBytes },
       };
     } else {
-      if (!isPostgresSqlConnection(db) && isSqliteCorruptionError(error)) {
+      if (isSqliteCorruptionError(error)) {
         invalidateOpenClawStateRuntimeIntegrity(db);
       }
       errors.push(error);

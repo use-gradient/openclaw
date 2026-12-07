@@ -8,10 +8,6 @@ import { resolveIncognitoOpenClawAgentSqlitePath } from "../../../state/openclaw
 import { normalizeSessionDeliveryState } from "../../../utils/delivery-context.shared.js";
 import { createSubagentControllerRead } from "../registry/subagent-controller-read.js";
 import {
-  readAcpSpawnParentDeliveryContext,
-  resolveAcpSpawnRequesterState,
-} from "./acp-spawn-requester.js";
-import {
   resolvePersistedSubagentToolPolicyEnvelope,
   resolveStoredSubagentCapabilities,
   resolveSubagentCapabilityStore,
@@ -147,32 +143,6 @@ it.each([
     await (bound ? withMemorySource(childOwner, childKey, read) : read());
   },
 );
-
-it("reads unbound ACP requester delivery from memory", async () => {
-  const parentKey = await create(parent, "delivery", {
-    delivery: normalizeSessionDeliveryState({
-      context: { channel: "telegram", to: "123", accountId: "default" },
-    }),
-  });
-  expect(
-    await readAcpSpawnParentDeliveryContext({
-      parentSessionKey: parentKey,
-      requesterAgentId: parent.agentId,
-    }),
-  ).toMatchObject({ channel: "telegram", to: "123" });
-  const requester = await resolveAcpSpawnRequesterState({
-    cfg: {},
-    parentSessionKey: parentKey,
-    requesterAgentId: parent.agentId,
-    ownerAgentId: sibling.agentId,
-    ctx: {},
-  });
-  expect(requester).toMatchObject({
-    isSubagentSession: false,
-    hasActiveSubagentBinding: false,
-    hasThreadContext: false,
-  });
-});
 
 it("checks current memory controller depth before cancellation", async () => {
   const sessionKey = await create(parent, "controller", { spawnDepth: 1 }, "subagent");

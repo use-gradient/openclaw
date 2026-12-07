@@ -33,7 +33,6 @@ import { hasCronCreatorGrantProvenance } from "./cron-creator-authority-grant.js
 import type { CronCreatorAuthorityGrant } from "./cron-creator-authority-grant.types.js";
 import type { AgentRuntimeMessageActionContext } from "./message-action-turn-capability.js";
 import type { GatewayUiCommandTarget } from "./ui-command-target.types.js";
-import type { WorkerSessionTurnClaim } from "./worker-environments/placement-record.js";
 
 const AGENT_RUNTIME_IDENTITY_TOKEN_CONTEXT = "openclaw:gateway-agent-runtime-identity-token:v1";
 const AGENT_RUNTIME_IDENTITY_TOKEN_KIND = "agent-runtime";
@@ -71,14 +70,7 @@ export type AgentRuntimeIdentity = {
   sessionSpawnContext?: AgentRuntimeSessionSpawnContext;
 };
 
-export type AgentRuntimeDelegatedAuthority = AgentRunDelegatedAuthority &
-  (
-    | { kind: "local" }
-    | {
-        kind: "worker";
-        turnClaim: WorkerSessionTurnClaim;
-      }
-  );
+export type AgentRuntimeDelegatedAuthority = AgentRunDelegatedAuthority & { kind: "local" };
 
 export type { AgentRuntimeSessionSpawnContext } from "./agent-runtime-session-spawn-context.js";
 
@@ -92,10 +84,6 @@ const normalizedRequiredStringSchema = z
   .transform(normalizeOptionalString)
   .pipe(z.string());
 const ignoredOptionalStringSchema = z.unknown().transform(normalizeOptionalString).optional();
-const safeNonNegativeIntegerSchema = z
-  .number()
-  .refine(Number.isSafeInteger)
-  .refine((value) => value >= 0);
 const operationalRunInstanceSchema = z.object({
   instanceId: normalizedRequiredStringSchema,
   runId: normalizedRequiredStringSchema,
@@ -104,32 +92,12 @@ const gatewayUiCommandTargetSchema = z.object({
   connId: normalizedRequiredStringSchema,
   profileId: normalizedRequiredStringSchema.optional(),
 });
-const workerTurnClaimSchema = z.object({
-  sessionId: normalizedRequiredStringSchema,
+const delegatedAuthoritySchema = z.object({
+  kind: z.literal("local"),
+  lifecycleGeneration: normalizedRequiredStringSchema,
   claimId: normalizedRequiredStringSchema,
-  runId: normalizedRequiredStringSchema,
-  placementGeneration: safeNonNegativeIntegerSchema,
-  owner: z.object({
-    kind: z.literal("worker"),
-    environmentId: normalizedRequiredStringSchema,
-    ownerEpoch: safeNonNegativeIntegerSchema,
-  }),
+  operationalRunInstance: operationalRunInstanceSchema,
 });
-const delegatedAuthoritySchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("local"),
-    lifecycleGeneration: normalizedRequiredStringSchema,
-    claimId: normalizedRequiredStringSchema,
-    operationalRunInstance: operationalRunInstanceSchema,
-  }),
-  z.object({
-    kind: z.literal("worker"),
-    lifecycleGeneration: normalizedRequiredStringSchema,
-    claimId: normalizedRequiredStringSchema,
-    operationalRunInstance: operationalRunInstanceSchema,
-    turnClaim: workerTurnClaimSchema,
-  }),
-]);
 const stringListSchema = z
   .array(z.string())
   .transform((entries) => entries.map((entry) => entry.trim()).filter(Boolean));
@@ -281,12 +249,7 @@ function decodeDelegatedAuthority(
     lifecycleGeneration,
     claimId,
   };
-  if (value.kind === "local") {
-    return { kind: "local", ...owner };
-  }
-  return value.turnClaim.runId === operationalRunInstance.runId
-    ? { kind: "worker", ...owner, turnClaim: value.turnClaim }
-    : undefined;
+  return { kind: "local", ...owner };
 }
 
 async function readSharedAgentRuntimeIdentitySecret(): Promise<string | null> {
@@ -465,7 +428,6 @@ export type AgentRuntimeIdentityTokenParams = Omit<
   executionIdentityToken?: ExecutionIdentityAdmissionToken;
   cronSelfManagementJobId?: string;
   executionLineageHandoffId?: string;
-  workerTurnClaim?: WorkerSessionTurnClaim;
   approvalAuthority?: AgentRunDelegatedAuthority;
 };
 
@@ -495,18 +457,8 @@ function prepareAgentRuntimeIdentityTokenPayload(
   if (!activeAuthority) {
     throw new Error("agent runtime identity requires active delegated run authority");
   }
-  if (
-    params.workerTurnClaim &&
-    (params.workerTurnClaim.owner.kind !== "worker" ||
-      params.workerTurnClaim.runId !== operationalRunId)
-  ) {
-    throw new Error("worker delegated authority disagrees with the operational run");
-  }
   const approvalRequesterProfileId = getAdmittedRunOperatorProfileId(activeAuthority);
   const approvalAuthority = params.approvalAuthority ?? activeAuthority;
-  if (params.workerTurnClaim && approvalAuthority.claimId === activeAuthority.claimId) {
-    throw new Error("worker runtime identity requires its original claim approval authority");
-  }
   if (
     approvalAuthority.operationalRunInstance.instanceId !== operationalInstanceId ||
     approvalAuthority.operationalRunInstance.runId !== operationalRunId ||
@@ -514,9 +466,10 @@ function prepareAgentRuntimeIdentityTokenPayload(
   ) {
     throw new Error("Agent runtime approval scope ended. Start a new turn to retry.");
   }
-  const delegatedAuthority: AgentRuntimeDelegatedAuthority = params.workerTurnClaim
-    ? { kind: "worker", ...approvalAuthority, turnClaim: params.workerTurnClaim }
-    : { kind: "local", ...approvalAuthority };
+  const delegatedAuthority: AgentRuntimeDelegatedAuthority = {
+    kind: "local",
+    ...approvalAuthority,
+  };
   if (!hasCronCreatorGrantProvenance(params, operationalRunId)) {
     throw new Error(
       "cron creator authority grants require tool-surface or authenticated-requester provenance",

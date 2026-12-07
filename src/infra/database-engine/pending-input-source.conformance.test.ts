@@ -5,7 +5,6 @@ import { stageSessionPendingInput as stageInput } from "../../config/sessions/se
 import { writeSessionEntry } from "../../config/sessions/session-accessor.sqlite-entry-store.js";
 import { appendTranscriptMessage as appendMessage } from "../../config/sessions/session-accessor.sqlite-transcript-write.js";
 import { readPendingInputSourceInDatabase as readSource } from "../../config/sessions/session-pending-input-source.kernel.js";
-import { DebugProxyCaptureKernel } from "../../proxy-capture/store.kernel.js";
 import {
   readSkillUsageInDatabase as readUsage,
   recordSkillUsageInDatabase as recordUsage,
@@ -72,42 +71,6 @@ for (const engine of ["sqlite", "postgres"] as const) {
             use_count: 5,
             last_agent_id: null,
           });
-        }));
-
-      it("retains the earliest capture start when repeated session writes update metadata", () =>
-        admit(() => {
-          const database = openState();
-          const capture = new DebugProxyCaptureKernel({
-            db: database.db,
-            dbPath: database.path,
-            blobDir: database.path,
-            runWrite: (operation) => writeState(operation, { database }),
-          });
-          const id = "scalar-capture-session";
-          for (const session of [
-            { startedAt: 200, mode: "implicit", sourceProcess: "synthetic-initial" },
-            {
-              startedAt: 100,
-              mode: "proxy",
-              endedAt: 250,
-              sourceProcess: "synthetic-earlier",
-              proxyUrl: "http://synthetic.invalid",
-            },
-            { startedAt: 300, mode: "replacement", sourceProcess: "synthetic-latest" },
-          ]) {
-            capture.upsertSession({ id, sourceScope: "openclaw", ...session });
-          }
-          expect(capture.listSessions()).toEqual([
-            {
-              id,
-              startedAt: 100,
-              endedAt: null,
-              mode: "proxy",
-              sourceProcess: "synthetic-latest",
-              proxyUrl: null,
-              eventCount: 0,
-            },
-          ]);
         }));
 
       it.skipIf(!mixedAgentConnection)(

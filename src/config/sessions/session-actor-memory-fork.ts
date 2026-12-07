@@ -183,7 +183,6 @@ export function executeSessionActorMemoryForkCommand(
           sourceCreatedAt: window.sourceCreatedAt,
           conversationLinks: window.conversationLinks,
           primaryConversationRef: window.primaryConversationRef,
-          workerTranscriptCommits: window.workerTranscriptCommits,
           events: window.events,
           pendingInputs: window.pendingInputs,
           completions: window.completions,

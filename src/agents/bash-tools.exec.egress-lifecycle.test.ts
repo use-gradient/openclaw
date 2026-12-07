@@ -13,7 +13,7 @@ import { replaceSessionEntry } from "../config/sessions/session-accessor.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { drainSystemEvents, peekSystemEventEntries } from "../infra/system-events.js";
 import { getProcessSupervisor } from "../process/supervisor/index.js";
-import { generateLocalProxyLeaf } from "../proxy-capture/ca.js";
+import { generateLocalProxyLeaf } from "../secrets/egress-proxy/ca.js";
 import {
   startSecretEgressProxyServer,
   type SecretEgressProxyHandle,

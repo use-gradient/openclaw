@@ -4,7 +4,6 @@ import {
   isPostgresSqlConnection,
   sqlPublicationAnchor,
   type EngineConnection,
-  type PostgresSqlConnection,
 } from "./sql-connection.js";
 import {
   isSqliteDatabaseAdmissionFactCurrent as valid,
@@ -153,7 +152,7 @@ export function createSqliteDatabaseAdmissionReader(owner: {
     }
   }
   function getSqliteDatabaseAdmission<T>(
-    database: DatabaseSync | PostgresSqlConnection,
+    database: DatabaseSync,
     key: SqliteDatabaseFactKey<T>,
     options: { existingOnly?: boolean; refresh?: boolean } = {},
   ): T | undefined {

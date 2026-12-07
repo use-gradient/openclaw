@@ -5,7 +5,6 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { AcpRuntime, AcpRuntimeTurnInput } from "@openclaw/acp-core/runtime/types";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeferred, withinTest } from "../../../test/helpers/promise.js";
-import { consumeAcpTurnStream } from "../../acp/control-plane/manager.turn-stream.js";
 import type { HookMappingConfig } from "../../config/types.hooks.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import type { RunCronAgentTurnResult } from "../../cron/isolated-agent/run.types.js";
@@ -391,88 +390,6 @@ describe("gateway hook early-failure recovery", () => {
 
     await vi.waitFor(() => expect(getActiveGatewayRootWorkCount()).toBe(0));
   });
-
-  it.for(["startTurn", "runTurn"] as const)(
-    "does not invoke ACP %s after the final Gateway admission deadline rejects the prompt",
-    async (runtimeApi, { signal }) => {
-      const preparing = createDeferred<AbortSignal | undefined>();
-      const releasePreparation = createDeferred();
-      const handle = {
-        sessionKey: "agent:hooks:acp:gateway-admission",
-        backend: "test-acp",
-        runtimeSessionName: "gateway-admission",
-      };
-      const startTurn = vi.fn((turn: AcpRuntimeTurnInput) => ({
-        requestId: turn.requestId,
-        promptStarted: Promise.resolve(),
-        events: (async function* () {})(),
-        result: Promise.resolve({ status: "completed" as const }),
-        cancel: vi.fn(async () => {}),
-        closeStream: vi.fn(async () => {}),
-      }));
-      const runTurn = vi.fn((_turn: AcpRuntimeTurnInput) => (async function* () {})());
-      const runtime = {
-        ensureSession: vi.fn(async () => handle),
-        ...(runtimeApi === "startTurn" ? { startTurn } : {}),
-        runTurn,
-        cancel: vi.fn(async () => {}),
-        close: vi.fn(async () => {}),
-      } satisfies AcpRuntime;
-
-      mocks.runCronIsolatedAgentTurn.mockImplementationOnce(
-        async (params: { onExecutionStarted?: () => void; abortSignal?: AbortSignal }) => {
-          preparing.resolve(params.abortSignal);
-          await releasePreparation.promise;
-          const streamOptions = {
-            runtime,
-            turn: {
-              handle,
-              text: "Dispatch",
-              mode: "prompt" as const,
-              requestId: `gateway-admission-${runtimeApi}`,
-              signal: params.abortSignal,
-            },
-            eventGate: { open: true },
-            onBeforePrompt: params.onExecutionStarted,
-            onPromptStarted: () => params.onExecutionStarted?.(),
-          };
-          await consumeAcpTurnStream(streamOptions);
-          return { status: "ok", summary: "done" };
-        },
-      );
-
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-      const responsePromise = postAgentHook(false, {
-        admissionTimeoutMs: 10,
-        rejectInitialConfig: false,
-      });
-      try {
-        const abortSignal = await withinTest(preparing.promise, signal);
-        await vi.advanceTimersByTimeAsync(10);
-        const response = await withinTest(responsePromise, signal);
-
-        expect(response.status).toBe(503);
-        expect(response.body).toMatchObject({
-          ok: false,
-          error: "hook agent run did not start before admission timeout",
-        });
-        expect(abortSignal?.aborted).toBe(true);
-      } finally {
-        releasePreparation.resolve();
-        try {
-          await vi.advanceTimersByTimeAsync(10);
-        } finally {
-          vi.useRealTimers();
-        }
-        await Promise.allSettled([withinTest(responsePromise, signal)]);
-        await vi.waitFor(() => expect(getActiveGatewayRootWorkCount()).toBe(0));
-      }
-
-      expect(mocks.runCronIsolatedAgentTurn).toHaveBeenCalledOnce();
-      expect(startTurn).not.toHaveBeenCalled();
-      expect(runTurn).not.toHaveBeenCalled();
-    },
-  );
 
   it.each([false, true])(
     "contains plugin email turns with HTTP hooks enabled=%s",

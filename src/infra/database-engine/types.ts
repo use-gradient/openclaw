@@ -1,21 +1,7 @@
-export type DatabaseEngineInput =
-  | Readonly<{
-      connection: string;
-      schemaPrefix: string;
-      /** Host-owned credential source; child exec must not inherit its value. */
-      connectionEnvKey?: string;
-      /** Existing sealed stores only; the connection never admits writes or migration. */
-      readOnly?: true;
-      /** Opt-in: rollback captures keep their rows on the server instead of a SQLite image. */
-      serverRecoveryCaptures?: true;
-      /** database.postgres.ownership installation: Gateway state ownership is held in PostgreSQL. */
-      ownership?: "installation";
-    }>
-  | undefined;
-export type DatabaseEngineId = "sqlite" | "postgres";
-export type BackupEngine =
-  | { engine: "sqlite" }
-  | { engine: "postgres"; storeId: string; namespace: string };
+/** SQLite stores need no external connection input; the slot stays for call-site compatibility. */
+export type DatabaseEngineInput = undefined;
+export type DatabaseEngineId = "sqlite";
+export type BackupEngine = { engine: "sqlite" };
 export type DatabaseEngineFamily =
   | "state"
   | "agent"
@@ -28,5 +14,4 @@ export type DatabaseEngineFamily =
 
 export type DatabaseEngineSelection = Readonly<{
   effectiveEngines: Readonly<Record<DatabaseEngineFamily, DatabaseEngineId>>;
-  postgres?: Exclude<DatabaseEngineInput, undefined>;
 }>;

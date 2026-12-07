@@ -15,7 +15,6 @@ import {
   resetPluginStateStoreForTests,
 } from "../plugin-state/plugin-state-store.js";
 import { closeOpenClawStateDatabaseAsync } from "../state/openclaw-state-db.js";
-import { runTui } from "../tui/tui.js";
 import { listSystemAgentAuditEntriesForTests } from "./audit.test-support.js";
 import { extractSystemAgentRescueMessage, runSystemAgentRescueMessage } from "./rescue-message.js";
 import { verifySetupInferenceConfig } from "./setup-inference.js";
@@ -41,8 +40,6 @@ vi.mock("../cli/daemon-cli/lifecycle.js", () => ({
 vi.mock("../cli/plugins-list-command.js", () => ({ runPluginsListCommand: vi.fn() }));
 // mock-isolation: Supply external plugin-search output without loading the host CLI registry.
 vi.mock("../cli/plugins-search-command.js", () => ({ runPluginsSearchCommand: vi.fn() }));
-// mock-isolation: Remote rescue must never initialize the local terminal UI.
-vi.mock("../tui/tui.js", () => ({ runTui: vi.fn() }));
 // mock-isolation: Keep live provider inference outside conversational approval proof.
 vi.mock("./setup-inference.js", () => ({ verifySetupInferenceConfig: vi.fn() }));
 
@@ -192,7 +189,6 @@ describe("OpenClaw rescue message", () => {
     vi.mocked(runDaemonStart).mockReset().mockResolvedValue(undefined);
     vi.mocked(runDaemonStop).mockReset().mockResolvedValue(undefined);
     vi.mocked(createAgent).mockReset();
-    vi.mocked(runTui).mockReset();
     vi.mocked(runPluginsListCommand).mockReset();
     vi.mocked(runPluginsSearchCommand).mockReset();
     vi.mocked(verifySetupInferenceConfig).mockReset();
@@ -221,8 +217,6 @@ describe("OpenClaw rescue message", () => {
   });
 
   it.each([
-    ["talk to agent", "cannot open the local TUI", runTui],
-    ["chat", "cannot open the local TUI", runTui],
     ["connect telegram", "cannot host the interactive channel setup", undefined],
     [
       "plugin install clawhub:openclaw-demo",

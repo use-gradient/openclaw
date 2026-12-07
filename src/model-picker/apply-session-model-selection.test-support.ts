@@ -81,26 +81,6 @@ vi.mock("../config/config.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../config/config.js")>()),
   mutateConfigFileWithRetry: mocks.effects.mutateConfigFileWithRetry,
 }));
-// mock-isolation: Placement state is a controlled fixture rather than the live worker registry.
-vi.mock("../gateway/session-worker-placement-context.js", () => ({
-  resolveSessionWorkerPlacementContext: () => ({
-    workerSessionPlacementService: {
-      prepareRuntimeRefresh: mocks.placementMocks.prepareRuntimeRefresh,
-    },
-  }),
-}));
-// mock-isolation: Runtime eligibility and worker preparation are tested by their owners.
-vi.mock("../gateway/worker-environments/placement-capabilities.js", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("../gateway/worker-environments/placement-capabilities.js")
-  >()),
-  resolveWorkerPlacementCapabilities:
-    mocks.placementMocks.resolveWorkerPlacementSessionRuntimeCapabilities,
-}));
-// mock-isolation: Worker preparation is owned elsewhere; selection receives a synthetic lease.
-vi.mock("../gateway/worker-environments/placement-session-runtime-preparation.js", () => ({
-  prepareWorkerPlacementSessionRuntime: async () => () => "fixture",
-}));
 
 export function useSelectionEffects() {
   const lifecycleEvents: SessionLifecycleEvent[] = [];

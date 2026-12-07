@@ -26,10 +26,7 @@ export function createSessionRowPublication(owner: {
   registryFactsReady: () => boolean;
   acquireEntry: (row: records.Row, entry: records.Row["storedEntry"]) => records.Row | undefined;
   markRelated: (row: records.Row, includeChildren: boolean) => void;
-  placement: {
-    publish: (sessionId: string, change: SessionRowChange) => boolean;
-    invalidate: (sessionId: string) => void;
-  };
+
   invalidateFacts: (row: records.Row, domain: true | "category") => boolean;
   invalidateSelection: () => void;
   enqueue: (row: records.Row | undefined) => void;
@@ -102,15 +99,7 @@ export function createSessionRowPublication(owner: {
     ) {
       return;
     }
-    if (
-      row.entry &&
-      !change.factsInvalidated &&
-      owner.placement.publish(row.entry.sessionId, change)
-    ) {
-      // This receipt changes only placement; the agent's prepared facets remain current.
-      owner.defer(row);
-      return;
-    }
+
     const facts = change.facts;
     if (change.scope === "acp") {
       const entry = row.storedEntry;
@@ -279,9 +268,7 @@ export function createSessionRowPublication(owner: {
       owner.defer(row);
       return;
     }
-    if (row.entry && change.scope !== "session-entry") {
-      owner.placement.invalidate(row.entry.sessionId);
-    }
+
     if (prepared?.entry) {
       acquirePublishedEntry(
         {

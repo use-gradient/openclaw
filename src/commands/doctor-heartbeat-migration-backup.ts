@@ -4,8 +4,6 @@ import { CronStoreSelectionRequiredError } from "../cron/store/selection-error.j
 import type { DoctorProgressMeasure } from "../infra/doctor-progress.js";
 import type { ExistingAgentDatabaseTarget } from "../infra/session-sqlite-migration-readers.js";
 import type { RuntimeEnv } from "../runtime.js";
-import { agentEngineInput } from "../state/openclaw-agent-db-engine.js";
-import { stateEngineInput } from "../state/openclaw-state-db-engine-input.js";
 import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths.js";
 import type { BackupSqliteSnapshotFact } from "./backup-resource-inventory.js";
 import type { DoctorDatabasePreflight } from "./doctor-database-preflight.js";
@@ -164,10 +162,8 @@ async function backupHeartbeatMigrationDatabases(
     databasePaths: params.databasePaths,
     agentDatabaseTargets: params.agentDatabaseTargets,
     verifiedSnapshots: params.verifiedSnapshots,
-    pendingDatabasePaths: [sharedPath, ...params.databasePaths].filter(
-      (pathname) =>
-        existsSync(pathname) ||
-        Boolean(pathname === sharedPath ? stateEngineInput() : agentEngineInput()),
+    pendingDatabasePaths: [sharedPath, ...params.databasePaths].filter((pathname) =>
+      existsSync(pathname),
     ),
   });
 }

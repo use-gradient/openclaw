@@ -36,9 +36,8 @@ export function withDatabaseEngineSelection<T>(
 }
 
 /** Each store consumes its boot-selected family without resolving configuration again. */
-export function getDatabaseEngineInput(family: DatabaseEngineFamily): DatabaseEngineInput {
-  const selection = getDatabaseEngineSelection();
-  return selection?.effectiveEngines[family] === "postgres" ? selection.postgres : undefined;
+export function getDatabaseEngineInput(_family: DatabaseEngineFamily): DatabaseEngineInput {
+  return undefined;
 }
 
 /** Boot owns this process-lifetime fact; asynchronous callers never change it. */
@@ -48,9 +47,6 @@ export function installDatabaseEngineSelection(selection: DatabaseEngineSelectio
     return;
   }
   Object.freeze(selection.effectiveEngines);
-  if (selection.postgres) {
-    Object.freeze(selection.postgres);
-  }
   state.selection = Object.freeze(selection);
 }
 
@@ -59,11 +55,6 @@ function assertSameDatabaseEngineSelection(
   next: DatabaseEngineSelection,
 ): void {
   if (
-    previous.postgres?.connection !== next.postgres?.connection ||
-    previous.postgres?.schemaPrefix !== next.postgres?.schemaPrefix ||
-    previous.postgres?.connectionEnvKey !== next.postgres?.connectionEnvKey ||
-    previous.postgres?.readOnly !== next.postgres?.readOnly ||
-    previous.postgres?.ownership !== next.postgres?.ownership ||
     listDatabaseEngineStores().some(
       ({ id }) => previous.effectiveEngines[id] !== next.effectiveEngines[id],
     )

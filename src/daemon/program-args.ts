@@ -6,14 +6,12 @@ import { SUPPORTED_NODE_VERSIONS } from "../../node-version.mjs";
 import type { GatewayDaemonRuntime } from "../commands/daemon-runtime.js";
 import { resolveBrewOpenClawPath } from "../infra/brew.js";
 import {
-  GIT_RELEASE_LAUNCHER,
   resolveGitReleaseEntrypointForLauncher,
   resolveGitReleaseLauncherForEntrypoint,
   resolveGitReleasePrefix,
   servingGitReleaseSlot,
 } from "../infra/git-release-paths.js";
 import { resolveRuntimeArgs } from "../infra/runtime-worker-url.js";
-import { hasReleaseUpdateOwner } from "../update/store.js";
 import {
   buildGatewayDistEntrypointCandidates,
   buildGatewayInstallEntrypointCandidates,
@@ -277,15 +275,13 @@ async function resolveCliProgramArguments(params: {
         ? resolveGitReleaseEntrypointForLauncher(params.cliEntrypoint)
           ? params.cliEntrypoint
           : null
-        : (await hasReleaseUpdateOwner(params.env))
-          ? path.join(resolveGitReleasePrefix(params.env), GIT_RELEASE_LAUNCHER)
-          : resolveGitReleaseLauncherForEntrypoint(
-              path.join(
-                servingGitReleaseSlot(resolveGitReleasePrefix(params.env)),
-                "dist",
-                "index.js",
-              ),
-            );
+        : resolveGitReleaseLauncherForEntrypoint(
+            path.join(
+              servingGitReleaseSlot(resolveGitReleasePrefix(params.env)),
+              "dist",
+              "index.js",
+            ),
+          );
   const cliEntrypointPath =
     launcher && (await canAccessEntrypoint(launcher))
       ? launcher

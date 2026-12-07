@@ -39,12 +39,6 @@ import { composeSessionSourceAssertion } from "../config/sessions/session-source
 import type { InternalSessionEntry as SessionEntry } from "../config/sessions/types.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { triggerSessionPatchHook } from "../gateway/session-patch-hooks.js";
-import { resolveSessionWorkerPlacementContext } from "../gateway/session-worker-placement-context.js";
-import {
-  resolveWorkerPlacementCapabilities,
-  resolveWorkerPlacementRuntimeChangeError,
-} from "../gateway/worker-environments/placement-capabilities.js";
-import { prepareWorkerPlacementSessionRuntime } from "../gateway/worker-environments/placement-session-runtime-preparation.js";
 import { formatErrorMessage } from "../infra/errors.js";
 import { resolveSystemEventQueueKey } from "../infra/system-event-ownership.js";
 import { enqueueSystemEvent } from "../infra/system-events.js";
@@ -273,50 +267,11 @@ export async function applySessionModelSelectionInternal(
   });
   const runtimeChange = applyModelRuntimeDirective(nextEntry, runtime);
   const selectionChanged = modelChange.updated || runtimeChange.updated;
-  const placementService = resolveSessionWorkerPlacementContext().workerSessionPlacementService;
-  if (nextEntry.sessionId && placementService && !placementService.prepareRuntimeRefresh) {
-    return {
-      status: "rejected",
-      reason: "invalid-runtime",
-      message: "Session runtime is unavailable; retry model selection.",
-    };
-  }
-  const placementAuthority = nextEntry.sessionId
-    ? await placementService?.prepareRuntimeRefresh?.(nextEntry.sessionId)
-    : undefined;
-  using _ = { [Symbol.dispose]: () => placementAuthority?.release() };
-  const placement = placementAuthority?.placement;
-  const placementRuntime = await prepareWorkerPlacementSessionRuntime({
-    cfg: params.cfg,
-    agentId: params.agentId,
-    sessionKey: params.sessionKey,
-    entry: nextEntry,
-  });
   // An explicit selection retains the existing persistence and conflict semantics even when idempotent.
   nextEntry.updatedAt = Date.now();
   let persistedEntry: SessionEntry;
-  let placementError: string | undefined;
-  const validateCommit = () => {
-    try {
-      placementAuthority?.assertCurrent();
-    } catch {
-      placementError = "Session placement changed; retry model selection.";
-      return placementError;
-    }
-    placementError =
-      nextEntry.sessionId && placement && placement.state !== "local"
-        ? resolveWorkerPlacementRuntimeChangeError(
-            placement,
-            resolveWorkerPlacementCapabilities(placementRuntime(params.cfg, nextEntry))
-              .executionMode,
-          )
-        : undefined;
-    return (
-      params.validateAuthProfileSelection?.() ??
-      prepared.validateRuntimeSelection?.() ??
-      placementError
-    );
-  };
+  const validateCommit = () =>
+    params.validateAuthProfileSelection?.() ?? prepared.validateRuntimeSelection?.();
   if (params.storePath) {
     const persistence = await persistReplySessionEntry({
       storePath: params.storePath,
@@ -343,7 +298,7 @@ export async function applySessionModelSelectionInternal(
     if (persistence.status === "commit-rejected") {
       return {
         status: "rejected",
-        reason: placementError ? "invalid-runtime" : "not-allowed",
+        reason: "not-allowed",
         message: persistence.error,
       };
     }
@@ -368,7 +323,7 @@ export async function applySessionModelSelectionInternal(
     if (commitError) {
       return {
         status: "rejected",
-        reason: placementError ? "invalid-runtime" : "not-allowed",
+        reason: "not-allowed",
         message: commitError,
       };
     }

@@ -548,7 +548,6 @@ export function createPluginSessionOwnership(
       const runtimeOwnerCount = [
         "agentHarnessId" in params.initialEntry,
         "cliBackendId" in params.initialEntry,
-        "acpSessionBinding" in params.initialEntry,
       ].filter(Boolean).length;
       if (runtimeOwnerCount !== 1) {
         throw new Error(
@@ -563,15 +562,13 @@ export function createPluginSessionOwnership(
         return await session.createSessionEntry(params);
       }
       const initialEntry = params.initialEntry;
-      if (!("acpSessionBinding" in initialEntry)) {
-        const backend = resolveRegistry().cliBackends.find(
-          (entry) => entry.backend.id === initialEntry.cliBackendId,
+      const backend = resolveRegistry().cliBackends.find(
+        (entry) => entry.backend.id === initialEntry.cliBackendId,
+      );
+      if (!backend || backend.pluginId !== pluginId) {
+        throw new Error(
+          `Plugin "${pluginId}" must own CLI backend "${initialEntry.cliBackendId}" to create its sessions.`,
         );
-        if (!backend || backend.pluginId !== pluginId) {
-          throw new Error(
-            `Plugin "${pluginId}" must own CLI backend "${initialEntry.cliBackendId}" to create its sessions.`,
-          );
-        }
       }
       // Plugin-owned sessions stay inside a namespace that no other plugin can claim.
       if (!params.key.startsWith(`plugin:${pluginId}:`)) {

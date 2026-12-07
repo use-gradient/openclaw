@@ -36,8 +36,8 @@ import { handleControlUiAssistantMediaRequest } from "./control-ui-assistant-med
 import { handleControlUiAvatarRequest } from "./control-ui.js";
 import { invalidateOperatorRolePolicy, resolveCreatorSandbox } from "./operator-role-policy.js";
 import * as transcriptReaders from "./session-transcript-readers.js";
-import { withLocalWorkspaceProjection } from "./worker-environments/local-workspace-projection.js";
-import type { LocalWorkspaceOwner } from "./worker-environments/local-workspace-types.js";
+import { withLocalWorkspaceProjection } from "./workspace/local-workspace-projection.js";
+import type { LocalWorkspaceOwner } from "./workspace/local-workspace-types.js";
 
 const REAL_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",

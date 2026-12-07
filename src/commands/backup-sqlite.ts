@@ -44,19 +44,13 @@ export async function backupSqliteCreateCommand(
   const config = await captureRuntimeConfigAsyncReader({ skipPluginValidation: true })();
   try {
     const database = await resolveSnapshotDatabase(options, config, globalPath);
-    let postgres = false;
     try {
-      postgres = readBackupEngine(database.path).engine === "postgres";
+      readBackupEngine(database.path);
     } catch (error) {
       if (!isSqliteCorruptionError(error)) {
         throw error;
       }
       // Preserve the native snapshot owner's corruption diagnostics and cleanup.
-    }
-    if (postgres) {
-      throw new Error(
-        "backup sqlite cannot copy a PostgreSQL anchor. Use openclaw backup create; stop through the service owner, then rerun.",
-      );
     }
     const result = await createLocalSqliteSnapshotProvider({ repositoryPath }).create(database);
     const report = {

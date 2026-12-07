@@ -55,23 +55,6 @@ it("describes private completion consistently for child and parent", () => {
   expect(envelope.acceptedNote).not.toContain("after your final answer");
 });
 
-it("gates ACP guidance without overriding collector restrictions", () => {
-  const options = {
-    childDepth: 1,
-    maxSpawnDepth: 2,
-    acpEnabled: true,
-    nativeCommandGuidanceLines: ["Plugin-owned native command guidance."],
-  };
-  const normal = buildEnvelope(options).message;
-  expect(normal).toContain("ACP harness:");
-  expect(normal).toContain("Plugin-owned native command guidance.");
-  expect(normal).toContain("Follow each descendant's accepted completion mode");
-  const collector = buildEnvelope({ ...options, completionMode: "collector" }).message;
-  expect(collector).toContain("Descendants must also be collectors");
-  expect(collector).toContain("Explicitly collect all required results");
-  expect(collector).not.toMatch(/ACP|Plugin-owned|turn-yield|auto-announce|push-based/);
-});
-
 it("limits cron receipt suppression to announcing runs", () => {
   const requesterSessionKey = "agent:main:cron:job:run:attempt";
   const envelope = buildEnvelope({ requesterSessionKey });

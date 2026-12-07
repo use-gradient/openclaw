@@ -177,7 +177,6 @@ import {
 import {
   listLegacySessionKeys,
   mergeSessionStoreAliasPlans,
-  migrateLegacyAcpSessionMetadata,
   resolveSessionStoreOwnership,
   type SessionStoreOwnership,
 } from "./state-migrations.session-store.js";
@@ -1506,22 +1505,6 @@ function buildLegacyStateMigrationSteps(params: LegacyStateMigrationExecutionPla
             },
         true,
         legacySessionStoreRefusal,
-      ),
-      runWithoutFileDetection: true,
-    });
-  }
-  if (repairSessionFiles) {
-    // ACP metadata must run once after sessions are canonicalized; otherwise
-    // existing rows and newly imported rows generate conflicting repeat warnings.
-    finalSteps.push({
-      ...finalStep("acp-session-metadata", () =>
-        migrateLegacyAcpSessionMetadata({
-          cfg: params.sessionConfig ?? params.config,
-          env: isDoctor ? { ...env, OPENCLAW_STATE_DIR: stateDir } : env,
-          now,
-          pluginSessionStoreAgentIds,
-          legacySessionSurfaces: params.legacySessionSurfaces,
-        }),
       ),
       runWithoutFileDetection: true,
     });

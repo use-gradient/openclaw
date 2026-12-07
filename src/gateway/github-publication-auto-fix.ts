@@ -270,31 +270,7 @@ export async function readSessionPrAutoFixObservation(params: {
           });
           assertRequest();
           recoveryWorkspace.assertCurrent();
-          const publicationOwner = resolved.context.githubPublicationService;
-          if (!publicationOwner) {
-            throw new Error("Native publication recovery owner is unavailable");
-          }
-          // This resumes the already accepted request under its original custody.
-          // The owner’s placement, snapshot, requester and recovery gates remain authoritative.
-          await publicationOwner.resumeSessionRequests(
-            () => {
-              assertRequest();
-              recoveryWorkspace.assertCurrent();
-              return false;
-            },
-            undefined,
-            retained.request_id,
-          );
-          assertRequest();
-          retained = await readSharedGitHubPublication(
-            session,
-            { requestId: retained.request_id },
-            selected.readCurrent,
-          );
-          assertRequest();
-          if (!retained) {
-            throw unavailable();
-          }
+          throw new Error("Native publication recovery owner is unavailable");
         }
         currentPublication = retained ? projectGitHubPublicationResult(retained) : undefined;
         pendingPublication =

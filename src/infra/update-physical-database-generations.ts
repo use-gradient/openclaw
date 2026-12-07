@@ -74,53 +74,30 @@ export function readUpdatePhysicalDatabaseObservation(
   }
 }
 
-export async function readUpdatePostgresDatabaseGenerations(
-  paths: readonly string[],
-  pluginOwners?: DatabasePortPluginOwners,
-): Promise<Record<string, string>> {
-  const result: Record<string, string> = {};
-  if (paths.length) {
-    const { fingerprintPostgresBackup } = await import("../snapshot/database-backup.js");
-    const { createConfigIO } = await import("../config/io.js");
-    const { config } = await createConfigIO({
-      observe: false,
-      pluginValidation: "core-only",
-      shellEnvFallback: "defer",
-    }).readConfigFileSnapshot();
-    for (const pathname of paths) {
-      result[pathname] = await fingerprintPostgresBackup(pathname, config, pluginOwners);
-    }
-  }
-  return result;
-}
-
 export async function readUpdatePhysicalDatabaseGenerations(
   paths: readonly string[],
-  pluginOwners?: DatabasePortPluginOwners,
+  _pluginOwners?: DatabasePortPluginOwners,
   emptyReaderAlternates?: Record<string, string>,
 ) {
   const result: Record<string, string | null> = {};
-  const postgres: string[] = [];
   for (const pathname of paths) {
     const observation = readUpdatePhysicalDatabaseObservation(pathname);
     if (!observation.generation.ok) {
       throw observation.generation.error;
     }
     result[pathname] = observation.generation.value;
-    if (observation.engine?.engine === "postgres") {
-      postgres.push(pathname);
-    } else if (emptyReaderAlternates && observation.emptyReaderAlternate) {
+    if (emptyReaderAlternates && observation.emptyReaderAlternate) {
       emptyReaderAlternates[pathname] = observation.emptyReaderAlternate;
     }
   }
-  return Object.assign(result, await readUpdatePostgresDatabaseGenerations(postgres, pluginOwners));
+  return result;
 }
 
 /** Re-reads after capture; a matching receipt avoids a private image. */
 export async function rereadUpdatePhysicalDatabaseGeneration(
   pathname: string,
   receipt?: SqliteDatabaseGenerationReceipt,
-  pluginOwners?: DatabasePortPluginOwners,
+  _pluginOwners?: DatabasePortPluginOwners,
 ): Promise<{ generation?: string; emptyReaderAlternate?: string }> {
   // A failed reuse propagates: the caller keeps manual recovery instead of copying again.
   const unchanged = receipt && readUnchangedUpdateDatabaseGeneration(pathname, receipt);
@@ -130,7 +107,7 @@ export async function rereadUpdatePhysicalDatabaseGeneration(
   const alternates: Record<string, string> = {};
   const generations = await readUpdatePhysicalDatabaseGenerations(
     [pathname],
-    pluginOwners,
+    undefined,
     alternates,
   );
   return {
@@ -141,21 +118,13 @@ export async function rereadUpdatePhysicalDatabaseGeneration(
 
 export async function readUpdatePhysicalDatabaseGenerationPair(
   paths: readonly string[],
-  pluginOwners?: DatabasePortPluginOwners,
+  _pluginOwners?: DatabasePortPluginOwners,
   inspectEngine = readBackupEngineImage,
 ) {
-  // A drained source's failed observation classifies again from its private copy.
-  const postgres = new Set<string>();
   // Classify the captured image without reacquiring the live source family.
-  const result = readUpdateDatabaseGenerationPair(paths, (imagePath, sourcePath) => {
-    if (inspectEngine(imagePath, sourcePath).engine === "postgres") {
-      postgres.add(sourcePath);
-    }
+  return readUpdateDatabaseGenerationPair(paths, (imagePath, sourcePath) => {
+    inspectEngine(imagePath, sourcePath);
   });
-  const fingerprints = await readUpdatePostgresDatabaseGenerations([...postgres], pluginOwners);
-  Object.assign(result.committed, fingerprints);
-  Object.assign(result.physical, fingerprints);
-  return result;
 }
 
 /**

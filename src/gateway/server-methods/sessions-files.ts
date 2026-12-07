@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from "node:util";
 import {
   ErrorCodes,
   errorShape,
-  isCloudWorkerPlacementState,
   type SessionsFilesGetParams,
   type SessionsFilesListParams,
   type SessionsFilesAssetsParams,
@@ -29,7 +28,6 @@ import {
 } from "../artifact-download-grants.js";
 import { SessionMutationAuthorizationChangedError } from "../session-mutation-authorization-error.js";
 import { hasSessionReadAccessChanged } from "../session-sharing-policy.js";
-import { readSessionWorkerPlacementAsync } from "../worker-environments/session-placement-lifecycle.js";
 import { WORKSPACE_PREVIEW_MAX_BYTES } from "../workspace-file-limits.js";
 import {
   execOpenPath,
@@ -145,7 +143,6 @@ async function handleSessionFilesRead(
         // memory-backed repositories. Its retained read owns all later assertions.
         const loaded = await loadSessionFiles(
           source,
-          context,
           retainedTransport ? () => read?.assertCurrent() : assertSourceCurrent,
           assertReaderCurrent,
           request.kind === "list" ? undefined : request.params.path,
@@ -213,13 +210,7 @@ async function handleSessionFilesRead(
                 ...(repository
                   ? {
                       repositoryFile: async (assetPath: string) => {
-                        const result =
-                          repository.kind === "stored"
-                            ? await getRepositoryArtifact(repository, assetPath)
-                            : await repository.inspect("get", {
-                                path: assetPath,
-                                files: loaded.files,
-                              });
+                        const result = await getRepositoryArtifact(repository, assetPath);
                         assertPreviewCurrent();
                         return result.file;
                       },
@@ -251,17 +242,14 @@ async function handleSessionFilesRead(
             path: request.params.path,
             search: request.params.search,
           };
-          result =
-            repository?.kind === "stored"
-              ? await listRepositoryArtifacts(repository, query)
-              : repository
-                ? await repository.inspect("list", query)
-                : await listSessionWorkspaceFiles({
-                    ...loaded,
-                    ...query,
-                    assertCurrent,
-                    authorizeHostRead: hostRead.authorizeHostRead,
-                  });
+          result = repository
+            ? await listRepositoryArtifacts(repository, query)
+            : await listSessionWorkspaceFiles({
+                ...loaded,
+                ...query,
+                assertCurrent,
+                authorizeHostRead: hostRead.authorizeHostRead,
+              });
           assertCurrent();
         } else if (request.kind === "assets") {
           result = await getSessionWorkspaceAssets({
@@ -273,10 +261,7 @@ async function handleSessionFilesRead(
             ...(repository
               ? {
                   repositoryFile: async (path: string) => {
-                    const repositoryResult =
-                      repository.kind === "stored"
-                        ? await getRepositoryArtifact(repository, path)
-                        : await repository.inspect("get", { path, files: loaded.files });
+                    const repositoryResult = await getRepositoryArtifact(repository, path);
                     return repositoryResult.file;
                   },
                 }
@@ -285,17 +270,14 @@ async function handleSessionFilesRead(
           assertCurrent();
         } else {
           const query = { files: loaded.files, path: loaded.readPath?.path ?? request.params.path };
-          const fileResult =
-            repository?.kind === "stored"
-              ? await getRepositoryArtifact(repository, request.params.path)
-              : repository
-                ? await repository.inspect("get", query)
-                : await getSessionWorkspaceFile({
-                    ...loaded,
-                    ...query,
-                    assertCurrent,
-                    authorizeHostRead: hostRead.authorizeHostRead,
-                  });
+          const fileResult = repository
+            ? await getRepositoryArtifact(repository, request.params.path)
+            : await getSessionWorkspaceFile({
+                ...loaded,
+                ...query,
+                assertCurrent,
+                authorizeHostRead: hostRead.authorizeHostRead,
+              });
           assertCurrent();
           const { file } = fileResult;
           if (file && source.fileWorkspace?.historical) {
@@ -469,8 +451,8 @@ export const sessionsFilesHandlers: GatewayRequestHandlers = {
           }
         };
         authorize();
-        using repository = await resolveRepositoryWorkspaceAccess(loaded, context, authorize);
-        if (repository?.kind === "stored") {
+        using repository = await resolveRepositoryWorkspaceAccess(loaded, authorize);
+        if (repository) {
           throw new Error("Start this cloud session before editing its repository files.");
         }
         const worktreeId = loaded.entry.worktree?.id;
@@ -486,7 +468,7 @@ export const sessionsFilesHandlers: GatewayRequestHandlers = {
             return await write();
           }
           const { withSettledLocalWorkspacePath } =
-            await import("../worker-environments/local-workspace-projection.js");
+            await import("../workspace/local-workspace-projection.js");
           return await withSettledLocalWorkspacePath(
             { cwd: loaded.root, assertCurrent: authorize },
             async (custody) => {
@@ -501,13 +483,7 @@ export const sessionsFilesHandlers: GatewayRequestHandlers = {
             },
           );
         };
-        const update = repository
-          ? await repository.inspect(
-              "set",
-              { path: params.path, content: params.content, expectedHash: params.expectedHash },
-              authorize,
-            )
-          : await writeLocalFile();
+        const update = await writeLocalFile();
         assertSourceCurrent();
         if (update.status === "missing") {
           respondSessionFileNotFound(respond, params.path);
@@ -598,18 +574,6 @@ export const sessionsFilesHandlers: GatewayRequestHandlers = {
               error: loaded.entry?.execNode
                 ? "Cannot reveal this workspace because the session runs on an exec node."
                 : "Cannot reveal this workspace because its files live on a remote host.",
-            });
-            return;
-          }
-          const placement = await readSessionWorkerPlacementAsync({
-            context,
-            sessionId: loaded.entry?.sessionId,
-          });
-          if (isCloudWorkerPlacementState(placement?.state)) {
-            respond(true, {
-              ok: false,
-              path: workspaceRoot,
-              error: `Cannot reveal this workspace because the session runs remotely (${placement.state}).`,
             });
             return;
           }

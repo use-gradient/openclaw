@@ -1,4 +1,4 @@
-import { isPostgresSqlConnection, type EngineConnection } from "../infra/sql-connection.js";
+import { type EngineConnection } from "../infra/sql-connection.js";
 import { sqlitePrimaryResultCode } from "../infra/sqlite-error-diagnostics.js";
 import { collectSqliteSchemaIssues } from "../infra/sqlite-schema-contract.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
@@ -27,9 +27,6 @@ export function classifyOpenClawAgentDatabaseReadError(
   db: EngineConnection,
   error: unknown,
 ): unknown {
-  if (isPostgresSqlConnection(db)) {
-    return error;
-  }
   try {
     const missingTables = collectSqliteSchemaIssues(
       db,

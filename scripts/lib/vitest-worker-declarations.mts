@@ -20,8 +20,6 @@ export const runtimeProcessDeclarationEntries = {
 export const vitestWorkerDeclarationEntries = {
   "talk/client-voice-session-runtime.test-support":
     "src/talk/client-voice-session-runtime.test-support.ts",
-  "infra/postgres-sync/locks-runtime.test-support":
-    "src/infra/postgres-sync/locks-runtime.test-support.ts",
   "worker/native-worker-entrypoints.test-support":
     "src/worker/native-worker-entrypoints.test-support.ts",
   ...runtimeProcessDeclarationEntries,
@@ -35,8 +33,6 @@ export const vitestWorkerDeclarationEntries = {
   "config/sessions/native-process-runtime.test-support":
     "src/config/sessions/native-process-runtime.test-support.ts",
   "media/native-process-runtime.test-support": "src/media/native-process-runtime.test-support.ts",
-  "proxy-capture/native-process-runtime.test-support":
-    "src/proxy-capture/native-process-runtime.test-support.ts",
   "daemon/service-process-env-runtime.test-support":
     "src/daemon/service-process-env-runtime.test-support.ts",
   "shared/worker-bundle-archive-runtime.test-support":
@@ -122,8 +118,6 @@ export const vitestWorkerDeclarationEntries = {
     "test/fixtures/channel-ingress-gateway-restart-entrypoint.ts",
   "plugins/loader-sdk-bridge-artifacts.test-support":
     "src/plugins/loader-sdk-bridge-artifacts.test-support.ts",
-  "infra/database-engine/update-preflight.runtime.test-support":
-    "src/infra/database-engine/update-preflight.runtime.test-support.ts",
   "plugins/runtime-retention-entrypoint.test-support":
     "src/plugins/runtime-retention-entrypoint.test-support.ts",
   "system-agent/setup-inference-groq-sdk.test-support":

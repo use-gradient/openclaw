@@ -3,9 +3,7 @@ import { scanDoctorSessionEntriesStrict } from "../config/sessions/session-acces
 import { resolvePersistedSessionStoreOwner } from "../config/sessions/session-store-owner.js";
 import type { SessionEntry } from "../config/sessions/types.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { find as findWorkerPlacement } from "../gateway/worker-environments/placement-row-codec.js";
 import { isIncognitoSessionKey, parseAgentSessionKey } from "../routing/session-key.js";
-import { withExistingOpenClawStateDatabaseReadOnly } from "../state/openclaw-state-db-readonly.js";
 
 /** Visit one agent's local sessions without creating an absent database or retaining its rows. */
 export function hasLocalDoctorSession(
@@ -65,14 +63,6 @@ export function hasLocalDoctorSession(
     });
     return matched;
   };
-  const found = withExistingOpenClawStateDatabaseReadOnly(
-    ({ db }) =>
-      scan((sessionId) => {
-        const placement = findWorkerPlacement(db, sessionId);
-        return Boolean(placement && placement.state !== "local" && placement.state !== "reclaimed");
-      }),
-    { env },
-  );
-  // Fresh installs can have an agent store but no shared placement database yet.
-  return found ?? scan(() => false);
+  // No session runs on a remote worker placement.
+  return scan(() => false);
 }

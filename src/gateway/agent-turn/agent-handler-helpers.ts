@@ -36,35 +36,21 @@ export function resolveAgentSessionWorkStartBlock(
 export function respondDeletedAgentSession(params: {
   cfg: OpenClawConfig;
   canonicalKey: string;
-  entry?: SessionEntry | null;
-  acpMetadataSessionKey?: string;
   respond: GatewayRequestHandlerOptions["respond"];
-  assertCurrent?: () => void;
-}): boolean | Promise<boolean> {
-  const deletedAgentId = prepareDeletedAgentSessionCheck({
+}): boolean {
+  const agentId = prepareDeletedAgentSessionCheck({
     cfg: params.cfg,
     sessionKey: params.canonicalKey,
-    entry: params.entry,
-    acpMetadataSessionKey: params.acpMetadataSessionKey,
-    assertCurrent: params.assertCurrent,
   });
-  const respond = (agentId: string | null) => {
-    if (agentId === null) {
-      return false;
-    }
-    respondError(
-      params.respond,
-      ErrorCodes.INVALID_REQUEST,
-      `Agent "${agentId}" no longer exists in configuration`,
-    );
-    return true;
-  };
-  return deletedAgentId instanceof Promise
-    ? deletedAgentId.then((agentId) => {
-        params.assertCurrent?.();
-        return respond(agentId);
-      })
-    : respond(deletedAgentId);
+  if (agentId === null) {
+    return false;
+  }
+  respondError(
+    params.respond,
+    ErrorCodes.INVALID_REQUEST,
+    `Agent "${agentId}" no longer exists in configuration`,
+  );
+  return true;
 }
 
 export function respondUnavailableAgentSession(params: {
@@ -72,47 +58,30 @@ export function respondUnavailableAgentSession(params: {
   requestedSessionId?: string;
   isRawModelRun: boolean;
   respond: GatewayRequestHandlerOptions["respond"];
-  assertCurrent?: () => void;
-}): boolean | Promise<boolean> {
-  const { cfg, entry, canonicalKey, legacyKey } = params.loaded;
-  const deleted = respondDeletedAgentSession({
-    cfg,
-    canonicalKey,
-    entry,
-    acpMetadataSessionKey: legacyKey,
-    respond: params.respond,
-    assertCurrent: params.assertCurrent,
-  });
-  const respondUnavailable = (isDeleted: boolean) => {
-    if (isDeleted) {
-      return true;
-    }
-    const sessionError =
-      resolveAgentHarnessSessionContextError(canonicalKey, entry) ||
-      resolveAgentHarnessSessionIdMismatchError(entry, params.requestedSessionId) ||
-      (params.isRawModelRun && entry?.modelSelectionLocked === true
-        ? AGENT_HARNESS_MODEL_RUN_FORBIDDEN_MESSAGE
-        : undefined);
-    if (sessionError) {
-      respondError(params.respond, ErrorCodes.INVALID_REQUEST, sessionError);
-      return true;
-    }
-    const workStartBlock = resolveAgentSessionWorkStartBlock(canonicalKey, entry);
-    if (!workStartBlock) {
-      return false;
-    }
-    // Transient blocks stay retryable so internal callers can tell them from refusals.
-    respondError(params.respond, ErrorCodes.INVALID_REQUEST, workStartBlock.message, {
-      retryable: workStartBlock.retryable,
-    });
+}): boolean {
+  const { cfg, entry, canonicalKey } = params.loaded;
+  if (respondDeletedAgentSession({ cfg, canonicalKey, respond: params.respond })) {
     return true;
-  };
-  return deleted instanceof Promise
-    ? deleted.then((isDeleted) => {
-        params.assertCurrent?.();
-        return respondUnavailable(isDeleted);
-      })
-    : respondUnavailable(deleted);
+  }
+  const sessionError =
+    resolveAgentHarnessSessionContextError(canonicalKey, entry) ||
+    resolveAgentHarnessSessionIdMismatchError(entry, params.requestedSessionId) ||
+    (params.isRawModelRun && entry?.modelSelectionLocked === true
+      ? AGENT_HARNESS_MODEL_RUN_FORBIDDEN_MESSAGE
+      : undefined);
+  if (sessionError) {
+    respondError(params.respond, ErrorCodes.INVALID_REQUEST, sessionError);
+    return true;
+  }
+  const workStartBlock = resolveAgentSessionWorkStartBlock(canonicalKey, entry);
+  if (!workStartBlock) {
+    return false;
+  }
+  // Transient blocks stay retryable so internal callers can tell them from refusals.
+  respondError(params.respond, ErrorCodes.INVALID_REQUEST, workStartBlock.message, {
+    retryable: workStartBlock.retryable,
+  });
+  return true;
 }
 
 export function yieldAfterAgentAcceptedAck(): Promise<void> {

@@ -7,9 +7,6 @@ import {
 } from "./github-publication-store.worker.js";
 import { listRepositoryGitHubPublicationsInDatabase } from "./github-repository-publication-read.worker.js";
 import { matchesRepositoryGitHubPublicationClaim } from "./github-repository-publication.kernel.js";
-import { projectWorkerSessionTurnClaim } from "./worker-environments/placement-record.js";
-import { readWorkerPlacementsInDatabase } from "./worker-environments/placement-row-codec.js";
-import { listPendingWorkerWorkspaceResultsInDatabase } from "./worker-environments/placement-workspace-result.js";
 
 /** Selection shares the destination transaction with deferral, including pending-result custody. */
 export function selectGitHubPublicationDeferralsInDatabase(
@@ -71,40 +68,6 @@ export function selectGitHubPublicationDeferralsInDatabase(
       localClaim.placementGeneration !== row.placement_generation
     );
   });
-  if (!rows.length) {
-    return [];
-  }
-  const pending = new Set(
-    listPendingWorkerWorkspaceResultsInDatabase(db).map(
-      (row) => `${row.sessionId}\0${row.claimId}\0${row.runId}`,
-    ),
-  );
-  const placements = new Map(
-    readWorkerPlacementsInDatabase(
-      db,
-      rows.map((row) => row.session_id),
-    ).map((row) => [row.sessionId, row]),
-  );
-  return rows.flatMap((row) => {
-    if (pending.has(`${row.session_id}\0${row.claim_id}\0${row.run_id}`)) {
-      return [];
-    }
-    const placement = placements.get(row.session_id);
-    const claim = placement?.turnClaim;
-    let live =
-      claim?.claimId === row.claim_id &&
-      claim.runId === row.run_id &&
-      claim.generation === row.placement_generation;
-    if (kind === "repository" && live) {
-      live = Boolean(
-        placement &&
-        (claim?.owner === "local" || projectWorkerSessionTurnClaim(placement)) &&
-        row.environment_id !== null &&
-        row.owner_epoch !== null &&
-        row.environment_id === placement.environmentId &&
-        row.owner_epoch === placement.activeOwnerEpoch,
-      );
-    }
-    return live ? [] : [row.request_id];
-  });
+  // No placement owns a live turn claim, so every pending claimed request is deferred.
+  return rows.map((row) => row.request_id);
 }

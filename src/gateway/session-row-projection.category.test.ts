@@ -13,7 +13,6 @@ import {
   watchRowFacts as observeRowFacts,
 } from "./session-row-projection.read-fixture.test-support.js";
 import { listProjectedSessions } from "./session-utils-list.js";
-import { createWorkerSessionPlacementStore } from "./worker-environments/placement-store.js";
 
 const fixtureLifetime = createFixtureLifetime();
 // Hold GatewayScheduler timeouts so WAL maintenance stays outside the request SQL budget.
@@ -130,82 +129,3 @@ it.for(["search", "full", "overflow"] as const)(
     });
   },
 );
-
-it("keeps failed category facts pending and reenters selection through exact preparation", async () => {
-  await withCategoryState(async () => {
-    const query = { agentId: "main", key: "agent:main:category-selection" };
-    const sibling = { agentId: "main", key: "agent:main:category-selection-sibling" };
-    for (const target of [query, sibling]) {
-      writeRow(target.key, { category: "Work" });
-    }
-    const placements = createWorkerSessionPlacementStore();
-    let publishCategory = false;
-    let selectionStarted = false;
-    let publishedAcrossAwait = false;
-    using _ = holdForeground();
-    using projection = await createTestProjection({
-      cfg,
-      modelCatalog: [],
-      placementFactsReader: {
-        async readProjection(ids) {
-          const reply = await placements.readProjection(ids);
-          if (publishCategory) {
-            expect(selectionStarted).toBe(true);
-            publishCategory = false;
-            publishedAcrossAwait = true;
-            invalidateCategories([query, sibling]);
-          }
-          return reply;
-        },
-      },
-    });
-    let sql: ReturnType<typeof observeHostDataSql> | undefined;
-    try {
-      await projection.ensureMaterialized();
-      sql = observeHostDataSql();
-      const failure = new Error("category row read failed");
-      const reads: string[][] = [];
-      observeRowFacts((owner) => async (input) => {
-        const reply = await owner.readRowFacts(input);
-        reads.push([...input.sessionKeys]);
-        if (reads.length === 1) {
-          throw failure;
-        }
-        return reply;
-      });
-      invalidateCategories([query]);
-      await expect(projection.prepareMembership()).rejects.toBe(failure);
-      expect(reads).toEqual([[query.key]]);
-      expect(projection.sharingTargetState(query)).toEqual({ status: "pending" });
-      expect(projection.needsMembershipPreparation()).toBe(true);
-      // A new caller may retry; the failed request itself never reschedules.
-      await projection.prepareMembership();
-      expect(reads).toHaveLength(2);
-      publishCategory = true;
-      sessionChanges.emit({ all: true, scope: "worker-placements" });
-      const selected = await withReadySessionRows(
-        projection,
-        () => {
-          selectionStarted = true;
-          return projection.selectEntries({ agentId: "main" }).map((row) => ({
-            agentId: row.agentId,
-            key: row.key,
-            storePath: row.storeTarget.storePath,
-          }));
-        },
-        (read) => [query, sibling].map((target) => read.describe(target)?.entry),
-      );
-      expect(selected).toMatchObject(
-        [query, sibling].map(({ key }) => ({ sessionId: key, category: "Work" })),
-      );
-      expect(publishedAcrossAwait).toBe(true);
-      expect(reads).toHaveLength(3);
-      expect(reads[2]?.toSorted()).toEqual([query.key, sibling.key].toSorted());
-      expect(projection.needsMembershipPreparation()).toBe(false);
-      expect(sql.queries).toEqual([]);
-    } finally {
-      await projection.ensureMaterialized().catch(() => undefined);
-      sql?.restore();
-    }
-  });
-});

@@ -16,7 +16,7 @@ import {
   useSelectionStore,
 } from "./apply-session-model-selection.test-support.js";
 await vi.hoisted(() => import("./apply-session-model-selection.test-support.js"));
-const { effects, placementMocks } = selectionMocks;
+const { effects } = selectionMocks;
 
 const persistedSession = useSelectionStore("openclaw-model-picker-profile-");
 const { lifecycleEvents, expectNoSelectionEffects } = useSelectionEffects();
@@ -306,25 +306,17 @@ it.each(
       outcome: { status: "conflict" },
     },
   ].flatMap(({ name, concurrent, outcome }) =>
-    ["metadata", "placement"].map((phase) => ({ name, concurrent, outcome, phase })),
+    ["metadata"].map((phase) => ({ name, concurrent, outcome, phase })),
   ),
 )(
   "preserves an in-memory session $name during $phase preparation",
   async ({ concurrent, outcome, phase }) => {
     const entered = createDeferred();
     const metadata = createDeferred<ModelCatalogEntry[]>();
-    if (phase === "metadata") {
-      vi.mocked(loadProviderScopedThinkingCatalog).mockImplementationOnce(() => {
-        entered.resolve();
-        return metadata.promise;
-      });
-    } else {
-      placementMocks.prepareRuntimeRefresh.mockImplementationOnce(async () => {
-        entered.resolve();
-        await metadata.promise;
-        return { placement: undefined, assertCurrent: () => {}, release: () => {} };
-      });
-    }
+    vi.mocked(loadProviderScopedThinkingCatalog).mockImplementationOnce(() => {
+      entered.resolve();
+      return metadata.promise;
+    });
     const params = createParams({ thinkingCatalog: [] });
     const pending = applySessionModelSelection(params);
     await awaitGateBeforeSettlement(

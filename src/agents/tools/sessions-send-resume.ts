@@ -1,6 +1,6 @@
 import { formatErrorMessage } from "@openclaw/normalization-core/error-coercion";
 /** Parent task continuation with one completion owner across execution turns. */
-import { readAcpSessionEntryAsync } from "../../acp/runtime/session-meta.js";
+import { readSessionKeyEntryAsync } from "../../config/sessions/session-key-entry-read.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { readAgentSelfHeldRefusal } from "../../gateway/agent-turn/agent-admission-refusal.js";
 import { bindInProcessSubagentResume } from "../../gateway/in-process-subagent-resume.js";
@@ -47,7 +47,7 @@ export async function resumeSessionsSendTask(params: {
 }) {
   try {
     params.assertCurrent?.();
-    const session = await readAcpSessionEntryAsync({
+    const session = await readSessionKeyEntryAsync({
       cfg: params.cfg,
       agentId: params.targetAgentId,
       sessionKey: params.sessionKey,
@@ -55,7 +55,7 @@ export async function resumeSessionsSendTask(params: {
     });
     params.assertCurrent?.();
     const entry = session?.entry;
-    if (!entry || entry.archivedAt !== undefined || session.acp) {
+    if (!entry || entry.archivedAt !== undefined) {
       throw new Error("Task resume requires the existing, unarchived native child session.");
     }
     // Bound to the task's current paused run at dispatch; never replayed from an earlier capture.

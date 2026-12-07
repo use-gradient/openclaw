@@ -2,7 +2,6 @@ import crypto from "node:crypto";
 import { formatErrorMessage } from "@openclaw/normalization-core/error-coercion";
 import { finiteSecondsToTimerSafeMilliseconds } from "@openclaw/normalization-core/number-coercion";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
-import { readAcpSessionMetaForEntryAsync } from "../../acp/runtime/session-meta-readonly.js";
 import { resolveSessionThreadInfo } from "../../channels/plugins/session-conversation.js";
 import { tryResolveLegacyCompatibilityAgentId } from "../../config/legacy.default-agent-owner.js";
 import { createRuntimeConfigReader } from "../../config/runtime-snapshot.js";
@@ -347,12 +346,6 @@ export async function executeSessionsSend(
   const requesterIsSubagent = isSubagentSessionFromEntry(
     requesterSession.canonicalKey,
     requesterSessionEntry,
-    await readAcpSessionMetaForEntryAsync({
-      sessionKey: requesterSession.canonicalKey,
-      agentId: requesterSession.agentId,
-      cfg,
-      entry: requesterSessionEntry,
-    }),
   );
   const timeoutMs = finiteSecondsToTimerSafeMilliseconds(timeoutSeconds) ?? 0;
   const replyTimeoutMs = timeoutSeconds === 0 ? 30_000 : timeoutMs;
@@ -453,14 +446,7 @@ export async function executeSessionsSend(
         ...(requesterIsSubagent ? { sourceRole: "subagent" as const } : {}),
       };
       let dispatchMessage = annotateInterSessionPromptText(message, inputProvenance);
-      let targetAcpMeta = await readAcpSessionMetaForEntryAsync({
-        sessionKey: targetSession.canonicalKey,
-        agentId: targetSession.agentId,
-        cfg,
-        entry: targetSessionEntry,
-      });
       if (
-        !targetAcpMeta &&
         targetSessionEntry?.status === "interrupted" &&
         isSubagentSessionFromEntry(targetSession.canonicalKey, targetSessionEntry)
       ) {
@@ -527,12 +513,6 @@ export async function executeSessionsSend(
                   });
                   targetSession = await readSession(resolvedKey, targetAgentId);
                   targetSessionEntry = targetSession.store[targetSession.canonicalKey];
-                  targetAcpMeta = await readAcpSessionMetaForEntryAsync({
-                    sessionKey: targetSession.canonicalKey,
-                    agentId: targetSession.agentId,
-                    cfg,
-                    entry: targetSessionEntry,
-                  });
                   return targetEndpoint();
                 }
               : undefined,
@@ -544,7 +524,6 @@ export async function executeSessionsSend(
         const targetIsSubagent = isSubagentSessionFromEntry(
           targetSession.canonicalKey,
           targetSessionEntry,
-          targetAcpMeta,
         );
         if (mode === "notify") {
           return await notifySessionsSendSession({
@@ -562,7 +541,7 @@ export async function executeSessionsSend(
           agentId: targetAgentId,
           sessionKey: resolvedKey,
           idempotencyKey: runId,
-          nativeChild: targetIsSubagent && !targetAcpMeta,
+          nativeChild: targetIsSubagent,
           inputProvenance,
         });
         // Unsupervised sessions (no completion owner) keep ordinary recipient turns.
@@ -584,7 +563,6 @@ export async function executeSessionsSend(
           mode === "resume" ||
           (mode === undefined &&
             resumeCaller &&
-            !targetAcpMeta &&
             shouldResumeParentSubagent({
               cfg,
               caller: resumeCaller,
@@ -658,7 +636,6 @@ export async function executeSessionsSend(
           ownedTask: communication.ownedTask,
           isIsolatedCronRequester,
           targetIsSubagent,
-          targetAcpMode: targetAcpMeta?.mode,
           requesterSessionKey: requesterSession.canonicalKey,
           targetSession: targetSessionEntry,
           context: {
@@ -678,7 +655,7 @@ export async function executeSessionsSend(
             message,
             ownChild,
             persistentChildAccess,
-            nativeChild: !targetAcpMeta,
+            nativeChild: true,
             requesterSessionKey: requesterSession.canonicalKey,
             requesterAgentId,
             requesterTurnRunId: opts?.requesterTurnRunId,

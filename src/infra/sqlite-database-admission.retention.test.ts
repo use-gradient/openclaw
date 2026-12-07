@@ -10,8 +10,6 @@ import { createDeferred } from "../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { withEngineStoreAdmission } from "./database-engine/admission-scope.js";
 import { openNodeSqliteDatabase } from "./node-sqlite.js";
-import { PostgresSyncConnection } from "./postgres-sync/connection.js";
-import { runPostgresTransactionSync } from "./postgres-sync/transaction.js";
 import type { RuntimeWorkerGeneration } from "./runtime-worker-generation.js";
 import type { PostgresSqlConnection } from "./sql-connection.js";
 import { readSqliteCleanCloseSeal } from "./sqlite-clean-close-seal.js";
@@ -830,53 +828,6 @@ it.each([
   expect(read()).toBeUndefined();
 });
 
-it.each(["committed", "native", "sqlite-transaction", "postgres-transaction"] as const)(
-  "decodes admission values once at publication (%s)",
-  (scope) => {
-    using fixture = databaseFixture("sqlite-admission-decode-");
-    const { location, database } = fixture;
-    const connection = scope === "postgres-transaction" ? postgresConnection(database) : database;
-    const read = vi.fn((value: unknown) =>
-      typeof value === "string" ? value.toUpperCase() : undefined,
-    );
-    const decodedKey = { name: "test.decoded-fact", read };
-    const publishAndRead = () => {
-      publishFact(connection, decodedKey, "first");
-      expect(read).toHaveBeenCalledTimes(1);
-      expect(getFact(connection, decodedKey)).toBe("FIRST");
-      expect(getFact(connection, decodedKey)).toBe("FIRST");
-      expect(read).toHaveBeenCalledTimes(1);
-      publishFact(connection, decodedKey, "replacement");
-      expect(getFact(connection, decodedKey)).toBe("REPLACEMENT");
-      expect(read).toHaveBeenCalledTimes(2);
-    };
-
-    if (scope === "native") {
-      const finish = beginOperation(database);
-      try {
-        publishAndRead();
-      } finally {
-        finish();
-      }
-      expect(getFact(connection, decodedKey)).toBeUndefined();
-    } else {
-      if (scope.endsWith("transaction")) {
-        transaction(connection, publishAndRead);
-      } else {
-        publishAndRead();
-      }
-      expect(getFact(connection, decodedKey)).toBe("REPLACEMENT");
-      expect(loadFact(location, decodedKey, () => "stale")).toBe("REPLACEMENT");
-      expect(read).toHaveBeenCalledTimes(2);
-
-      const transferred = structuredClone(recordsFor(location)[0]!.facts.get(decodedKey.name)!);
-      expect(readFact(transferred, decodedKey)).toBe("REPLACEMENT");
-      expect(readFact(transferred, decodedKey)).toBe("REPLACEMENT");
-      expect(read).toHaveBeenCalledTimes(3);
-    }
-  },
-);
-
 const postgresConnections: PostgresSqlConnection[] = [];
 afterEach(() => {
   for (const connection of postgresConnections.splice(0)) {
@@ -934,91 +885,3 @@ function withPostgres(
     operation(postgresConnection(anchor), peer, anchor);
   });
 }
-
-it("PostgreSQL keeps publications local until commit and restores nested and outer rollback", () =>
-  withPostgres((connection, peer, anchor) => {
-    const transact = (operation: () => void) => transaction(connection, operation);
-
-    publishFact(connection, key, "initial");
-    expect(getFact(peer, key)).toBe("initial");
-    transact(() => {
-      expect(connection.isTransaction).toBe(true);
-      expect(anchor.isTransaction).toBe(false);
-      publishFact(connection, key, "outer");
-      expect(getFact(connection, key)).toBe("outer");
-      expect(getFact(peer, key)).toBe("initial");
-      expect(() =>
-        transact(() => {
-          publishFact(connection, key, "nested");
-          expect(getFact(connection, key)).toBe("nested");
-          throw new Error("nested rollback");
-        }),
-      ).toThrow("nested rollback");
-      expect(getFact(connection, key)).toBe("outer");
-      expect(getFact(peer, key)).toBe("initial");
-    });
-    expect(getFact(peer, key)).toBe("outer");
-    expect(() =>
-      transact(() => {
-        publishFact(connection, key, "rolled back");
-        throw new Error("outer rollback");
-      }),
-    ).toThrow("outer rollback");
-    expect([getFact(connection, key), getFact(peer, key)]).toEqual(["outer", "outer"]);
-    publishFact(connection, key, "autocommit");
-    expect(getFact(peer, key)).toBe("autocommit");
-  }));
-
-it("uses the PostgreSQL anchor for schema dirtiness, final revisions, and discarded facts", () =>
-  withPostgres((connection, peer, anchor) => {
-    publishFact(connection, schemaKey, "initial");
-    expect(() =>
-      connection.runTransaction(() => {
-        invalidateSchema(connection);
-        expect(schemaDirty(connection)).toBe(true);
-        expect(getFact(connection, schemaKey)).toBeUndefined();
-        throw new Error("DDL rollback");
-      }),
-    ).toThrow("DDL rollback");
-    expect(schemaDirty(connection)).toBe(false);
-    expect(getFact(connection, schemaKey)).toBe("initial");
-
-    connection.runTransaction(() => {
-      invalidateSchema(connection);
-      stageSqliteTransactionState(anchor, {
-        stage: () => {},
-        rollback: () => {},
-        commit: () => publishSchema(connection),
-      });
-      publishFact(connection, schemaKey, "committed schema");
-      expect(getFact(peer, schemaKey)).toBe("initial");
-    });
-    expect(getFact(peer, schemaKey)).toBe("committed schema");
-    expect(schemaDirty(connection)).toBe(false);
-
-    connection.runTransaction(() => {
-      publishFact(connection, schemaKey, "discarded");
-      discardFacts(connection);
-      expect(getFact(connection, schemaKey)).toBeUndefined();
-    });
-    expect(getFact(peer, schemaKey)).toBeUndefined();
-    publishFact(connection, schemaKey, "replacement");
-    expect(getFact(peer, schemaKey)).toBe("replacement");
-  }));
-
-it("keeps PostgreSQL publications independent of native SQLite callback facts and suspension", () =>
-  withPostgres((connection, peer, anchor) => {
-    const finish = beginOperation(anchor);
-    try {
-      publishFact(anchor, key, "native callback");
-      publishFact(connection, key, "postgres");
-      expect([getFact(connection, key), getFact(peer, key)]).toEqual(["postgres", "postgres"]);
-      suspendAdmission(anchor, true);
-      expect(getFact(connection, key)).toBeUndefined();
-      publishFact(connection, key, "suspended");
-    } finally {
-      suspendAdmission(anchor, false);
-      finish();
-    }
-    expect(getFact(peer, key)).toBe("postgres");
-  }));

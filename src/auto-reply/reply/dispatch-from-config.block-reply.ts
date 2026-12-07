@@ -49,9 +49,6 @@ export function createDispatchBlockReplyHandler(state: PrepareDispatchExecutionR
       // Buffered commentary preceded this block; deliver it first.
       await flushPendingCommentaryProgress();
       const independentDurableBlock = context?.deliveryIntentId !== undefined;
-      if (independentDurableBlock && state.suppressAcpChildUserDelivery) {
-        return;
-      }
       if (
         state.suppressDelivery &&
         !shouldDeliverDespiteSourceReplySuppression(inputPayload, state)

@@ -2,11 +2,7 @@
 import path from "node:path";
 import { afterAll, afterEach, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import type { withAcpSessionEntryRead } from "../../acp/runtime/session-meta-read.js";
-import type { readAcpSessionEntry } from "../../acp/runtime/session-meta.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
-import type { WorkerSessionPlacementRecord } from "../../gateway/worker-environments/placement-record.js";
-import type { SessionWorkerPlacementContext } from "../../gateway/worker-environments/session-placement-lifecycle.js";
 import type { SessionBindingRecord } from "../../infra/outbound/session-binding-service.js";
 import { isPluginOwnedBindingMetadata } from "../../plugins/conversation-binding-metadata.js";
 import type { PluginHookBeforeDispatchResult } from "../../plugins/hook-types.js";
@@ -18,10 +14,6 @@ import {
 } from "../../test-utils/channel-plugins.js";
 import type { ReplyPayload } from "../types.js";
 import { createPluginBindingRecord } from "./conversation-binding.test-fixtures.js";
-import {
-  completeAcpSessionFixture,
-  type AcpSessionFixture,
-} from "./dispatch-from-config.acp-fixture.test-support.js";
 import { createReplyDispatcher } from "./reply-dispatcher.js";
 import type { ReplyDispatcher } from "./reply-dispatcher.types.js";
 import type { StageSandboxMediaResult } from "./stage-sandbox-media.js";
@@ -107,27 +99,6 @@ const internalHookMocks = vi.hoisted(() => ({
   createInternalHookEvent: vi.fn(),
   triggerInternalHook: vi.fn(async () => {}),
 }));
-const acpMocks = vi.hoisted(() => ({
-  listAcpSessionEntries: vi.fn(async () => []),
-  readAcpSessionEntry: vi.fn<
-    (params: Parameters<typeof readAcpSessionEntry>[0]) => AcpSessionFixture | null
-  >(() => null),
-  readAcpSessionMeta: vi.fn<
-    (params: { sessionKey: string; agentId?: string; cfg?: OpenClawConfig }) => unknown
-  >(() => null),
-  getAcpRuntimeBackend: vi.fn<() => unknown>(() => null),
-  upsertAcpSessionMeta: vi.fn<
-    (params: {
-      sessionKey: string;
-      cfg?: OpenClawConfig;
-      mutate: (
-        current: Record<string, unknown> | undefined,
-        entry: { acp?: Record<string, unknown> } | undefined,
-      ) => Record<string, unknown> | null | undefined;
-    }) => Promise<unknown>
-  >(async () => null),
-  requireAcpRuntimeBackend: vi.fn<() => unknown>(),
-}));
 const { mocks: sessionBindingMocks, module: sessionBindingModule } = await vi.hoisted(async () => {
   const { createDispatchBindingMocks } = await import("./session-binding.test-mocks.js");
   return createDispatchBindingMocks(vi);
@@ -205,22 +176,6 @@ const sessionStoreMocks = vi.hoisted(() => ({
     },
   ),
 }));
-const placementContextMocks = vi.hoisted(() => {
-  const getMany = vi.fn<
-    (sessionIds: readonly string[]) => Map<string, WorkerSessionPlacementRecord>
-  >(() => new Map());
-  const context = {
-    workerSessionPlacementService: { getMany },
-  } satisfies SessionWorkerPlacementContext;
-  return {
-    context,
-    getMany,
-    resolveSessionWorkerPlacementContext: vi.fn(() => context),
-  };
-});
-const acpManagerRuntimeMocks = vi.hoisted(() => ({
-  getAcpSessionManager: vi.fn(),
-}));
 const agentEventMocks = vi.hoisted(() => ({
   emitAgentAuditEvent: vi.fn(),
   emitAgentEvent: vi.fn(),
@@ -231,7 +186,6 @@ const ttsMocks = await vi.hoisted(async () => {
   return createDispatchTtsMocks(vi);
 });
 const transcriptMocks = vi.hoisted(() => ({
-  persistAcpDispatchTranscript: vi.fn(async (_params: unknown) => undefined),
   appendAssistantMessageToSessionTranscript: vi.fn(async (_params: unknown) => ({
     ok: true,
     target: {
@@ -267,8 +221,6 @@ const threadInfoMocks = vi.hoisted(() => ({
 }));
 
 export {
-  acpManagerRuntimeMocks,
-  acpMocks,
   agentEventMocks,
   askUserMocks,
   diagnosticMocks,
@@ -277,7 +229,6 @@ export {
   internalHookMocks,
   messageAuditMocks,
   mocks,
-  placementContextMocks,
   replyMediaPathMocks,
   runtimePluginMocks,
   sessionBindingMocks,
@@ -478,53 +429,12 @@ vi.mock("../../config/sessions/session-accessor.js", async (importOriginal) => {
       sessionStoreMocks.updateSessionEntry(...args),
   };
 });
-vi.mock("../../gateway/session-worker-placement-context.js", () => ({
-  resolveSessionWorkerPlacementContext: placementContextMocks.resolveSessionWorkerPlacementContext,
-}));
 
 vi.mock("../../plugins/hook-runner-global.js", () => ({
   initializeGlobalHookRunner: vi.fn(),
   getGlobalHookRunner: () => hookMocks.runner,
   getGlobalPluginRegistry: () => hookMocks.registry,
   resetGlobalHookRunner: vi.fn(),
-}));
-// mock-isolation: Reply routing supplies ACP snapshots without initializing live control state.
-vi.mock("../../acp/runtime/session-meta-read.js", () => ({
-  withAcpSessionEntryRead: async (
-    params: Parameters<typeof withAcpSessionEntryRead>[0],
-    consume: Parameters<typeof withAcpSessionEntryRead>[1],
-  ) =>
-    consume(
-      completeAcpSessionFixture(acpMocks.readAcpSessionEntry(params), {
-        ...params,
-        storePath: sessionStoreMocks.resolveSessionStorePathCore(),
-      }),
-      undefined,
-    ),
-}));
-// mock-isolation: Reply routing supplies ACP snapshots without initializing live control state.
-vi.mock("../../acp/runtime/session-meta.js", () => ({
-  listAcpSessionEntries: acpMocks.listAcpSessionEntries,
-  readAcpSessionEntry: acpMocks.readAcpSessionEntry,
-  readAcpSessionEntryAsync: async (params: {
-    sessionKey: string;
-    agentId?: string;
-    cfg?: OpenClawConfig;
-  }) => acpMocks.readAcpSessionEntry(params),
-  readAcpSessionMetaAsync: async (params: {
-    sessionKey: string;
-    agentId?: string;
-    cfg?: OpenClawConfig;
-  }) => acpMocks.readAcpSessionMeta(params),
-  prepareAcpSessionControlRead:
-    vi.fn<typeof import("../../acp/runtime/session-meta.js").prepareAcpSessionControlRead>(),
-  upsertAcpSessionMeta: acpMocks.upsertAcpSessionMeta,
-  upsertAcpSessionMetaForControl:
-    vi.fn<typeof import("../../acp/runtime/session-meta.js").upsertAcpSessionMetaForControl>(),
-}));
-vi.mock("../../acp/runtime/registry.js", () => ({
-  getAcpRuntimeBackend: acpMocks.getAcpRuntimeBackend,
-  requireAcpRuntimeBackend: acpMocks.requireAcpRuntimeBackend,
 }));
 vi.mock("../../infra/outbound/session-binding-service.js", () => sessionBindingModule);
 vi.mock("../../infra/agent-events.js", () => ({
@@ -582,15 +492,6 @@ vi.mock("../../plugins/conversation-binding.js", () => ({
     };
   },
 }));
-vi.mock("./dispatch-acp-manager.runtime.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./dispatch-acp-manager.runtime.js")>()),
-  getAcpSessionManager: () => acpManagerRuntimeMocks.getAcpSessionManager(),
-  readAcpSessionEntryAsync: async (params: {
-    sessionKey: string;
-    agentId?: string;
-    cfg?: OpenClawConfig;
-  }) => acpMocks.readAcpSessionEntry(params),
-}));
 vi.mock("../../tts/tts.js", () => ({
   maybeApplyTtsToPayload: (params: unknown) => ttsMocks.maybeApplyTtsToPayload(params),
   normalizeTtsAutoMode: (value: unknown) => ttsMocks.normalizeTtsAutoMode(value),
@@ -624,10 +525,6 @@ vi.mock("./conversation-binding-input.js", async (importOriginal) => ({
     conversationBindingMocks.resolveConversationBindingContextFromAcpCommand,
   resolveConversationBindingContextFromMessage:
     conversationBindingMocks.resolveConversationBindingContextFromMessage,
-}));
-vi.mock("./dispatch-acp-transcript.runtime.js", () => ({
-  persistAcpDispatchTranscript: (params: unknown) =>
-    transcriptMocks.persistAcpDispatchTranscript(params),
 }));
 vi.mock("../../config/sessions/transcript.js", () => ({
   appendAssistantMessageToSessionTranscript: (params: unknown) =>

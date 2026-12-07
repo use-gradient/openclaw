@@ -8,7 +8,6 @@ import type {
 import type { SessionEntry } from "../config/sessions/types.js";
 import { executeSqliteQueryTakeFirstSync, getNodeSqliteKysely } from "../infra/kysely-sync.js";
 import { captureSqliteNativeRuntimeAdmission } from "../infra/node-sqlite.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { repairDoctorSqliteIndexCorruption } from "../infra/sqlite-index-recovery.js";
 import { SqliteIntegrityError, type SqliteIntegrityCheck } from "../infra/sqlite-integrity.js";
 import { refreshSqlitePlannerStatistics } from "../infra/sqlite-planner-statistics.js";
@@ -164,9 +163,7 @@ export function createAgentDatabaseMaintenanceOwner(context: {
           runOpenClawAgentWriteTransaction(
             ({ db }) => {
               context.admit("transaction");
-              if (!isPostgresSqlConnection(db)) {
-                refreshSqlitePlannerStatistics(db);
-              }
+              refreshSqlitePlannerStatistics(db);
               context.admit("commit");
             },
             context.databaseOptions,

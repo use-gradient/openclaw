@@ -10,7 +10,6 @@ import { NODE_DESKTOP_STREAM_COMMAND } from "../../shared/node-desktop-stream.js
 import * as rfbProbe from "../desktop/rfb-probe.js";
 import { collectNodeCatalogRuntimeState } from "../node-registry-private.js";
 import { NodeRegistry } from "../node-registry.js";
-import { summarizeWorkerEnvironment } from "../worker-environments/environment-summary.js";
 import {
   callEnvironmentMethod as call,
   createDevicePairingNodeSnapshot,
@@ -22,7 +21,6 @@ import {
   workerRecord,
   workerService,
 } from "./environments.test-support.js";
-import { registerWorkerInferenceEnvironmentTests } from "./environments.worker-inference.suite.js";
 
 vi.mock("../../infra/device-pairing-store-readonly.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../infra/device-pairing-store-readonly.js")>()),
@@ -62,8 +60,6 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.restoreAllMocks());
-
-registerWorkerInferenceEnvironmentTests((prefix) => tempDirs.make(prefix));
 
 it("probes disabled host setup only when requested without advertising or granting desktop access", async () => {
   const probe = vi.spyOn(rfbProbe, "probeRfbServer").mockResolvedValue({
@@ -209,269 +205,6 @@ it("projects live and offline node facts consistently through list and status", 
   }
 });
 
-it("discovers profile catalogs independently of inventories and preserves provider identity", async () => {
-  const machine = { id: "standard", label: "Standard" };
-  const systems = [
-    { id: "os-a", label: "OS A", default: true },
-    { id: "os-b", label: "OS B" },
-  ];
-  const service = workerService({
-    readProviderDisplayId: vi.fn((id) => (id === "aws" ? "azure" : undefined)),
-    listMachineOptions: vi.fn(async (id) => (id === "aws" ? [machine] : undefined)),
-    listOperatingSystems: vi.fn(async (id) => (id === "aws" ? systems : [systems[0]!])),
-    supportsExecutionMode: vi.fn((id, mode) => id === "aws" || mode === "remote-exec"),
-  });
-  vi.mocked(readDevicePairingNodeSnapshot).mockClear();
-  const [ok, payload] = await call(
-    "environments.list",
-    { projection: "profiles", includePreparedDetails: true },
-    { service, scopes: ["operator.admin"] },
-  );
-  expect(ok).toBe(true);
-  expect(payload).toEqual({
-    environments: [],
-    dispatchableProfileIds: ["aws", "zeta"],
-    profiles: [
-      {
-        id: "aws",
-        providerId: "crabbox",
-        providerDisplayId: "azure",
-        executionMode: "worker-turn",
-        executionModes: ["worker-turn", "remote-exec"],
-        machines: [machine],
-        operatingSystems: systems,
-        readyWorkers: 1,
-      },
-      {
-        id: "zeta",
-        providerId: "static-ssh",
-        executionMode: "remote-exec",
-        executionModes: ["remote-exec"],
-        readyWorkers: 1,
-      },
-    ],
-  });
-  expect(service.list).not.toHaveBeenCalled();
-  expect(service.readPreparedPoolSummary).not.toHaveBeenCalled();
-  expect(readDevicePairingNodeSnapshot).not.toHaveBeenCalled();
-  expect(service.create).not.toHaveBeenCalled();
-});
-
-it.each([
-  ["failed", "static-ssh", "node-live", false],
-  ["orphaned", "static-ssh", undefined, true],
-  ["destroyed", "static-ssh", "node-live", true],
-  ["ready", "device", "node-live", true],
-] as const)(
-  "preserves pairing ownership for %s %s workers bound to %s",
-  async (state, providerId, nodeDeviceId, visible) => {
-    const service = workerService({
-      list: vi.fn(() => [
-        workerRecord({ state, providerId, nodeDeviceId, error: "provider failure" }),
-      ]),
-    });
-    const [ok, payload] = await call("environments.list", {}, { service });
-    expect(ok).toBe(true);
-    const { environments } = payload as EnvironmentsListResult;
-    expect(environments.some((entry) => entry.id === "node:node-live")).toBe(visible);
-    const worker = environments.find((entry) => entry.id === "worker-1");
-    if (state === "failed" || state === "orphaned") {
-      expect(worker).toMatchObject({ status: "error", worker: { error: "provider failure" } });
-    } else {
-      expect(worker?.worker).not.toHaveProperty("error");
-      expect(worker?.status).toBe(state === "ready" ? "available" : "unavailable");
-    }
-  },
-);
-
-it.each([
-  ["environments.list", {}, "list", "Error: environment inventory unavailable"],
-  [
-    "environments.status",
-    { environmentId: "node:node-live" },
-    "list",
-    "Error: environment inventory unavailable",
-  ],
-  ["environments.status", { environmentId: "missing" }, "get", "environment status unavailable"],
-] as const)(
-  "fails closed and redacts %s %j read failures",
-  async (method, params, reader, message) => {
-    const secret = "private SecretRef and database path";
-    const service = workerService({
-      [reader]: vi.fn(() => {
-        throw new Error(secret);
-      }),
-    });
-    const result = await call(method, params, { service });
-    expect(result).toEqual([false, undefined, { code: ErrorCodes.UNAVAILABLE, message }]);
-    expect(JSON.stringify(result)).not.toContain(secret);
-  },
-);
-
-it("projects trust from recorded worker isolation without guessing unknown leases", () => {
-  expect(summarizeWorkerEnvironment(workerRecord({ sharedHost: true }), NOW).trust).toBe(
-    "persistent",
-  );
-  expect(summarizeWorkerEnvironment(workerRecord({ sharedHost: null }), NOW)).not.toHaveProperty(
-    "trust",
-  );
-});
-
-it.each([
-  ["environments.status", { environmentId: "missing" }, "unknown environmentId"],
-  ["environments.create", createParams, "cloud worker environments are not configured"],
-] as const)("rejects %s without a configured target", async (method, params, message) => {
-  expectFailure(await call(method, params), ErrorCodes.INVALID_REQUEST, message);
-});
-
-it("creates a worker from a configured profile", async () => {
-  const createWithRequest = vi.fn(async () =>
-    workerRecord({ desktopAvailable: true, desktopApps: ["browser", "terminal"] }),
-  );
-  const service = workerService({ createWithRequest });
-  const [ok, payload] = await call("environments.create", createParams, { service });
-
-  expect(ok).toBe(true);
-  expect(createWithRequest).toHaveBeenCalledWith({
-    ...createParams,
-    provisionSource: { kind: "unavailable" },
-    beforeProvision: expect.any(Function),
-  });
-  expect(payload).toMatchObject({
-    id: "worker-1",
-    type: "worker",
-    desktop: true,
-    worker: {
-      providerId: "static-ssh",
-      state: "ready",
-      desktop: true,
-      desktopApps: ["browser", "terminal"],
-    },
-  });
-});
-
-it("hides provider failure details when worker creation fails", async () => {
-  const service = workerService({
-    createWithRequest: rejectService("provider_failure", "private endpoint details"),
-  });
-  expectFailure(
-    await call("environments.create", createParams, { service }),
-    ErrorCodes.UNAVAILABLE,
-    "worker environment creation failed",
-  );
-});
-
-it.each(["worker.desktop.launch", "desktop.launch"] as const)(
-  "%s launches only a closed advertised desktop app and returns readiness",
-  async (method) => {
-    const service = workerService();
-    const { launchDesktopApp } = service;
-    const target =
-      method === "desktop.launch"
-        ? { source: { kind: "environment", environmentId: "worker-1" } }
-        : { environmentId: "worker-1" };
-    const result = await invoke(method, { ...target, app: "browser" }, mockContext(service));
-
-    expect(result).toEqual([true, { app: "browser", status: "ready" }, undefined]);
-    expect(launchDesktopApp).toHaveBeenCalledExactlyOnceWith(
-      { environmentId: "worker-1", app: "browser" },
-      expect.any(Function),
-    );
-    const rejected = await invoke(method, { ...target, app: "editor" }, mockContext(service));
-    expect(rejected[0]).toBe(false);
-    expect(launchDesktopApp).toHaveBeenCalledOnce();
-  },
-);
-
-it.each([
-  ["observe", "invalid_state", ErrorCodes.INVALID_REQUEST, "environment has no desktop"],
-  ["observe", "provider_failure", ErrorCodes.UNAVAILABLE, "worker desktop observe unavailable"],
-  ["launch", "desktop_app_not_found", ErrorCodes.INVALID_REQUEST, "actionable launcher error"],
-  ["launch", "unsupported_platform", ErrorCodes.INVALID_REQUEST, "actionable launcher error"],
-  ["launch", "launcher_failure", ErrorCodes.UNAVAILABLE, "actionable launcher error"],
-  [
-    "launch",
-    "provider_failure",
-    ErrorCodes.UNAVAILABLE,
-    "worker desktop app launch unavailable; try again",
-  ],
-] as const)(
-  "maps desktop %s %s errors without exposing runtime details",
-  async (operation, code, rpcCode, message) => {
-    const reject = rejectService(
-      code,
-      code === "provider_failure" ? "private SSH detail" : message,
-    );
-    const service = workerService(
-      operation === "observe" ? { observeDesktop: reject } : { launchDesktopApp: reject },
-    );
-    expect(
-      await call(
-        `worker.desktop.${operation}`,
-        { ...workerId, ...(operation === "launch" ? { app: "browser" } : {}) },
-        { service },
-      ),
-    ).toEqual([false, undefined, { code: rpcCode, message }]);
-  },
-);
-
-it("rejects raw destruction of a session-attached worker", async () => {
-  const message = "Attached cloud workers must be stopped through sessions.reclaim";
-  const service = workerService({ destroyUnattached: rejectService("invalid_state", message) });
-  expectFailure(
-    await call("environments.destroy", workerId, { service }),
-    ErrorCodes.INVALID_REQUEST,
-    message,
-  );
-});
-
-it("logs best-effort forced teardown errors without failing the call", async () => {
-  const service = workerService();
-  const forceDestroyEnvironment = vi.fn(
-    async (_environmentId: string, onCleanupError?: (error: unknown) => void) => {
-      onCleanupError?.(new Error("provider stop remains pending"));
-      return workerRecord({ state: "destroying" });
-    },
-  );
-  const context = mockContext(
-    service,
-    vi.fn(async () => {}),
-    forceDestroyEnvironment,
-  );
-  expect(await invoke("environments.destroy", { ...workerId, force: true }, context)).toEqual([
-    true,
-    expect.objectContaining({ worker: expect.objectContaining({ state: "destroying" }) }),
-    undefined,
-  ]);
-  expect(context.logGateway.warn).toHaveBeenCalledWith(
-    "worker environment forced teardown cleanup failed: Error: provider stop remains pending",
-  );
-  expect(forceDestroyEnvironment).toHaveBeenCalledExactlyOnceWith(
-    "worker-1",
-    expect.any(Function),
-    expect.any(Function),
-  );
-  expect(service.destroy).not.toHaveBeenCalled();
-  expect(service.destroyUnattached).not.toHaveBeenCalled();
-});
-
-it("preserves destroyed worker success when placement reconciliation fails", async () => {
-  const service = workerService();
-  const reconcileActive = vi.fn(async () => {
-    throw new Error("temporary reconciliation failure");
-  });
-
-  const [ok, payload] = await call("environments.destroy", workerId, {
-    service,
-    reconcileActive,
-  });
-
-  expect(ok).toBe(true);
-  expect(payload).toMatchObject({ worker: { state: "destroyed" } });
-  expect(reconcileActive).toHaveBeenCalledExactlyOnceWith("worker-1");
-  expect(service.destroyUnattached).toHaveBeenCalledBefore(reconcileActive);
-});
-
 const request = { profileId: "development", projectPath: "/projects/app" };
 
 it("rejects invalid params before preparation", async () => {
@@ -484,27 +217,4 @@ it("rejects invalid params before preparation", async () => {
   expect(ok).toBe(false);
   expect(error).toMatchObject({ code: ErrorCodes.INVALID_REQUEST });
   expect(service.prepare).not.toHaveBeenCalled();
-});
-
-it("returns the admitted preparation", async () => {
-  const result = { environmentId: "worker-1", preparationKey: "project-key", reused: true };
-  const prepare = vi.fn(async () => result);
-  expect(
-    await call("environments.prepare", request, { service: workerService({ prepare }) }),
-  ).toEqual([true, result, undefined]);
-  expect(prepare).toHaveBeenCalledExactlyOnceWith(request, expect.any(Function));
-});
-
-it.each([
-  ["profile_not_found", ErrorCodes.INVALID_REQUEST, "unknown worker profile"],
-  ["invalid_profile", ErrorCodes.INVALID_REQUEST, "profile cannot prepare projects"],
-  ["invalid_project", ErrorCodes.INVALID_REQUEST, "project must be a local Git checkout"],
-  ["capacity", ErrorCodes.UNAVAILABLE, "prepared worker pool is full"],
-])("preserves actionable %s errors", async (code, rpcCode, message) => {
-  const service = workerService({ prepare: rejectService(code, message) });
-  expect(await call("environments.prepare", request, { service })).toEqual([
-    false,
-    undefined,
-    { code: rpcCode, message, details: { code } },
-  ]);
 });

@@ -56,7 +56,6 @@ export type VisibleSessionSpawnParams = {
   task: string;
   taskName?: string;
   label: string;
-  runtime: "subagent" | "acp";
   requestedAgentId?: string;
   runTimeoutSeconds?: number;
   sandbox: "inherit" | "require";

@@ -11,18 +11,6 @@ import {
 const loaders = {
   durableProcess: () =>
     import("../agents/bash-durable-process-store.js").then((m) => m.durableProcessReadOperations),
-  workerEnvironments: () =>
-    import("../gateway/worker-environments/store-row-codec.js").then(
-      (m) => m.workerEnvironmentReadOperations,
-    ),
-  workers: () =>
-    import("../gateway/worker-environments/placement-read-projection.js").then(
-      (m) => m.workerPlacementReadOperations,
-    ),
-  preparedPoolPresence: () =>
-    import("../gateway/worker-environments/prepared-pool-presence-store.worker.js").then(
-      (m) => m.preparedPoolPresenceReadOperations,
-    ),
   sandboxPersistentExec: () =>
     import("../agents/sandbox/persistent-exec-store.kernel.js").then(
       (m) => m.sandboxPersistentExecReadOperations,
@@ -78,7 +66,7 @@ const loaders = {
   gatewayBoot: () =>
     import("../infra/gateway-boot-lifecycle.kernel.js").then((m) => m.gatewayBootReadOperations),
   localWorkspace: () =>
-    import("../gateway/worker-environments/local-workspace-store.kernel.js").then(
+    import("../gateway/workspace/local-workspace-store.kernel.js").then(
       (m) => m.localWorkspaceReadOperations,
     ),
   config: () =>

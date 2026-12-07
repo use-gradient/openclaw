@@ -1,7 +1,6 @@
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { hasSymbolicLinkInDirectoryPath } from "../infra/session-sqlite-migration-manifest.js";
 import { resolveSqliteInspectionSignal } from "../infra/sqlite-readonly-worker-context.js";
-import { isStatePostgres } from "../state/openclaw-state-db-engine.js";
 import { resolveDatabasePath } from "../state/openclaw-state-db.paths.js";
 import { collectUpdateCleanupInventoryAsync } from "./doctor-session-sqlite-recovery-inventory.js";
 import { RecoveryInventoryScan } from "./recovery-inventory-scan.js";
@@ -37,7 +36,6 @@ export async function collectRecoveryDiskUsage(params: {
     // Artifact-preserving ledger reads can copy DB/WAL bytes. Do not turn a cheap
     // status scan into a multi-GB snapshot; unknown eligibility stays protected.
     const readHistory =
-      !isStatePostgres() &&
       !hasSymbolicLinkInDirectoryPath(database) &&
       [database, `${database}-wal`, `${database}-shm`].every((file) => scan.metadata(file));
     if (!readHistory) {

@@ -1,7 +1,6 @@
 import type { Server as HttpServer } from "node:http";
 import { cleanupSessionResources } from "@openclaw/ai/internal/runtime";
 import type { WebSocketServer } from "ws";
-import { disposeAcpSessionManager } from "../acp/control-plane/manager.js";
 import { disposeAllSessionMcpRuntimes } from "../agents/agent-bundle-mcp-tools.js";
 import { disposeAllCliLiveSessions } from "../agents/cli-runner/cli-live-session-registry.js";
 import { disposeRegisteredAgentHarnesses } from "../agents/harness/registry.js";
@@ -22,7 +21,6 @@ import { getCanonicalGatewayContextResolver } from "../plugins/runtime/gateway-r
 import type { PluginServicesHandle } from "../plugins/services.js";
 import { GRACEFUL_CANCEL_TIMEOUT_MS } from "../process/supervisor/cancellation-policy.js";
 import { shutdownProcessSupervisor } from "../process/supervisor/index.js";
-import { finalizeActiveDebugProxyCaptures } from "../proxy-capture/runtime-cleanup.js";
 import { AsyncWorkScope } from "../shared/async-work-scope.js";
 import { drainGlobalSingletonLifecycleState } from "../shared/global-singleton.js";
 import { settlesWithin } from "../shared/settle-within.js";
@@ -190,7 +188,6 @@ export type GatewayCloseParams = {
 export type GatewayClosePrepareParams = GatewayRunShutdownParams & {
   disposeAllCodeModeRuns: () => Promise<void> | void;
   preparePluginRegistryClose: ReturnType<typeof createPluginRegistryOwner>["prepareClose"];
-  updateCheckStop?: (() => Promise<void> | void) | null;
   configReloader: { stop: () => Promise<void> };
 };
 
@@ -252,7 +249,6 @@ export async function prepareGatewayClose(
 
   try {
     const failure = await prepareRuns();
-    await shutdownStep("update-check", () => params.updateCheckStop?.());
     await shutdownStep("config-reloader", () => params.configReloader.stop());
     await triggerLifecycleHook("shutdown", GATEWAY_SHUTDOWN_HOOK_TIMEOUT_MS);
     if (restart) {
@@ -261,7 +257,6 @@ export async function prepareGatewayClose(
     // Cancel code cells before received work joins their pending bridge calls.
     await shutdownStep("code-mode-runs", () => params.disposeAllCodeModeRuns());
     // ACPX owns agent-process cleanup; memory retirement must not overtake its drain.
-    await shutdownStep("acp-session-manager", () => disposeAcpSessionManager("gateway-shutdown"));
     // Memory owns database borrows independent of stalled model/tool finalizers.
     // The registry retains and later joins this same preparation before retirement.
     const memoryPreparation = cleanupWork.track(() =>
@@ -614,9 +609,6 @@ async function closeGatewayResources(
                 if (supervisorFailure) {
                   throw supervisorFailure.error;
                 }
-                await measureCloseStep("debug-proxy", () =>
-                  finalizeActiveDebugProxyCaptures().catch(recordResourceCleanupFailure),
-                );
                 try {
                   await measureCloseStep(
                     "global-singletons",

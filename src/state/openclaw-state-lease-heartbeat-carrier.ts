@@ -4,7 +4,6 @@ import {
   type Transferable,
   type Worker,
 } from "node:worker_threads";
-import { postgresPoolTransferList } from "../infra/postgres-sync/pool.js";
 import { receiveWorkerMemoryPort } from "../infra/worker-cpu.js";
 import { recordWorkerMessage } from "../infra/worker-message-metrics.js";
 import { createDeferredCore } from "../shared/deferred.js";
@@ -159,7 +158,6 @@ export function acquireLeaseHeartbeatCarrier(params: {
       owned.worker.postMessage({ registration: params.data, port: ports.port2 }, [
         params.data.databaseAdmissionPort,
         params.data.lossPort,
-        ...postgresPoolTransferList(params.data.postgresPool),
         ports.port2,
       ]);
     } catch (error) {

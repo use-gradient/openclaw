@@ -2,14 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { tempWorkspace, type TempWorkspace } from "@openclaw/fs-safe/temp";
 import { redactSensitiveUrlLikeString } from "@openclaw/net-policy/redact-sensitive-url";
-import { sha256Hex } from "@openclaw/normalization-core/node-crypto";
 import { sliceUtf16Safe, truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
-import { preparePostgresBackupDiscovery } from "../infra/backup-database-discovery.js";
-import { discoverBackupDatabasePaths } from "../infra/backup-sqlite-snapshot.js";
-import {
-  listDatabaseEngineStores,
-  selectDatabaseEngine,
-} from "../infra/database-engine/registry.js";
 import { formatErrorMessage } from "../infra/errors.js";
 import { canonicalPathFromExistingAncestor, isPathInside } from "../infra/fs-safe.js";
 import {
@@ -26,7 +19,6 @@ import { formatCommandOutput, formatCommandResult } from "../process/command-err
 import { spawnCommand } from "../process/exec-spawn.js";
 import { defaultRuntime } from "../runtime.js";
 import { BACKUP_RUN_ERROR_MAX_LENGTH } from "../state/backup-run-records.contract.js";
-import { readBackupEngine, readPostgresBackupFamily } from "./database-backup.js";
 import {
   applyScopeUpdate,
   gitBackupArtifactFiles,
@@ -45,10 +37,7 @@ import {
   type GitBackupManifest,
   type GitBackupRestoreResult,
 } from "./git-backup-codec.js";
-import {
-  createLocalSnapshotProvider,
-  ensurePrivateSnapshotRepositoryRoot,
-} from "./local-repository.js";
+import { ensurePrivateSnapshotRepositoryRoot } from "./local-repository.js";
 import { createOpenClawSnapshotCopy } from "./openclaw-snapshot-copy.js";
 import type { SnapshotDatabaseRef } from "./snapshot-provider.js";
 
@@ -308,44 +297,6 @@ export async function createGitBackup(params: {
   push?: boolean;
 }): Promise<GitBackupCreateResult> {
   const databases = [...params.databases];
-  if (params.all) {
-    const { captureRuntimeConfigAsyncReader } = await import("../config/io.js");
-    const config = await captureRuntimeConfigAsyncReader({ skipPluginValidation: true })();
-    const postgres = listDatabaseEngineStores().some(
-      (store) => selectDatabaseEngine(store, config) === "postgres",
-    );
-    const discovery = postgres
-      ? await preparePostgresBackupDiscovery({ stateDir: params.stateDir, config })
-      : {
-          paths: await discoverBackupDatabasePaths({ stateDir: params.stateDir, config }),
-          resources: [],
-        };
-    for (const file of discovery.paths) {
-      if (
-        !databases.some((database) => database.path === file) &&
-        readBackupEngine(file).engine === "postgres"
-      ) {
-        const family = await readPostgresBackupFamily(file, config);
-        const resource = discovery.resources
-          .filter((entry) => entry.family === family && isPathInside(entry.path, file))
-          .toSorted((left, right) => right.path.length - left.path.length)[0];
-        const primary =
-          resource?.path === file &&
-          resource.pluginId === family &&
-          discovery.resources.filter(
-            (entry) => entry.family === family && entry.path.endsWith(".sqlite"),
-          ).length === 1;
-        // Resource-relative identity survives moving the state directory, including
-        // multiple Matrix account/token roots backed by the shared-state family.
-        const resourcePath = path.relative(params.stateDir, file).split(path.sep).join("/");
-        const resourceId = resource?.pluginId.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
-        const id = primary
-          ? family
-          : `${family}${resourceId ? `__${resourceId}` : ""}__${sha256Hex(resourcePath)}`;
-        databases.push({ path: file, identity: { role: "generic", id } });
-      }
-    }
-  }
   const scopes = new Set<string>();
   for (const database of databases) {
     assertNotUpdateCapturePath(database.path, params.stateDir);
@@ -374,19 +325,15 @@ export async function createGitBackup(params: {
       await fs.mkdir(path.dirname(outputPath), { recursive: true, mode: 0o700 });
       const copyPath = staging.path(`${database.identity.role}-${index}.sqlite`);
       try {
-        const postgres = readBackupEngine(database.path).engine === "postgres";
-        if (!postgres) {
-          await createOpenClawSnapshotCopy({
-            database: { ...database, path: await fs.realpath(database.path) },
-            targetPath: copyPath,
-          });
-        }
+        await createOpenClawSnapshotCopy({
+          database: { ...database, path: await fs.realpath(database.path) },
+          targetPath: copyPath,
+        });
         manifests.push(
           await dumpGitBackupDatabase({
-            snapshotPath: postgres ? database.path : copyPath,
+            snapshotPath: copyPath,
             outputPath,
             identity: database.identity,
-            physicalEngine: postgres ? "postgres" : "sqlite",
             excludeSecrets: params.excludeSecrets,
           }),
         );
@@ -582,20 +529,6 @@ export async function verifyGitBackupRef(params: {
       throw new Error("Git backup manifest database identity does not match the requested scope.");
     }
     const targetPath = scratch.path("database.sqlite");
-    if (manifest.schemaVersion === 2) {
-      await createLocalSnapshotProvider({
-        repositoryPath: materialized.path,
-        expectedPostgresSource: manifest.postgresSource,
-      }).verify({ path: path.join(materialized.path, "postgres") });
-      return {
-        manifest,
-        targetPath,
-        tables: [],
-        excludedTables: manifest.excludedTables,
-        excludedConfigStateKeyPrefixes: manifest.excludedConfigStateKeyPrefixes,
-        commit: materialized.commit,
-      };
-    }
     return {
       ...(await restoreGitBackupDirectory({
         sourcePath: materialized.path,

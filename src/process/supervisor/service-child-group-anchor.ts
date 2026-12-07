@@ -5,7 +5,6 @@ import { createRequire } from "node:module";
 import { Socket } from "node:net";
 import type { Readable } from "node:stream";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
-import type * as lineageWriter from "../../node-host/node-worker-lineage-completion.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { monotonicNow, remainingMonotonicMs as left } from "../../shared/monotonic-time.js";
 import { enterAgentExecCgroup } from "../linux-exec-cgroup.js";
@@ -46,7 +45,6 @@ export function runServiceChildGroupAnchor(): void {
   let sequence = 0;
   let lastHostSequence = 0;
   let command: ChildProcess | undefined;
-  let lineageCompletion: typeof lineageWriter | undefined;
   let inheritedLineageClosed = false;
   let workerStarted = false;
   let workerLineageFds: number[] = [];
@@ -233,23 +231,6 @@ export function runServiceChildGroupAnchor(): void {
         if (!lineageClosed) {
           throw new Error("native owner lost lineage observation before EOF");
         }
-        if (start.ownedWorker && lineageCompletion) {
-          let recorded = false;
-          try {
-            recorded = lineageCompletion.recordNodeWorkerDescendantsReaped(start.cleanupBinding);
-          } catch {
-            // The live host can still consume this exact kernel proof. A new
-            // supervisor must retain custody without the separate durable fact.
-          }
-          if (!recorded) {
-            await send({
-              type: "output",
-              stream: "stderr",
-              chunk:
-                "node worker descendant extinction was not recorded; restart recovery retains capacity\n",
-            });
-          }
-        }
         await closeAuthority(reason, false);
       } catch (error) {
         // Failed native custody remains owned and unknown. Transport closure must
@@ -277,22 +258,13 @@ export function runServiceChildGroupAnchor(): void {
       // until they close lineage; killing this observer would discard that custody.
       await settled;
       await rootResultDelivery;
-      let lineageRecorded = false;
-      if (rootExit && lineageClosed && lineageCompletion) {
-        try {
-          lineageRecorded = lineageCompletion.recordNodeWorkerLineageSettled(start.cleanupBinding);
-        } catch {
-          // An unrecorded completion remains unknown to the next node host.
-        }
-      }
-      if (!lineageRecorded) {
-        await send({
-          type: "output",
-          stream: "stderr",
-          chunk:
-            "node worker lineage completion was not recorded; restart recovery will retain capacity until cleanup can be verified\n",
-        });
-      }
+      await send({
+        type: "output",
+        stream: "stderr",
+        chunk:
+          "node worker lineage completion was not recorded; restart recovery will retain capacity until cleanup can be verified\n",
+      });
+
       if (!forceCleanup) {
         await Promise.race([rootSettledDone.promise, termGraceDone, forceCleanupRequested.promise]);
       }
@@ -506,12 +478,6 @@ export function runServiceChildGroupAnchor(): void {
     if (next.executionIntent === "agent-tool") {
       enterAgentExecCgroup(next.executionScopeKey);
     }
-    // Prepare before launch: loading this writer during TERM consumes cleanup grace
-    // and can race a source loader's compiler receiving the same group signal.
-    lineageCompletion =
-      next.ownedWorker && (typeof WORKER_DEPLOY_BUILD !== "boolean" || !WORKER_DEPLOY_BUILD)
-        ? await import("../../node-host/node-worker-lineage-completion.js").catch(() => undefined)
-        : undefined;
     if (next.treeOwnership === "linux-subreaper") {
       try {
         const nativeOwner =

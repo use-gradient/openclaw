@@ -17,8 +17,6 @@ import type { PluginHttpRequestHandler } from "./server/plugins-http.js";
 import type { PluginRoutePathContext } from "./server/plugins-http/path-context.js";
 import type { StartupChecker } from "./server/readiness.js";
 import type { GatewayWsClient } from "./server/ws-types.js";
-import type { ArtifactTransferHttpCallback } from "./worker-environments/artifact-transfer-http.js";
-import type { NodeWorkspaceTransferHttpCallback } from "./worker-environments/node-workspace-transfer-http.js";
 
 type GatewayHttpEndpointHandler = (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
 
@@ -44,11 +42,7 @@ export type GatewayHttpServerOptions = {
   rateLimiter?: AuthRateLimiter;
   /** Strict limiter for the public join-code exchange, including loopback. */
   joinRateLimiter?: AuthRateLimiter;
-  /** Authenticator/dispatcher for the reserved node worker bundle namespace. */
-  handleNodeWorkerBundleTransferRequest?: ArtifactTransferHttpCallback;
-  handleWorkerBootstrapArtifactTransferRequest?: ArtifactTransferHttpCallback;
-  /** Authenticator/dispatcher for the reserved node workspace transfer namespace. */
-  handleNodeWorkspaceTransferRequest?: NodeWorkspaceTransferHttpCallback;
+
   getReadiness?: PreparedReadinessChecker;
   getStartup?: StartupChecker;
   getRuntimeConfig?: () => OpenClawConfig;

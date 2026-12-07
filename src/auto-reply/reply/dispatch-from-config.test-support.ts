@@ -1,25 +1,12 @@
 // Shared fixtures for dispatch runtime selection, hooks, and provider handoff.
-import { vi, type Mock } from "vitest";
+import { vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
-import type {
-  AcpSessionResolution,
-  SessionAcpMeta,
-} from "../../acp/control-plane/manager.types.js";
-import { resolveAcpSessionTarget } from "../../acp/control-plane/manager.utils.js";
-import { AcpRuntimeError } from "../../acp/runtime/errors.js";
 import { clearAgentHarnesses } from "../../agents/harness/registry.js";
 import type {
   ChannelMessagingAdapter,
   ChannelThreadingAdapter,
 } from "../../channels/plugins/types.core.js";
 import type { OpenClawConfig } from "../../config/config.js";
-import type {
-  AcpRuntime,
-  AcpRuntimeEnsureInput,
-  AcpRuntimeEvent,
-  AcpRuntimeHandle,
-  AcpRuntimeTurnInput,
-} from "../../plugin-sdk/acp-runtime.js";
 import { clearPluginCommands } from "../../plugins/commands.js";
 import { getActivePluginRegistry, setActivePluginRegistry } from "../../plugins/runtime.js";
 import {
@@ -29,10 +16,7 @@ import {
 import { createInternalHookEventPayload } from "../../test-utils/internal-hook-event-payload.js";
 import type { MsgContext } from "../templating.js";
 import type { GetReplyOptions, ReplyPayload } from "../types.js";
-import { createMockAcpRunTurn } from "./dispatch-from-config.acp-abort.test-support.js";
 import {
-  acpManagerRuntimeMocks,
-  acpMocks,
   agentEventMocks,
   createDispatcher,
   diagnosticMocks,
@@ -44,7 +28,6 @@ import {
   mockSessionStorePath,
   noAbortResult,
   parseGenericThreadSessionInfo,
-  placementContextMocks,
   resetPluginTtsAndThreadMocks,
   runtimePluginMocks,
   sessionBindingMocks,
@@ -58,7 +41,6 @@ import {
 } from "./dispatch-from-config.shared.test-harness.js";
 import type { ReplyDispatcher } from "./reply-dispatcher.types.js";
 import { buildTestCtx } from "./test-ctx.js";
-import { createAcpTestObservabilitySnapshot } from "./test-fixtures/acp-runtime.js";
 
 export type ResolveInboundConversationParams = Parameters<
   NonNullable<ChannelMessagingAdapter["resolveInboundConversation"]>
@@ -90,8 +72,6 @@ export let dispatchReplyFromConfig: typeof import("./dispatch-from-config.js").d
 
 let resetInboundDedupe: typeof import("./inbound-dedupe.js").resetInboundDedupe;
 
-export let tryDispatchAcpReplyHook: typeof import("../../plugin-sdk/acpx.js").tryDispatchAcpReplyHook;
-
 export let createReplyOperation: typeof import("../../sessions/session-controller.js").createReplyOperation;
 
 export let getSessionControllerOperation: typeof import("../../sessions/session-controller.js").getSessionControllerOperation;
@@ -122,26 +102,6 @@ export function createMessageToolOnlyDispatchArgs(
   };
 }
 
-function shouldUseAcpReplyDispatchHook(eventUnknown: unknown): boolean {
-  const event = eventUnknown as {
-    sessionKey?: string;
-    ctx?: {
-      SessionKey?: string;
-      CommandTargetSessionKey?: string;
-      AcpDispatchTailAfterReset?: boolean;
-    };
-  };
-  if (event.ctx?.AcpDispatchTailAfterReset) {
-    return true;
-  }
-  return [event.sessionKey, event.ctx?.SessionKey, event.ctx?.CommandTargetSessionKey].some(
-    (value) => {
-      const key = value?.trim();
-      return Boolean(key && (key.includes("acp:") || key.includes(":acp") || key.includes("-acp")));
-    },
-  );
-}
-
 export function setNoAbort() {
   mocks.tryFastAbortFromMessage.mockResolvedValue(noAbortResult);
 }
@@ -166,88 +126,9 @@ export function resetDeliverySettlementFixture() {
   setNoAbort();
   hookMocks.runner.runReplyDispatch.mockReset().mockResolvedValue(undefined);
   sessionStoreMocks.updateSessionEntry.mockClear();
-  acpManagerRuntimeMocks.getAcpSessionManager.mockImplementation(() => ({
-    resolveSessionAsync: async () => ({ kind: "none" as const }),
-    getObservabilitySnapshot: createAcpTestObservabilitySnapshot,
-    runTurn: vi.fn(),
-  }));
   runtimePluginMocks.loadAgentRuntimePluginRegistryHandle.mockReturnValue(
     runtimePluginMocks.pluginRegistry,
   );
-}
-
-type MockAcpRuntime = AcpRuntime & {
-  ensureSession: Mock<(input: AcpRuntimeEnsureInput) => Promise<AcpRuntimeHandle>>;
-  runTurn: Mock<(input: AcpRuntimeTurnInput) => AsyncIterable<AcpRuntimeEvent>>;
-  cancel: Mock<(input: { handle: AcpRuntimeHandle; reason?: string }) => Promise<void>>;
-  close: Mock<(input: { handle: AcpRuntimeHandle; reason: string }) => Promise<void>>;
-};
-
-export function createAcpRuntime(events: AcpRuntimeEvent[]): MockAcpRuntime {
-  const runtime = {
-    ensureSession: vi.fn<(input: AcpRuntimeEnsureInput) => Promise<AcpRuntimeHandle>>(
-      async (input) => ({
-        sessionKey: input.sessionKey,
-        agentId: input.agentId,
-        backend: "acpx",
-        runtimeSessionName: `${input.sessionKey}:${input.mode}`,
-      }),
-    ),
-    runTurn: vi.fn<(input: AcpRuntimeTurnInput) => AsyncIterable<AcpRuntimeEvent>>(
-      async function* (_input) {
-        for (const event of events) {
-          yield event;
-        }
-      },
-    ),
-    cancel: vi.fn<(input: { handle: AcpRuntimeHandle; reason?: string }) => Promise<void>>(
-      async () => {},
-    ),
-    close: vi.fn<(input: { handle: AcpRuntimeHandle; reason: string }) => Promise<void>>(
-      async () => {},
-    ),
-  } satisfies AcpRuntime;
-  return runtime as MockAcpRuntime;
-}
-
-function createMockAcpSessionManager() {
-  return {
-    resolveSessionAsync: async (params: {
-      cfg: OpenClawConfig;
-      sessionKey: string;
-      agentId?: string;
-    }): Promise<AcpSessionResolution> => {
-      const target = resolveAcpSessionTarget(params);
-      const entry = acpMocks.readAcpSessionEntry({
-        cfg: params.cfg,
-        ...target,
-      }) as { acp?: SessionAcpMeta } | null;
-      if (entry?.acp) {
-        return {
-          kind: "ready",
-          ...target,
-          meta: entry.acp,
-        };
-      }
-      return target.sessionKey.startsWith("agent:")
-        ? {
-            kind: "stale",
-            ...target,
-            error: new AcpRuntimeError(
-              "ACP_SESSION_INIT_FAILED",
-              `ACP metadata is missing for ${target.sessionKey}.`,
-            ),
-          }
-        : {
-            kind: "none",
-            ...target,
-          };
-    },
-    getObservabilitySnapshot: createAcpTestObservabilitySnapshot,
-    runTurn: createMockAcpRunTurn((runtime, handle, mode) =>
-      mode === "oneshot" ? runtime.close({ handle, reason: "oneshot-complete" }) : undefined,
-    ),
-  };
 }
 
 export function firstMockCall(
@@ -378,11 +259,7 @@ export function messageAuditEvents(): Array<Record<string, unknown>> {
 
 export const globalBeforeAll0 = async () => {
   ({ dispatchReplyFromConfig } = await import("./dispatch-from-config.js"));
-  await import("./dispatch-acp.js");
-  await import("./dispatch-acp-command-bypass.js");
   ({ resetInboundDedupe } = await import("./inbound-dedupe.js"));
-  // The broad facade imports the real manager outside this fixture's mocked dispatch boundary.
-  ({ tryDispatchAcpReplyHook } = await import("../../plugin-sdk/acpx.js"));
   ({ createReplyOperation, getSessionControllerOperation } =
     await import("../../sessions/session-controller.js"));
   ({ isSessionRunActiveForKey } = await import("../../sessions/session-controller.queries.js"));
@@ -484,8 +361,6 @@ export const describe0BeforeEach0 = () => {
       ...passiveThreadingTestPlugins,
     ]),
   );
-  acpManagerRuntimeMocks.getAcpSessionManager.mockReset();
-  acpManagerRuntimeMocks.getAcpSessionManager.mockReturnValue(createMockAcpSessionManager());
   controllerTesting.resetSessionControllerForTest();
   resetInboundDedupe();
   mocks.isRoutableChannel.mockReset();
@@ -508,7 +383,6 @@ export const describe0BeforeEach0 = () => {
   mocks.routeReply.mockResolvedValue({ ok: true, delivered: true, messageId: "mock" });
   mocks.tryFastApproveFromMessage.mockReset();
   mocks.tryFastApproveFromMessage.mockResolvedValue({ handled: false });
-  acpMocks.listAcpSessionEntries.mockReset().mockResolvedValue([]);
   diagnosticMocks.logMessageQueued.mockClear();
   diagnosticMocks.logMessageProcessed.mockClear();
   diagnosticMocks.logSessionStateChange.mockClear();
@@ -531,24 +405,11 @@ export const describe0BeforeEach0 = () => {
   hookMocks.runner.runBeforeDispatch.mockClear();
   hookMocks.runner.runBeforeDispatch.mockResolvedValue(undefined);
   hookMocks.runner.runReplyDispatch.mockClear();
-  hookMocks.runner.runReplyDispatch.mockImplementation(async (event: unknown, ctx: unknown) => {
-    if (!shouldUseAcpReplyDispatchHook(event)) {
-      return undefined;
-    }
-    return (await tryDispatchAcpReplyHook(event as never, ctx as never)) ?? undefined;
-  });
+  hookMocks.runner.runReplyDispatch.mockResolvedValue(undefined);
   hookMocks.registry.plugins = [];
   internalHookMocks.createInternalHookEvent.mockClear();
   internalHookMocks.createInternalHookEvent.mockImplementation(createInternalHookEventPayload);
   internalHookMocks.triggerInternalHook.mockClear();
-  acpMocks.readAcpSessionEntry.mockReset();
-  acpMocks.readAcpSessionEntry.mockReturnValue(null);
-  acpMocks.readAcpSessionMeta.mockReset();
-  acpMocks.readAcpSessionMeta.mockReturnValue(null);
-  acpMocks.upsertAcpSessionMeta.mockReset();
-  acpMocks.upsertAcpSessionMeta.mockResolvedValue(null);
-  acpMocks.getAcpRuntimeBackend.mockReset();
-  acpMocks.requireAcpRuntimeBackend.mockReset();
   agentEventMocks.emitAgentEvent.mockReset();
   agentEventMocks.emitAgentAuditEvent.mockReset();
   agentEventMocks.onAgentEvent.mockReset();
@@ -569,7 +430,6 @@ export const describe0BeforeEach0 = () => {
   sessionStoreMocks.loadSessionStoreEntry.mockImplementation(() => sessionStoreMocks.currentEntry);
   sessionStoreMocks.resolveSessionStorePathCore.mockReset();
   sessionStoreMocks.resolveSessionStorePathCore.mockReturnValue(mockSessionStorePath);
-  transcriptMocks.persistAcpDispatchTranscript.mockClear();
   transcriptMocks.appendAssistantMessageToSessionTranscript.mockClear();
   stageSandboxMediaMocks.stageSandboxMedia.mockReset();
   stageSandboxMediaMocks.stageSandboxMedia.mockResolvedValue({ staged: new Map() });
@@ -633,10 +493,6 @@ export const describe2BeforeEach0 = () => {
   mocks.routeReply.mockReset();
   mocks.routeReply.mockResolvedValue({ ok: true, delivered: true, messageId: "mock" });
   sessionStoreMocks.currentEntry = undefined;
-  placementContextMocks.getMany.mockReset().mockReturnValue(new Map());
-  placementContextMocks.resolveSessionWorkerPlacementContext
-    .mockReset()
-    .mockReturnValue(placementContextMocks.context);
   sessionBindingMocks.resolveByConversation.mockReset();
   sessionBindingMocks.resolveByConversationAsync.mockReset();
   sessionBindingMocks.resolveByConversation.mockReturnValue(null);

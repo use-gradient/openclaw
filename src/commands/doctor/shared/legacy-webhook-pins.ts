@@ -22,7 +22,6 @@ import { readConfigMachineStateAsync } from "../../../state/config-machine-state
 import { writeConfigMachineState } from "../../../state/config-machine-state-write.js";
 import { readConfigMachineState } from "../../../state/config-machine-state.js";
 import { OPENCLAW_SQLITE_BUSY_TIMEOUT_MS } from "../../../state/openclaw-state-db-contract.js";
-import { isStatePostgres } from "../../../state/openclaw-state-db-engine.js";
 import { withExistingOpenClawStateDatabaseReadOnly } from "../../../state/openclaw-state-db-readonly.js";
 import { tableExists } from "../../../state/openclaw-state-db-schema-helpers.js";
 import type { DB } from "../../../state/openclaw-state-db.generated.js";
@@ -143,9 +142,6 @@ function hasHistoricalInstallation(env: NodeJS.ProcessEnv): boolean {
         { env },
       ),
     );
-  if (isStatePostgres()) {
-    return read();
-  }
   // Another process may acquire a transient schema lease after startup's async
   // preparation. Retry only this evidence read, never plugin migration effects.
   // Explicit offline maintenance still refuses immediately.

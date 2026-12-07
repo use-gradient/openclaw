@@ -293,7 +293,6 @@ export async function createComposedCatalogFixture(
       cfg: config,
       getConfig: () => config,
       modelCatalog: [],
-      context,
     });
     bindSessionRowProjection(context, () => projection);
     async function call(

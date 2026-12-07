@@ -49,7 +49,6 @@ import {
 import { hasUpdateDoctorMigrationCapture } from "../infra/update-doctor-migration-context.js";
 import { DoctorMaintenanceRefusalError } from "../infra/update-doctor-result.js";
 import { OPENCLAW_AGENT_SCHEMA_VERSION } from "../state/openclaw-agent-db-contract.js";
-import { agentEngineInput } from "../state/openclaw-agent-db-engine.js";
 import { invalidateOpenClawAgentDatabaseIntegrityBeforeMutation } from "../state/openclaw-agent-db-lease.js";
 import { AGENT_FTS_SCHEMAS } from "../state/openclaw-agent-fts-schema.js";
 import type { OpenClawDatabaseSchemaPreflight } from "../state/openclaw-database-preflight.types.js";
@@ -59,8 +58,6 @@ import {
   OPENCLAW_SQLITE_BUSY_TIMEOUT_MS,
   OPENCLAW_STATE_SCHEMA_VERSION,
 } from "../state/openclaw-state-db-contract.js";
-import { stateEngineInput } from "../state/openclaw-state-db-engine-input.js";
-import { isStatePostgres } from "../state/openclaw-state-db-engine.js";
 import { needsOpenClawStateDatabaseSchemaRepair } from "../state/openclaw-state-db-fast-path.js";
 import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths.js";
 import {
@@ -163,16 +160,11 @@ export async function backupDoctorMigrationDatabases(params: {
 }): Promise<
   MigrationMessages & {
     versionMigrations?: NonNullable<OpenClawDatabaseSchemaPreflight["pendingMigrations"]>;
-    postgresGenerations?: Record<string, string>;
   }
 > {
   const sharedPath = resolveOpenClawStateSqlitePath(params.env);
   const pending = new Set(params.pendingDatabasePaths);
-  if (
-    !isStatePostgres() &&
-    existsSync(sharedPath) &&
-    (await needsOpenClawStateDatabaseSchemaRepair(sharedPath))
-  ) {
+  if (existsSync(sharedPath) && (await needsOpenClawStateDatabaseSchemaRepair(sharedPath))) {
     pending.add(sharedPath);
   }
   if (pending.size === 0) {
@@ -196,8 +188,7 @@ export async function backupDoctorMigrationDatabases(params: {
     : params.verifiedSnapshots;
   const integrityChecks = new Map<string, SqliteIntegrityCheckOptions>();
   for (const pathname of new Set([...pending, ...params.databasePaths, sharedPath])) {
-    const engine = pathname === sharedPath ? stateEngineInput() : agentEngineInput();
-    if (engine || !existsSync(pathname)) {
+    if (!existsSync(pathname)) {
       continue;
     }
     const migration = params.pendingMigrations?.find((entry) => entry.path === pathname);
@@ -225,49 +216,9 @@ export async function backupDoctorMigrationDatabases(params: {
       integrityChecks.set(realpathSync.native(pathname), integrity);
     }
   }
-  const postgresPaths = new Map(
-    [
-      ...new Set([...pending, ...params.databasePaths, ...(isStatePostgres() ? [sharedPath] : [])]),
-    ].flatMap((pathname) => {
-      const input = pathname === sharedPath ? stateEngineInput() : agentEngineInput();
-      return input ? [[pathname, input] as const] : [];
-    }),
-  );
-  if (postgresPaths.size > 0) {
-    const { backupDoctorPostgresMigration } = await import("./doctor-postgres-migration.js");
-    const changes: string[] = [];
-    const postgresGenerations: Record<string, string> = {};
-    for (const [pathname, input] of postgresPaths) {
-      const backup = await backupDoctorPostgresMigration(pathname, input, maintenance);
-      changes.push(...backup.changes);
-      if (backup.generation !== undefined) {
-        postgresGenerations[pathname] = backup.generation;
-      }
-    }
-    const nativePaths = [...pending].filter((pathname) => !postgresPaths.has(pathname));
-    if (!postgresPaths.has(sharedPath) && existsSync(sharedPath)) {
-      nativePaths.push(sharedPath);
-    }
-    const native = await backupDoctorSqliteDatabases({
-      ...params,
-      verifiedSnapshots,
-      pendingDatabasePaths: nativePaths,
-      databasePaths: params.databasePaths.filter((pathname) => !postgresPaths.has(pathname)),
-      authority: { assertCurrent: () => maintenance.assertAdmission() },
-      stateFamilyBackedUp: postgresPaths.has(sharedPath) ? true : undefined,
-      retainSharedImage,
-      integrityChecks,
-    });
-    return {
-      ...native,
-      changes: [...changes, ...native.changes],
-      versionMigrations: params.pendingMigrations,
-      ...(Object.keys(postgresGenerations).length > 0 ? { postgresGenerations } : {}),
-    };
-  }
   const migrationTables = new Map<string, readonly string[]>();
   // Shipped updater checkpoints and general Doctor repairs keep full images.
-  if (params.versionMigrationsOnly && !isStatePostgres() && !isUpdateDoctorLintPass(params.env)) {
+  if (params.versionMigrationsOnly && !isUpdateDoctorLintPass(params.env)) {
     for (const pathname of pending) {
       const migration = params.pendingMigrations?.find((entry) => entry.path === pathname);
       const tables = migration && resolveSchemaMigrationBackupTables(migration);
@@ -381,14 +332,7 @@ export async function backupDoctorSqliteDatabases(params: {
   // The registry and migration receipts must roll back with their agent databases.
   const sharedPath = resolveOpenClawStateSqlitePath(params.env);
   if (existsSync(sharedPath)) {
-    if (isStatePostgres() && !params.stateFamilyBackedUp) {
-      throw new Error(
-        "PostgreSQL state requires an exact state-family backup before native database repairs. Run the Doctor migration backup phase first.",
-      );
-    }
-    if (!isStatePostgres()) {
-      pending.add(sharedPath);
-    }
+    pending.add(sharedPath);
   }
   const { authority } = params;
   authority.assertCurrent();

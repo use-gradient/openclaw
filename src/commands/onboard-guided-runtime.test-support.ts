@@ -8,7 +8,6 @@ export type GuidedOrchestrationFixture = GuidedOnboardingDeps & {
   runMemorySetupFlow?: typeof import("../flows/memory-setup.js").runMemorySetupFlow;
   runAppRecommendations?: typeof import("../wizard/setup.app-recommendations.js").setupAppRecommendations;
   runBrowserHandoff?: typeof import("./onboard-browser-handoff.js").runBrowserHatchHandoff;
-  launchHatchTui?: typeof import("../tui/tui-launch.js").launchTuiCli;
   runForegroundGateway?: typeof import("./onboard-quickstart-host.js").runQuickstartForegroundGateway;
   observeHandoff?: (
     handoff: Parameters<
@@ -29,7 +28,6 @@ export async function runGuidedOnboardingWithFixtures(
     runMemorySetupFlow,
     runAppRecommendations,
     runBrowserHandoff,
-    launchHatchTui,
     runForegroundGateway,
     observeHandoff,
     ...servingDeps
@@ -77,11 +75,6 @@ export async function runGuidedOnboardingWithFixtures(
     if (runBrowserHandoff) {
       const owner = await import("./onboard-browser-handoff.js");
       const spy = vi.spyOn(owner, "runBrowserHatchHandoff").mockImplementation(runBrowserHandoff);
-      restore.push(() => spy.mockRestore());
-    }
-    if (launchHatchTui) {
-      const owner = await import("../tui/tui-launch.js");
-      const spy = vi.spyOn(owner, "launchTuiCli").mockImplementation(launchHatchTui);
       restore.push(() => spy.mockRestore());
     }
     if (runForegroundGateway) {

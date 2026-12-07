@@ -1,6 +1,5 @@
 import { expressionBuilder } from "kysely";
 import { MAX_PAYLOAD_BYTES } from "../../gateway/payload-limits.js";
-import { getPostgresPhysicalFacts } from "../../infra/database-engine/physical-facts.js";
 import {
   executeSqliteQuerySync,
   executeSqliteQueryTakeFirstSync,
@@ -35,7 +34,7 @@ export function readPendingInputHistoryInDatabase(
   database: Pick<OpenClawAgentDatabase, "db">,
   query: PendingInputHistoryQuery,
 ): PendingInputHistorySnapshot {
-  const schema = getPostgresPhysicalFacts(database.db) ?? getAdmittedSqliteSchemaFacts(database.db);
+  const schema = getAdmittedSqliteSchemaFacts(database.db);
   if (!schema) {
     throw new Error("Pending input history requires admitted schema facts");
   }

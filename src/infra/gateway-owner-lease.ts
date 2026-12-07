@@ -10,7 +10,6 @@ import {
   readAgentDatabaseLeaseProvenance,
 } from "../state/openclaw-agent-db-lease-provenance.js";
 import type { OpenClawStateSchemaReadAdmission } from "../state/openclaw-state-db-contract.js";
-import { isStatePostgres } from "../state/openclaw-state-db-engine.js";
 import {
   executeExistingOpenClawStateRead,
   isArtifactPreservingStateRead,
@@ -162,7 +161,7 @@ export async function assertGatewayOwnerLeaseStopped(
   let outcome: OpenClawStateReadOutcome | undefined;
   try {
     authority.assertCurrent();
-    if (schemaMaintenance && !isStatePostgres() && !isLiveStateRead()) {
+    if (schemaMaintenance && !isLiveStateRead()) {
       prepared = await prepareSqliteReadOnlyLocationAwaited(pathname, {
         signal,
         // Offline custody follows restored files; cached read admission can retain the old inode.
@@ -239,9 +238,7 @@ export function readGatewayOwnerLease(
   }
   // Reading the current lease needs no write authority, even when its owner is unknown.
   const allowNativeRead =
-    !isStatePostgres() && !params.openStateSchemaReadAdmission && !isArtifactPreservingStateRead()
-      ? true
-      : undefined;
+    !params.openStateSchemaReadAdmission && !isArtifactPreservingStateRead() ? true : undefined;
   try {
     return withExistingOpenClawStateDatabaseCurrentReadOnly(
       operation,
@@ -268,7 +265,7 @@ export async function readGatewayOwnerLeaseAsync(
       : (params.signal ?? callerSignal),
   );
   const context = captureOpenClawStateReadWorkerContext({ env: params.env });
-  const live = !isStatePostgres() && !isArtifactPreservingStateRead();
+  const live = !isArtifactPreservingStateRead();
   const read = (native?: true) =>
     executeExistingOpenClawStateRead(
       { env: params.env },

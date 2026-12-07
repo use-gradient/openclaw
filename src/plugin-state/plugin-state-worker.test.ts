@@ -16,12 +16,7 @@ import type {
 } from "../config/sessions/session-entry-current.types.js";
 import { withSessionEntryReadOnlyInWorker } from "../config/sessions/session-entry-read-runtime.js";
 import { withEngineStoreAdmission } from "../infra/database-engine/admission-scope.js";
-import {
-  mixedAgentConnection,
-  useMixedAgentPair,
-} from "../infra/database-engine/mixed-agent.conformance.test-support.js";
 import { GatewayScheduler } from "../infra/gateway-scheduler.js";
-import { PostgresSyncConnection } from "../infra/postgres-sync/connection.js";
 import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { SQLITE_WORKER_MAX_RESULT_BYTES } from "../infra/sqlite-worker-contract.js";
 import { holdForeignWriter } from "../infra/sqlite-worker-shared-state-admission.test-support.js";
@@ -757,104 +752,4 @@ it("bounds cold namespace payloads without dropping physically present expired r
       maxBytes: PLUGIN_STATE_NAMESPACE_MAX_BYTES,
     }),
   ).toBeUndefined();
-});
-
-describe.skipIf(!mixedAgentConnection)("PostgreSQL complete plugin-state views", () => {
-  useMixedAgentPair("postgres", "postgres");
-
-  it("bounds cold buffered loads and serves committed writes and operation snapshots without rereads", async () => {
-    const scope = { pluginId: "pg-namespace", namespace: "bounded" };
-    withEngineStoreAdmission(() =>
-      seed(scope.pluginId, scope.namespace, [
-        { key: "a", value: "live", createdAt: 1 },
-        { key: "b", value: "expired", createdAt: 2, expiresAt: 1 },
-      ]),
-    );
-    const database = withEngineStoreAdmission(() => openOpenClawStateDatabase());
-    if (!isPostgresSqlConnection(database.db)) {
-      throw new Error("Expected the configured PostgreSQL engine");
-    }
-    const queries = vi.spyOn(PostgresSyncConnection.prototype, "query");
-    const rows = withEngineStoreAdmission(() =>
-      loadNamespaceRows(database, { ...scope, maxBytes: 290 }),
-    );
-    expect(rows?.map((row) => row.entry_key).toSorted()).toEqual(["a", "b"]);
-    expect(queries.mock.calls.map(([sql]) => sql)).toContainEqual(
-      expect.stringContaining("REPEATABLE READ READ ONLY"),
-    );
-    expect(
-      queries.mock.calls.map(([sql]) => sql).filter((sql) => sql.includes("plugin_state_entries")),
-    ).toEqual([
-      expect.stringContaining("octet_length"),
-      expect.stringContaining('select "entry_key", "value_json"'),
-    ]);
-    queries.mockClear();
-    expect(
-      withEngineStoreAdmission(() => loadNamespaceRows(database, { ...scope, maxBytes: 289 })),
-    ).toBeUndefined();
-    expect(
-      queries.mock.calls.map(([sql]) => sql).filter((sql) => sql.includes("plugin_state_entries")),
-    ).toEqual([expect.stringContaining("octet_length")]);
-    const modulePath = fileURLToPath(
-      new URL("./plugin-state-operation.test-support.ts", import.meta.url),
-    );
-    const module = {
-      modulePath,
-      boundaryRoot: path.dirname(modulePath),
-      origin: "bundled" as const,
-      pluginId: scope.pluginId,
-    };
-    const store = createPluginStateKeyedStore<string>(
-      scope.pluginId,
-      { namespace: scope.namespace, maxEntries: 10 },
-      undefined,
-      { resolve: () => module },
-    );
-    const sync = syncKeyedStore<string>(scope.pluginId, scope.namespace);
-    expect(await store.lookup("a")).toBe("live");
-    const reads = observePluginStateReads();
-    withEngineStoreAdmission(() => sync.register("a", "sync"));
-    expect(await store.lookup("a")).toBe("sync");
-    await store.register("a", "worker");
-    expect(await store.lookup("a")).toBe("worker");
-    const operation = store.createOperation<FixtureOperations>([store], {
-      moduleName: "plugin-state-operation.test-support.ts",
-      exportName: "execute",
-    });
-    const result = await operation.execute(
-      { type: "read", input: { store: 0, key: "a" } },
-      { writeStores: [] },
-    );
-    expect(result.value).toMatchObject({ value: "worker" });
-    expect(result.value.threadId).toBeGreaterThan(0);
-    await expect(
-      operation.execute(
-        { type: "read", input: { store: 0, key: "nul\0key" } },
-        { writeStores: [] },
-      ),
-    ).rejects.toMatchObject({ code: "PLUGIN_STATE_INVALID_INPUT" });
-    expect(reads).not.toHaveBeenCalled();
-
-    const oversized = openStore<string>(scope.pluginId, "oversized");
-    const largeValue = "x".repeat(840_000);
-    withEngineStoreAdmission(() =>
-      seed(
-        scope.pluginId,
-        "oversized",
-        Array.from({ length: 5 }, (_, index) => ({ key: String(index), value: largeValue })),
-      ),
-    );
-    expect(await oversized.count()).toBe(5);
-    expect(reads).toHaveBeenCalledTimes(2);
-    reads.mockClear();
-    expect(await oversized.count()).toBe(5);
-    expect(reads).toHaveBeenCalledOnce();
-    await oversized.delete("4");
-    reads.mockClear();
-    expect(await oversized.count()).toBe(4);
-    expect(reads).toHaveBeenCalledOnce();
-    reads.mockClear();
-    expect(await oversized.count()).toBe(4);
-    expect(reads).not.toHaveBeenCalled();
-  });
 });

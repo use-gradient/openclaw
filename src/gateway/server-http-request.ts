@@ -13,7 +13,6 @@ import { runWithMainThreadTask } from "../infra/main-thread-stall.js";
 import { readTailscaleWhoisIdentity } from "../infra/tailscale.js";
 import { parseDevicePairingJoinRequestPath } from "../pairing/join-code.js";
 import { getWebhookLegacyListener } from "../plugins/http-legacy-listener.js";
-import { NODE_WORKER_BUNDLE_TRANSFER_PATH } from "../worker/node-bundle-install-protocol.js";
 import { resolveAssistantAgentId } from "./assistant-identity.js";
 import { parseBrowserPairRequestPath } from "./browser-pair-route.js";
 import { parseControlUiResourcePath } from "./control-ui-contract.js";
@@ -39,7 +38,6 @@ import {
   classifyNodeWorkspaceTransferPath,
   classifyWorkerGatewayPath,
   classifyWorkerBootstrapArtifactTransferPath,
-  WORKER_BOOTSTRAP_ARTIFACT_TRANSFER_PATH,
 } from "./gateway-http-route-contracts.js";
 import type { authorizePluginGatewayHttpRequestOrReply } from "./http-auth-utils.js";
 import {
@@ -102,8 +100,6 @@ import type { GatewayHttpRequestHandler, GatewayHttpServerOptions } from "./serv
 import { runWithGatewayHttpWorkAdmission } from "./server/http-work-admission.js";
 import { resolvePluginRoutePathContext } from "./server/plugins-http/path-context.js";
 import { isTerminalConfigEnabled } from "./terminal/enabled.js";
-import { handleArtifactTransferHttpRequest } from "./worker-environments/artifact-transfer-http.js";
-import { handleNodeWorkspaceTransferHttpRequest } from "./worker-environments/node-workspace-transfer-http.js";
 
 type GatewayHttpRequestStage = () => Promise<boolean> | boolean;
 
@@ -395,31 +391,16 @@ export function createGatewayHttpRequestHandler(
       addAdmittedStage(scopedRequestPath.startsWith("/__openclaw__/native-hook"), async () =>
         (await getNativeHookRelayModule()).handleNativeHookRelayHttpRequest(transferRequest),
       );
-      addAdmittedStage(
-        classifyWorkerBootstrapArtifactTransferPath(scopedRequestPath) !== "outside",
-        () =>
-          handleArtifactTransferHttpRequest({
-            classifyPath: classifyWorkerBootstrapArtifactTransferPath,
-            routePrefix: `${WORKER_BOOTSTRAP_ARTIFACT_TRANSFER_PATH}/artifacts/`,
-            ...transferRequest,
-            callback: opts.handleWorkerBootstrapArtifactTransferRequest,
-          }),
-      );
-
-      addAdmittedStage(classifyNodeWorkerBundleTransferPath(scopedRequestPath) !== "outside", () =>
-        handleArtifactTransferHttpRequest({
-          classifyPath: classifyNodeWorkerBundleTransferPath,
-          routePrefix: `${NODE_WORKER_BUNDLE_TRANSFER_PATH}/bundles/`,
-          ...transferRequest,
-          callback: opts.handleNodeWorkerBundleTransferRequest,
-        }),
-      );
-
-      addAdmittedStage(classifyNodeWorkspaceTransferPath(scopedRequestPath) !== "outside", () =>
-        handleNodeWorkspaceTransferHttpRequest({
-          ...transferRequest,
-          callback: opts.handleNodeWorkspaceTransferRequest,
-        }),
+      // Worker transfer namespaces stay reserved; this Gateway hosts no worker environments.
+      addRequestStage(
+        classifyWorkerBootstrapArtifactTransferPath(scopedRequestPath) !== "outside" ||
+          classifyNodeWorkerBundleTransferPath(scopedRequestPath) !== "outside" ||
+          classifyNodeWorkspaceTransferPath(scopedRequestPath) !== "outside",
+        () => {
+          res.setHeader("Cache-Control", "no-store");
+          respondNotFound(res);
+          return true;
+        },
       );
 
       const devicePairingJoinShortcode = parseDevicePairingJoinRequestPath(scopedRequestPath);

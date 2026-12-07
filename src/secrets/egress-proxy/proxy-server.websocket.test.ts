@@ -10,8 +10,8 @@ import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "../../../packages/gateway-client/src/websocket.test-support.js";
 import { createTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import { ensureSecretEgressProxyCa, generateLocalProxyLeaf } from "../../proxy-capture/ca.js";
 import { sealSecretSentinel } from "../sentinel.js";
+import { ensureSecretEgressProxyCa, generateLocalProxyLeaf } from "./ca.js";
 import {
   startSecretEgressProxyServer,
   type SecretEgressProcessGrant,

@@ -46,6 +46,7 @@ import type { PluginMetadataSnapshot } from "../plugins/plugin-metadata-snapshot
 import { LEGACY_IMPLICIT_AGENT_ID, normalizeAgentId } from "../routing/session-key.js";
 import { resolveSessionCommunicationPolicy } from "../sessions/communication-policy.js";
 import type { GatewayModelCatalogSnapshot } from "./server-model-catalog.types.js";
+import { projectSessionAgentRuntime } from "./session-agent-runtime.js";
 import {
   createSessionRowModelCacheKey,
   type GatewayModelThinkingFacts,
@@ -57,7 +58,6 @@ import {
   resolveGatewaySessionRuntimeSelectionLocked,
 } from "./session-utils-projection.js";
 import type { GatewaySessionsDefaults, SessionsPatchResult } from "./session-utils.types.js";
-import { projectWorkerPlacementAgentRuntime } from "./worker-environments/placement-session-runtime.js";
 
 type ThinkingProviderPolicySource = NonNullable<
   Parameters<typeof resolveThinkingProfile>[0]["providerPolicySource"]
@@ -377,7 +377,7 @@ export function getSessionDefaults(
       )
     : resolvedContextTokens;
   const sessionKey = resolveAgentMainSessionKey({ cfg, agentId });
-  const agentRuntime = projectWorkerPlacementAgentRuntime(
+  const agentRuntime = projectSessionAgentRuntime(
     resolveModelAgentRuntimeMetadata({
       cfg,
       agentId,

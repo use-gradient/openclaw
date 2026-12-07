@@ -1,28 +1,9 @@
 /** Connection-scoped publication shared by the CLI and native app node transports. */
 import { isDeepStrictEqual } from "node:util";
-import { GATEWAY_SERVER_CAPS } from "../../packages/gateway-protocol/src/schema/frames.js";
-import {
-  WORKER_BUNDLE_PREWARM_VERSION,
-  WORKER_LOCAL_MCP_PROTOCOL_FEATURE,
-} from "../../packages/gateway-protocol/src/schema/worker-admission.js";
-import { CORE_WORKER_LAUNCH_TOOL_NAMES } from "../agents/tool-catalog.js";
 import { GatewayClientRequestError } from "../gateway/client.js";
 import {
   NODE_RUNNER_INVENTORY_UPDATE_METHOD,
-  NODE_WORKER_BUNDLE_RETENTION_VERSION,
-  NODE_WORKER_BUNDLE_PREFETCH_VERSION,
-  NODE_WORKER_BUNDLE_STATUS_VERSION,
-  NODE_WORKER_HOST_DISABLED_REASON_MAX_LENGTH,
-  NODE_WORKER_ENVIRONMENT_SESSION_VERSION,
-  NODE_WORKER_STATUS_WAIT_VERSION,
-  NODE_WORKER_PORTAL_STREAM_VERSION,
-  NODE_WORKER_PREPARED_WORKSPACE_VERSION,
-  NODE_WORKER_NATIVE_INFERENCE_VERSION,
-  NODE_WORKER_PROMPT_CONTEXT_VERSION,
-  NODE_WORKER_WORKSPACE_QUIESCENCE_VERSION,
   NODE_WORKER_SUPERVISOR_PROTOCOL_FEATURE,
-  NODE_WORKSPACE_RESULT_VERSION,
-  type NodeWorkerCapacitySnapshot,
 } from "../infra/node-runner-inventory.js";
 import { redactSensitiveText } from "../logging/redact.js";
 import { NODE_HOST_STATS_EVENT, NODE_HOST_STATS_INTERVAL_MS } from "../shared/node-host-stats.js";
@@ -84,21 +65,15 @@ export function startNodeHostConnection({
   prepared,
   client,
   onManifestChanged,
-  onWorkerHostingChanged,
   writeStderrLine,
 }: {
   prepared: PreparedRuntime;
   client: NodeHostClient;
   onManifestChanged: NonNullable<Parameters<PreparedRuntime["start"]>[0]["onManifestChanged"]>;
-  onWorkerHostingChanged?: (enabled: boolean) => void;
   writeStderrLine: (message: string) => void;
 }) {
   let publicationClient = client;
-  let workerHostingEnabled = prepared.workerHostingEnabled;
-  let workerHostingDisabledReason = prepared.workerHostingDisabledReason;
   let inventory: NodeHostInventory = prepared.initialInventory;
-  let workerCapacity: NodeWorkerCapacitySnapshot | undefined;
-  let reportedWorkerHostingEnabled = false;
   let gatewayHelloReceived = false;
   let gatewayConnectionGeneration = 0;
   let connectedGatewayProtocol = 0;
@@ -297,117 +272,17 @@ export function startNodeHostConnection({
     );
   };
 
+  // This node never hosts cloud workers; the inventory always reports hosting disabled.
   const publishRunnerInventory = () => {
-    const hostingCapacity = workerHostingEnabled ? workerCapacity : undefined;
-    const hostingEnabled = hostingCapacity !== undefined;
-    if (hostingEnabled !== reportedWorkerHostingEnabled) {
-      reportedWorkerHostingEnabled = hostingEnabled;
-      onWorkerHostingChanged?.(hostingEnabled);
-    }
     queueOptionalPublication(
       NODE_RUNNER_INVENTORY_UPDATE_METHOD,
       {
         protocolFeatures: [NODE_WORKER_SUPERVISOR_PROTOCOL_FEATURE],
-        workerHost: hostingCapacity
-          ? {
-              enabled: true,
-              capacity: {
-                total: hostingCapacity.total,
-                available: hostingCapacity.available,
-                ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_IDLE_RETENTION)
-                  ? { reclaimableIdle: hostingCapacity.reclaimableIdle ?? 0 }
-                  : {}),
-              },
-              ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_IDLE_RETENTION)
-                ? { idleRetention: true }
-                : {}),
-              ...(prepared.deviceFoldersEnabled &&
-              gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_DEVICE_FOLDERS)
-                ? { deviceFolders: true }
-                : {}),
-              ...(prepared.preparedWorkspacesEnabled
-                ? { preparedWorkspace: NODE_WORKER_PREPARED_WORKSPACE_VERSION }
-                : {}),
-              bundlePrewarm: WORKER_BUNDLE_PREWARM_VERSION,
-              ...(!prepared.preparedWorkspacesEnabled &&
-              gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_BUNDLE_PREFETCH)
-                ? { bundlePrefetch: NODE_WORKER_BUNDLE_PREFETCH_VERSION }
-                : {}),
-              ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_BUNDLE_RETENTION)
-                ? { bundleRetention: NODE_WORKER_BUNDLE_RETENTION_VERSION }
-                : {}),
-              ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_BUNDLE_RETENTION) &&
-              gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_BUNDLE_STATUS)
-                ? { bundleStatus: NODE_WORKER_BUNDLE_STATUS_VERSION }
-                : {}),
-              ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_PORTAL_STREAM)
-                ? { portalStream: NODE_WORKER_PORTAL_STREAM_VERSION }
-                : {}),
-              ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_ENVIRONMENT_SESSION)
-                ? { environmentSession: NODE_WORKER_ENVIRONMENT_SESSION_VERSION }
-                : {}),
-              ...((process.platform === "linux" || process.platform === "win32") &&
-              !process.versions.bun &&
-              gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_WORKSPACE_QUIESCENCE)
-                ? { workspaceQuiescence: NODE_WORKER_WORKSPACE_QUIESCENCE_VERSION }
-                : {}),
-              ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_WORKSPACE_RESULT)
-                ? {
-                    workspaceResultVersion: NODE_WORKSPACE_RESULT_VERSION,
-                    publicationIntegration: 1 as const,
-                  }
-                : {}),
-              ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_STATUS_WAIT)
-                ? { statusWait: NODE_WORKER_STATUS_WAIT_VERSION }
-                : {}),
-              ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_CAPTURED_EXEC_POLICY)
-                ? { capturedExecPolicy: true }
-                : {}),
-              ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_EXEC_MEMORY_BOUNDARY)
-                ? { execMemoryBoundary: true }
-                : {}),
-              ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_LAUNCH_TOOL_NAMES)
-                ? { launchToolNames: [...CORE_WORKER_LAUNCH_TOOL_NAMES] }
-                : {}),
-              ...(gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_PROMPT_CONTEXT)
-                ? { promptContext: NODE_WORKER_PROMPT_CONTEXT_VERSION }
-                : {}),
-              ...(prepared.localMcpEnabled &&
-              gatewayCapabilities.has(WORKER_LOCAL_MCP_PROTOCOL_FEATURE)
-                ? { localMcp: true as const }
-                : {}),
-              ...(prepared.nativeInferenceEnabled &&
-              gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_NATIVE_INFERENCE)
-                ? { nativeInference: NODE_WORKER_NATIVE_INFERENCE_VERSION }
-                : {}),
-            }
-          : {
-              enabled: false,
-              ...(workerHostingDisabledReason &&
-              gatewayCapabilities.has(GATEWAY_SERVER_CAPS.NODE_WORKER_HOST_DIAGNOSTICS)
-                ? {
-                    reason: redactSensitiveText(workerHostingDisabledReason).slice(
-                      0,
-                      NODE_WORKER_HOST_DISABLED_REASON_MAX_LENGTH,
-                    ),
-                  }
-                : {}),
-            },
+        workerHost: { enabled: false },
       },
       "runner inventory",
     );
   };
-
-  const onWorkerHostingDisabled = (reason: string) => {
-    workerHostingEnabled = false;
-    workerHostingDisabledReason = reason;
-    writeStderrLine(`node host worker hosting disabled: ${redactSensitiveText(reason)}`);
-    publishRunnerInventory();
-  };
-  // Preparation failures have no supervisor left to report them. Emit once before hello.
-  if (prepared.workerHostingDisabledReason) {
-    onWorkerHostingDisabled(prepared.workerHostingDisabledReason);
-  }
   const disconnect = () => {
     retireGatewayConnection();
     runtime.updateGatewayConnection();
@@ -424,27 +299,6 @@ export function startNodeHostConnection({
       inventory = nextInventory;
       publishInventory();
     },
-    onRunnerCapacityChanged: (capacity) => {
-      workerCapacity = capacity;
-      publishRunnerInventory();
-    },
-    onProcessesChanged: (binding) => {
-      if (!gatewayHelloReceived) {
-        return;
-      }
-      // Retained processes outlive invocation routes; the current connection owns publication.
-      const generation = gatewayConnectionGeneration;
-      void publicationClient
-        .request("node.event", buildNodeEventParams("worker.processes.changed", binding))
-        .catch((error: unknown) => {
-          if (generation === gatewayConnectionGeneration) {
-            writeStderrLine(
-              `worker process notification failed: ${redactSensitiveText(String(error))}`,
-            );
-          }
-        });
-    },
-    onWorkerHostingDisabled,
     onManifestChanged: (manifest) => {
       retireGatewayConnection();
       onManifestChanged(manifest);
@@ -498,7 +352,6 @@ export function startNodeHostConnection({
     disconnect,
     close() {
       retireGatewayConnection();
-      workerHostingEnabled = false;
       publishRunnerInventory();
       runtime.updateGatewayConnection();
       return runtime.close();

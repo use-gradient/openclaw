@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { getDatabaseEngineSelection } from "../../infra/database-engine/context.js";
 import { readEngineAnchorIdentity } from "../../infra/database-engine/physical-store-inspection.js";
 import { ignoreMissingPath } from "../../infra/errno.js";
 import {
@@ -8,7 +7,6 @@ import {
   getNodeSqliteKysely,
   sqliteStringSet,
 } from "../../infra/kysely-sync.js";
-import { PostgresSyncConnection } from "../../infra/postgres-sync/connection.js";
 import type { EngineConnection } from "../../infra/sql-connection.js";
 import { openSqliteReadOnlyDatabase } from "../../infra/sqlite-snapshot-source.js";
 import { runSqliteReadSnapshotSync } from "../../infra/sqlite-transaction.js";
@@ -46,7 +44,7 @@ export function findSiblingColdFiles(
       : [directory];
   const sameFile = createOpenClawAgentDatabasePathMatcher();
   const wanted = sqliteStringSet(names);
-  function collect(db: EngineConnection, postgres?: { storeId: string; namespace: string }) {
+  function collect(db: EngineConnection) {
     if (!tableExists(db, "session_transcript_cold_archives")) {
       return;
     }
@@ -91,7 +89,7 @@ export function findSiblingColdFiles(
           .selectFrom("cache_entries")
           .select("key as name")
           .where("scope", "=", SESSION_RESET_COLD_FILES_SCOPE)
-          .where("value_json", "=", sessionColdResetStoreBinding({ db }, postgres))
+          .where("value_json", "=", sessionColdResetStoreBinding({ db }))
           .where("key", "in", wanted),
       ).rows,
     );
@@ -132,41 +130,8 @@ export function findSiblingColdFiles(
         continue;
       }
       using anchor = openSqliteReadOnlyDatabase(sibling, { readOnly: true });
-      const engine = readEngineAnchorIdentity(anchor, sibling);
-      if (engine.engine === "sqlite") {
-        runSqliteReadSnapshotSync(anchor, () => collect(anchor));
-        continue;
-      }
-      const input = getDatabaseEngineSelection()?.postgres;
-      if (!input) {
-        throw new Error("PostgreSQL connection required to check this store");
-      }
-      const pg = new PostgresSyncConnection(
-        input.connection,
-        engine.namespace,
-        anchor,
-        engine.storeId,
-        { readOnly: true },
-      );
-      try {
-        runSqliteReadSnapshotSync(pg, () => {
-          const k = getNodeSqliteKysely<{
-            openclaw_schema_meta: { store: string; store_id: string };
-          }>(pg);
-          const meta = executeSqliteQuerySync(
-            pg,
-            k.selectFrom("openclaw_schema_meta").select(["store", "store_id"]),
-          ).rows;
-          if (meta.length !== 1 || meta[0]?.store_id !== engine.storeId) {
-            throw new Error("PostgreSQL anchor does not match its store metadata");
-          }
-          if (meta[0].store === "agent") {
-            collect(pg, engine);
-          }
-        });
-      } finally {
-        pg.close();
-      }
+      readEngineAnchorIdentity(anchor, sibling);
+      runSqliteReadSnapshotSync(anchor, () => collect(anchor));
     } catch (cause) {
       return {
         protectedNames,

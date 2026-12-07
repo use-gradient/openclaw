@@ -8,7 +8,6 @@ import { sessionStoreLane } from "../config/sessions/session-transcript-worker-r
 import { withSessionHistoryWorkerDatabases } from "../config/sessions/session-transcript-worker-runtime.js";
 import { MAX_SESSION_ROW_FACTS_KEYS } from "../config/sessions/session-transcript-worker.types.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { getPostgresPhysicalFactsForPath } from "../infra/database-engine/physical-facts.js";
 import { recordSessionRowSelection } from "../infra/gateway-work-metrics.js";
 import { getMainThreadTaskName } from "../infra/main-thread-stall.js";
 import { getSqliteDatabaseAdmissionIdentityForPath } from "../infra/sqlite-database-admission.js";
@@ -282,12 +281,7 @@ export function prepareSessionRowScopes(
     if (!identity) {
       return undefined;
     }
-    const postgres = getPostgresPhysicalFactsForPath(pathname);
-    return JSON.stringify(
-      postgres
-        ? ["postgres", postgres.namespace, postgres.storeId]
-        : ["sqlite", identity.key, identity.birthtime],
-    );
+    return JSON.stringify(["sqlite", identity.key, identity.birthtime]);
   };
   const admittedPaths = new Map<string, string>();
   for (const [filename, locator] of residentPaths) {

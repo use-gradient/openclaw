@@ -45,7 +45,6 @@ export async function restoreTalkSessionTarget(
     ...scope,
     entry,
     assertCurrent,
-    placementContext: context,
   });
   const restored = await readSessionEntryReadOnlyInWorker(scope, assertCurrent);
   if (restored?.lifecycleRevision !== entry.lifecycleRevision) {

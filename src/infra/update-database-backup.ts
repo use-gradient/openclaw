@@ -4,19 +4,14 @@ import { sameFileIdentity } from "@openclaw/fs-safe/advanced";
 import { z } from "zod";
 import type { DoctorRehearsalDatabaseCoverage } from "../commands/doctor-rehearsal-databases.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { hasCommandProcessCleanupError } from "../process/exec-result.js";
 import { withArtifactPreservingStateReads } from "../state/artifact-preserving-state-reads.js";
-import {
-  closeOpenClawStateDatabaseByPathAsync,
-  openClawStateDatabaseCache,
-} from "../state/openclaw-state-db-cache.js";
+import { openClawStateDatabaseCache } from "../state/openclaw-state-db-cache.js";
 import {
   getOpenClawDatabaseMaintenanceScope,
   maintenanceOwnerHasSourceCustody,
   maintenanceOwnerMayCopySourcesInProcess,
 } from "../state/openclaw-state-maintenance-context.js";
 import { resolvePathViaExistingAncestorSync } from "./boundary-path.js";
-import { resolveDatabaseFamilyEngines } from "./database-engine/registry.js";
 import type { BackupEngine } from "./database-engine/types.js";
 import { requireDirectorySync, syncDirectory } from "./directory-durability.js";
 import { ignoreMissingPath } from "./errno.js";
@@ -50,7 +45,6 @@ import { checkUpdateDatabaseBackupSpace } from "./update-database-backup-space.j
 import type { SqliteDatabaseGenerationReceipt } from "./update-database-generations.js";
 import {
   readUpdatePhysicalDatabaseObservation,
-  readUpdatePostgresDatabaseGenerations,
   rereadUpdatePhysicalDatabaseGeneration,
 } from "./update-physical-database-generations.js";
 import type { UpdateRecoveryCaptureAcquisition } from "./update-recovery-capture-acquisition.js";
@@ -269,10 +263,7 @@ export async function createUpdateDatabaseBackupInProcess(
         if (!observation.generation.ok) {
           throw observation.generation.error;
         }
-        const generation =
-          observation.engine?.engine === "postgres"
-            ? (await readUpdatePostgresDatabaseGenerations([file], input.pluginOwners))[file]
-            : (observation.generation.value ?? undefined);
+        const generation = observation.generation.value ?? undefined;
         return { generation, emptyReaderAlternate: observation.emptyReaderAlternate };
       }
       return await rereadUpdatePhysicalDatabaseGeneration(file, receipt, input.pluginOwners);
@@ -344,15 +335,6 @@ export async function createUpdateDatabaseBackupInProcess(
             (file) => engines.get(file)?.engine === "sqlite",
           ),
         );
-        if (
-          [...engines.values()].some((engine) => engine.engine === "postgres") &&
-          !input.postgresOffline &&
-          !input.stopped
-        ) {
-          throw new Error(
-            "PostgreSQL update capture requires exclusive ownership; stop through the service owner, then rerun.",
-          );
-        }
         const sources = inventory.present.map(
           (source, index) => [`payload/${index}.sqlite`, source] as const,
         );
@@ -421,28 +403,6 @@ export async function createUpdateDatabaseBackupInProcess(
           if (requestedOriginalSources.has(sourcePath) && engine.engine === "sqlite") {
             originalCaptureSources.add(sourcePath);
           }
-          let postgres;
-          if (engine.engine === "postgres") {
-            const { capturePostgresBackup } = await import("../snapshot/database-backup.js");
-            const exportDirectory = `${snapshotPath}.postgres`;
-            // Client credential rollback reads the shared state family's portable image.
-            const schemaCapture =
-              input.postgresSchemaCaptures &&
-              resolvePathViaExistingAncestorSync(sourcePath) !==
-                resolvePathViaExistingAncestorSync(
-                  path.join(input.stateDir, "state", "openclaw.sqlite"),
-                );
-            await capturePostgresBackup({
-              sourcePath,
-              directory: exportDirectory,
-              profile: "exact",
-              config: input.config,
-              pluginOwners: input.pluginOwners,
-              assertCurrent: () => {},
-              ...(schemaCapture ? { carrier: "postgres-schema" as const } : {}),
-            });
-            postgres = { ...engine, exportDirectory };
-          }
           // Automatic rollback keeps write attribution after custody ends. Manual original
           // capture stays under its maintenance owner and never grants restore authority.
           if (retainGeneration) {
@@ -471,7 +431,6 @@ export async function createUpdateDatabaseBackupInProcess(
             userVersion: snapshot.userVersion,
             sha256: snapshot.sha256,
             sizeBytes: snapshot.sizeBytes,
-            ...postgres,
           });
         }
         const current = await inventoryFor(
@@ -552,63 +511,16 @@ export async function createUpdateDatabaseBackup({
   rehearsal?: DoctorRehearsalDatabaseCoverage;
   retryAdvice?: boolean;
 }): Promise<UpdateDatabaseBackup> {
-  if (
-    purpose === "original-state" &&
-    acquisition?.mode !== "maintenance-owner" &&
-    Object.values(resolveDatabaseFamilyEngines(input.config)).includes("postgres")
-  ) {
-    const { acquireGatewayLock } = await import("./gateway-lock.js");
-    const owner = await acquireGatewayLock({
-      env: input.env,
-      role: "sqlite-maintenance",
-      allowInTests: true,
-      timeoutMs: 0,
-    });
-    if (!owner) {
-      throw new Error("PostgreSQL original capture requires exclusive state ownership.");
-    }
-    let retainOwner = false;
-    try {
-      await closeOpenClawStateDatabaseByPathAsync(
-        path.join(input.stateDir, "state", "openclaw.sqlite"),
-      );
-      owner.assertCurrent();
-      return await owner.run(async () => {
-        const backup = await createUpdateDatabaseBackup({
-          ...input,
-          purpose,
-          acquisition: { mode: "maintenance-owner" },
-          nodeRunner,
-          timeoutMs,
-          signal: callerSignal,
-          rehearsal,
-          retryAdvice,
-        });
-        owner.assertCurrent();
-        return backup;
-      });
-    } catch (error) {
-      // An unjoined inspection child still owns the source read interval.
-      retainOwner = hasCommandProcessCleanupError(error);
-      throw error;
-    } finally {
-      if (!retainOwner) {
-        await owner.release();
-      }
-    }
-  }
   const controller = new AbortController();
   const { discoverBackupDatabasePaths, readBackupEngines } =
     await prepareUpdateDatabaseBackupRuntime();
-  const prepared = Object.values(resolveDatabaseFamilyEngines(input.config)).includes("postgres")
-    ? await (await import("./backup-database-discovery.js")).preparePostgresBackupDiscovery(input)
-    : {
-        // Read legacy SQLite registrations from the private inspection copy, before admission.
-        paths: await withArtifactPreservingStateReads(() =>
-          discoverBackupDatabasePaths({ ...input, agentRegistry: [] }),
-        ),
-        pluginOwners: undefined,
-      };
+  const prepared = {
+    // Read legacy SQLite registrations from the private inspection copy, before admission.
+    paths: await withArtifactPreservingStateReads(() =>
+      discoverBackupDatabasePaths({ ...input, agentRegistry: [] }),
+    ),
+    pluginOwners: undefined,
+  };
   const additionalPaths = [...(input.additionalPaths ?? []), ...prepared.paths].map((file) =>
     path.resolve(file),
   );
@@ -646,7 +558,6 @@ export async function createUpdateDatabaseBackup({
       const engines = custody
         ? withArtifactPreservingStateReads(() => readBackupEngines(prepared.paths))
         : undefined;
-      const postgres = Object.values(engines ?? {}).some(({ engine }) => engine === "postgres");
       const inspectionPlan =
         custody && maintenanceOwnerMayCopySourcesInProcess(scope, shared)
           ? await discoverUpdateStateSchemaInspectionInProcess({
@@ -696,9 +607,6 @@ export async function createUpdateDatabaseBackup({
       const databases = custody
         ? await readUpdateStateDatabaseSizesInProcess(files, signal)
         : await readUpdateStateDatabaseSizes(files, worker);
-      if (postgres) {
-        scope!.assertAdmission();
-      }
       const backup = parseUpdateStateInspectionWorker(
         await runUpdateStateInspectionWorker({
           ...worker,
@@ -715,9 +623,6 @@ export async function createUpdateDatabaseBackup({
         }),
         UpdateDatabaseBackupSchema,
       );
-      if (postgres) {
-        scope!.assertAdmission();
-      }
       rehearsal?.assertCurrent();
       if (!sameFileIdentity(identity, await fs.lstat(directory, { bigint: true }))) {
         throw new Error(`Database backup directory changed during capture: ${directory}.`);

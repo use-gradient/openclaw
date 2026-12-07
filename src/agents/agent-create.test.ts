@@ -124,7 +124,6 @@ vi.mock("../infra/fs-safe.js", async (importOriginal) => ({
   root: vi.fn(async () => ({ read: mocks.rootRead, write: mocks.rootWrite })),
 }));
 
-import { assertRetainedPostgresAgentStores } from "./agent-create-retained-postgres.js";
 import { checkAgentCreationGate, createAgent } from "./agent-create.js";
 
 function migration(overrides: Partial<LegacyMainSessionMigrationResult> = {}) {
@@ -211,94 +210,6 @@ describe("createAgent", () => {
         return { path: "/tmp/created-config.json", ...transformed };
       },
     );
-  });
-
-  it.each(["missing", "empty", "mismatched"])(
-    "refuses a %s retained PostgreSQL store before creation effects",
-    async (kind) => {
-      mocks.postgresAgent = true;
-      const anchor = fileURLToPath(import.meta.url);
-      mocks.configuredTargets.mockReturnValue([{ agentId: "researcher", path: anchor }]);
-      if (kind === "missing") {
-        mocks.inspectRetainedStore.mockResolvedValue({ version: 0 });
-      } else {
-        mocks.inspectRetainedStore.mockResolvedValue({
-          version: OPENCLAW_AGENT_SCHEMA_VERSION,
-          agentSchemaMeta:
-            kind === "empty"
-              ? null
-              : {
-                  agentId: "another-agent",
-                  role: "agent",
-                  schemaVersion: OPENCLAW_AGENT_SCHEMA_VERSION,
-                },
-        });
-      }
-      const result = await createAgent({ name: "researcher" });
-      expect(result).toMatchObject({ status: "error", reason: "already-exists" });
-      expect("message" in result && result.message).toEqual(expect.stringContaining(anchor));
-      expect("message" in result && result.message).toEqual(
-        expect.stringContaining("openclaw backup restore"),
-      );
-      expect(mocks.ensureAgentWorkspace).not.toHaveBeenCalled();
-      expect(mocks.mkdir).not.toHaveBeenCalled();
-      expect(mocks.persisted).toEqual({});
-      expect(await checkAgentCreationGate("researcher")).toMatchObject({ status: "error" });
-    },
-  );
-
-  it.each(["throw", "reason", "failure"] as const)(
-    "reports an unverifiable PostgreSQL store (%s) without discard advice",
-    async (kind) => {
-      mocks.postgresAgent = true;
-      const anchor = fileURLToPath(import.meta.url);
-      const cause = new Error("connect ECONNREFUSED 127.0.0.1:5432");
-      mocks.configuredTargets.mockReturnValue([{ agentId: "researcher", path: anchor }]);
-      if (kind === "throw") {
-        mocks.inspectRetainedStore.mockRejectedValue(cause);
-      } else {
-        mocks.inspectRetainedStore.mockResolvedValue({
-          version: OPENCLAW_AGENT_SCHEMA_VERSION,
-          ...(kind === "reason" ? { reason: cause.message } : { failure: cause }),
-        });
-      }
-      const result = await createAgent({ name: "researcher" });
-      expect(result).toMatchObject({ status: "error", reason: "already-exists" });
-      const message = "message" in result ? result.message : "";
-      expect(message).toContain(`could not verify retained PostgreSQL store "${anchor}"`);
-      expect(message).toContain(cause.message);
-      expect(message).toContain("database.postgres.connection");
-      expect(message).toContain(
-        "If the server is correct and this store's namespace is gone, see https://docs.openclaw.ai/gateway/postgresql#recover-a-retained-agent-store.",
-      );
-      expect(message).not.toMatch(/backup restore|move this anchor|sidecars/);
-      expect(mocks.ensureAgentWorkspace).not.toHaveBeenCalled();
-      expect(mocks.mkdir).not.toHaveBeenCalled();
-      expect(mocks.persisted).toEqual({});
-      if (kind !== "reason") {
-        await expect(
-          assertRetainedPostgresAgentStores({ config: roster(), agentId: "researcher" }),
-        ).rejects.toHaveProperty("cause", cause);
-      }
-    },
-  );
-
-  it.each(["unanchored", "retained"])("creates with a %s PostgreSQL store", async (kind) => {
-    mocks.postgresAgent = true;
-    mocks.configuredTargets.mockReturnValue([
-      { agentId: "researcher", path: fileURLToPath(import.meta.url) },
-    ]);
-    if (kind === "retained") {
-      mocks.inspectRetainedStore.mockResolvedValue({
-        version: OPENCLAW_AGENT_SCHEMA_VERSION,
-        agentSchemaMeta: {
-          agentId: "researcher",
-          role: "agent",
-          schemaVersion: OPENCLAW_AGENT_SCHEMA_VERSION,
-        },
-      });
-    }
-    await expectCreation({ name: "researcher" }, { status: "created", agentId: "researcher" });
   });
 
   it("returns validation errors before mutation", async () => {

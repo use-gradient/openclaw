@@ -1343,7 +1343,6 @@ export const databaseWorkerCoreTestFiles = [
   "src/commands/doctor-db-bloat.worker.test.ts",
   "src/commands/doctor-device-pairing.worker.test.ts",
   "src/commands/doctor-device-pairing.test.ts",
-  "src/cli/proxy-cli.runtime.test.ts",
   "src/cli/proxy-owner.test.ts",
   "src/cli/workboard-owner.test.ts",
   "src/commands/doctor-maintenance.worker.test.ts",
@@ -1383,11 +1382,6 @@ export const databaseWorkerCoreTestFiles = [
   "src/state/openclaw-state-db.test.ts",
   "src/state/openclaw-state-db-read-admission.test.ts",
   "src/agents/provider-transport-fetch.capture.test.ts",
-  "src/proxy-capture/proxy-server.test.ts",
-  "src/proxy-capture/runtime.guarded-fetch.test.ts",
-  "src/proxy-capture/runtime.lifecycle.test.ts",
-  "src/proxy-capture/runtime.input-admission.test.ts",
-  "src/proxy-capture/store.async.test.ts",
   "src/state/openclaw-state-maintenance-resources.test.ts",
   "test/cli-message-authority.integration.test.ts",
   "test/cron-message-read.integration.test.ts",
@@ -1541,7 +1535,6 @@ export const databaseWorkerCoreFormerFastKinds = new Map([
   ["src/commands/doctor/auth-alias-preservation.test.ts", "unitFast"],
   ["src/plugin-sdk/memory-host-events.test.ts", "unitFastFakeTimers"],
   ["src/agents/provider-transport-fetch.capture.test.ts", "unitFast"],
-  ["src/proxy-capture/proxy-server.test.ts", "unitFast"],
   ["test/plugins/qwen-dashscope-throttle.integration.test.ts", "unitFast"],
 ]);
 

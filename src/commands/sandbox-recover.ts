@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { runWithLocalStateOwner } from "../cli/local-state-owner.js";
-import { recoverLocalWorkspaceFile } from "../gateway/worker-environments/local-workspace-recovery.js";
+import { recoverLocalWorkspaceFile } from "../gateway/workspace/local-workspace-recovery.js";
 import type { OutputRuntimeEnv } from "../runtime.js";
 
 export async function sandboxRecoverCommand(

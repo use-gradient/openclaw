@@ -3,10 +3,8 @@ import {
   type ControlUiSessionPathTarget,
   parseControlUiSessionPath,
 } from "@openclaw/session-url-contract/parse";
-import { sanitizeTerminalText } from "../../packages/terminal-core/src/safe-text.js";
 import { buildGatewayConnectionDetailsWithResolvers } from "../gateway/connection-details.js";
 import { normalizeWebSocketProtocol } from "../gateway/websocket-protocol.js";
-import { consumeRootOptionToken, FLAG_TERMINATOR } from "../infra/cli-root-options.js";
 import { parseAgentSessionKey } from "../routing/session-key.js";
 
 const SESSION_TARGET_HELP =
@@ -33,23 +31,6 @@ export type SessionTargetInput =
       ref: SessionTargetRef;
     }
   | { kind: "ref"; ref: Exclude<SessionTargetRef, { kind: "main" }> };
-
-const BARE_SESSION_TUI_VALUE_OPTIONS = {
-  "--token": "token",
-  "--password": "password",
-  "--tls-fingerprint": "tlsFingerprint",
-  "--thinking": "thinking",
-  "--message": "message",
-  "--timeout-ms": "timeoutMs",
-  "--history-limit": "historyLimit",
-} as const;
-
-export type BareSessionTuiOptions = Partial<
-  Record<
-    (typeof BARE_SESSION_TUI_VALUE_OPTIONS)[keyof typeof BARE_SESSION_TUI_VALUE_OPTIONS],
-    string
-  >
-> & { deliver?: boolean };
 
 function refFromPathTarget(target: ControlUiSessionPathTarget): SessionTargetRef {
   if (target.kind === "main") {
@@ -180,81 +161,4 @@ export function parseSessionTargetInput(raw: string): SessionTargetInput {
     };
   }
   throw new SessionTargetParseError();
-}
-
-export type BareSessionInvocation = NonNullable<ReturnType<typeof parseBareSessionInvocation>>;
-
-function isSessionUrlInputCandidate(raw: string): boolean {
-  return /^(?:https?|wss?):\/\//iu.test(raw.trim());
-}
-
-function bareSessionOptionError(flag: string): Error {
-  return new Error(
-    `Unsupported bare session URL option: ${sanitizeTerminalText(flag)}. Use \`openclaw tui <url> --help\` for the full option list.`,
-  );
-}
-
-/** Parse the complete bare-root URL invocation before generic command discovery can see secrets. */
-export function parseBareSessionInvocation(argv: readonly string[]) {
-  if (!argv.slice(2).some(isSessionUrlInputCandidate)) {
-    return null;
-  }
-  const options: BareSessionTuiOptions = {};
-  let target: string | undefined;
-  let consumedUrlFlag: string | undefined;
-  for (let index = 2; index < argv.length; index += 1) {
-    const arg = argv[index];
-    if (!arg) {
-      continue;
-    }
-    if (arg === FLAG_TERMINATOR) {
-      throw bareSessionOptionError(FLAG_TERMINATOR);
-    }
-    const rootConsumed = consumeRootOptionToken(argv, index);
-    if (rootConsumed > 0) {
-      index += rootConsumed - 1;
-      continue;
-    }
-    if (arg === "--deliver") {
-      options.deliver = true;
-      continue;
-    }
-    if (!arg.startsWith("-")) {
-      if (!target) {
-        // Message text can itself be a URL; select the target only after consuming option values.
-        // Other first positionals belong to Commander or plugin routing.
-        if (!isSessionUrlInputCandidate(arg)) {
-          break;
-        }
-        target = arg;
-        continue;
-      }
-      throw new Error(
-        "Unexpected extra argument for bare session URL. Use `openclaw tui <url> --help` for the full option list.",
-      );
-    }
-    const equalsIndex = arg.indexOf("=");
-    const flag = equalsIndex === -1 ? arg : arg.slice(0, equalsIndex);
-    const optionKey =
-      BARE_SESSION_TUI_VALUE_OPTIONS[flag as keyof typeof BARE_SESSION_TUI_VALUE_OPTIONS];
-    if (!optionKey) {
-      throw bareSessionOptionError(flag);
-    }
-    const value = equalsIndex === -1 ? argv[index + 1] : arg.slice(equalsIndex + 1);
-    if (!value || value === FLAG_TERMINATOR || (equalsIndex === -1 && value.startsWith("-"))) {
-      throw new Error(`${flag} requires a value.`);
-    }
-    options[optionKey] = value;
-    if (equalsIndex === -1) {
-      if (!target && isSessionUrlInputCandidate(value)) {
-        consumedUrlFlag ??= flag;
-      }
-      index += 1;
-    }
-  }
-  if (!target && consumedUrlFlag) {
-    // Keep an ambiguous missing value out of generic command discovery and its error output.
-    throw new Error(`${consumedUrlFlag} requires a value.`);
-  }
-  return target ? { target, options } : null;
 }

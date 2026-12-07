@@ -171,7 +171,7 @@ async function createGatewayKernelWithSdkHost(
         opts,
         log,
         logSecrets,
-        loadWorkerEnvironmentStartupModule: () => import("./server-worker-environment-startup.js"),
+
         formatRuntimeGatewayAuthTokenWarning,
       }),
     );

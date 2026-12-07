@@ -3,9 +3,6 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import { buildAcpDatabaseSessionKey } from "../acp/runtime/session-meta-keys.js";
-import { readAcpSessionCommand } from "../acp/runtime/session-meta-read.worker.js";
-import { bindAcpSessionIdentity } from "../acp/runtime/session-meta-write.kernel.js";
 import { createUnattributedExecutionContext } from "../audit/execution-decision-facts.test-support.js";
 import { presentExecutionDecisionReceiptsInDatabase } from "../audit/execution-decision-receipts.js";
 import type { SessionAcpIdentity } from "../config/sessions/types.js";
@@ -73,58 +70,6 @@ it("preserves local columns, constraints, indexes, and triggers during cursor ba
   db.exec("UPDATE skill_workshop_changes SET value = 4 WHERE cursor_id = 7");
   expect(db.prepare("SELECT * FROM updates").all()).toEqual([{ value: 4 }]);
   expect(() => db.exec("UPDATE skill_workshop_changes SET value = 0")).toThrow(/CHECK/);
-});
-
-it("matches string-only writer promotion with the v22 SQL backfill", () => {
-  using db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE acp_sessions (session_key TEXT PRIMARY KEY, identity_json TEXT) STRICT");
-  const whitespace =
-    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
-  const values = [
-    "",
-    whitespace,
-    `${whitespace}resume${whitespace}`,
-    "日本語🙂é",
-    "\u0085\u180e\u200bresume\u0085\u180e\u200b",
-    ...Array.from(whitespace, (character) => `${character}resume${character}`),
-    undefined,
-    null,
-    0,
-    1.5,
-    true,
-    false,
-    [],
-    { id: "resume" },
-  ];
-  const insert = db.prepare("INSERT INTO acp_sessions VALUES (?, ?)");
-  const rows = values.map((value, index) => {
-    const identity: SessionAcpIdentity = { state: "resolved", source: "ensure", lastUpdatedAt: 1 };
-    // Exercise the writer's runtime type guard with non-string field values.
-    Object.assign(identity, { agentSessionId: value, acpxSessionId: value });
-    const { identity_json, ...promoted } = bindAcpSessionIdentity(identity);
-    const key = String(index);
-    insert.run(key, identity_json);
-    return { key, promoted };
-  });
-  insert.run("invalid", "{");
-  insert.run(
-    "duplicate",
-    '{"agentSessionId":" first ","agentSessionId":"last","acpxSessionId":false,"acpxSessionId":"last"}',
-  );
-  expect(migratePortableIdentityColumnsV22(db, 21)).toBe(true);
-  const sql =
-    "SELECT resume_agent_session_id, resume_acpx_session_id FROM acp_sessions WHERE session_key = ?";
-  for (const { key, promoted } of rows) {
-    expect(db.prepare(sql).get(key)).toEqual(promoted);
-  }
-  expect(db.prepare(sql).get("invalid")).toEqual({
-    resume_agent_session_id: null,
-    resume_acpx_session_id: null,
-  });
-  expect(db.prepare(sql).get("duplicate")).toEqual({
-    resume_agent_session_id: "first",
-    resume_acpx_session_id: null,
-  });
 });
 
 describe("v21 upgrade preserves portable cursor and resume identities", () => {
@@ -205,78 +150,6 @@ describe("v21 upgrade preserves portable cursor and resume identities", () => {
         VALUES ('retained-replay', 'retained-key', '/synthetic', 1, 1, 1, 0, 0);
       ANALYZE;`);
   });
-
-  it.each(["runtime", "doctor"] as const)(
-    "preserves old cursors and resume results through %s admission with backup custody",
-    async (owner) => {
-      const options = copyTemplate(`v21-portable-${owner}-`);
-      using scope = new DatabaseSync(options.path, { readOnly: true });
-      const statistics = siblingStatistics(scope);
-      await assertSqliteMigrationScopePreserved(
-        scope,
-        [
-          "schema_meta",
-          "config_machine_state",
-          "sqlite_stat1",
-          "sqlite_stat4",
-          "acp_sessions",
-          "acp_replay_events",
-          "session_state_heads",
-          "skill_usage",
-          "state_leases",
-          "device_identities",
-          "device_auth_tokens",
-          "gateway_origin_device_tokens",
-          "exec_approvals_config",
-          ...STATE_CURSOR_TABLES_V22,
-          ...stateTemplateNamesMigration.tables,
-          "worker_environments",
-        ],
-        () =>
-          withStateMigrationBackupForTest(options, () => {
-            if (owner === "doctor") {
-              expect(repairOpenClawStateDatabaseSchema(options).warnings).toEqual([]);
-            }
-            openOpenClawStateDatabase(options);
-          }),
-      );
-      const { db } = openOpenClawStateDatabase(options);
-      expect(siblingStatistics(scope)).toEqual(statistics);
-      expectSchemaVersion(db);
-      const context = createUnattributedExecutionContext();
-      const schema = { cronRunReceipts: true, executionOwnerLifecycleBindings: true };
-      for (const [cursor, expected] of [
-        ["a:100:30", ["approval-decision:12", "approval-decision:7"]],
-        ["g:100:30", ["decision-fact:12", "decision-fact:7"]],
-        ["c:100:7", ["cron-lifecycle:100:12", "cron-lifecycle:100:30"]],
-      ] as const) {
-        const page = presentExecutionDecisionReceiptsInDatabase(db, {
-          schema,
-          context,
-          decisionCursor: cursor,
-          decisionLimit: 2,
-          now: 100,
-        });
-        expect(page.decisionDisplays.map((display) => display.selectorId)).toEqual(expected);
-      }
-      expect(
-        listWorkshopChangesInDatabase(db, { agentId: "main", limit: 3 }).map((change) => change.id),
-      ).toEqual(["a", "b", "c"]);
-      expect(
-        readAcpSessionCommand(db, {
-          type: "acpSessions.resume",
-          agentId: "main",
-          resumeSessionId: "resume",
-        }).rows,
-      ).toEqual(resumeRows);
-      for (const table of STATE_CURSOR_TABLES_V22) {
-        expect(db.prepare(`SELECT cursor_id FROM ${table} ORDER BY cursor_id`).all()).toEqual(
-          [7, 12, 30].map((cursor_id) => ({ cursor_id })),
-        );
-      }
-      await closeOpenClawStateDatabaseAsync();
-    },
-  );
 
   it.each([
     { name: "additive columns", change: "ALTER TABLE sandbox_registry_entries DROP COLUMN image" },

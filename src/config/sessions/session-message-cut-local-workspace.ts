@@ -12,7 +12,7 @@ export async function prepareMessageCutLocalWorkspace(
     return undefined;
   }
   const { resolveLocalWorkspaceOwner, withSettledLocalWorkspace } =
-    await import("../../gateway/worker-environments/local-workspace-projection.js");
+    await import("../../gateway/workspace/local-workspace-projection.js");
   using owner = await resolveLocalWorkspaceOwner({
     cfg: {},
     agentId: scope.agentId,

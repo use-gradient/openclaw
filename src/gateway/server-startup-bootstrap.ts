@@ -71,9 +71,6 @@ import { createGatewayStartupTrace } from "./server-startup-trace.js";
 import { maybeSeedControlUiAllowedOriginsAtStartup } from "./startup-control-ui-origins.js";
 
 type GatewayLogger = ReturnType<typeof createSubsystemLogger>;
-type WorkerEnvironmentStartupLoader = () => Promise<
-  typeof import("./server-worker-environment-startup.js")
->;
 
 export async function prepareGatewayServerBootstrap(
   input: Parameters<typeof prepareGatewayServerBootstrapSelected>[0],
@@ -91,10 +88,9 @@ async function prepareGatewayServerBootstrapSelected(input: {
   opts: GatewayServerOptions;
   log: GatewayLogger;
   logSecrets: GatewayLogger;
-  loadWorkerEnvironmentStartupModule: WorkerEnvironmentStartupLoader;
   formatRuntimeGatewayAuthTokenWarning: () => string;
 }) {
-  const { port, opts, log, logSecrets, loadWorkerEnvironmentStartupModule } = input;
+  const { port, opts, log, logSecrets } = input;
   const { assertConfiguredWorkspaceStateReady } = await import("../agents/workspace-state-dirs.js");
   // Derive defaults and admit exactly the snapshot that bootstrap will consume.
   process.env.OPENCLAW_GATEWAY_PORT = String(port);
@@ -513,12 +509,6 @@ async function prepareGatewayServerBootstrapSelected(input: {
     );
   }
   const preparations = [
-    minimalTestGateway || opts.updateCanary
-      ? Promise.resolve(undefined)
-      : startupTrace.measure("worker-environments.store-import", async () => {
-          const workerModule = await loadWorkerEnvironmentStartupModule();
-          return await workerModule.loadGatewayWorkerEnvironmentStartupState();
-        }),
     (async () => {
       if (opts.updateCanary) {
         log.warn("candidate gateway: session catalogs and maintenance deferred until activation");
@@ -550,12 +540,8 @@ async function prepareGatewayServerBootstrapSelected(input: {
   // These owners share admitted state, but no preparation consumes another's result.
   // Join every owner before startup failure can close their database resources.
   await Promise.allSettled(preparations);
-  const [
-    workerEnvironmentStartup,
-    startupSessionDatabases,
-    { prepareGatewayPluginBootstrap },
-    cronStorePath,
-  ] = await Promise.all(preparations);
+  const [startupSessionDatabases, { prepareGatewayPluginBootstrap }, cronStorePath] =
+    await Promise.all(preparations);
   const pluginGatewayContext: {
     current: import("./server-methods/types.js").GatewayRequestContext | undefined;
   } = { current: undefined };
@@ -571,7 +557,7 @@ async function prepareGatewayServerBootstrapSelected(input: {
       cfgAtStart,
       activationSourceConfig: startupActivationSourceConfig,
       pluginMetadataSnapshot: startupConfigLoad.pluginMetadataSnapshot,
-      workerProviderIds: workerEnvironmentStartup?.durableProviderIds ?? [],
+
       minimalTestGateway,
       ambientEnvTriggers,
       log,
@@ -642,7 +628,6 @@ async function prepareGatewayServerBootstrapSelected(input: {
     startupTailscaleOverride,
     applyFixedGatewayOverlays,
     prepareReloadCandidate,
-    workerEnvironmentStartup,
     pluginGatewayContext,
     resolvePluginGatewayContext,
     pluginBootstrap,

@@ -285,7 +285,7 @@ export async function removeSandboxRegistryRuntime(
           );
         }
         const { withSettledLocalWorkspaceProjectionPath } =
-          await import("../../gateway/worker-environments/local-workspace-settlement.js");
+          await import("../../gateway/workspace/local-workspace-settlement.js");
         await withSettledLocalWorkspaceProjectionPath(
           {
             projectionPath: current.workspaceDir,

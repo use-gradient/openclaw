@@ -99,7 +99,6 @@ export function registerSetupCompletionTests({
   finalizeSetupWizard,
   runSearchSetupFlow,
   runWizard,
-  createRuntime,
   readInitialConfig,
 }: {
   finalizeSetupWizard: Mock<typeof import("./setup.finalize.js").finalizeSetupWizard>;
@@ -108,14 +107,8 @@ export function registerSetupCompletionTests({
     options?: Parameters<typeof import("./setup.js").runSetupWizard>[0],
     runtime?: RuntimeEnv,
   ) => Promise<void>;
-  createRuntime: (options?: { throwsOnExit?: boolean }) => RuntimeEnv;
   readInitialConfig: (config: OpenClawConfig) => void;
 }): void {
-  it("exits successfully after the auto-launched TUI returns", async () => {
-    finalizeSetupWizard.mockResolvedValueOnce({ launchedTui: true });
-    await expect(runWizard({}, createRuntime({ throwsOnExit: true }))).rejects.toThrow("exit:0");
-  });
-
   it("continues onboarding when search-provider installation fails", async () => {
     const config: OpenClawConfig = { agents: { defaults: { workspace: "/tmp/workspace" } } };
     runSearchSetupFlow.mockResolvedValueOnce({

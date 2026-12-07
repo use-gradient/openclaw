@@ -15,7 +15,7 @@ import { createSandboxMediaContexts } from "../../auto-reply/stage-sandbox-media
 import { setRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
 import { upsertSessionEntryCore } from "../../config/sessions/session-accessor.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
-import { readLocalWorkspaceProjection } from "../../gateway/worker-environments/local-workspace-store.test-support.js";
+import { readLocalWorkspaceProjection } from "../../gateway/workspace/local-workspace-store.test-support.js";
 import { loadOrCreateProcessDeviceIdentityAsync } from "../../infra/device-identity-async.js";
 import * as fsSafe from "../../infra/fs-safe.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";

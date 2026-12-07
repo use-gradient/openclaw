@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import * as acpMetadata from "../acp/runtime/session-meta-readonly.js";
-import { upsertAcpSessionMeta } from "../acp/runtime/session-meta-write.js";
 import { setRuntimeConfigSnapshot } from "../config/runtime-snapshot.js";
 import { upsertSessionEntryCore } from "../config/sessions/session-accessor.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
@@ -76,56 +74,6 @@ beforeEach(() => {
   latestRun.mockReset();
   liveRun.mockReset();
   replaceSubagentRunAfterSteerMock.mockReset();
-});
-
-it("skips ACP reads without an ended run and observes newly written ACP metadata", async () => {
-  await withOpenClawTestState(
-    { scenario: "minimal", label: "subagent-reactivation-acp" },
-    async (state) => {
-      const cfg = { agents: { ownership: "explicit" as const, entries: { main: {} } } };
-      await state.writeConfig(cfg);
-      setRuntimeConfigSnapshot(cfg, cfg);
-      const scope = { cfg, agentId: "main", sessionKey: childSessionKey, env: state.env };
-      let entry = await upsertSessionEntryCore(scope, {
-        sessionId: "child-session",
-        lifecycleRevision: "child-lifecycle",
-        updatedAt: 1,
-      });
-      const params = {
-        sessionKey: childSessionKey,
-        runId: "run-next",
-        task: "  follow-up prompt text  ",
-        session: { cfg, activeSessionAgentId: "main", sessionEntry: entry ?? undefined },
-      };
-      const readMetadata = vi.spyOn(acpMetadata, "readAcpSessionMetaForEntries");
-
-      await expect(reactivateCompletedSubagentSession(params)).resolves.toBe(false);
-      expect(readMetadata).not.toHaveBeenCalled();
-
-      mockEndedRun(endedRun());
-      await expect(reactivateCompletedSubagentSession(params)).resolves.toBe(true);
-      expect(replaceSubagentRunAfterSteerMock).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ task: params.task }),
-      );
-
-      entry = await upsertAcpSessionMeta({
-        ...scope,
-        skipMaintenance: true,
-        mutate: () => ({
-          backend: "acpx",
-          agent: "main",
-          runtimeSessionName: "child-acp",
-          mode: "persistent",
-          state: "idle",
-          lastActivityAt: 2,
-        }),
-      });
-      expect(entry).not.toBeNull();
-      params.session.sessionEntry = entry ?? undefined;
-      await expect(reactivateCompletedSubagentSession(params)).resolves.toBe(false);
-      expect(replaceSubagentRunAfterSteerMock).toHaveBeenCalledOnce();
-    },
-  );
 });
 
 it("does not replace an ended row after its Gateway owner retires", async () => {

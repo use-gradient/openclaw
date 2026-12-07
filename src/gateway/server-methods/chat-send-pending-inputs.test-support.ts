@@ -33,7 +33,6 @@ import { disposeSessionReadContexts } from "../session-read-contexts.test-suppor
 import { dispatchInboundMessageMock, testState, writeSessionStore } from "../test-helpers.js";
 import { getTestPluginRegistry } from "../test-helpers.plugin-registry.js";
 import { releaseGatewaySessionStoreFixture } from "../test/server-sessions-resources.test-helpers.js";
-import { createWorkerSessionPlacementStore } from "../worker-environments/placement-store.js";
 import { handleChatSend } from "./chat-send-handler.js";
 import { bindInProcessRequestMutationAuthority } from "./session-mutation-guards.js";
 import type { GatewayClient, RespondFn } from "./types.js";
@@ -224,7 +223,6 @@ export function useBrowserFollowupFixture() {
     // Use a fresh placement store for each fixture's Gateway home.
     const context = createDirectChatContext({
       getRuntimeConfig,
-      workerSessionPlacementService: createWorkerSessionPlacementStore(),
     });
     const client: GatewayClient = {
       connId: "browser-custody-client",

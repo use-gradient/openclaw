@@ -15,10 +15,6 @@ import { operatorSessionCap, resolveGatewayOperatorRoleActor } from "../operator
 import { ADMIN_SCOPE } from "../operator-scopes.js";
 import { prepareSessionPermissionModeAuthorization } from "../session-permission-authorization.js";
 import {
-  readSessionWorkerPlacementAsync,
-  type SessionWorkerPlacementContext,
-} from "../worker-environments/session-placement-lifecycle.js";
-import {
   prepareSessionPatchPermissionChange,
   type ActiveSessionPermissionChange,
 } from "./sessions-patch-permissions.runtime.js";
@@ -110,17 +106,12 @@ export async function prepareSessionPatchExecutionPermissionChange(
 export async function prepareSessionPatchSandboxChange(
   params: Parameters<typeof validateSessionPatchSandboxChange>[0],
 ): Promise<() => ErrorShape | undefined> {
-  await readSessionWorkerPlacementAsync({
-    context: params.context,
-    sessionId: params.existingEntry?.sessionId,
-  });
   return () => validateSessionPatchSandboxChange(params);
 }
 
 /** Check authority and idle execution at the synchronous write boundary. */
 function validateSessionPatchSandboxChange(params: {
   client: GatewayClient | null;
-  context: SessionWorkerPlacementContext;
   patch: SessionsPatchParams;
   existingEntry: SessionEntry | undefined;
   entry: SessionEntry;
@@ -163,15 +154,11 @@ function validateSessionPatchSandboxChange(params: {
     return undefined;
   }
   const sessionId = params.existingEntry?.sessionId;
-  const placement = sessionId
-    ? params.context.workerSessionPlacementService?.getMany([sessionId]).get(sessionId)
-    : undefined;
   if (
     isSessionControllerWorkActive(params.storePath, params.lifecycleIdentities, params.agentId) ||
     listAgentRunsForSession({ sessionKey: params.sessionKey, sessionId }).some(({ runId }) =>
       hasAgentRunContextExecutionOwner(runId),
-    ) ||
-    (placement?.executionMode === "worker-turn" && placement.turnClaim)
+    )
   ) {
     return errorShape(
       ErrorCodes.INVALID_REQUEST,

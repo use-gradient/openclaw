@@ -8,10 +8,7 @@ export function sqliteOnlyMigrationNotice(
   config: OpenClawConfig,
 ): string | undefined {
   const declaration = migration.sqliteOnly;
-  if (
-    !declaration ||
-    selectDatabaseEngine({ id: declaration.family, postgres: true }, config) !== "postgres"
-  ) {
+  if (!declaration || selectDatabaseEngine({ id: declaration.family }, config) === "sqlite") {
     return undefined;
   }
   return `${migration.label}: legacy SQLite migration not applicable on PostgreSQL; legacy data is migrated before port.${declaration.postgresNote ? ` ${declaration.postgresNote}` : ""}`;

@@ -9,7 +9,6 @@ import {
   withSqliteReadOnlyWorkerScope,
 } from "../../infra/sqlite-readonly-worker.js";
 import { serveWorkerTasks } from "../../infra/worker-task-server.js";
-import { stateEngineInput } from "../../state/openclaw-state-db-engine-input.js";
 import { tableExists } from "../../state/openclaw-state-db-schema-helpers.js";
 import { cronRunRecordToRunLogEntry } from "../run-history-detail.js";
 import { serializeCronLoadError } from "./load-error.js";
@@ -88,29 +87,26 @@ serveWorkerTasks<CronReadOnlyResult, CronReadOnlyRequest>(async (input, _channel
     }
     const { location, storeKey, stagingRoot } = input;
     const jobNameById = input.history?.jobNameById;
-    const postgres = stateEngineInput() !== undefined;
     const stateRead =
-      postgres || stagingRoot || input.inspect || (input.history && storeKey !== undefined)
+      stagingRoot || input.inspect || (input.history && storeKey !== undefined)
         ? await import("../../state/openclaw-state-db-read-connection.js")
         : undefined;
     return await control.runNativeSection(() =>
       withSqliteReadOnlyWorkerScope(
         async () => {
           // Copying stays in a separate process; the parent owns every unpublished child artifact.
-          const connection = postgres
-            ? stateRead!.openOpenClawStateReadConnection(location, location)
-            : stagingRoot
-              ? stateRead!.openOpenClawStateReadConnection(
-                  location,
-                  await runSqliteReadOnlyWorker(location, {
-                    mode: "sync",
-                    stagingRoot,
-                    signal: control.signal,
-                  }),
-                  undefined,
+          const connection = stagingRoot
+            ? stateRead!.openOpenClawStateReadConnection(
+                location,
+                await runSqliteReadOnlyWorker(location, {
+                  mode: "sync",
                   stagingRoot,
-                )
-              : undefined;
+                  signal: control.signal,
+                }),
+                undefined,
+                stagingRoot,
+              )
+            : undefined;
           // The connection owner retains failed-close token custody without imposing a schema gate.
           const db =
             connection?.database.db ?? openNodeSqliteDatabase(location, { readOnly: true });

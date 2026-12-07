@@ -16,7 +16,6 @@ import {
   type ExistingAgentDatabaseTarget,
 } from "../infra/session-sqlite-migration-readers.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
-import { isPostgresSqlConnection } from "../infra/sql-connection.js";
 import { resolveSqliteInspectionSignal } from "../infra/sqlite-readonly-worker-context.js";
 import { prepareArtifactPreservingSqliteRead } from "../infra/sqlite-snapshot-source.js";
 import {
@@ -24,7 +23,6 @@ import {
   DoctorStateMigrationRefusalError,
 } from "../infra/state-migrations.messages.js";
 import { isIncognitoSessionKey, parseAgentSessionKey } from "../routing/session-key.js";
-import { agentEngineInput } from "../state/openclaw-agent-db-engine.js";
 import { withOpenClawAgentDatabaseReadOnly } from "../state/openclaw-agent-db-readonly.js";
 import type { DB as OpenClawAgentKyselyDatabase } from "../state/openclaw-agent-db.generated.js";
 import {
@@ -96,7 +94,6 @@ export async function repairReservedIncognitoSessionKeys(params: {
   );
   const journalRenames = sharedState?.renames ?? [];
   const occupiedKeys = sharedState?.occupiedKeys ?? new Set<string>();
-  let hasPostgresAgent = agentEngineInput() !== undefined;
   let inspectionFailed = false;
   for (const { target, databaseOptions } of targets) {
     const operation = await runDoctorAgentDatabaseOperationAsync({
@@ -104,10 +101,10 @@ export async function repairReservedIncognitoSessionKeys(params: {
       path: target.sqlitePath,
       run: async () => {
         await prepareArtifactPreservingSqliteRead(target.sqlitePath, signal);
-        return withOpenClawAgentDatabaseReadOnly((database) => {
-          hasPostgresAgent ||= isPostgresSqlConnection(database.db);
-          return collectOccupiedSessionKeys(database.db);
-        }, databaseOptions);
+        return withOpenClawAgentDatabaseReadOnly(
+          (database) => collectOccupiedSessionKeys(database.db),
+          databaseOptions,
+        );
       },
     });
     signal?.throwIfAborted();
@@ -123,10 +120,6 @@ export async function repairReservedIncognitoSessionKeys(params: {
   const pendingKeys = new Set(reservedKeys);
   for (const rename of journalRenames) {
     pendingKeys.add(rename.from);
-  }
-  // Refuse before opening a writer: a partial shared rename or journal is not a PG repair.
-  if (pendingKeys.size > 0 && hasPostgresAgent) {
-    throw new ReservedIncognitoSessionKeyRepairError();
   }
   if (pendingKeys.size > 0 && inspectionFailed) {
     throw new ReservedIncognitoSessionKeyRepairError(

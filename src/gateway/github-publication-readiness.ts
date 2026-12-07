@@ -1,7 +1,4 @@
-import type {
-  SessionGitHubPublicationResult,
-  SessionGitHubReadinessResult,
-} from "../../packages/gateway-protocol/src/schema/session-github-publication.js";
+import type { SessionGitHubReadinessResult } from "../../packages/gateway-protocol/src/schema/session-github-publication.js";
 import { getGatewayToolCallerIdentity } from "../agents/tools/gateway-caller-context.js";
 import { preparePublishingSession } from "./github-publication-action-target.js";
 import { qualifyGitHubPublicationSource } from "./github-publication-availability.js";
@@ -13,31 +10,6 @@ import { prepareGitHubPublicationOptionsRead } from "./server-methods/github-per
 import type { GatewayRequestHandlerOptions } from "./server-methods/types.js";
 
 /** Receipt text and account/confirmation fields are not readiness facts. */
-function observeReceipt(result: SessionGitHubPublicationResult) {
-  const base = { requestId: result.requestId, ...(result.effect ? { effect: result.effect } : {}) };
-  switch (result.status) {
-    case "requested":
-    case "publishing":
-      return { ...base, status: result.status };
-    case "published":
-      return {
-        ...base,
-        status: result.status,
-        url: result.url,
-        repository: result.repository,
-        branch: result.branch,
-        headCommit: result.headCommit,
-      };
-    case "failed":
-      return { ...base, status: result.status, code: result.code };
-    case "needs_confirmation":
-      throw new Error("Personal confirmation is not a shared observation.");
-    default: {
-      const unexpected: never = result;
-      throw new Error("Unknown publication receipt status", { cause: unexpected });
-    }
-  }
-}
 
 export async function readGitHubPublicationReadiness(
   options: GatewayRequestHandlerOptions,
@@ -70,33 +42,14 @@ export async function readGitHubPublicationReadiness(
     assertCurrent();
     selected?.assertCurrent();
   };
-  const service = options.context.githubPublicationService;
+  // No publication owner runs on this Gateway, so requests are never observable.
   const observeRequest = async (): Promise<SessionGitHubReadinessResult["request"]> => {
-    try {
-      if (!service) {
-        throw new Error("Publication observation is unavailable.");
-      }
-      const receipt = params.requestId
-        ? await service.sharedStatus(session, params.requestId)
-        : await service.latestShared(session, undefined, undefined, read.currentSessionRead);
-      assertAuthority();
-      return receipt
-        ? {
-            kind: "observed",
-            selection: params.requestId ? "exact" : "current",
-            receipt: observeReceipt(receipt.result),
-          }
-        : params.requestId
-          ? { kind: "unknown", reason: "not-observable", selectedRequestId: params.requestId }
-          : { kind: "none", selection: "current" };
-    } catch {
-      assertAuthority();
-      return {
-        kind: "unknown",
-        reason: "unavailable",
-        ...(params.requestId ? { selectedRequestId: params.requestId } : {}),
-      };
-    }
+    assertAuthority();
+    return {
+      kind: "unknown",
+      reason: "unavailable",
+      ...(params.requestId ? { selectedRequestId: params.requestId } : {}),
+    };
   };
   const [source, request] = await Promise.all([
     qualifyGitHubPublicationSource(session, assertAuthority, read.currentSessionRead, {

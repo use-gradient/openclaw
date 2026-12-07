@@ -78,13 +78,11 @@ serveWorkerTasks<DoctorDatabaseEngineInspection, DoctorDatabaseEngineInspectionI
         }
         const files = new Set<string>();
         const unreadableRoots = new Set<string>();
-        let hasPhysicalStore = false;
         for (const root of roots) {
           try {
             const stat = fs.statSync(root, { throwIfNoEntry: false });
             if (stat?.isFile()) {
               files.add(fs.realpathSync(root));
-              hasPhysicalStore = true;
             } else if (!stat && root.endsWith(".sqlite")) {
               files.add(root);
             } else if (stat?.isDirectory()) {
@@ -104,7 +102,6 @@ serveWorkerTasks<DoctorDatabaseEngineInspection, DoctorDatabaseEngineInspectionI
               for (const entry of walked.entries) {
                 try {
                   files.add(fs.realpathSync(entry.path));
-                  hasPhysicalStore = true;
                 } catch {
                   result.discoveryFailed = true;
                   files.add(entry.path);
@@ -116,17 +113,6 @@ serveWorkerTasks<DoctorDatabaseEngineInspection, DoctorDatabaseEngineInspectionI
             result.discoveryFailed = true;
             files.add(root);
             unreadableRoots.add(root);
-          }
-        }
-        let descriptor;
-        // Absent optional stores need no port API or plugin runtime to inspect.
-        if (hasPhysicalStore) {
-          try {
-            descriptor = await provider.loadDescriptor(
-              plugins.plugins.find((plugin) => plugin.id === provider.id),
-            );
-          } catch {
-            result.discoveryFailed = true;
           }
         }
         for (const file of files.size ? [...files].toSorted() : [null]) {
@@ -145,14 +131,12 @@ serveWorkerTasks<DoctorDatabaseEngineInspection, DoctorDatabaseEngineInspectionI
               effective: family.effective,
               fixedLocal: family.fixedLocal,
             },
-            descriptor,
-            postgres: selection?.postgres,
             inspectionError: file && unreadableRoots.has(file) ? "unreadable-root" : undefined,
           });
           diagnostic.legacyMigrations = legacy[family.id] ?? { state: "unknown", pending: [] };
           if (diagnostic.legacyMigrations.state !== "none") {
             diagnostic.nextSteps.push(
-              "Run openclaw doctor --fix before database port; enable any named disabled plugin for repair.",
+              "Run openclaw doctor --fix; enable any named disabled plugin for repair.",
             );
           }
           stores.push(diagnostic);
@@ -164,14 +148,7 @@ serveWorkerTasks<DoctorDatabaseEngineInspection, DoctorDatabaseEngineInspectionI
           }
           // Retain the old shape for callers that consume precise state mismatch findings.
           if (family.id === "state" && file && diagnostic.observed !== "unknown") {
-            const physical: BackupEngine =
-              diagnostic.observed === "sqlite"
-                ? { engine: "sqlite" }
-                : {
-                    engine: "postgres",
-                    namespace: diagnostic.namespace!,
-                    storeId: diagnostic.storeId!,
-                  };
+            const physical: BackupEngine = { engine: "sqlite" };
             result.stateRoots.push({ path: file, physical });
           }
         }

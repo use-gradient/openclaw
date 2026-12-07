@@ -1,4 +1,4 @@
-// Restart sentinels publish update outcomes without launching agent work.
+// Restart sentinels publish restart outcomes without launching agent work.
 import {
   resolveCorrelatedSubagentDelivery,
   settleCorrelatedSubagentDelivery,
@@ -25,36 +25,20 @@ import {
   type SettleSessionDeliveryFn,
 } from "../infra/session-delivery-queue-recovery.js";
 import type { QueuedSessionDelivery } from "../infra/session-delivery-queue.records.js";
-import { isPendingControlPlaneUpdateRestartSentinel } from "../infra/update-control-plane-sentinel.js";
-import { renderUpdateRunSummary } from "../infra/update-run-notice.js";
-import { updateRunReportInputFromSentinel } from "../infra/update-run-report.js";
-import { recordUpdateRunVerificationAsync as recordUpdateRunVerification } from "../infra/update-run-write.async.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
-import { runWithGatewayIndependentRootWorkAdmission } from "../process/gateway-work-admission.js";
 import type { OpenClawStateWorkerContext } from "../state/openclaw-state-worker-context.types.js";
 import { deliverQueuedGeneratedMediaCompletion } from "./server-restart-sentinel-agent-delivery.js";
 import {
   deliverRestartSentinelNotice,
   enqueueRestartSentinelNotice,
 } from "./server-restart-sentinel-notice.js";
-import {
-  readRestartSentinelStartupSnapshot,
-  type PendingUpdateSentinelIdentity,
-} from "./server-restart-sentinel-snapshot.js";
-import { finalizeRestartUpdateRun } from "./server-restart-update-run.js";
-import { recordLatestUpdateRestartSentinel } from "./server-update-sentinel.js";
+import { readRestartSentinelStartupSnapshot } from "./server-restart-sentinel-snapshot.js";
 import { findCanonicalStoreMatch } from "./session-utils-store-selection.js";
 import { resolveGatewaySessionStoreTargetInWorker } from "./session-utils-store-worker.js";
 import { runStartupTasks, type StartupTask } from "./startup-tasks.js";
-import {
-  recordUpdateRunNoticeSkipped,
-  resolveUpdateRunNoticeTarget,
-} from "./update-run-notice-target.js";
-import { appendUpdateRunFinishedNotice } from "./update-run-notice.runtime.js";
+import { resolveUpdateRunNoticeTarget } from "./update-run-notice-target.js";
 
 const log = createSubsystemLogger("gateway/restart-sentinel");
-const CONTROL_PLANE_UPDATE_PENDING_RETRY_DELAY_MS = 2_000;
-const CONTROL_PLANE_UPDATE_PENDING_MAX_ATTEMPTS = 900;
 
 /** Settles every queue entry through its durable producer before cron cleanup. */
 export const settleQueuedSessionDelivery: SettleSessionDeliveryFn = async (
@@ -131,11 +115,8 @@ async function loadRestartSentinelStartupTask(params: {
   scheduler: GatewayScheduler;
   signal: AbortSignal;
   deps: CliDeps;
-  attempt?: number;
   context: DeliveryQueueStateContext;
   shouldRun?: () => boolean;
-  pendingUpdate?: PendingUpdateSentinelIdentity;
-  trackWork?: (work: Promise<unknown>) => void;
 }): Promise<StartupTask | null> {
   const noticeContext = params.context;
   const queueContext = noticeContext.workerContext;
@@ -144,20 +125,11 @@ async function loadRestartSentinelStartupTask(params: {
   if (!snapshot) {
     return null;
   }
-  const { sentinel, pendingUpdate, pendingSnapshotSuperseded } = snapshot;
-  let { updateRun } = snapshot;
+  const { sentinel } = snapshot;
   const payload = sentinel.payload;
   const sentinelRevision = sentinel.revision;
-  if (payload.kind === "update") {
-    recordLatestUpdateRestartSentinel(payload);
-  }
   const sessionKey = payload.sessionKey?.trim();
-  const message = formatRestartSentinelMessage(payload);
-  const updateRunId = updateRun?.runId;
-  let noticeMessage =
-    payload.kind === "update"
-      ? renderUpdateRunSummary(updateRun ?? updateRunReportInputFromSentinel(payload))
-      : message;
+  const noticeMessage = formatRestartSentinelMessage(payload);
   const summary = summarizeRestartSentinel(payload);
 
   const run = async () => {
@@ -166,90 +138,14 @@ async function loadRestartSentinelStartupTask(params: {
     }
     let routedSessionKey = sessionKey;
     let wakeAgentId: string | undefined;
-    if (isPendingControlPlaneUpdateRestartSentinel(payload) && !pendingSnapshotSuperseded) {
-      const attempt = params.attempt ?? 0;
-      if (attempt < CONTROL_PLANE_UPDATE_PENDING_MAX_ATTEMPTS) {
-        const cancel = () => retry.cancel();
-        const retry = params.scheduler.schedule({
-          id: "restart-sentinel:pending-update",
-          delayMs: CONTROL_PLANE_UPDATE_PENDING_RETRY_DELAY_MS,
-          run: () => {
-            params.signal.removeEventListener("abort", cancel);
-            if (params.signal.aborted || params.shouldRun?.() === false) {
-              return undefined;
-            }
-            const work = runWithGatewayIndependentRootWorkAdmission(
-              () =>
-                scheduleRestartSentinelWake({
-                  ...params,
-                  attempt: attempt + 1,
-                  ...(pendingUpdate ? { pendingUpdate } : {}),
-                }),
-              "restart-sentinel:wake",
-              params.signal,
-            ).catch((err: unknown) => {
-              if (!params.signal.aborted) {
-                log.warn(
-                  `restart sentinel pending update retry failed: ${formatErrorMessage(err)}`,
-                );
-              }
-            });
-            params.trackWork?.(work);
-            return work;
-          },
-        });
-        params.signal.addEventListener("abort", cancel, { once: true });
-        return { status: "skipped" as const, reason: "update-restart-pending" };
-      }
-      log.warn(`${summary}: update restart sentinel remained pending after retry window`, {
-        sessionKey,
-        reason: payload.stats?.reason ?? null,
-      });
-      if (updateRunId) {
-        // Expiry bounds notice delivery, not CLI verification. Only Gateway-owned
-        // runs finish here; first-terminal-wins preserves completed CLI results.
-        updateRun = await finalizeRestartUpdateRun(payload, true, noticeContext);
-        if (updateRun) {
-          noticeMessage = renderUpdateRunSummary(updateRun);
-        }
-      }
-    }
-
-    // A pending owner can outlive this retry window. Reserving the permanent
-    // finished-notice key now would suppress its eventual verified report.
-    if (updateRun?.status === "running") {
-      return { status: "skipped" as const, reason: "update-restart-pending" };
-    }
-
-    if (updateRun?.origin.noticeSurface === "app") {
-      await clearRestartSentinelIfRevision(sentinelRevision, env);
-      return { status: "ran" as const };
-    }
-
     if (!routedSessionKey) {
-      if (
-        updateRun?.trigger === "control-ui" &&
-        !updateRun.origin.sessionKey &&
-        !updateRun.origin.deliveryContext
-      ) {
-        await recordUpdateRunNoticeSkipped(updateRun.runId, "no delivery target", env);
-        await clearRestartSentinelIfRevision(sentinelRevision, env);
-        return { status: "ran" as const };
-      }
-      const targetlessCliOutcome =
-        payload.kind === "update" &&
-        updateRun?.trigger === "cli" &&
-        !updateRun.origin.sessionKey &&
-        !updateRun.origin.deliveryContext;
       const controlPlaneOnlyAcknowledgement =
-        (payload.kind === "config-patch" ||
-          payload.kind === "config-apply" ||
-          targetlessCliOutcome) &&
+        (payload.kind === "config-patch" || payload.kind === "config-apply") &&
         (typeof payload.message !== "string" || payload.message.trim().length === 0) &&
         !payload.deliveryContext &&
         payload.threadId == null;
       if (controlPlaneOnlyAcknowledgement) {
-        // A targetless control-plane/CLI acknowledgement has no agent turn to
+        // A targetless control-plane acknowledgement has no agent turn to
         // resume. An inferred wake can bootstrap an unrelated workspace on boot.
         const consumed = await clearRestartSentinelIfRevision(sentinelRevision, env);
         if (!consumed) {
@@ -291,7 +187,6 @@ async function loadRestartSentinelStartupTask(params: {
     });
     queueContext.admission.assertCurrent();
     if (target.kind === "none") {
-      await recordUpdateRunNoticeSkipped(updateRunId, target.reason, env);
       // A diagnostic wake would bypass the same owner-only notice decision.
       await clearRestartSentinelIfRevision(sentinelRevision, env);
       return { status: "ran" as const };
@@ -300,25 +195,17 @@ async function loadRestartSentinelStartupTask(params: {
     let noticeQueueId: string | undefined;
     let noticeQueueCreated = false;
 
-    if (!updateRun?.verification.noticeDelivered && target.kind === "internal") {
+    if (target.kind === "internal") {
       const { agentId, entry: internalEntry, storePath } = target.session;
-      const append = updateRunId
-        ? appendUpdateRunFinishedNotice
-        : appendAssistantMessageToSessionTranscript;
-      const notice = await append({
+      const notice = await appendAssistantMessageToSessionTranscript({
         agentId,
         sessionKey: canonicalKey,
         expectedSessionId: internalEntry.sessionId,
         expectedLifecycleRevision: internalEntry.lifecycleRevision ?? null,
         storePath,
         text: noticeMessage,
-        idempotencyKey: updateRunId
-          ? `update-run-finished:${updateRunId}`
-          : `restart-sentinel-notice:${canonicalKey}:${sentinelRevision}`,
+        idempotencyKey: `restart-sentinel-notice:${canonicalKey}:${sentinelRevision}`,
       }).catch((error: unknown) => ({ ok: false as const, reason: formatErrorMessage(error) }));
-      if (notice.ok && updateRunId) {
-        await recordUpdateRunVerification(updateRunId, { noticeDelivered: true }, { env });
-      }
       if (!notice.ok) {
         log.warn(`${summary}: internal restart notice append failed: ${notice.reason}`, {
           sessionKey: canonicalKey,
@@ -327,7 +214,7 @@ async function loadRestartSentinelStartupTask(params: {
       }
     }
 
-    if (route && !updateRun?.verification.noticeDelivered) {
+    if (route) {
       const queuedNotice = await enqueueRestartSentinelNotice(
         {
           cfg,
@@ -335,7 +222,6 @@ async function loadRestartSentinelStartupTask(params: {
           message: noticeMessage,
           sessionKey: canonicalKey,
           revision: sentinelRevision,
-          ...(updateRunId ? { deliveryIntentId: `update-run-finished:${updateRunId}` } : {}),
         },
         noticeContext,
       );
@@ -356,7 +242,7 @@ async function loadRestartSentinelStartupTask(params: {
     }
 
     if (route && noticeQueueId && noticeQueueCreated) {
-      const delivered = await deliverRestartSentinelNotice(
+      await deliverRestartSentinelNotice(
         {
           deps: params.deps,
           cfg,
@@ -368,9 +254,6 @@ async function loadRestartSentinelStartupTask(params: {
         },
         noticeContext,
       );
-      if (delivered && updateRunId) {
-        await recordUpdateRunVerification(updateRunId, { noticeDelivered: true }, { env });
-      }
     } else if (noticeQueueId && !noticeQueueCreated) {
       log.info(`${summary}: durable restart notice already owned`, { sessionKey: canonicalKey });
     }
@@ -389,11 +272,8 @@ export async function scheduleRestartSentinelWake(params: {
   scheduler: GatewayScheduler;
   signal: AbortSignal;
   deps: CliDeps;
-  attempt?: number;
   context?: DeliveryQueueStateContext;
   shouldRun?: () => boolean;
-  pendingUpdate?: PendingUpdateSentinelIdentity;
-  trackWork?: (work: Promise<unknown>) => void;
 }) {
   if (params.signal.aborted || params.shouldRun?.() === false) {
     return;

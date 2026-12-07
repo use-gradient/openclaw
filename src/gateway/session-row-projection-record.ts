@@ -30,7 +30,6 @@ import { sessionTitleRequests } from "./session-title-state.js";
 import type { SessionChildActivity, SessionListRowContext } from "./session-utils-contracts.js";
 import * as rowProjection from "./session-utils-row.js";
 import type { GatewaySessionRow } from "./session-utils.types.js";
-import type { WorkerSessionPlacementStore } from "./worker-environments/placement-store.js";
 
 export type { SelectionRow } from "./session-row-selection-facts.js";
 
@@ -40,8 +39,6 @@ export type ProjectionOptions = {
   getPolicyConfig?: () => OpenClawConfig;
   modelCatalog?: Inputs["modelCatalog"];
   getModelCatalog?: () => Promise<Inputs["modelCatalog"]>;
-  context?: Parameters<typeof readSessionRowFacts>[0]["context"];
-  placementFactsReader?: Pick<WorkerSessionPlacementStore, "readProjection">;
 };
 
 type SharedFacts = {

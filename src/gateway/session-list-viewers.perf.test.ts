@@ -30,7 +30,6 @@ import { retainSessionListForegroundWork } from "./session-projection-work.js";
 import { createSessionRowProjection } from "./session-row-projection.js";
 import { listProjectedSessions } from "./session-utils-list.js";
 import { writeResidentEntries } from "./session-utils.perf.test-support.js";
-import type { WorkerSessionPlacementProjection } from "./worker-environments/placement-read-projection.types.js";
 
 function viewer(name: string): GatewayClient {
   const profileId = ensureProfileForEmail(`${name}@example.com`).id;
@@ -215,114 +214,6 @@ test("preserves viewer pages across publications while bounding shared predicate
       }
     } finally {
       projection.dispose();
-      release();
-    }
-  });
-});
-
-test("refreshes cached lists after placement readiness and refuses disposed responses", async () => {
-  await withStateDirEnv("openclaw-list-placement-readiness-", async () => {
-    const cfg = initialize();
-    const alice = viewer("alice");
-    const bob = ensureProfileForEmail("bob@placement.example");
-    alice.connect.scopes = ["operator.admin"];
-    const initialNow = 1_800_000_000_000;
-    using clock = vi.spyOn(Date, "now").mockReturnValue(initialNow);
-    const entry = (sessionId: string): SessionEntry => ({
-      sessionId,
-      updatedAt: sessionId === "aged" ? initialNow : initialNow + 2,
-      archivedAt: 1,
-      visibility: sessionId === "admin-only" ? "draft" : "shared",
-      createdActor: profileActor(bob.id),
-    });
-    const store = Object.fromEntries(
-      ["admin-only", "publication", "aged", "stable"].map((id) => [`agent:main:${id}`, entry(id)]),
-    );
-    writeResidentEntries(store);
-    const empty: WorkerSessionPlacementProjection = {
-      placements: new Map(),
-      moves: new Map(),
-      pendingResults: new Map(),
-      workspaceJournalOwnerSessionIds: new Set(),
-      environments: new Map(),
-      workspaceResultReconcilingSessionIds: new Set(),
-      workspaceRecoveryPendingSessionIds: new Set(),
-    };
-    let entered = createDeferredCore();
-    let paused = createDeferredCore<WorkerSessionPlacementProjection>();
-    let hold = true;
-    const readProjection = vi.fn(async () => {
-      if (hold) {
-        entered.resolve();
-        return paused.promise;
-      }
-      return empty;
-    });
-    const release = retainSessionListForegroundWork();
-    const projection = await createSessionRowProjection({
-      cfg,
-      modelCatalog: [],
-      placementFactsReader: { readProjection },
-    });
-    using selected = vi.spyOn(projection, "selectEntries");
-    const read = () =>
-      listProjectedSessions({
-        projection,
-        client: alice,
-        opts: { archived: true, activeMinutes: 1 },
-      });
-    let pending: ReturnType<typeof listProjectedSessions> | undefined;
-    try {
-      // Populate common selection while all rows and their placement facts remain cold.
-      expect((await listProjectedSessions({ projection, opts: {} })).sessions).toEqual([]);
-      selected.mockClear();
-      pending = read();
-      await entered.promise;
-      alice.connect.scopes = ["operator.read"];
-      clock.mockReturnValue(initialNow + 60_001);
-      writeListEntry("agent:main:publication", {
-        ...entry("publication"),
-        updatedAt: Date.now(),
-        visibility: "draft",
-      });
-      hold = false;
-      paused.resolve(empty);
-      const result = await pending;
-      expect(sessionIds(result)).toEqual(["stable"]);
-      expect(result.sessions[0]?.sharingRole).toBe("viewer");
-      // The publication can leave unselected archives dirty; warm its completed revision.
-      await read();
-      selected.mockClear();
-      readProjection.mockClear();
-      expect(sessionIds(await read())).toEqual(["stable"]);
-      expect(selected).not.toHaveBeenCalled();
-      expect(readProjection).not.toHaveBeenCalled();
-
-      alice.connect.scopes = ["operator.admin"];
-      entered = createDeferredCore();
-      paused = createDeferredCore<WorkerSessionPlacementProjection>();
-      hold = true;
-      sessionChanges.emit({ all: true, scope: "worker-placements" });
-      const onResult = vi.fn();
-      pending = listProjectedSessions({
-        projection,
-        client: alice,
-        opts: { archived: true },
-        onResult,
-      });
-      const rejected = expect(pending).rejects.toThrow("no longer active");
-      await entered.promise;
-      projection.dispose();
-      paused.resolve(empty);
-      await rejected;
-      expect(onResult).not.toHaveBeenCalled();
-      expect(projection.selectEntries()).toEqual([]);
-    } finally {
-      const settled = pending?.catch(() => {});
-      hold = false;
-      projection.dispose();
-      paused.resolve(empty);
-      await settled;
       release();
     }
   });

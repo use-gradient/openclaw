@@ -32,10 +32,7 @@ import type { ExecApprovalManager } from "../exec-approval-manager.js";
 import { resolveRequestedSessionAgentId } from "../session-request-agent.js";
 import { resolveStoredSessionKeyForAgentStore } from "../session-store-key.js";
 import { approvalReaderSessionPolicy } from "./approval-record-lookup.js";
-import {
-  captureApprovalWorkerOwner,
-  registerPendingApprovalRecord,
-} from "./approval-registration.js";
+import { registerPendingApprovalRecord } from "./approval-registration.js";
 import { createApprovalRequestAuthority } from "./approval-request-authority.js";
 import { handlePendingApprovalRequestWithDelivery } from "./approval-request-delivery.js";
 import {
@@ -103,8 +100,6 @@ export function createPluginApprovalHandlers(
           reject("The approval run ended. Start a new turn to request approval again.");
           return;
         }
-
-        const workerOwner = captureApprovalWorkerOwner(trustedAgentRuntime);
         if (trustedAgentRuntime && !trustedAgentRuntime.approvalOwnerPluginId) {
           reject("signed plugin approval owner is unavailable");
           return;
@@ -232,7 +227,6 @@ export function createPluginApprovalHandlers(
           timeoutMs,
           respond,
           context,
-          workerOwner,
         });
         if (!registration) {
           return;
