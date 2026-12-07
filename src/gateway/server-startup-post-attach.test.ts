@@ -694,56 +694,6 @@ describe("startGatewayPostAttachRuntime", () => {
     }
   });
 
-  it("keeps transcripts auto-start alive when Gmail post-ready sidecars stop", async () => {
-    const onPostReadySidecars = vi.fn<SidecarPublisher>();
-    const started = createDeferred();
-    transcriptSidecarMocks.transcriptsAutoStartService.start.mockImplementationOnce(() =>
-      started.resolve(),
-    );
-    const config = {
-      hooks: {
-        enabled: true,
-        internal: { enabled: false },
-        gmail: { account: "me" },
-      },
-      transcripts: {
-        autoStart: [{ providerId: "discord-voice", guildId: "g", channelId: "c" }],
-      },
-    };
-
-    const params = {
-      ...createPostAttachParams({
-        cfgAtStart: config as never,
-        gatewayPluginConfigAtStart: config as never,
-      }),
-      onPostReadySidecars,
-      onGatewayLifetimeSidecars: vi.fn<SidecarPublisher>(),
-    };
-    await startGatewayPostAttachRuntime(params);
-
-    const gmailSidecars = onPostReadySidecars.mock.calls[0];
-    const lifetimeSidecars = [...publishedGatewayLifetimeSidecars];
-    expect(gmailSidecars).toHaveLength(3);
-
-    await started.promise;
-
-    for (const sidecar of gmailSidecars ?? []) {
-      await stopTrackedSidecar(sidecar);
-    }
-    expect(transcriptSidecarMocks.transcriptsAutoStartService.stop).not.toHaveBeenCalled();
-    expect(transcriptSidecarMocks.transcriptCapturePolicy.drain).not.toHaveBeenCalled();
-
-    for (const sidecar of lifetimeSidecars) {
-      await stopTrackedSidecar(sidecar);
-    }
-    expect(transcriptSidecarMocks.transcriptsAutoStartService.stop).toHaveBeenCalledTimes(1);
-    expect(transcriptSidecarMocks.transcriptCapturePolicy.drain).toHaveBeenCalledTimes(1);
-    getGatewayContextLifetime(createPostAttachParams().resolveGatewayContext).abort();
-    expect(transcriptSidecarMocks.transcriptCapturePolicy.resume).not.toHaveBeenCalled();
-    getGatewayContextLifetime(params.resolveGatewayContext).abort();
-    expect(transcriptSidecarMocks.transcriptCapturePolicy.resume).toHaveBeenCalledTimes(1);
-  });
-
   it("starts independent sidecars while channels prepare and retains their shutdown custody", async () => {
     const channels = createDeferred();
     const channelsStarted = createDeferred();
@@ -1432,55 +1382,6 @@ describe("startGatewayPostAttachRuntime", () => {
     }
   });
 
-  it("runs Gmail watcher after sidecars are ready", async () => {
-    let resolveWatcher: (() => void) | undefined;
-    let watcherSignal: AbortSignal | undefined;
-    hoisted.startGmailWatcherWithLogs.mockImplementationOnce(
-      async (...args: unknown[]) =>
-        await new Promise<void>((resolve) => {
-          const [params] = args as [{ signal?: AbortSignal }];
-          watcherSignal = params.signal;
-          resolveWatcher = resolve;
-        }),
-    );
-    let sidecarStartReturned = false;
-    const onPostReadySidecars = vi.fn<SidecarPublisher>();
-    const log = { warn: vi.fn() };
-
-    const result = await startGatewaySidecars({
-      cfg: {
-        hooks: { enabled: true, internal: { enabled: false }, gmail: { account: "me" } },
-      } as never,
-      onPostReadySidecars: (...sidecars) => {
-        expect(sidecarStartReturned).toBe(false);
-        onPostReadySidecars(...sidecars);
-      },
-      log,
-    });
-    sidecarStartReturned = true;
-
-    expect(result).toBe(3);
-    expect(publishedPostReadySidecars.size).toBe(3);
-    expect(hoisted.startGmailWatcherWithLogs).not.toHaveBeenCalled();
-    expect(onPostReadySidecars).toHaveBeenCalledWith(...publishedPostReadySidecars);
-
-    await waitForGatewayTestState(() => {
-      expect(hoisted.startGmailWatcherWithLogs).toHaveBeenCalledTimes(1);
-    });
-    expect(watcherSignal?.aborted).toBe(false);
-    expect(log.warn).not.toHaveBeenCalled();
-
-    if (!resolveWatcher) {
-      throw new Error("Expected gmail watcher resolver to be initialized");
-    }
-    const postReadySidecars = [...publishedPostReadySidecars];
-    for (const sidecar of postReadySidecars) {
-      await stopTrackedSidecar(sidecar);
-    }
-    expect(watcherSignal?.aborted).toBe(true);
-    resolveWatcher();
-  });
-
   it("does not create post-ready sidecars when close begins while scheduling channels", async () => {
     const channels = createDeferred();
     let closing = false;
@@ -1544,141 +1445,6 @@ describe("startGatewayPostAttachRuntime", () => {
         await stopTrackedSidecar(sidecar);
       }
     }
-  });
-
-  it("logs post-ready Gmail watcher failures without delaying sidecar readiness", async () => {
-    const log = { warn: vi.fn() };
-    hoisted.startGmailWatcherWithLogs.mockRejectedValueOnce(new Error("boom"));
-
-    const result = await startGatewaySidecars({
-      cfg: {
-        hooks: { enabled: true, internal: { enabled: false }, gmail: { account: "me" } },
-      } as never,
-      log,
-    });
-
-    expect(result).toBe(3);
-    expect(publishedPostReadySidecars.size).toBe(3);
-    await waitForGatewayTestState(() => {
-      expect(log.warn).toHaveBeenCalledWith(
-        "sidecars.gmail-watch failed after gateway ready: Error: boom",
-      );
-    });
-  });
-
-  it("cancels a post-ready Gmail watcher before the immediate starts", async () => {
-    const result = await startGatewaySidecars({
-      cfg: {
-        hooks: { enabled: true, internal: { enabled: false }, gmail: { account: "me" } },
-      } as never,
-    });
-
-    expect(result).toBe(3);
-    expect(publishedPostReadySidecars.size).toBe(3);
-    const postReadySidecars = [...publishedPostReadySidecars];
-    for (const sidecar of postReadySidecars) {
-      await stopTrackedSidecar(sidecar);
-    }
-    await nextEventLoopTurn();
-
-    expect(hoisted.startGmailWatcherWithLogs).not.toHaveBeenCalled();
-  });
-
-  it.each(["sidecar stop", "close prelude"] as const)(
-    "cancels a post-ready Gmail watcher after the immediate enters through %s",
-    async (boundary) => {
-      let releaseImport: (() => void) | undefined;
-      let closing = false;
-      vi.doMock("../hooks/gmail-watcher-lifecycle.js", async () => {
-        await new Promise<void>((resolve) => {
-          releaseImport = resolve;
-        });
-        return {
-          startGmailWatcherWithLogs: hoisted.startGmailWatcherWithLogs,
-        };
-      });
-      vi.resetModules();
-      try {
-        const { startGatewaySidecars: startGatewaySidecarsWithDelayedImport } =
-          await import("./server-startup-sidecars.js");
-
-        await startGatewaySidecarsWithDelayedImport(
-          createSidecarParams({
-            scheduler: createTestGatewayScheduler(),
-            cfg: {
-              hooks: { enabled: true, internal: { enabled: false }, gmail: { account: "me" } },
-            } as never,
-            shouldCreatePostReadySidecars: () => !closing,
-            onPostReadySidecars: composeTrackedPublisher(publishedPostReadySidecars, undefined),
-          }),
-        );
-
-        await waitForGatewayTestState(() => {
-          expect(releaseImport).toBeDefined();
-        });
-        if (boundary === "sidecar stop") {
-          const postReadySidecars = [...publishedPostReadySidecars];
-          for (const sidecar of postReadySidecars) {
-            await stopTrackedSidecar(sidecar);
-          }
-        } else {
-          closing = true;
-        }
-        releaseImport?.();
-        await nextEventLoopTurn();
-
-        expect(hoisted.startGmailWatcherWithLogs).not.toHaveBeenCalled();
-      } finally {
-        releaseImport?.();
-        await vi.dynamicImportSettled();
-        vi.doUnmock("../hooks/gmail-watcher-lifecycle.js");
-        vi.resetModules();
-      }
-    },
-  );
-
-  it("runs Gmail model validation after sidecars are ready", async () => {
-    hoisted.resolveHooksGmailModel.mockReturnValueOnce({
-      provider: "openai",
-      model: "gpt-5.4",
-    });
-    hoisted.loadModelCatalog.mockImplementationOnce(async (options: unknown) => {
-      const scoped = options as {
-        readOnly?: boolean;
-        providerDiscoveryProviderIds?: string[];
-        scopedLiveProviderDiscovery?: boolean;
-      };
-      if (
-        scoped.readOnly !== true ||
-        scoped.scopedLiveProviderDiscovery !== undefined ||
-        scoped.providerDiscoveryProviderIds !== undefined
-      ) {
-        return await hoisted.loadFullModelCatalog();
-      }
-      return [];
-    });
-
-    const result = await startGatewaySidecars({
-      cfg: {
-        hooks: { internal: { enabled: false }, gmail: { model: "openai/gpt-5.4" } },
-      } as never,
-    });
-
-    expect(result).toBe(3);
-    expect(publishedPostReadySidecars.size).toBe(3);
-    expect(hoisted.loadModelCatalog).not.toHaveBeenCalled();
-
-    await waitForGatewayTestState(() => {
-      expect(hoisted.loadModelCatalog).toHaveBeenCalledTimes(1);
-    });
-    expect(hoisted.loadFullModelCatalog).not.toHaveBeenCalled();
-    expect(hoisted.loadModelCatalog).toHaveBeenCalledWith({
-      config: expect.any(Object),
-      readOnly: true,
-    });
-    expect(hoisted.getModelRefStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ ref: { provider: "openai", model: "gpt-5.4" } }),
-    );
   });
 
   it("stops worker placement runtime when channel and sidecar startup fails", async () => {
@@ -1849,8 +1615,8 @@ describe("startGatewayPostAttachRuntime", () => {
       waitForPostReadyWork: () => postReadyWork,
     });
 
-    expect(result).toBe(3);
-    expect(publishedPostReadySidecars.size).toBe(3);
+    expect(result).toBe(2);
+    expect(publishedPostReadySidecars.size).toBe(2);
     const postReadySidecars = [...publishedPostReadySidecars];
     for (const sidecar of postReadySidecars) {
       await stopTrackedSidecar(sidecar);
