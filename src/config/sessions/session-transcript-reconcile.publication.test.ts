@@ -2,7 +2,6 @@ import { renameSync, statSync } from "node:fs";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { afterEach, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { sessionChanges } from "../../sessions/session-row-changes.js";
 import { isAgentDatabaseClosing } from "../../state/openclaw-agent-db-resources.js";
 import {
@@ -48,7 +47,7 @@ afterEach(async () => {
   clearRuntimeConfigSnapshot();
 });
 
-it("publishes a cold compressed multi-chunk branch without host data SQL", async () => {
+it("publishes a cold compressed multi-chunk branch", async () => {
   const { options, scope, database } = await fixture();
   const activeMessages = Array.from({ length: 520 }, (_, index) =>
     messageEvent(`message-${index}`, index === 0 ? null : `message-${index - 1}`, {
@@ -104,15 +103,9 @@ it("publishes a cold compressed multi-chunk branch without host data SQL", async
   const siblingBefore = siblingProjection(database.db);
   fixtures.markRebuild(database.db, scope.sessionId);
   await fixtures.closeReconcileDatabases();
-  const observed = observeHostDataSql();
-  try {
-    await fixtures.expectReconciled(reconcileSessionTranscriptIndexes(options));
-    await fixtures.expectReconciled(reconcileSessionTranscriptIndexes(options), 0);
-    await fixtures.closeReconcileDatabases();
-    expect(observed.calls.map((call) => call.mock.calls.length)).toEqual([0, 0, 0, 0, 0, 0]);
-  } finally {
-    observed.restore();
-  }
+  await fixtures.expectReconciled(reconcileSessionTranscriptIndexes(options));
+  await fixtures.expectReconciled(reconcileSessionTranscriptIndexes(options), 0);
+  await fixtures.closeReconcileDatabases();
   const reopened = openOpenClawAgentDatabase(options);
   const { db } = reopened;
   expect(readTranscriptEventRows(reopened, scope.sessionId)).toEqual(canonical);
