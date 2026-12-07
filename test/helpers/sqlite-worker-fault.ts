@@ -2,18 +2,37 @@ import { pathToFileURL } from "node:url";
 import { getEnvironmentData, setEnvironmentData } from "node:worker_threads";
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 import * as workerCpu from "../../src/infra/worker-cpu.js";
+import { installSqliteStatementFaults } from "./sqlite-statement-fault.mjs";
 
 type SqliteWorkerFault = { match: RegExp } & (
   | { name: string; sql: string }
   | { exitOnMatch: number }
 );
 
-/** Register before fixture setup so retained workers inherit the disabled fault controls. */
+/**
+ * Register before fixture setup so retained workers inherit the disabled fault controls.
+ * SQLite stores run on the test thread, so statement rules also apply in-process there;
+ * `exitOnMatch` rules only end worker threads.
+ */
 export function useSqliteWorkerFault(rules: readonly SqliteWorkerFault[]) {
   const enabled = new Int32Array(
     new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * rules.length),
   );
+  const serializedRules = rules.map(({ match, ...rule }) => ({
+    ...rule,
+    pattern: match.source,
+    flags: match.flags,
+  }));
   let restore: (() => void) | undefined;
+  let restoreInProcess: (() => void) | undefined;
+  beforeAll(async () => {
+    restoreInProcess = installSqliteStatementFaults(
+      await import("node:sqlite"),
+      enabled,
+      serializedRules,
+    );
+  });
+  afterAll(() => restoreInProcess?.());
   const install = () => {
     restore?.();
     const create = workerCpu.createCpuTrackedWorker;
@@ -29,11 +48,7 @@ export function useSqliteWorkerFault(rules: readonly SqliteWorkerFault[]) {
         setEnvironmentData(key, {
           entry: entry.href,
           enabled: enabled.buffer,
-          rules: rules.map(({ match, ...rule }) => ({
-            ...rule,
-            pattern: match.source,
-            flags: match.flags,
-          })),
+          rules: serializedRules,
         });
         try {
           return create(new URL("./sqlite-worker-fault.worker.mjs", import.meta.url), options);

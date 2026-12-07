@@ -177,10 +177,56 @@ async function executeOnActor(
   }
   const { backend } = actor;
   const facts = scope?.stateContext ?? actor.stateContext;
+  let owner: SqliteWorkerOperationContext | undefined;
+  const inActor = <T>(operation: () => T): T =>
+    inFacts(facts, () =>
+      owner ? withSqliteWorkerOperationAdmission(owner, operation) : operation(),
+    );
+  /**
+   * Settle an entered command as its store worker did, on success and failure alike: verify
+   * no transaction is left open, then run the command's cleanup (e.g. close a publication
+   * binding). A backend left unsettled is retired, as its worker was.
+   */
+  let unsettled: { error: unknown } | undefined;
+  const settle = (): boolean => {
+    let verified = true;
+    try {
+      inActor(() => backend.assertSettled?.());
+    } catch (error) {
+      verified = false;
+      unsettled = { error };
+    }
+    let cleanupFailure: unknown;
+    if (verified) {
+      try {
+        inActor(() => backend[SQLITE_WORKER_OPERATION_CLEANUP]?.(typed));
+        inActor(() => backend.assertSettled?.());
+      } catch (error) {
+        cleanupFailure = error;
+        process.emitWarning(
+          new Error("SQLite store operation completed before its cleanup failed", {
+            cause: error,
+          }),
+        );
+      }
+    }
+    if (owner) {
+      settleSqliteWorkerOperationContext(owner, verified ? "completed" : "unknown");
+    }
+    if (!verified || cleanupFailure !== undefined) {
+      retireUnsettledActor(actor);
+    }
+    return verified;
+  };
   await inFacts(facts, () => backend[SQLITE_WORKER_PREPARE_COMMAND]?.(typed.type));
-  const preparation = inFacts(facts, () => backend.prepare?.(typed));
-  if (preparation !== undefined) {
-    await preparation;
+  try {
+    const preparation = inFacts(facts, () => backend.prepare?.(typed));
+    if (preparation !== undefined) {
+      await preparation;
+    }
+  } catch (error) {
+    settle();
+    throw error;
   }
   options.signal?.throwIfAborted();
   scope?.assertCurrent?.(command.type);
@@ -190,55 +236,42 @@ async function executeOnActor(
     nativeStopped: actor.nativeStopped.promise,
   });
   const admission = retained?.admission;
-  const owner: SqliteWorkerOperationContext | undefined = admission
+  owner = admission
     ? {
         host: admission.host,
         attachment: admission.attachment,
         databaseIdentity: retained.databaseIdentity,
       }
     : undefined;
-  const inActor = <T>(operation: () => T): T =>
-    inFacts(facts, () =>
-      owner ? withSqliteWorkerOperationAdmission(owner, operation) : operation(),
-    );
   let executed = false;
   let settledCleanly = false;
   let outcome: SqliteWorkerOperationSettlement = { kind: "completed" };
   try {
-    if (backend[SQLITE_WORKER_PREPARE_ADMITTED]) {
-      const admitted = () => backend[SQLITE_WORKER_PREPARE_ADMITTED]?.(typed);
-      await inFacts(facts, () =>
-        owner ? withSqliteWorkerOperationAdmissionAsync(owner, admitted) : admitted(),
-      );
-    }
-    if (inActor(() => backend[SQLITE_WORKER_SOURCE_FENCE]?.(typed))) {
-      throw new SqliteWorkerError("SQLite source fences are not supported in-process", "closed");
-    }
     let value: unknown;
     try {
+      if (backend[SQLITE_WORKER_PREPARE_ADMITTED]) {
+        const admitted = () => backend[SQLITE_WORKER_PREPARE_ADMITTED]?.(typed);
+        const current = owner;
+        await inFacts(facts, () =>
+          current ? withSqliteWorkerOperationAdmissionAsync(current, admitted) : admitted(),
+        );
+      }
+      if (inActor(() => backend[SQLITE_WORKER_SOURCE_FENCE]?.(typed))) {
+        throw new SqliteWorkerError("SQLite source fences are not supported in-process", "closed");
+      }
       executed = true;
       value = inActor(() => backend.execute(typed));
       assertSynchronous(value, "operations");
-      inActor(() => backend.assertSettled?.());
-      inActor(() => backend[SQLITE_WORKER_OPERATION_CLEANUP]?.(typed));
-      if (owner) {
-        settleSqliteWorkerOperationContext(owner, "completed");
-      }
     } catch (error) {
       // A failed command that left no open transaction rolled back cleanly.
-      let verified = true;
-      try {
-        inActor(() => backend.assertSettled?.());
-      } catch {
-        verified = false;
-      }
-      settledCleanly = verified;
-      if (owner) {
-        settleSqliteWorkerOperationContext(owner, verified ? "completed" : "unknown");
-      }
+      settledCleanly = settle();
       // Domains own handled refusals; callers see the owner's original refusal.
       throw admission?.failure ?? error;
     }
+    if (!settle()) {
+      throw unsettled?.error;
+    }
+    settledCleanly = true;
     if (admission?.failure !== undefined && admission.failureSource !== "domain") {
       throw admission.failure;
     }
@@ -257,6 +290,22 @@ async function executeOnActor(
     } finally {
       settled.resolve(outcome);
     }
+  }
+}
+
+/** Fail queued work fast and close the backend once the current command returns. */
+function retireUnsettledActor(actor: Actor): void {
+  if (actor.closed) {
+    return;
+  }
+  notifyListeners(
+    actor.nativeLost,
+    new SqliteWorkerError("SQLite store backend was left unsettled", "closed"),
+  );
+  void closeActor(actor).catch(() => {});
+  actor.closed = true;
+  if (host().actors.get(actor.mapKey) === actor) {
+    host().actors.delete(actor.mapKey);
   }
 }
 

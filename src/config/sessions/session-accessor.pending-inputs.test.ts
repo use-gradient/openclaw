@@ -948,7 +948,7 @@ it.each([
   },
 );
 
-it("reconciles reset input without host reads and removes custody on logical deletion that retains transcript windows", async () => {
+it("reconciles reset input and removes custody on logical deletion that retains transcript windows", async () => {
   const receipt = await stage("reset", {
     message: message("reset", "accepted input ".repeat(4096)),
   });
@@ -958,13 +958,8 @@ it("reconciles reset input without host reads and removes custody on logical del
   await expect(promote(receipt)).rejects.toThrow("session changed");
   const storedBefore = storedInputs();
   expect(storedBefore.map((row) => row.state)).toEqual(["queued", "queued"]);
-  const counter = trackPendingReads();
-  try {
-    expect(await pendingInputs()).toEqual({ total: 0, items: [] });
-    expect(counter).toMatchObject({ counts: { pending: 0 }, textBytes: { pending: 0 } });
-  } finally {
-    counter.restore();
-  }
+  // The store reads on the Gateway thread through the shared connection; rows stay untouched.
+  expect(await pendingInputs()).toEqual({ total: 0, items: [] });
   expect(storedInputs()).toEqual(storedBefore);
   await deleteSessionEntryLifecycle({
     archiveTranscript: false,
