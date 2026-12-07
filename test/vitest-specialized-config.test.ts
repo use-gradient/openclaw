@@ -6,9 +6,7 @@ import type { TestUserConfig } from "vitest/config";
 import { useAutoCleanupTempDirTracker } from "./helpers/temp-dir.js";
 import { createE2EVitestConfig } from "./vitest/vitest.e2e.config.ts";
 import liveConfig from "./vitest/vitest.live.config.ts";
-import { tuiPtyTestFiles } from "./vitest/vitest.test-shards.mjs";
 import { createToolingVitestConfig } from "./vitest/vitest.tooling.config.ts";
-import { createTuiPtyVitestConfig } from "./vitest/vitest.tui-pty.config.ts";
 import { createUiE2eVitestConfig } from "./vitest/vitest.ui-e2e.config.ts";
 
 const candidateFiles = [
@@ -66,19 +64,12 @@ describe("specialized Vitest discovery", () => {
     },
   );
 
-  it("preserves dedicated E2E, live, and TUI inventories", () => {
+  it("preserves dedicated E2E and live inventories", () => {
     const root = tempDirs.make("openclaw-specialized-owners-");
-    const tuiFile = tuiPtyTestFiles[0]!;
-    writeTestFiles(root, ["test/example.e2e.test.ts", "test/example.live.test.ts", tuiFile]);
-    const includeFile = path.join(root, "include.json");
-    fs.writeFileSync(includeFile, JSON.stringify([tuiFile]));
-    const tuiConfig = createTuiPtyVitestConfig({ OPENCLAW_VITEST_INCLUDE_FILE: includeFile });
+    writeTestFiles(root, ["test/example.e2e.test.ts", "test/example.live.test.ts"]);
 
     expect(discover(createE2EVitestConfig({}).test, root)).toEqual(["test/example.e2e.test.ts"]);
     expect(discover(liveConfig.test, root)).toEqual(["test/example.live.test.ts"]);
-    expect(discover(tuiConfig.test, path.join(root, "src"))).toEqual([
-      tuiFile.replace(/^src\//u, ""),
-    ]);
   });
 
   it("preserves each Control UI E2E project inventory", () => {

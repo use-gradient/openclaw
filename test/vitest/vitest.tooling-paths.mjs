@@ -8,10 +8,7 @@ import { boundaryTestFiles } from "./vitest.unit-paths.mjs";
 
 export const toolingTestInclude = ["test/**/*.test.ts", "src/scripts/**/*.test.ts"];
 
-export const toolingDockerTestFiles = [
-  "test/scripts/docker-build-helper.test.ts",
-  "test/scripts/docker-e2e-update-suppression.test.ts",
-];
+export const toolingDockerTestFiles = [];
 
 export const toolingTestExclude = [
   ...databaseWorkerCoreTestFiles,

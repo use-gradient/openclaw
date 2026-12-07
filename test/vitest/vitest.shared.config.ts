@@ -99,7 +99,6 @@ export const sharedVitestConfig = {
         "src/secrets/**",
         "src/agents/model-scan.ts",
         "src/agents/sandbox-paths.ts",
-        "src/agents/sandbox.ts",
         "src/agents/agent-tool-definition-adapter.ts",
         "src/agents/tools/discord-actions*.ts",
         "src/infra/update-check.ts",

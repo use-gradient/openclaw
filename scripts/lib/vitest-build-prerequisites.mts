@@ -20,14 +20,11 @@ const aiPackageConsumer = {
 // These real CLI repairs can build Control UI assets even when the fixture's
 // Gateway UI is disabled. Finish that shared write before admitting readers.
 const doctorUiConsumers = [
-  "extensions/qa-lab/src/gateway-child-initializer.e2e.test.ts",
   "src/commands/doctor.auth-profile-consumers.e2e.test.ts",
   "test/doctor-guest-session-upgrade.e2e.test.ts",
   "test/e2e/line-doctor-group-allowlist.built-cli.e2e.test.ts",
   "test/e2e/qa-lab/runtime/codex-auth-doctor-migration-product-proof.e2e.test.ts",
-  "test/e2e/qa-lab/runtime/codex-auth-product-proof.e2e.test.ts",
   "test/e2e/qa-lab/runtime/doctor-auth-secretref-checks.e2e.test.ts",
-  "test/e2e/qa-lab/runtime/gateway-codex-refusal-product-proof.e2e.test.ts",
 ].map((file) => ({ file, configs: aiPackageConsumer.configs, dir: "" }));
 export type VitestPretestBuildMode = (typeof VITEST_PRETEST_BUILD_MODES)[number];
 type SetupCommandRunner = (args: string[], env: NodeJS.ProcessEnv) => Promise<number>;
@@ -46,18 +43,6 @@ export type VitestRuntimeTestSelection = {
 // prerequisite before admitting any workers: a child build invalidates dist
 // while unrelated workers may still be importing its public plugin facades.
 const runtimeConsumers = [
-  {
-    file: "src/process/exec.windows.integration.test.ts",
-    configs: ["test/vitest/vitest.process.config.ts"],
-    mode: "runtime",
-    dir: "src",
-  },
-  {
-    file: "src/tui/tui-session-identity-pty.e2e.test.ts",
-    configs: ["test/vitest/vitest.tui-pty.config.ts"],
-    mode: "runtime",
-    dir: "src",
-  },
   {
     file: "src/gateway/server-methods/agent.visitor-access.test.ts",
     configs: [
@@ -91,11 +76,7 @@ const runtimeConsumers = [
     mode: "runtime" as const,
     dir: "",
   })),
-  ...[
-    "extensions/deepinfra/provider.contract.test.ts",
-    "extensions/file-transfer/src/workspace-service.test.ts",
-    "extensions/google-meet/src/transports/chrome-startup.test.ts",
-  ].map((file) => ({
+  ...["extensions/file-transfer/src/workspace-service.test.ts"].map((file) => ({
     file,
     configs: ["test/vitest/vitest.extensions.config.ts"],
     mode: "runtime" as const,
@@ -114,7 +95,6 @@ const runtimeConsumers = [
     dir: "",
   },
   ...[
-    "test/openai-model-discovery-auth-order.test.ts",
     "test/plugin-npm-runtime-build.test.ts",
     "test/scripts/plugin-inventory-module-refs.test.ts",
     "test/scripts/qa-flow-bundle.test.ts",
@@ -167,38 +147,13 @@ const runtimeConsumers = [
     dir: "src/agents",
   })),
   {
-    // Its cold catalog worker imports the bundled provider's built public SDK.
-    file: "src/agents/clawrouter-catalog-discovery.e2e.test.ts",
-    configs: ["test/vitest/vitest.e2e.config.ts"],
-    mode: "runtime",
-    dir: "src/agents",
-  },
-  {
     file: "src/plugins/plugin-module-generation.sdk.test.ts",
     configs: ["test/vitest/vitest.plugins.config.ts"],
     mode: "runtime",
     dir: "src/plugins",
   },
   {
-    file: "test/plugins/codex-model-catalog.gateway.test.ts",
-    configs: [
-      "test/vitest/vitest.gateway-database-workers.config.ts",
-      "test/vitest/vitest.gateway.config.ts",
-    ],
-    mode: "runtime",
-    dir: "",
-  },
-  {
     file: "src/gateway/server-methods/models-list.freshness.integration.test.ts",
-    configs: [
-      "test/vitest/vitest.gateway-database-workers.config.ts",
-      "test/vitest/vitest.gateway.config.ts",
-    ],
-    mode: "runtime",
-    dir: "",
-  },
-  {
-    file: "src/gateway/server-methods/models-list.remote-catalog.integration.test.ts",
     configs: [
       "test/vitest/vitest.gateway-database-workers.config.ts",
       "test/vitest/vitest.gateway.config.ts",
@@ -230,63 +185,13 @@ const runtimeConsumers = [
     mode: "runtime",
     dir: "",
   },
-  ...[
-    "extensions/qa-lab/src/agent-run-identity-repeated-turn-child.process.test.ts",
-    "extensions/qa-lab/src/suite-process-lifecycle.test.ts",
-  ].map((file) => ({
-    file,
-    configs: ["test/vitest/vitest.extension-qa.config.ts"],
-    mode: "private-qa" as const,
-    dir: "extensions",
-  })),
-  // Native Codex transcript evidence runs in the packaged history Worker.
-  ...[
-    "extensions/codex/src/app-server/event-projector.verbose-hooks.test.ts",
-    "extensions/codex/src/app-server/session-history.test.ts",
-    "extensions/codex/src/app-server/settled-turn-finalizer.native.test.ts",
-    "extensions/codex/src/app-server/transcript-mirror.admission.test.ts",
-    "extensions/codex/src/app-server/transcript-mirror.test.ts",
-  ].map((file) => ({
-    file,
-    configs: ["test/vitest/vitest.extension-codex-app-server-support.config.ts"],
-    mode: "runtime" as const,
-    dir: "extensions",
-  })),
-  // These Telegram tests consume real built runtime sidecars. Sticker selection
-  // loads provider registrations; polling launches the production ingress Worker.
-  ...[
-    "extensions/telegram/src/polling-session.test.ts",
-    "extensions/telegram/src/sticker-cache.selection.test.ts",
-  ].map((file) => ({
-    file,
-    configs: ["test/vitest/vitest.extension-telegram.config.ts"],
-    mode: "runtime" as const,
-    dir: "extensions",
-  })),
-  {
-    file: "extensions/telegram/src/bot.create-telegram-bot.native-pipeline.test.ts",
-    configs: ["test/vitest/vitest.extension-database-workers.config.ts"],
-    mode: "runtime",
-    dir: "extensions",
-  },
-  ...[
-    "src/agents/agent-command-local.test.ts",
-    "src/cli/acp-cli-exit.process.test.ts",
-    "src/cli/update-dry-run-state.process.test.ts",
-    "src/cli/update-cli/update-command-migrated-schema.test.ts",
-    "src/cli/update-cli/update-command-migrated.test.ts",
-    "src/cli/update-cli/update-command-rollback.test.ts",
-    "src/cli/update-cli/update-command-post-update-recovery.test.ts",
-    "src/cli/update-cli/update-command-service.integration.test.ts",
-    "src/cli/update-cli/update-command-preflight.integration.test.ts",
-  ].map((file) => ({
+  ...["src/agents/agent-command-local.test.ts"].map((file) => ({
     file,
     configs: ["test/vitest/vitest.cli-process.config.ts"],
     mode: "runtime" as const,
     dir: "",
   })),
   ...[
-    "src/infra/database-engine/cli-oneshot.postgres.test.ts",
     "src/infra/database-engine/interactive-setup.integration.test.ts",
     "src/infra/update-managed-service-handoff-lifecycle.test.ts",
     "src/plugin-state/plugin-state-store.runtime.test.ts",
@@ -314,24 +219,6 @@ const runtimeConsumers = [
     mode: "runtime",
     dir: "src/commands",
   },
-  {
-    file: "test/e2e/qa-lab/runtime/gateway-codex-delivery-cache.test.ts",
-    configs: ["test/vitest/vitest.infra.config.ts"],
-    mode: "private-qa",
-    dir: "",
-  },
-  {
-    file: "test/e2e/qa-lab/runtime/gateway-support-export-runtime.test.ts",
-    configs: ["test/vitest/vitest.tooling.config.ts"],
-    mode: "runtime",
-    dir: "",
-  },
-  {
-    file: "src/config/sessions/session-accessor.sqlite-reclamation-memory.test.ts",
-    configs: ["test/vitest/vitest.runtime-config.config.ts"],
-    mode: "runtime",
-    dir: "src",
-  },
   ...[
     "src/gateway/server.chat-cli-auth.test.ts",
     "src/gateway/server.chat-recovered-output.test.ts",
@@ -350,7 +237,6 @@ const runtimeConsumers = [
     dir: "",
   })),
   ...[
-    "src/gateway/server.acp-native-model.product.test.ts",
     "src/gateway/server-sidecar-retention.test.ts",
     "src/gateway/server.config-patch.test.ts",
   ].map((file) => ({
@@ -375,11 +261,6 @@ const runtimeConsumers = [
     "src/gateway/gateway-auth-recovery.test.ts",
     "src/gateway/gateway-cron-process-identity.windows.test.ts",
     "src/gateway/gateway-route-model-reuse.test.ts",
-    "src/gateway/gateway-ssh-upload-signal.test.ts",
-    "src/gateway/github-publication-draft.test.ts",
-    "src/gateway/github-publication-requester-aliases.test.ts",
-    "src/gateway/github-publication-requester.test.ts",
-    "src/gateway/github-publication-requester.members.test.ts",
   ].map((file) => ({
     file,
     configs: [
@@ -550,10 +431,7 @@ export async function prepareVitestRuntime(
     console.error(`[test] preparing ${mode} runtime before Vitest workers`);
     const code = await runManagedCommand({
       bin: process.execPath,
-      args: [
-        "scripts/prepare-vitest-runtime.mjs",
-        ...(controlUi ? ["--require-current-head"] : []),
-      ],
+      args: [...(controlUi ? ["--require-current-head"] : [])],
       cwd,
       env: { ...env, ...(mode === "private-qa" ? { OPENCLAW_BUILD_PRIVATE_QA: "1" } : {}) },
       signal: options.signal,

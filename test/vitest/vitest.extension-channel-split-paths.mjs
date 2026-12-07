@@ -1,33 +1,7 @@
 // Test routing specs for channel plugins split into dedicated Vitest configs.
 import { bundledPluginRoot } from "../../scripts/lib/bundled-plugin-paths.mjs";
 
-const splitChannelExtensionShardSpecs = [
-  {
-    id: "discord",
-    kind: "extensionDiscord",
-    config: "test/vitest/vitest.extension-discord.config.ts",
-  },
-  {
-    id: "slack",
-    kind: "extensionSlack",
-    config: "test/vitest/vitest.extension-slack.config.ts",
-  },
-  {
-    id: "signal",
-    kind: "extensionSignal",
-    config: "test/vitest/vitest.extension-signal.config.ts",
-  },
-  {
-    id: "imessage",
-    kind: "extensionImessage",
-    config: "test/vitest/vitest.extension-imessage.config.ts",
-  },
-  {
-    id: "line",
-    kind: "extensionLine",
-    config: "test/vitest/vitest.extension-line.config.ts",
-  },
-];
+const splitChannelExtensionShardSpecs = [];
 
 export const splitChannelExtensionTestRoots = splitChannelExtensionShardSpecs.map((spec) =>
   bundledPluginRoot(spec.id),

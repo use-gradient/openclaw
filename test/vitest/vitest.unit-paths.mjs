@@ -24,7 +24,6 @@ export const boundaryTestFiles = [
   "src/infra/stable-node-path.test.ts",
   "test/control-ui-import-boundary.test.ts",
   "test/extension-test-boundary.test.ts",
-  "test/plugin-extension-import-boundary.test.ts",
 ];
 
 export const bundledPluginDependentUnitTestFiles = [
@@ -74,7 +73,6 @@ export const unitTestAdditionalExcludePatterns = [
   "src/infra/package-json.test.ts",
   "src/infra/path-env.test.ts",
   "src/infra/stable-node-path.test.ts",
-  "src/node-host/node-worker-publication-merge.test.ts",
   ...bundledPluginDependentUnitTestFiles,
   "src/config/doc-baseline.integration.test.ts",
   "src/config/schema.base.generated.test.ts",
