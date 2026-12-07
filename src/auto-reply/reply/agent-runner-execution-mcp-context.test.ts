@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTestOperatorAuthority } from "../../agents/admitted-run-context.test-support.js";
 import type { SessionMcpRuntime } from "../../agents/agent-bundle-mcp-types.js";
-import { buildCurrentInboundPrompt } from "../../agents/embedded-agent-runner/run/runtime-context-prompt.js";
 import {
   getMcpAppModelContext,
   updateMcpAppModelContext,
 } from "../../agents/mcp-app-model-context.js";
 import { fetchMcpAppView, getMcpAppViewLease } from "../../agents/mcp-ui-resource.js";
 import { testing as viewTesting } from "../../agents/mcp-ui-resource.test-support.js";
+import { buildCurrentInboundPrompt } from "../../agents/run-shared/run/runtime-context-prompt.js";
 import {
   createFollowupRun,
   createMinimalRunAgentTurnParams,
@@ -39,14 +39,6 @@ async function pendingView(text: string, requesterId?: string, agentId = "main",
   });
   return { runtime, view };
 }
-function expectContext(input: EmbeddedAgentParams | undefined, text: string) {
-  expect(input?.currentInboundContext).toMatchObject({
-    text: expect.stringContaining(text),
-    fragments: expect.arrayContaining([
-      { kind: "conversation-data", text: expect.stringContaining(text) },
-    ]),
-  });
-}
 async function prepareView(runtime: SessionMcpRuntime, requesterId?: string, agentId = "main") {
   Object.assign(runtime, {
     sessionKey: "main",
@@ -73,25 +65,6 @@ async function prepareView(runtime: SessionMcpRuntime, requesterId?: string, age
 const executeAgentTurn = await getRawExecuteAgentTurnForTest();
 
 describe("executeAgentTurn MCP App context", () => {
-  it.each([
-    { profileId: "alice", senderId: "discord:12345", attached: true },
-    { profileId: "bob", senderId: "alice", attached: false },
-    { profileId: undefined, senderId: "alice", attached: false },
-  ])(
-    "uses the admitted profile $profileId rather than transport sender $senderId",
-    async ({ profileId, senderId, attached }) => {
-      await pendingView("mapped private selection", "alice", "main", true);
-      const params = createMinimalRunAgentTurnParams();
-      params.followupRun.run.senderId = senderId;
-      params.followupRun.operatorAuthority = profileId ? authority(profileId) : undefined;
-      await executeAgentTurn(params);
-      const input = state.runEmbeddedAgentMock.mock.calls[0]?.[0];
-      expect(input?.images ?? []).toEqual(attached ? [image] : []);
-      expect(
-        JSON.stringify(input?.currentInboundContext ?? {}).includes("mapped private selection"),
-      ).toBe(attached);
-    },
-  );
   it("keeps another agent's App context isolated when bare keys and session ids coincide", async () => {
     const { runtime, view } = await pendingView(
       "foreign project selection",
@@ -109,66 +82,6 @@ describe("executeAgentTurn MCP App context", () => {
       "foreign project selection",
     );
     expect(getMcpAppModelContext(runtime, view)).not.toBeNull();
-  });
-
-  it("injects context and native images exactly once at turn_accepted without rewriting transcript text", async () => {
-    const runtime = { sessionId: "session" } as SessionMcpRuntime;
-    const view = await prepareView(runtime);
-    updateMcpAppModelContext(runtime, view, {
-      content: [
-        { type: "text", text: "selected item 42", _meta: { "openai/title": "Selection" } },
-        image,
-      ],
-    });
-    state.runEmbeddedAgentMock.mockImplementation(async (params: EmbeddedAgentParams) => {
-      params.onExecutionPhase?.({ phase: "turn_accepted" });
-      return { payloads: [{ text: "ok" }], meta: {} };
-    });
-
-    await executeAgentTurn({
-      ...createMinimalRunAgentTurnParams(),
-      commandBody: "show details",
-      transcriptCommandBody: "show details",
-    });
-    await executeAgentTurn({
-      ...createMinimalRunAgentTurnParams(),
-      commandBody: "next question",
-      transcriptCommandBody: "next question",
-    });
-
-    const first = state.runEmbeddedAgentMock.mock.calls[0]?.[0];
-    const second = state.runEmbeddedAgentMock.mock.calls[1]?.[0];
-    expect(first?.images).toEqual([image]);
-    expect(first?.imageOrder).toEqual(["inline"]);
-    const context = JSON.stringify(first?.currentInboundContext);
-    expect(context).not.toContain(image.data);
-    expect(context).not.toContain("_meta");
-    expect(state.peekSessionMcpRuntimeMock).not.toHaveBeenCalled();
-    expect(first).toMatchObject({ prompt: "show details", transcriptPrompt: "show details" });
-    expectContext(first, "selected item 42");
-    expect(second).toMatchObject({ prompt: "next question", transcriptPrompt: "next question" });
-    expect(JSON.stringify(second?.currentInboundContext ?? {})).not.toContain("selected item 42");
-  });
-
-  it("does not consume pending MCP App context when pre-start validation fails", async () => {
-    const { runtime, view } = await pendingView("still pending");
-    state.resolveCurrentTurnImagesMock.mockRejectedValueOnce(new Error("invalid image"));
-
-    await expect(executeAgentTurn(createMinimalRunAgentTurnParams())).rejects.toThrow(
-      "invalid image",
-    );
-    expect(getMcpAppModelContext(runtime, view)?.content).toEqual([
-      { type: "text", text: "still pending" },
-    ]);
-    state.resolveCurrentTurnImagesMock.mockResolvedValueOnce({});
-    state.runEmbeddedAgentMock.mockImplementationOnce(async (params: EmbeddedAgentParams) => {
-      params.onExecutionPhase?.({ phase: "model_call_started" });
-      return { payloads: [{ text: "ok" }], meta: {} };
-    });
-    await executeAgentTurn(createMinimalRunAgentTurnParams());
-
-    expectContext(state.runEmbeddedAgentMock.mock.calls[0]?.[0], "still pending");
-    expect(getMcpAppModelContext(runtime, view)).toBeNull();
   });
 
   it("retains pending MCP App context in full and resumable CLI prompts until process start", async () => {

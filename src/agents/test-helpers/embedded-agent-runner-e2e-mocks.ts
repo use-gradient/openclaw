@@ -9,12 +9,12 @@ import { createEmptyPluginMetadataSnapshot } from "../../plugins/plugin-metadata
 import { createEmptyPluginRegistry } from "../../plugins/registry-empty.js";
 import { resolveAuthProfileOrder } from "../auth-profiles/order.js";
 import type { AuthProfileStore } from "../auth-profiles/types.js";
-import type { EmbeddedRunAttemptParams } from "../embedded-agent-runner/run/types.js";
 import { preparedModelRuntimeConfigsMatch } from "../prepared-model-runtime.owner.js";
 import type {
   PreparedModelRuntimeInput,
   PreparedModelRuntimeSnapshot,
 } from "../prepared-model-runtime.types.js";
+import type { EmbeddedRunAttemptParams } from "../run-shared/run/types.js";
 
 type EmbeddedRunnerFastRunMockOptions = {
   runEmbeddedAttempt: (params: EmbeddedRunAttemptParams) => unknown;
@@ -339,7 +339,7 @@ export function installEmbeddedRunnerFastRunE2eMocks(
       async <Model>(params: { model?: Model }): Promise<Model | undefined> => params.model,
     ),
   }));
-  vi.doMock("../embedded-agent-runner/run/attempt.js", () => ({
+  vi.doMock("../run-shared/run/attempt.js", () => ({
     runEmbeddedAttempt: (params: EmbeddedRunAttemptParams) => options.runEmbeddedAttempt(params),
   }));
   // mock-isolation: runner fixtures exercise core preparation without loading installed plugins.

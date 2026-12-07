@@ -11,7 +11,7 @@ import type {
   MessagingToolSend,
   MessagingToolSourceReplyPayload,
 } from "./embedded-agent-messaging.types.js";
-import type { ToolSummaryTrace } from "./embedded-agent-runner/types.js";
+import type { ToolSummaryTrace } from "./run-shared/types.js";
 
 export type CliUsage = CliBackendJsonlUsage;
 

@@ -7,11 +7,11 @@ import {
 import { parseCompactionDetails } from "../../../packages/agent-core/src/harness/compaction/compaction-details.js";
 import { resolveAgentDir, resolveSessionAgentId } from "../../agents/agent-scope.js";
 import { resolveContextTokensForModel } from "../../agents/context.js";
+import { resolveOwnerPromptNumbers } from "../../agents/owner-display.js";
 import {
   classifyCompactionReason,
   isBenignCompactionSkipResult,
-} from "../../agents/embedded-agent-runner/compact-reasons.js";
-import { resolveOwnerPromptNumbers } from "../../agents/owner-display.js";
+} from "../../agents/run-shared/compact-reasons.js";
 import { resolveManualCompactionCliTarget } from "../../agents/session-runtime-compat.js";
 import { normalizeChatType } from "../../channels/chat-type.js";
 import { resolveCollapsedSessionAuthPinSource } from "../../config/sessions/auth-profile-override-provenance.js";

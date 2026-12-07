@@ -8,10 +8,10 @@ import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transc
 import type { SkillSnapshot } from "../../skills/types.js";
 import type { resolveMessageChannel } from "../../utils/message-channel.js";
 import type { PreparedAgentRunAdmission } from "../admitted-run-context.js";
-import type { RunEntryCandidateOptions } from "../embedded-agent-runner/run-entry.js";
-import type { DeferredEmbeddedRunLifecycleManager } from "../embedded-agent-runner/run/deferred-lifecycle-owner.js";
-import type { RunEmbeddedAgentInternalParams } from "../embedded-agent-runner/run/internal-params.js";
 import type { PreparedModelRuntimePluginGeneration } from "../prepared-model-runtime.types.js";
+import type { RunEntryCandidateOptions } from "../run-shared/run-entry.js";
+import type { DeferredEmbeddedRunLifecycleManager } from "../run-shared/run/deferred-lifecycle-owner.js";
+import type { RunEmbeddedAgentInternalParams } from "../run-shared/run/internal-params.js";
 import type { AgentCommandOpts, AgentRunContext } from "./types.js";
 
 export type AgentAttemptParams = Pick<

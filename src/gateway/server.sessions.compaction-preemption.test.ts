@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, expect, test, vi } from "vitest";
 import { awaitGateBeforeSettlement, createDeferred } from "../../test/helpers/promise.js";
-import { runForegroundCompactionWork } from "../agents/embedded-agent-runner/compact.foreground-work.js";
+import { runForegroundCompactionWork } from "../agents/run-shared/compact.foreground-work.js";
 import { withSessionTurn } from "../sessions/session-controller.admission.js";
 import {
   beginSessionEffect,
@@ -26,10 +26,8 @@ import {
 } from "./test/server-sessions.test-helpers.js";
 
 // Only the backend compaction is replaced; controller turn admission stays real.
-vi.mock("../agents/embedded-agent-runner/compact.foreground-work.js", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("../agents/embedded-agent-runner/compact.foreground-work.js")
-  >()),
+vi.mock("../agents/run-shared/compact.foreground-work.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../agents/run-shared/compact.foreground-work.js")>()),
   runForegroundCompactionWork: vi.fn(),
 }));
 
@@ -166,7 +164,7 @@ test("sessions.compact responds after an idle session compacts under its own con
   });
   // Loaded after the harness installs its runtime mocks, which a static import would precede.
   const { compactQueuedEmbeddedAgentSession: compactEmbeddedAgentSession } =
-    await import("../agents/embedded-agent-runner/compact.queued.js");
+    await import("../agents/run-shared/compact.queued.js");
   embeddedRunMock.compactEmbeddedAgentSession.mockImplementationOnce((...args) =>
     compactEmbeddedAgentSession(...(args as Parameters<typeof compactEmbeddedAgentSession>)),
   );

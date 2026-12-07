@@ -19,13 +19,13 @@ import {
 } from "../../sessions/user-turn-transcript.message.js";
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.types.js";
 import { notifyListeners } from "../../shared/listeners.js";
-import { attachSteeringRuntimeContext } from "../embedded-agent-runner/run/runtime-context-prompt.js";
 import {
   isOpenClawSystemUpdateMessage,
   orderSystemUpdateMessages,
   resolvePendingRuntimeContextReplay,
   type CurrentInboundPromptContext,
 } from "../internal-runtime-context.js";
+import { attachSteeringRuntimeContext } from "../run-shared/run/runtime-context-prompt.js";
 import type { AgentMessage } from "../runtime/index.js";
 import { stripFrontmatter } from "../utils/frontmatter.js";
 import { AgentSessionBase } from "./agent-session-base.js";

@@ -6,7 +6,7 @@ import {
   type DiagnosticEventPrivateData as PrivateData,
 } from "../../infra/diagnostic-events.js";
 import type { DiagnosticTraceContext } from "../../infra/diagnostic-trace-context.js";
-import type { EmbeddedRunAttemptResult } from "../embedded-agent-runner/run/types.js";
+import type { EmbeddedRunAttemptResult } from "../run-shared/run/types.js";
 import { makeAgentAssistantMessage } from "../test-helpers/agent-message-fixtures.js";
 import type {
   AgentHarness,

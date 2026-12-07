@@ -7,7 +7,7 @@ import { createDeferred } from "../../../test/helpers/promise.js";
 import {
   detectAndLoadPromptImages,
   materializeProviderContext,
-} from "../../agents/embedded-agent-runner/run/images.js";
+} from "../../agents/run-shared/run/images.js";
 import { createHostSandboxFsBridge } from "../../agents/test-helpers/host-sandbox-fs-bridge.js";
 import { registerAgentWorkspaceAccess } from "../../agents/workspace-access.js";
 import type { OpenClawConfig } from "../../config/types.js";

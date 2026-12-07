@@ -1,5 +1,5 @@
 import { CliExecutionAuthProfileError } from "../agents/cli-execution-auth.js";
-import type { RunEmbeddedAgentInternalParams } from "../agents/embedded-agent-runner/run/internal-params.js";
+import type { RunEmbeddedAgentInternalParams } from "../agents/run-shared/run/internal-params.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
   type CronInferenceBinding,

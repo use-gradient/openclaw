@@ -1,10 +1,7 @@
 import { expectDefined } from "@openclaw/normalization-core";
 import { expect, it, vi } from "vitest";
-import type { EmbeddedAgentQueueHandle } from "../../agents/embedded-agent-runner/run-state.js";
-import {
-  detachActiveEmbeddedRun,
-  attachActiveEmbeddedRun,
-} from "../../agents/embedded-agent-runner/runs.js";
+import type { EmbeddedAgentQueueHandle } from "../../agents/run-shared/run-state.js";
+import { detachActiveEmbeddedRun, attachActiveEmbeddedRun } from "../../agents/run-shared/runs.js";
 import { withPluginRuntimeGatewayContextResolver } from "../../plugins/runtime/gateway-request-scope.js";
 import { resolveInFlightRunSnapshot } from "../chat-inflight-snapshot.runtime.js";
 import { createChatRunState } from "../server-chat-state.js";

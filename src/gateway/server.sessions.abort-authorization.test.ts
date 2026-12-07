@@ -6,12 +6,12 @@ import type { HelloOk } from "../../packages/gateway-protocol/src/index.js";
 import { createDeferred } from "../../test/helpers/promise.js";
 import { runQaGatewayFixture } from "../../test/helpers/qa-gateway-cleanup.js";
 import type { AgentCommandOpts } from "../agents/command/types.js";
-import { resolveActiveEmbeddedRunOwnerByRunId } from "../agents/embedded-agent-runner/runs.js";
+import { resolveActiveEmbeddedRunOwnerByRunId } from "../agents/run-shared/runs.js";
 import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   createEmbeddedRunHandle,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.test-support.js";
+} from "../agents/run-shared/runs.test-support.js";
 import * as subagentControl from "../agents/subagents/registry/subagent-control.js";
 import { createQueueTestRun } from "../auto-reply/reply/queue.test-helpers.js";
 import * as queueCleanup from "../auto-reply/reply/queue/cleanup.js";

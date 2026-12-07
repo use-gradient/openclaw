@@ -186,7 +186,7 @@ export async function resolveLiveDirectModelPool(params: {
   envVar: string;
   preferredModelIds: readonly string[];
 }): Promise<LiveResolvedModelPool> {
-  const { resolveModelAsync } = await import("./embedded-agent-runner/model.js");
+  const { resolveModelAsync } = await import("./run-shared/model.js");
   const cfg = await captureRuntimeConfigAsyncReader()();
   const agentDir = resolveDefaultAgentDir(cfg);
   const { authStorage } = await discoverAuthStorageFacts(agentDir);

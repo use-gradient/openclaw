@@ -1,5 +1,5 @@
 import { expect, it, vi, type Mock } from "vitest";
-import type { RunEmbeddedAgentInternalParams as AgentRunParams } from "../../agents/embedded-agent-runner/run/internal-params.js";
+import type { RunEmbeddedAgentInternalParams as AgentRunParams } from "../../agents/run-shared/run/internal-params.js";
 import { findSessionControllerOperationByRunId } from "../../sessions/session-controller.queries.js";
 import { getReplyPayloadMetadata } from "../reply-payload.js";
 import type { ReplyPayload } from "../types.js";

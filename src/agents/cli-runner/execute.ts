@@ -21,13 +21,10 @@ import {
 import { resolveCliExecutableIdentity } from "../cli-executable-identity.js";
 import { hashCliImageTurnEntryId } from "../cli-image-turn-correlation.js";
 import type { CliNativeReplyCallbacks, CliOutput } from "../cli-output-contracts.js";
-import {
-  detectImageReferences,
-  hasHydratableMediaImages,
-} from "../embedded-agent-runner/run/images.js";
 import { prepareAgentExecScratch } from "../exec-scratch.js";
 import { resolveFastModeForElapsed } from "../fast-mode.js";
 import { applyPluginTextReplacements } from "../plugin-text-transforms.js";
+import { detectImageReferences, hasHydratableMediaImages } from "../run-shared/run/images.js";
 import { prepareCliBundleMcpCaptureAttempt } from "./bundle-mcp.js";
 import { runCliCleanup } from "./cleanup.js";
 import {
@@ -202,23 +199,24 @@ export async function executePreparedCliRun(
   const imageTurnEntryId = isClaudeCliBackendId(context.backendResolved.id)
     ? params.userTurnTranscriptRecorder?.getAdmissionReceipt()?.entryId
     : undefined;
-  const imagePayload = nodePlacement && !nodeSharesWorkspace
-    ? { prompt, imagePaths: [] as string[] }
-    : await prepareCliPromptImagePayload({
-        // A node reads image files only through the shared workspace, never the Gateway's temp dir.
-        backend: nodePlacement ? { ...backend, imagePathScope: "workspace" } : backend,
-        prompt,
-        imagePrompt: params.imagePrompt,
-        workspaceDir: context.workspaceDir,
-        localRoots: getAgentScopedMediaLocalRoots(params.config ?? {}, params.agentId),
-        config: params.config,
-        images: params.images,
-        imageOrder: params.imageOrder,
-        mediaImageLayout: params.mediaImageLayout,
-        media: params.media,
-        preparedImages: options?.promptImages,
-        ...(imageTurnEntryId ? { imageTurnKey: hashCliImageTurnEntryId(imageTurnEntryId) } : {}),
-      });
+  const imagePayload =
+    nodePlacement && !nodeSharesWorkspace
+      ? { prompt, imagePaths: [] as string[] }
+      : await prepareCliPromptImagePayload({
+          // A node reads image files only through the shared workspace, never the Gateway's temp dir.
+          backend: nodePlacement ? { ...backend, imagePathScope: "workspace" } : backend,
+          prompt,
+          imagePrompt: params.imagePrompt,
+          workspaceDir: context.workspaceDir,
+          localRoots: getAgentScopedMediaLocalRoots(params.config ?? {}, params.agentId),
+          config: params.config,
+          images: params.images,
+          imageOrder: params.imageOrder,
+          mediaImageLayout: params.mediaImageLayout,
+          media: params.media,
+          preparedImages: options?.promptImages,
+          ...(imageTurnEntryId ? { imageTurnKey: hashCliImageTurnEntryId(imageTurnEntryId) } : {}),
+        });
   prompt = imagePayload.prompt;
   const manualCompaction =
     params.controlOperation === "compact" ? context.backendResolved.manualCompaction : undefined;

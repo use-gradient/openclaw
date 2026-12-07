@@ -1,5 +1,5 @@
 import { isFutureDateTimestampMs } from "@openclaw/normalization-core/number-coercion";
-import { isActiveEmbeddedRunId } from "../agents/embedded-agent-runner/runs.js";
+import { isActiveEmbeddedRunId } from "../agents/run-shared/runs.js";
 import { formatWorktreeGcResult } from "../agents/worktrees/gc-result.js";
 import { resolveSessionStorePathCore } from "../config/sessions/paths.js";
 import { pruneRegisteredAgentToolUsage } from "../config/sessions/tool-usage.js";

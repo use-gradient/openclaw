@@ -3,7 +3,6 @@ import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { Model } from "../llm/types.js";
 import { createEmptyPluginRegistry } from "../plugins/registry-empty.js";
 import type { AuthProfileStore } from "./auth-profiles/types.js";
-import * as modelResolution from "./embedded-agent-runner/model.js";
 import * as runtimePlugin from "./harness/runtime-plugin.js";
 import * as selection from "./harness/selection-decision.js";
 import type { AgentHarness } from "./harness/types.js";
@@ -12,6 +11,7 @@ import * as modelAuth from "./model-auth.js";
 import type { ModelCatalogSnapshot } from "./model-catalog.types.js";
 import { createModelRuntimeChoiceOwnerFixture } from "./model-runtime-choice.test-support.js";
 import * as preparedRuntime from "./prepared-model-runtime.js";
+import * as modelResolution from "./run-shared/model.js";
 
 export type IsolatedCompletionBoundaryFixtureParams = {
   config: OpenClawConfig;

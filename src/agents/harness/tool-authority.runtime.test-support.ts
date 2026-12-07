@@ -12,7 +12,7 @@ import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
   createEmbeddedRunHandle,
-} from "../embedded-agent-runner/runs.test-support.js";
+} from "../run-shared/runs.test-support.js";
 import { withPreparedEmbeddedRunToolAuthority } from "./tool-authority.runtime.js";
 
 export const sessionId = "authority-session";

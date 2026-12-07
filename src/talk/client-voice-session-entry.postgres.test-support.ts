@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { threadId } from "node:worker_threads";
 import pg from "pg";
-import {
-  attachActiveEmbeddedRun,
-  detachActiveEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.js";
-import { createEmbeddedRunHandle } from "../agents/embedded-agent-runner/runs.test-support.js";
+import { attachActiveEmbeddedRun, detachActiveEmbeddedRun } from "../agents/run-shared/runs.js";
+import { createEmbeddedRunHandle } from "../agents/run-shared/runs.test-support.js";
 import { setRuntimeConfigSnapshot } from "../config/runtime-snapshot.js";
 import { readSessionEntryReadOnlyInWorker } from "../config/sessions/session-entry-read-runtime.js";
 import type { CapturedSessionEntryReadSource } from "../config/sessions/session-entry-read-source.types.js";

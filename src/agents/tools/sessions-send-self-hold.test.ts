@@ -35,13 +35,13 @@ import { resolveIncognitoOpenClawAgentSqlitePath } from "../../state/openclaw-ag
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { createSessionConversationTestRegistry } from "../../test-utils/session-conversation-registry.js";
 import { createOperationalRunInstanceRef } from "../admitted-run-context.js";
+import { assertPreparedModelRuntimeAdmissionCanWait } from "../prepared-model-runtime-admission.js";
+import { captureRequesterOrigin } from "../requester-origin.js";
 import {
   clearTestEmbeddedRun,
   createEmbeddedRunHandle,
   registerTestEmbeddedRun,
-} from "../embedded-agent-runner/runs.test-support.js";
-import { assertPreparedModelRuntimeAdmissionCanWait } from "../prepared-model-runtime-admission.js";
-import { captureRequesterOrigin } from "../requester-origin.js";
+} from "../run-shared/runs.test-support.js";
 import * as sandboxRuntime from "../sandbox/runtime-status.js";
 import { createSubagentRunRecord } from "../subagent-test-fixtures.test-helpers.js";
 import { subagentRuns } from "../subagents/registry/subagent-registry-memory.js";

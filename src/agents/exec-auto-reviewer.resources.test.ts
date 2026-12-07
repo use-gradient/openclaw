@@ -14,10 +14,10 @@ import { createSyncSuiteTempRootTracker } from "../plugins/test-helpers/fs-fixtu
 import { AsyncWorkScope } from "../shared/async-work-scope.js";
 import { withEnvAsync } from "../test-utils/env.js";
 import { clearRuntimeAuthProfileStoreSnapshots } from "./auth-profiles/runtime-snapshots.js";
-import * as modelResolution from "./embedded-agent-runner/model.js";
 import { input } from "./exec-auto-review.test-support.js";
 import { createModelExecAutoReviewer } from "./exec-auto-reviewer.js";
 import { resetPreparedModelRuntimeSnapshotsForTest } from "./prepared-model-runtime.test-support.js";
+import * as modelResolution from "./run-shared/model.js";
 import { ModelRegistry } from "./sessions/model-registry.js";
 import { acquireSimpleCompletionModelForAgent } from "./simple-completion-runtime.js";
 import {

@@ -342,7 +342,7 @@ async function createRuntimeModelRefResolver(): Promise<ConfigModelRefResolver> 
   const modelSelection = await import("../agents/model-selection.js");
   const loadModelModules = () =>
     Promise.all([
-      import("../agents/embedded-agent-runner/model.js"),
+      import("../agents/run-shared/model.js"),
       import("../agents/prepared-model-runtime.js"),
     ]);
   let modelModules: ReturnType<typeof loadModelModules> | undefined;

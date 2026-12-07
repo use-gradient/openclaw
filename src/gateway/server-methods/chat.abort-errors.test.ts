@@ -13,7 +13,7 @@ import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
   createEmbeddedRunHandle,
-} from "../../agents/embedded-agent-runner/runs.test-support.js";
+} from "../../agents/run-shared/runs.test-support.js";
 import * as subagentControlSession from "../../agents/subagents/registry/subagent-control-session.js";
 import { createControlRunFixture } from "../../agents/subagents/registry/subagent-control.fixtures.test-support.js";
 import { subagentRuns } from "../../agents/subagents/registry/subagent-registry-memory.js";

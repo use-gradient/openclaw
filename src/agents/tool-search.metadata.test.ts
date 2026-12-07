@@ -2,7 +2,7 @@ import * as normalization from "@openclaw/normalization-core";
 import { expectDefined } from "@openclaw/normalization-core";
 import { expect, it, vi } from "vitest";
 import { mcpTool, pluginTool, resultText as modelText } from "./code-mode.test-support.js";
-import { boundToolResult } from "./embedded-agent-runner/tool-result-bound.js";
+import { boundToolResult } from "./run-shared/tool-result-bound.js";
 import {
   INCOMPLETE_INSTRUCTIONS_HINT,
   addClientToolsToToolCatalog,

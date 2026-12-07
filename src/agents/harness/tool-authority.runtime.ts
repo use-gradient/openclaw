@@ -26,9 +26,9 @@ import {
   readAdmittedRunOperatorAuthority,
   resolveAdmittedRunActiveAssertion,
 } from "../admitted-run-context.js";
-import { getControllerEmbeddedAttachment } from "../embedded-agent-runner/run-state.js";
-import type { EmbeddedRunAttemptInternalParams } from "../embedded-agent-runner/run/internal-params.js";
 import { captureRequesterOrigin, hasSameRequesterOrigin } from "../requester-origin.js";
+import { getControllerEmbeddedAttachment } from "../run-shared/run-state.js";
+import type { EmbeddedRunAttemptInternalParams } from "../run-shared/run/internal-params.js";
 import {
   getGatewayToolCallerIdentity,
   withGatewayToolCallerIdentity,

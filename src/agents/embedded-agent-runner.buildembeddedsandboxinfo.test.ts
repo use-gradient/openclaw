@@ -3,7 +3,7 @@ import * as execApprovals from "../infra/exec-approvals-store.js";
 import {
   buildEmbeddedSandboxInfo,
   resolveEmbeddedSandboxInfoExecPolicy,
-} from "./embedded-agent-runner/sandbox-info.js";
+} from "./run-shared/sandbox-info.js";
 import { createSandboxTestContext } from "./sandbox/test-fixtures.js";
 import type { SandboxContext } from "./sandbox/types.js";
 

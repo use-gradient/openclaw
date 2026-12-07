@@ -37,13 +37,10 @@ import type { BootstrapMode } from "./bootstrap-mode.js";
 import { buildBootstrapSystemPromptSection } from "./bootstrap-prompt.js";
 import { buildSubagentPromptGuidance } from "./delegation-guidance.js";
 import type { EmbeddedContextFile } from "./embedded-agent-helpers/context-file.js";
-import type {
-  EmbeddedFullAccessBlockedReason,
-  EmbeddedSandboxInfo,
-} from "./embedded-agent-runner/types.js";
 import { MAX_OWNER_PROMPT_CONTENT_BYTES, resolveOwnerPromptNumbers } from "./owner-display.js";
 import { filterProjectScopedCuratedContextFiles } from "./project-memory-bootstrap.js";
 import { buildPromisedWorkPromptSection } from "./promised-work-prompt.js";
+import type { EmbeddedFullAccessBlockedReason, EmbeddedSandboxInfo } from "./run-shared/types.js";
 import { sanitizeForPromptLiteral } from "./sanitize-for-prompt.js";
 import {
   buildProjectContextSection,

@@ -213,7 +213,7 @@ export function describeGithubCopilotProviderRuntimeContract(
 
       async function resolveStaticModel(modelId: string) {
         const { createBundledStaticCatalogModelResolver } =
-          await import("../../agents/embedded-agent-runner/model.static-catalog.js");
+          await import("../../agents/run-shared/model.static-catalog.js");
         const config = {
           models: { catalogRefresh: { enabled: false } },
         };

@@ -5,7 +5,6 @@ import path from "node:path";
 import { prepareSystemAgentRunAdmission } from "../agents/admitted-run-context.js";
 import { extractAgentRunTerminalError, extractAgentRunText } from "../agents/agent-run-result.js";
 import { SessionManager } from "../agents/sessions/session-manager.js";
-import { CommandLane } from "../process/lanes.js";
 import {
   SYSTEM_AGENT_ASSISTANT_SYSTEM_PROMPT,
   SYSTEM_AGENT_ASSISTANT_LOCAL_TIMEOUT_MS,
@@ -36,6 +35,7 @@ export {
   type SystemAgentAssistantPlan,
   type SystemAgentAssistantTurn,
 } from "./assistant-prompts.js";
+import { createCliOnlyRuntimeError } from "../agents/cli-only-runtime.js";
 
 const SYSTEM_AGENT_PLANNER_RESPONSE_SCHEMA = {
   type: "object",
@@ -153,28 +153,17 @@ async function runConfiguredSystemAgentText(params: {
       ...(responseFormat ? { streamParams: { responseFormat } } : {}),
       ...(route.authProfileId ? { authProfileId: route.authProfileId } : {}),
     };
-    const result =
-      route.runner === "cli"
-        ? await (
-            await import("../agents/cli-runner.js")
-          ).runCliAgent({
-            ...shared,
-            preparedRunAdmission,
-            executionMode: "side-question",
-            cleanupCliLiveSessionOnRunEnd: true,
-          })
-        : await (
-            await import("../agents/embedded-agent.js")
-          ).runEmbeddedAgent({
-            ...shared,
-            lane: CommandLane.SystemAgentInference,
-            preparedRunAdmission,
-            toolsAllow: [],
-            agentHarnessRuntimeOverride: route.agentHarnessRuntimeOverride,
-            ...(expectedAgentHarnessRuntimeArtifact ? { expectedAgentHarnessRuntimeArtifact } : {}),
-            cleanupBundleMcpOnRunEnd: true,
-            ...(route.authProfileId ? { authProfileIdSource: "user" as const } : {}),
-          });
+    if (route.runner !== "cli") {
+      throw createCliOnlyRuntimeError();
+    }
+    const result = await (
+      await import("../agents/cli-runner.js")
+    ).runCliAgent({
+      ...shared,
+      preparedRunAdmission,
+      executionMode: "side-question",
+      cleanupCliLiveSessionOnRunEnd: true,
+    });
     const terminalError = extractAgentRunTerminalError(result);
     if (terminalError) {
       throw new SystemAgentInferenceUnavailableError(

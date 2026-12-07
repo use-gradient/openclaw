@@ -11,15 +11,15 @@ import {
   buildTextObservationFields,
 } from "../agents/embedded-agent-error-observation.js";
 import { renderUserFacingText } from "../agents/embedded-agent-helpers/user-facing-text.js";
-import { log as embeddedAgentLog } from "../agents/embedded-agent-runner/logger.js";
-import { resolveEmbeddedSessionContextLimits } from "../agents/embedded-agent-runner/run/session-context-limits.js";
-import type { EmbeddedRunAttemptParams } from "../agents/embedded-agent-runner/run/types.js";
 import { classifyFailoverReason } from "../agents/failover/classify.js";
 import {
   AgentHarnessModelRequestPolicyError,
   AgentHarnessRuntimeUpdateRequiredError,
 } from "../agents/harness/errors.js";
 import type { AgentHarnessAttemptParamsV2 } from "../agents/harness/types.js";
+import { log as embeddedAgentLog } from "../agents/run-shared/logger.js";
+import { resolveEmbeddedSessionContextLimits } from "../agents/run-shared/run/session-context-limits.js";
+import type { EmbeddedRunAttemptParams } from "../agents/run-shared/run/types.js";
 import { makeZeroUsageSnapshot } from "../agents/usage.js";
 import type { NormalizedUsage } from "../agents/usage.js";
 import type { SessionModelContextLimits } from "../config/sessions/session-accessor.sqlite-model-context.js";
@@ -554,7 +554,7 @@ export class AgentHarnessProjectionSettlement<
 }
 
 /** Production-private attempt lifecycle mechanics for official harness plugins. */
-export { buildCurrentInboundPrompt } from "../agents/embedded-agent-runner/run/runtime-context-prompt.js";
+export { buildCurrentInboundPrompt } from "../agents/run-shared/run/runtime-context-prompt.js";
 
 export {
   NativeToolOutputAccumulator,

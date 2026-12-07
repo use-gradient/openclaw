@@ -58,7 +58,7 @@ vi.mock("../state/user-profile-list.js", async (importOriginal) => ({
 const { fakeSessionOwner } = await import("../plugins/memory-audience.test-support.js");
 const { bindMemoryProvider } = await import("../plugins/memory-provider-adapter.js");
 const { resolveEmbeddedAttemptMemoryAudience } =
-  await import("../agents/embedded-agent-runner/run/attempt-memory-audience.js");
+  await import("../agents/run-shared/run/attempt-memory-audience.js");
 const { resolveCliMcpMemoryAudience } = await import("../agents/cli-runner/mcp-memory-audience.js");
 const { admitScheduledOccurrence } = await import("./execution-context-admission.js");
 const { prepareCronRunAdmission } = await import("./run-admission.js");

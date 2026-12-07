@@ -1,7 +1,7 @@
 import {
   getActiveNativeAttempt,
   getEmbeddedRunAttachment,
-} from "../agents/embedded-agent-runner/run-state.js";
+} from "../agents/run-shared/run-state.js";
 import type { ReplyToolAuthorityOverlay } from "../sessions/session-controller.contracts.js";
 import {
   getAttachedBackend,

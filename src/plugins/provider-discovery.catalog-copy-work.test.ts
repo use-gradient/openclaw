@@ -1,7 +1,6 @@
 import { parseModelCatalogRef } from "@openclaw/model-catalog-core/model-catalog-refs";
 import { expectDefined } from "@openclaw/normalization-core";
 import { expect, it, vi } from "vitest";
-import { createStaticModelIdMatcher } from "../agents/embedded-agent-runner/model.static-id.js";
 import {
   prepareImplicitProviderStaticCatalog,
   resolveImplicitProviders,
@@ -10,6 +9,7 @@ import {
   collectPreparedModelRuntimeConfiguredRefs,
   prepareConfiguredRuntimeModels,
 } from "../agents/prepared-model-runtime.configured.js";
+import { createStaticModelIdMatcher } from "../agents/run-shared/model.static-id.js";
 import type { ModelDefinitionConfig, ModelProviderConfig } from "../config/types.models.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { buildCatalogModel } from "../plugin-sdk/provider-catalog.test-support.js";

@@ -51,12 +51,10 @@ import {
   setupGatewaySessionsHandlerTestHarness,
 } from "./test/server-sessions.test-helpers.js";
 const runLoop = vi.hoisted(() =>
-  vi.fn<
-    (typeof import("../agents/embedded-agent-runner/run-loop.js"))["runPreparedEmbeddedLoop"]
-  >(),
+  vi.fn<(typeof import("../agents/run-shared/run-loop.js"))["runPreparedEmbeddedLoop"]>(),
 );
 // mock-isolation: Retain native companion/session preparation; stop before provider I/O.
-vi.mock("../agents/embedded-agent-runner/run-loop.js", () => ({
+vi.mock("../agents/run-shared/run-loop.js", () => ({
   runPreparedEmbeddedLoop: runLoop,
 }));
 

@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SessionControllerAdmissionRequiredError } from "../agents/harness/errors.js";
 import {
   ACTIVE_EMBEDDED_RUNS_BY_RUN_ID,
   getActiveNativeAttempt,
   type EmbeddedAgentQueueHandle,
-} from "../agents/embedded-agent-runner/run-state.js";
+} from "../agents/run-shared/run-state.js";
 import {
   attachActiveEmbeddedRun,
   detachActiveEmbeddedRun,
   abortEmbeddedAgentRun,
   resolveActiveEmbeddedRunOwnerByRunId,
-} from "../agents/embedded-agent-runner/runs.js";
-import { testing as nativeTesting } from "../agents/embedded-agent-runner/runs.test-support.js";
-import { SessionControllerAdmissionRequiredError } from "../agents/harness/errors.js";
+} from "../agents/run-shared/runs.js";
+import { testing as nativeTesting } from "../agents/run-shared/runs.test-support.js";
 import type { AgentHarnessAttemptParams } from "../plugin-sdk/agent-harness-runtime.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import { withSessionTurn } from "./session-controller.admission.js";

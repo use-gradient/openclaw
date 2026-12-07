@@ -8,8 +8,8 @@ import {
   getCodeModeExecBeforeHookMetadataForToolKind,
   isCodeModeControlTool,
 } from "../code-mode-control-tools.js";
-import type { EmbeddedRunAttemptParams } from "../embedded-agent-runner/run/types.js";
 import { getPreparedModelRuntimePolicyConfigReader } from "../prepared-model-runtime-auth.js";
+import type { EmbeddedRunAttemptParams } from "../run-shared/run/types.js";
 import { normalizeToolPolicyName } from "../tool-policy-shared.js";
 import type { AnyAgentTool } from "../tools/common.js";
 import { captureAgentWorkspaceReadiness } from "../workspace-readiness.js";

@@ -34,7 +34,7 @@ import type {
   HookContext,
   HookOutcome,
 } from "./agent-tools.before-tool-call.types.js";
-import { registerActiveEmbeddedRunHumanInputWaitForRun } from "./embedded-agent-runner/run-state.js";
+import { registerActiveEmbeddedRunHumanInputWaitForRun } from "./run-shared/run-state.js";
 import { hasInProcessGatewayToolCaller } from "./tools/gateway-caller-availability.js";
 import {
   getGatewayToolCallerIdentity,

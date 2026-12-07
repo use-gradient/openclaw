@@ -2,9 +2,7 @@ import { expect, it, vi, type Mock } from "vitest";
 import type { SessionEntry } from "../../config/sessions.js";
 import { buildPreparedCliRunContext } from "../cli-runner.test-helpers.js";
 import type { RunCliAgentParams } from "../cli-runner/types.js";
-import { classifyEmbeddedAgentRunResultForModelFallback as classifyFallback } from "../embedded-agent-runner/result-fallback-classifier.js";
 import { FailoverError } from "../failover-error.js";
-import { INTER_SESSION_REPLY_POLICY_CASES } from "./attempt-execution.announce.test-support.js";
 import {
   makeSessionEntry,
   type RunAgentAttemptOverrides,
@@ -30,7 +28,6 @@ async function runPreparedAttempt(params: RunCliAgentParams) {
 export function registerCommandReplyPolicyTests({
   runStoredAttempt,
   seedSessionStore,
-  runEmbeddedAgentMock: embeddedRunner,
   runCliAgentMock: cliRunner,
   executePreparedCliRunMock: execute,
 }: {
@@ -41,68 +38,9 @@ export function registerCommandReplyPolicyTests({
     sessionKey: string,
     entry: SessionEntry,
   ) => Promise<Record<string, SessionEntry>>;
-  runEmbeddedAgentMock: ReturnType<typeof vi.fn>;
   runCliAgentMock: Mock<typeof runPreparedAttempt>;
   executePreparedCliRunMock: ReturnType<typeof vi.fn>;
 }) {
-  it.each(["openai", "claude-cli"])(
-    "applies %s inter-session reply policy to internal, direct, and group sessions",
-    async (provider) => {
-      const cli = provider === "claude-cli";
-      const runner = cli ? cliRunner : embeddedRunner;
-      for (const [
-        expectation,
-        sessionKey,
-        messageChannel,
-        privateCompletion,
-        sourceTool = "subagent_settle",
-        replyExpectation,
-        entry,
-      ] of INTER_SESSION_REPLY_POLICY_CASES) {
-        const sessionEntry = makeSessionEntry(`session-${messageChannel}`, entry);
-        const sessionStore = await seedSessionStore(sessionKey, sessionEntry);
-        const resultRequired = expectation === "result-required";
-        if (cli) {
-          cliRunner.mockImplementationOnce(runPreparedAttempt);
-          execute.mockResolvedValueOnce({ text: "NO_REPLY", rawText: "NO_REPLY" });
-        } else {
-          runner.mockResolvedValueOnce({ meta: { durationMs: 1 } });
-        }
-
-        const attempt = runStoredAttempt({
-          providerOverride: provider,
-          modelOverride: provider === "openai" ? "gpt-5.4" : "opus",
-          sessionEntry,
-          sessionKey,
-          sessionStore,
-          messageChannel,
-          cfg: { agents: { defaults: { silentReply: { group: "allow" } } } },
-          opts: {
-            privateCompletion: privateCompletion || undefined,
-            replyExpectation,
-            inputProvenance: { kind: "inter_session", sourceTool },
-          },
-        });
-        if (cli && resultRequired) {
-          await expect(attempt).rejects.toThrow("CLI backend returned an empty response.");
-        } else {
-          const result = await attempt;
-          if (cli) {
-            expect([result.payloads, result.meta.error]).toEqual([undefined, undefined]);
-            expect(result.meta.terminalReply).toEqual({ disposition: "silent" });
-            expect(result.meta.finalAssistantRawText).toBe("NO_REPLY");
-            expect(classifyFallback({ result, provider, model: "opus" })).toBeNull();
-          }
-        }
-
-        expect(runner.mock.calls.at(-1)?.[0]).toMatchObject({
-          terminalReplyExpectation: expectation,
-          silentReplyPromptMode: resultRequired ? "none" : undefined,
-        });
-      }
-    },
-  );
-
   it("preserves a genuine CLI failure while consuming a private completion", async () => {
     const sessionKey = "agent:main:direct:failed-private-completion";
     const sessionEntry = makeSessionEntry("failed-private-completion");

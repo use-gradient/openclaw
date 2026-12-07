@@ -10,7 +10,7 @@ import {
 import { createUserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.js";
 import { createTestUserTurnTranscriptTarget } from "../../sessions/user-turn-transcript.test-support.js";
 import { closeOpenClawAgentDatabasesAsync } from "../../state/openclaw-agent-db.js";
-import { log as embeddedAgentLog } from "../embedded-agent-runner/logger.js";
+import { log as embeddedAgentLog } from "../run-shared/logger.js";
 import {
   PreparedQuestionAnswerRefusedError,
   QuestionDispatchRefusedError,

@@ -6,12 +6,12 @@ import {
   getAdmittedRunDelegatedAuthority,
   type AdmittedRunContext,
 } from "../admitted-run-context.js";
-import { createModelGenerationFixture } from "../embedded-agent-runner/model.generation-scope.test-support.js";
+import { retainPreparedPluginRegistry } from "../prepared-model-runtime.plugin-lifetime.js";
+import { createModelGenerationFixture } from "../run-shared/model.generation-scope.test-support.js";
 import type {
   EmbeddedRunAttemptParams,
   EmbeddedRunAttemptResult,
-} from "../embedded-agent-runner/run/types.js";
-import { retainPreparedPluginRegistry } from "../prepared-model-runtime.plugin-lifetime.js";
+} from "../run-shared/run/types.js";
 import { maybeCompactAgentHarnessSession as compactSession } from "./compaction.js";
 import * as lifecycle from "./lifecycle.test-support.js";
 

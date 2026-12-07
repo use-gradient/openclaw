@@ -9,7 +9,6 @@ import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.
 import * as providerPolicy from "../plugins/provider-policy-surface.js";
 import { prepareModelCatalogThinkingPolicies } from "../plugins/provider-thinking.js";
 import { createEmptyPluginRegistry } from "../plugins/registry-empty.js";
-import { makeModel } from "./embedded-agent-runner/model.test-harness.js";
 import { overlayCatalogMetadata } from "./model-catalog-metadata.js";
 import {
   projectModelCatalogEntryForRoute,
@@ -23,6 +22,7 @@ import {
   createModelVisibilityPolicyWithFallbacks,
 } from "./model-selection-shared.js";
 import { openAIModelCatalogRoutePolicy } from "./openai-model-routes.js";
+import { makeModel } from "./run-shared/model.test-harness.js";
 
 afterEach(() => vi.restoreAllMocks());
 

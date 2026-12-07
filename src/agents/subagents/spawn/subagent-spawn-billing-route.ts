@@ -5,7 +5,6 @@ import { isUserModelAuthProfileId } from "../../../state/user-model-account-id.j
 import { OPENCLAW_AGENT_RUNTIME_ID } from "../../agent-runtime-id.js";
 import { resolveAgentDir } from "../../agent-scope-config.js";
 import { ensureAuthProfileStoreWithoutExternalProfilesAsync } from "../../auth-profiles.js";
-import { resolveRunEntryCliRuntime } from "../../embedded-agent-runner/run-entry-runtime.js";
 import { createModelAuthAvailabilityResolver } from "../../model-auth-availability.js";
 import type { ModelAuthAvailabilityEvaluation } from "../../model-auth-availability.types.js";
 import { findModelInCatalog } from "../../model-catalog-lookup.js";
@@ -18,6 +17,7 @@ import {
   getPreparedModelRuntimeAuthMaterializations,
   getPreparedModelRuntimeAuthStore,
 } from "../../prepared-model-runtime-auth.js";
+import { resolveRunEntryCliRuntime } from "../../run-shared/run-entry-runtime.js";
 import { resolveEffectiveAgentRuntime } from "../../thinking-runtime.js";
 
 const log = createSubsystemLogger("agents/spawn-billing-route");

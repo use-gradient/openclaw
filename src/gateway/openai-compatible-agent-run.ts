@@ -1,8 +1,8 @@
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 import type { AgentStreamParams, ClientToolDefinition } from "../agents/command/shared-types.js";
 import type { ImageContent } from "../agents/command/types.js";
-import { isClientToolNameConflictError } from "../agents/embedded-agent-runner/tool-name-allowlist.js";
 import { isFailoverError, isSignalTimeoutReason } from "../agents/failover/error.js";
+import { isClientToolNameConflictError } from "../agents/run-shared/tool-name-allowlist.js";
 import { ToolAuthorizationError } from "../agents/tool-input-error.js";
 import { readAgentRunTerminalOutcome } from "../channels/turn/agent-run-terminal-outcome.js";
 import { createDefaultDeps } from "../cli/deps.js";

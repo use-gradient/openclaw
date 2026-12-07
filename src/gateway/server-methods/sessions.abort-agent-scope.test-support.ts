@@ -1,11 +1,11 @@
 import { expectDefined } from "@openclaw/normalization-core";
 import { onTestFinished } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
-import type { EmbeddedAgentQueueHandle } from "../../agents/embedded-agent-runner/run-state.js";
+import type { EmbeddedAgentQueueHandle } from "../../agents/run-shared/run-state.js";
 import {
   attachActiveEmbeddedRun as registerNativeRun,
   detachActiveEmbeddedRun as clearNativeRun,
-} from "../../agents/embedded-agent-runner/runs.js";
+} from "../../agents/run-shared/runs.js";
 import { captureSessionTarget } from "../../sessions/session-controller.lifecycle.js";
 import { createReplyOperation } from "../../sessions/session-controller.operation.js";
 import { markReplyOperationExecutionStarted } from "../../sessions/session-controller.state.js";

@@ -17,7 +17,7 @@ vi.mock("./agent-model-discovery.js", () => ({
   discoverModelsAsync: vi.fn(),
 }));
 // mock-isolation: The preflight regression must never load or invoke provider model resolution.
-vi.mock("./embedded-agent-runner/model.js", () => ({ resolveModelAsync: vi.fn() }));
+vi.mock("./run-shared/model.js", () => ({ resolveModelAsync: vi.fn() }));
 
 const dirs = useAutoCleanupTempDirTracker((cleanup) =>
   afterEach(async () => {

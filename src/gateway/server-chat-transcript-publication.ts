@@ -1,5 +1,5 @@
 import { asNullableRecord } from "@openclaw/normalization-core/record-coerce";
-import { getTranscriptMessageRole } from "../agents/embedded-agent-runner/message-visibility.js";
+import { getTranscriptMessageRole } from "../agents/run-shared/message-visibility.js";
 import {
   emitAgentEventForOwner,
   emitAgentEventForRunContext,

@@ -10,12 +10,12 @@ import {
   withinTest,
 } from "../../../test/helpers/promise.js";
 import { createAgent } from "../../agents/agent-create.js";
-import { getActiveNativeAttempt } from "../../agents/embedded-agent-runner/run-state.js";
+import { getActiveNativeAttempt } from "../../agents/run-shared/run-state.js";
 import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
   createEmbeddedRunHandle,
-} from "../../agents/embedded-agent-runner/runs.test-support.js";
+} from "../../agents/run-shared/runs.test-support.js";
 import {
   captureRuntimeConfigAsyncReader,
   getRuntimeConfig,

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { resolveAgentConfig } from "../../agents/agent-scope.js";
 import { DEFAULT_PROVIDER } from "../../agents/defaults.js";
-import { resolveExtraParams } from "../../agents/embedded-agent-runner/extra-params.js";
 import { resolveFastModeState } from "../../agents/fast-mode.js";
 import { resolveMemorySearchConfig } from "../../agents/memory-search.js";
 import { resolveAllowedModelRefCore } from "../../agents/model-selection-resolve.js";
 import { resolveConfiguredThinkingDefault } from "../../agents/model-thinking-default.js";
+import { resolveExtraParams } from "../../agents/run-shared/extra-params.js";
 import { resolveSandboxConfigForAgent } from "../../agents/sandbox/config.js";
 import type { AgentDefaultsConfig } from "../../config/types.agent-defaults.js";
 import type { AgentEntryConfig } from "../../config/types.agents.js";

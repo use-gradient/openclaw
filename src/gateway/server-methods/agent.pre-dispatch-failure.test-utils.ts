@@ -2,12 +2,12 @@ import { expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
 import { seedCanonicalAcpSessionMeta } from "../../acp/runtime/session-meta-fixture.test-support.js";
 import * as acpReads from "../../acp/runtime/session-meta-readonly.js";
-import type { EmbeddedAgentQueueHandle } from "../../agents/embedded-agent-runner/run-state.js";
+import type { EmbeddedAgentQueueHandle } from "../../agents/run-shared/run-state.js";
 import {
   attachActiveEmbeddedRun,
   detachActiveEmbeddedRun,
   resolveActiveEmbeddedRunOwnerByRunId,
-} from "../../agents/embedded-agent-runner/runs.js";
+} from "../../agents/run-shared/runs.js";
 import { createSubagentRunRecord } from "../../agents/subagent-test-fixtures.test-helpers.js";
 import {
   areDiagnosticsEnabledForProcess,

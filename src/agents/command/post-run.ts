@@ -22,18 +22,13 @@ import {
   classifyAgentRunTerminalOutcome,
   mergeAgentRunTerminalOutcome,
 } from "../agent-run-terminal-outcome.js";
-import { OPENCLAW_AGENT_RUNTIME_ID } from "../agent-runtime-id.js";
-import type { AcceptedCompactionSuccessor } from "../embedded-agent-runner/compaction-successor.js";
 import {
   advancePendingFinalDeliveryCompletion,
   persistPendingFinalDeliveryMarker,
   type PendingFinalDeliverySource,
 } from "../pending-final-delivery-marker.js";
+import type { AcceptedCompactionSuccessor } from "../run-shared/compaction-successor.js";
 import { throwAgentRunRestartAbortReason } from "../run-termination.js";
-import {
-  prepareSessionMaintenanceRequest,
-  type SessionMaintenanceRequest,
-} from "../session-maintenance/run.js";
 import { persistAssistantTranscriptRepairRecord } from "./assistant-transcript-repair.js";
 import { persistAgentSession } from "./attempt-execution.shared.js";
 import {
@@ -41,7 +36,6 @@ import {
   type AgentCommandDeliveryResult,
 } from "./delivery-result.js";
 import { createCommandBudget } from "./maintenance-budget.js";
-import { createCommandMaintenanceFollowup } from "./maintenance.js";
 import type { PreparedAgentCommandExecution } from "./prepare.js";
 import type { runEmbeddedAgentAttempt } from "./run-embedded-attempt.js";
 import {
@@ -112,7 +106,6 @@ export async function finalizeEmbeddedAgentCommand(params: {
     provider,
     model,
     effectiveTurnThinkLevel,
-    effectiveTurnThinkingCatalog,
     internalSessionTarget,
     attemptExecutionRuntime,
     messageChannel,
@@ -143,7 +136,6 @@ export async function finalizeEmbeddedAgentCommand(params: {
   let deliveryResult: AgentCommandDeliveryResult;
   let hasResultError: boolean;
   let terminalError: string | undefined;
-  let maintenanceRequest: SessionMaintenanceRequest | undefined;
   let { runOwnedSessionId, sessionReboundDuringRun } = params.sessionOwnership;
   const publishSessionOwnership = (committedCompactionSessionId?: string) =>
     params.onSessionOwnershipChanged(
@@ -322,49 +314,6 @@ export async function finalizeEmbeddedAgentCommand(params: {
           }
         : undefined;
     const agentMeta = result.meta.agentMeta;
-    const embeddedMaintenance =
-      transcriptPersistenceRunner === "embedded" &&
-      agentMeta?.agentHarnessId === OPENCLAW_AGENT_RUNTIME_ID &&
-      params.attempt.maintenanceAuthProfile !== undefined &&
-      !fallbackExhausted &&
-      terminal.outcome.status === "ok" &&
-      !resultErrorPayload &&
-      !result.meta.yielded &&
-      !result.meta.aborted &&
-      (compactionFact?.count ?? 0) === 0 &&
-      !params.preserveUserFacingSessionModelState &&
-      params.opts.modelRun !== true &&
-      params.opts.promptMode !== "none";
-    maintenanceRequest =
-      sessionEntry &&
-      sessionKey &&
-      sessionStore &&
-      !params.suppressVisibleSessionEffects &&
-      !sessionReboundDuringRun &&
-      cfg.agents?.defaults?.compaction?.enabled !== false &&
-      embeddedMaintenance
-        ? await prepareSessionMaintenanceRequest({
-            prepared: { cfg, sessionKey, storePath, timeoutMs },
-            followupRun: createCommandMaintenanceFollowup({
-              prepared: params.prepared,
-              sessionEntry,
-              embeddedSessionState: params.embeddedSessionState,
-              provider: agentMeta?.provider ?? fallbackProvider,
-              model: agentMeta?.model ?? fallbackModel,
-              thinkLevel: effectiveTurnThinkLevel,
-              thinkingCatalog: effectiveTurnThinkingCatalog,
-              auth: params.attempt.maintenanceAuthProfile,
-              senderIsOwner: params.opts.senderIsOwner,
-            }),
-            sessionId: runOwnedSessionId,
-            lifecycleRevision: sessionEntry.lifecycleRevision,
-            lifecycleGeneration,
-            startedAt: params.attempt.startedAt,
-            oneShotCliRun: params.opts.oneShotCliRun,
-            agentHarnessId: agentMeta?.agentHarnessId,
-            compactionRequestBudget: params.attempt.compactionRequestBudget,
-          })
-        : undefined;
 
     // Generic CLI backends may rely on this sole host-compaction path. Keep its
     // existing foreground custody until runtime preparation can own preflight.
@@ -604,7 +553,6 @@ export async function finalizeEmbeddedAgentCommand(params: {
     (params.opts.deliver !== true || deliveryResult?.deliverySucceeded === true);
   recordGoalContinuationSettlement({ runId, sessionKey, result, succeeded });
   return {
-    maintenance: succeeded ? maintenanceRequest : undefined,
     deliveryResult: recordAgentRunTerminalOutcome(
       deliveryResult,
       hasResultError || classifyAgentRunTerminalOutcome(outcome) !== "success"

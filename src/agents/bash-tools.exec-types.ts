@@ -9,10 +9,10 @@ import type { OperationalRunInstanceRef } from "./admitted-run-context.js";
 import type { ExecApprovalFollowupOutcome } from "./bash-tools.exec-result.types.js";
 import type { ExecToolRoutingDefaults } from "./bash-tools.exec-routing.types.js";
 import type { BashSandboxConfig } from "./bash-tools.shared.js";
-import type { EmbeddedFullAccessBlockedReason } from "./embedded-agent-runner/types.js";
 import type { ExecApprovalTransport } from "./exec-approval-transport.js";
 import type { ExecReviewerConfig } from "./exec-auto-reviewer.js";
 import type { PreparedGitHubToolEnvironment } from "./github-tool-identity.types.js";
+import type { EmbeddedFullAccessBlockedReason } from "./run-shared/types.js";
 
 /** Restart notification policy captured only for a durable launch. */
 export type DurableExecOptions = { notifyOnExit: boolean; notifyOnExitEmptySuccess: boolean };

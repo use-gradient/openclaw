@@ -278,12 +278,10 @@ type DynamicModelResolver = typeof runProviderDynamicModel;
 type DynamicModelPreparer = typeof prepareProviderDynamicModel;
 type DynamicModelNormalizer = (model: Model, agentDir: string) => Model | Promise<Model>;
 type AgentModelResolution = Awaited<
-  ReturnType<typeof import("../embedded-agent-runner/model.js").resolveModelAsync>
+  ReturnType<typeof import("../run-shared/model.js").resolveModelAsync>
 >;
 type LiveModelDiscoveryStores = Pick<AgentModelResolution, "authStorage" | "modelRegistry">;
-const modelResolutionLoader = createLazyImportLoader(
-  () => import("../embedded-agent-runner/model.js"),
-);
+const modelResolutionLoader = createLazyImportLoader(() => import("../run-shared/model.js"));
 
 const providerRuntimeLoader = createLazyImportLoader(
   () => import("../../plugins/provider-runtime.js"),

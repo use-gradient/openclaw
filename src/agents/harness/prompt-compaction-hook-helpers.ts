@@ -4,10 +4,10 @@ import { getGlobalHookRunner } from "../../plugins/hook-runner-global.js";
 import type { PersistedUserTurnMessage } from "../../sessions/user-turn-input.types.js";
 import { joinPresentTextSegments } from "../../shared/text/join-segments.js";
 import type { BootstrapContextRunKind } from "../bootstrap-mode.js";
-import type { CurrentInboundPromptContext } from "../embedded-agent-runner/run/params.js";
-import { buildCurrentInboundPrompt } from "../embedded-agent-runner/run/runtime-context-prompt.js";
 import { wrapPluginSystemContextSection } from "../hook-system-context-boundary.js";
 import { resolvePluginTurnContext } from "../plugin-turn-context.js";
+import type { CurrentInboundPromptContext } from "../run-shared/run/params.js";
+import { buildCurrentInboundPrompt } from "../run-shared/run/runtime-context-prompt.js";
 import type { AgentMessage } from "../runtime/index.js";
 import { buildAgentHookContext, type AgentHarnessHookContext } from "./hook-context.js";
 

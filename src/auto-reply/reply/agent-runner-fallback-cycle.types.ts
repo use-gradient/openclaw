@@ -1,9 +1,9 @@
 import type { PreparedAgentRunAdmission } from "../../agents/admitted-run-context.js";
 import type { BootstrapContextRunKind } from "../../agents/bootstrap-mode.js";
-import type { RunEntryCandidateOptions } from "../../agents/embedded-agent-runner/run-entry.js";
-import type { DeferredEmbeddedRunLifecycleManager } from "../../agents/embedded-agent-runner/run/deferred-lifecycle-owner.js";
-import type { RunEmbeddedAgentParams } from "../../agents/embedded-agent-runner/run/params.js";
 import type { FastModeAutoProgressState } from "../../agents/fast-mode.js";
+import type { RunEntryCandidateOptions } from "../../agents/run-shared/run-entry.js";
+import type { DeferredEmbeddedRunLifecycleManager } from "../../agents/run-shared/run/deferred-lifecycle-owner.js";
+import type { RunEmbeddedAgentParams } from "../../agents/run-shared/run/params.js";
 import type { CompactionRequestBudget } from "../../agents/sessions/compaction/preparation.types.js";
 import type { SessionEntry } from "../../config/sessions.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";

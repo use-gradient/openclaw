@@ -1,5 +1,5 @@
 import { getReplyPayloadMetadata } from "../auto-reply/reply-payload.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 
 /**
  * A fork succeeded only when the model and runtime finished without error. Tool errors the model

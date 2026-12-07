@@ -1,4 +1,4 @@
-import type { EmbeddedAgentRunMeta } from "../agents/embedded-agent.js";
+import type { EmbeddedAgentRunMeta } from "../agents/run-shared/types.js";
 
 type AgentExecPayload = {
   text?: string;

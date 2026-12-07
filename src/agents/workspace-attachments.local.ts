@@ -10,7 +10,7 @@ import type { MediaFact } from "../media/media-facts.js";
 import { resolveMediaReferenceLocalPath } from "../media/media-reference.js";
 import { getMediaDir } from "../media/store.js";
 import { captureChannelReadScope } from "../shared/channel-read-authority.js";
-import { resolveMediaFactLocalRef } from "./embedded-agent-runner/run/images.media-refs.js";
+import { resolveMediaFactLocalRef } from "./run-shared/run/images.media-refs.js";
 
 export type LocalAttachmentExecutionContext = {
   config?: OpenClawConfig;

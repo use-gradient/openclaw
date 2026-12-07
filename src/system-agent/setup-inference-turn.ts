@@ -10,6 +10,7 @@ import {
   extractAgentRunText,
 } from "../agents/agent-run-result.js";
 import { resolveAgentWorkspaceDir } from "../agents/agent-scope.js";
+import { CLI_ONLY_RUNTIME_MESSAGE } from "../agents/cli-only-runtime.js";
 import { CONNECTION_CHECK_PROMPT } from "../agents/connection-check.js";
 import type { AgentExecutionAuthBinding } from "../agents/execution-auth-binding.js";
 import {
@@ -58,7 +59,6 @@ import {
 } from "./setup-inference-core.js";
 import {
   registerHiddenSetupInferenceProbeRun,
-  runSetupInferenceProbeWork,
   type SetupTurnFailure,
   type SetupTurnSuccess,
 } from "./setup-inference-probe-work.js";
@@ -182,30 +182,7 @@ export async function runSetupInferenceTurn(params: {
         cleanupCliLiveSessionOnRunEnd: true,
       });
     } else {
-      const { runEmbeddedAgent: runEmbedded } = await import("../agents/embedded-agent.js");
-      const harness = route.agentHarnessRuntimeOverride;
-      result = await runSetupInferenceProbeWork(runEmbedded, {
-        ...shared,
-        // The probe owns its transcript; session admission must not create durable agent state.
-        sessionPersistence: "detached",
-        ...(route.authProfileId ? { authProfileIdSource: "user" as const } : {}),
-        authProfileStateMode: "read-only",
-        allowAuthProfileFallback: false,
-        retryConnectionErrors: false,
-        // One-shot verification behind a blocking dialog: report the provider's answer
-        // instead of spending the chat turn's ~90 s backoff ladder on 5xx/429/overload.
-        retryTransientErrors: false,
-        preparedModelRuntimeMode: "isolated-read-only",
-        refreshModelCatalog: !harness || harness === "openclaw",
-        ...(harness === "codex" ? { cleanupBundleMcpOnRunEnd: true } : {}),
-        ...(harness ? { agentHarnessRuntimeOverride: harness } : {}),
-        lane: `session:probe-setup-inference:${route.provider}`,
-        thinkLevel: "off",
-        reasoningLevel: "off",
-        verboseLevel: "off",
-        disableTrajectory: true,
-        modelRun: true,
-      });
+      return failed("unavailable", CLI_ONLY_RUNTIME_MESSAGE);
     }
     if (params.signal?.aborted) {
       throw new SetupInferenceCancelledError();

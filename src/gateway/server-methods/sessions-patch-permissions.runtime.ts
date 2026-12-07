@@ -4,7 +4,7 @@ import {
   type ErrorShape,
 } from "../../../packages/gateway-protocol/src/index.js";
 import type { SessionPermissionMode } from "../../../packages/gateway-protocol/src/schema/sessions-row.js";
-import { prepareEmbeddedRunPermissionChange } from "../../agents/embedded-agent-runner/run-permissions.js";
+import { prepareEmbeddedRunPermissionChange } from "../../agents/run-shared/run-permissions.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import { captureSessionTarget } from "../../sessions/session-controller.target.js";
 import { beginSessionPermissionChange } from "../session-permission-change.js";

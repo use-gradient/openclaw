@@ -3,7 +3,7 @@ import { cliProcessTestFiles } from "./vitest.cli-process-paths.mjs";
 import { databaseWorkerCoreTestFiles } from "./vitest.database-worker-core-paths.mjs";
 
 const agentsRoot = "src/agents";
-const embeddedRoot = `${agentsRoot}/embedded-agent-runner`;
+const embeddedRoot = `${agentsRoot}/run-shared`;
 const spawnProductionBoundaryFiles = [
   "src/agents/subagents/spawn/subagent-spawn.production-boundary.test.ts",
 ];

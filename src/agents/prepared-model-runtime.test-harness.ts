@@ -15,11 +15,11 @@ import {
 import type { AuthStorage, AuthStorageData } from "./sessions/auth-storage.js";
 
 type LoadStaticCatalog =
-  typeof import("./embedded-agent-runner/model.static-catalog.js").loadBundledProviderStaticCatalogContextModels;
+  typeof import("./run-shared/model.static-catalog.js").loadBundledProviderStaticCatalogContextModels;
 type BuildPreparedModelCatalogSnapshot =
   typeof import("./model-catalog.js").buildPreparedModelCatalogSnapshot;
 type CreateStaticCatalogResolver =
-  typeof import("./embedded-agent-runner/model.static-catalog.js").createBundledStaticCatalogModelResolver;
+  typeof import("./run-shared/model.static-catalog.js").createBundledStaticCatalogModelResolver;
 type StaticCatalogResolver = ReturnType<CreateStaticCatalogResolver>;
 type PrepareStaticCatalog =
   typeof import("./models-config.providers.implicit.js").prepareImplicitProviderStaticCatalog;
@@ -422,8 +422,8 @@ vi.mock("./runtime-plugins.js", () => ({
     preparedModelRuntimeMocks.loadAgentRuntimePluginRegistryHandle(...args),
 }));
 
-vi.mock("./embedded-agent-runner/model.static-catalog.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./embedded-agent-runner/model.static-catalog.js")>()),
+vi.mock("./run-shared/model.static-catalog.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./run-shared/model.static-catalog.js")>()),
   loadBundledProviderStaticCatalogContextModels: (...args: Parameters<LoadStaticCatalog>) =>
     preparedModelRuntimeMocks.loadStaticCatalog(...args),
   createBundledStaticCatalogModelResolver: (...args: Parameters<CreateStaticCatalogResolver>) =>

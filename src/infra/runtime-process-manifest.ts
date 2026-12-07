@@ -168,9 +168,7 @@ export function createRuntimeProcessEntrypoints(currentModuleUrl: string) {
     sqliteIntegrity: runtimeProcessEntrypoint("infra/sqlite-integrity.worker"),
     sqliteCloseProbe: runtimeProcessEntrypoint("infra/bun-sqlite-close-probe.worker"),
     preparedModelCatalog: runtimeProcessEntrypoint("agents/prepared-model-catalog.worker"),
-    providerPromptState: runtimeProcessEntrypoint(
-      "agents/embedded-agent-runner/provider-prompt-state.worker",
-    ),
+    providerPromptState: runtimeProcessEntrypoint("agents/run-shared/provider-prompt-state.worker"),
     retiredWorktreeCleanup: runtimeProcessEntrypoint(
       "agents/worktrees/retired-worktree-cleanup.worker",
     ),

@@ -161,13 +161,13 @@ export type PluginRuntimeCore = {
     ) => ReturnType<typeof import("../../agents/agent-command.js").agentCommandFromIngress>;
     runEmbeddedAgent: (
       params: Omit<
-        import("../../agents/embedded-agent-runner/run/params.js").RunEmbeddedAgentParams,
+        import("../../agents/run-shared/run/params.js").RunEmbeddedAgentParams,
         "admittedRunContext" | "preparedRunAdmission"
       > & {
         /** @deprecated Ignored; the host derives availability. Retained until the next Plugin SDK major. */
         githubPublicationAvailable?: boolean;
       },
-    ) => Promise<import("../../agents/embedded-agent-runner/types.js").EmbeddedAgentRunResult>;
+    ) => Promise<import("../../agents/run-shared/types.js").EmbeddedAgentRunResult>;
     resolveAgentTimeoutMs: typeof import("../../agents/timeout.js").resolveAgentTimeoutMs;
     /**
      * Shares the embedded runner's CLI-backend dispatch eligibility (route,
@@ -175,8 +175,8 @@ export type PluginRuntimeCore = {
      * budget timeouts for the run that will actually execute.
      */
     /** @deprecated Use resolveCliBackendDispatchEligibilityAsync. Final compatibility day: 2026-12-31; removal in the first January 2027 stable release. */
-    resolveCliBackendDispatchEligibility: typeof import("../../agents/embedded-agent-runner/cli-backend-dispatch-eligibility.js").resolveEmbeddedCliBackendDispatchEligibility;
-    resolveCliBackendDispatchEligibilityAsync: typeof import("../../agents/embedded-agent-runner/cli-backend-dispatch-eligibility.js").resolveEmbeddedCliBackendDispatchEligibilityAsync;
+    resolveCliBackendDispatchEligibility: typeof import("../../agents/run-shared/cli-backend-dispatch-eligibility.js").resolveEmbeddedCliBackendDispatchEligibility;
+    resolveCliBackendDispatchEligibilityAsync: typeof import("../../agents/run-shared/cli-backend-dispatch-eligibility.js").resolveEmbeddedCliBackendDispatchEligibilityAsync;
     ensureAgentWorkspace: typeof import("./runtime-agent-workspace.js").ensurePluginAgentWorkspace;
     /**
      * Explain whether named tools reach an agent (configured policy) or one session

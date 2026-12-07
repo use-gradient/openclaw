@@ -23,7 +23,7 @@ import {
   prepareCliPromptImagePayload,
   resolveCliRunQueueKey,
 } from "./cli-runner/helpers.js";
-import * as promptImageUtils from "./embedded-agent-runner/run/images.js";
+import * as promptImageUtils from "./run-shared/run/images.js";
 import * as toolImages from "./tool-images.js";
 
 const tempDirs = useAutoCleanupTempDirTracker(afterEach);

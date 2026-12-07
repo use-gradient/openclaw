@@ -25,7 +25,7 @@ import { resolveProviderModelMaterializationAuthMode } from "./provider-model-ro
 
 // Cache process-stable modules, not the catalog/auth facts read from each request's owner.
 const loadPreparedModelCatalog = createLazyPromise(() => import("./prepared-model-catalog.js"));
-const loadModelResolver = createLazyPromise(() => import("./embedded-agent-runner/model.js"));
+const loadModelResolver = createLazyPromise(() => import("./run-shared/model.js"));
 const loadModelSelection = createLazyPromise(() => import("./model-selection.js"));
 const loadModelRefProfile = createLazyPromise(() => import("./model-ref-profile.js"));
 const loadModelCatalogDecisions = createLazyPromise(() => import("./model-catalog-decisions.js"));

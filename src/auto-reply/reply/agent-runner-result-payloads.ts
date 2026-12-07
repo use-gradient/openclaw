@@ -1,13 +1,6 @@
 import { hasCompletionMessageSessionSpawn } from "../../agents/accepted-session-spawn.js";
 import { resolveDiagnosticModelResponse } from "../../agents/diagnostic-model-response.js";
 import {
-  hasCommittedSourceReplyDeliveryEvidence,
-  hasCompletedSourceReplyDeliveryEvidence,
-  hasVisibleOutboundDeliveryEvidence,
-  resolveExplicitFinalSourceReplyDeliveryEvidence,
-  resolveSourceReplyDelivery,
-} from "../../agents/embedded-agent-runner/delivery-evidence.js";
-import {
   createMissingReplyNotice,
   MISSING_REPLY_NOTICE_TEXT,
   isSyntheticSourceReplyTurn,
@@ -15,6 +8,13 @@ import {
   resolveReplyCompletion,
   shouldDeliverMissingReplyNotice,
 } from "../../agents/reply-completion.js";
+import {
+  hasCommittedSourceReplyDeliveryEvidence,
+  hasCompletedSourceReplyDeliveryEvidence,
+  hasVisibleOutboundDeliveryEvidence,
+  resolveExplicitFinalSourceReplyDeliveryEvidence,
+  resolveSourceReplyDelivery,
+} from "../../agents/run-shared/delivery-evidence.js";
 import {
   deriveContextPromptTokens,
   hasBillableUsage,

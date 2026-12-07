@@ -13,7 +13,7 @@ import {
   setCompactionSafeguardCancellation,
 } from "./agent-hooks/compaction-safeguard-runtime.js";
 import { createSessionManagerRuntimeRegistry } from "./agent-hooks/session-manager-runtime-registry.js";
-import { describeCompactionFailure } from "./embedded-agent-runner/compact-reasons.js";
+import { describeCompactionFailure } from "./run-shared/compact-reasons.js";
 
 const log = createSubsystemLogger("compaction-safeguard");
 

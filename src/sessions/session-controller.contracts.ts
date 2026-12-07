@@ -728,11 +728,6 @@ export type ReplyOperationRunState = {
   messagingToolSentTargets?: MessagingToolSend[];
   backgroundWorkStarted?: boolean;
   preRunRejection?: ReplyPreRunRejectionCode;
-  /**
-   * Armed by the admitted interactive run owner. Interruption recovery consumes it once;
-   * true means the session lane will answer instead.
-   */
-  continueStalledTurn?: (guidance?: string, owner?: ReplyOperation) => boolean;
 };
 
 export const embeddedRunCleanupAttachment = Symbol("openclaw.embeddedRunCleanupAttachment");

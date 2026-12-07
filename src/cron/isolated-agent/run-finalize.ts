@@ -6,7 +6,7 @@ import { listChatRunningSessions } from "../../agents/bash-tools.exec-notify.js"
 import {
   CODE_MODE_MCP_CATALOG_MISS_MESSAGE,
   isEmbeddedRunTerminalToolFailure,
-} from "../../agents/embedded-agent-runner/terminal-tool-failure.js";
+} from "../../agents/run-shared/terminal-tool-failure.js";
 import { shouldSuppressReasoningPayload } from "../../auto-reply/reply-payload.js";
 import { SESSION_TOTAL_TOKENS_VERSION } from "../../config/sessions.js";
 import {

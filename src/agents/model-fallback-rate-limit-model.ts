@@ -5,13 +5,13 @@ import { getPluginExecutionFrame } from "../plugins/plugin-instance-invocation.j
 import { getPluginRegistryForContext } from "../plugins/runtime/gateway-request-scope.js";
 import { getPluginRuntimeLoadContext } from "../plugins/runtime/load-context.js";
 import { isDeeplyFrozenPlainData } from "../shared/immutable-data.js";
-import { resolveConfiguredProviderConfig } from "./embedded-agent-runner/model.configured-overrides.js";
-import { normalizeConfiguredProviderModel } from "./embedded-agent-runner/model.registry-resolution.js";
+import { modelKey } from "./model-ref-shared.js";
+import { resolveConfiguredProviderConfig } from "./run-shared/model.configured-overrides.js";
+import { normalizeConfiguredProviderModel } from "./run-shared/model.registry-resolution.js";
 import {
   resolveBundledStaticCatalogModel,
   resolveManifestModelCatalogProviderAliasMetadata,
-} from "./embedded-agent-runner/model.static-catalog.js";
-import { modelKey } from "./model-ref-shared.js";
+} from "./run-shared/model.static-catalog.js";
 
 /** The registry owns transport-derived health routes for each immutable config snapshot. */
 export function resolveFallbackRateLimitModel(lookup: {

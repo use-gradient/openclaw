@@ -16,7 +16,7 @@ import { AsyncWorkScope, captureAsyncWorkTracker } from "../shared/async-work-sc
 import { createDeferredCore, type Deferred } from "../shared/deferred.js";
 import { resolveAmbientOwnerAgentId } from "./agent-scope-config.js";
 import { collectTextContentBlocks } from "./content-blocks.js";
-import { abortable } from "./embedded-agent-runner/run/abortable.js";
+import { abortable } from "./run-shared/run/abortable.js";
 import type {
   acquireSimpleCompletionModelForAgent as prepareModel,
   completeWithPreparedSimpleCompletionModel as complete,

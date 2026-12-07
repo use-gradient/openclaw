@@ -5,11 +5,11 @@ import {
 } from "../../agents/agent-bundle-mcp-manager-cleanup.js";
 import { tryResolveAgentOperationAgentId } from "../../agents/agent-scope-config.js";
 import { drainAgentExecProcesses } from "../../agents/bash-process-control.js";
-import { nativeAttemptAttachments } from "../../agents/embedded-agent-runner/run-state.js";
+import { nativeAttemptAttachments } from "../../agents/run-shared/run-state.js";
 import {
   captureEmbeddedRunDrainTarget,
   type EmbeddedRunDrainTarget,
-} from "../../agents/embedded-agent-runner/runs.js";
+} from "../../agents/run-shared/runs.js";
 import { createAgentRunDirectAbortError } from "../../agents/run-termination.js";
 import { cleanupBrowserSessionsForLifecycleEnd } from "../../browser-lifecycle-cleanup.js";
 import { resolveSessionStorePathCore } from "../../config/sessions/paths.js";

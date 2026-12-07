@@ -10,7 +10,7 @@ export { findGraphemeChunkEnd } from "@openclaw/normalization-core/grapheme";
 export {
   estimateToolResultTextChars,
   sliceToolResultTextToBudget,
-} from "../agents/embedded-agent-runner/tool-result-text-budget.js";
+} from "../agents/run-shared/tool-result-text-budget.js";
 export {
   DEFAULT_MAX_LIVE_TOOL_RESULT_CHARS,
   resolveLiveToolResultMaxChars,

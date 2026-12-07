@@ -1,4 +1,4 @@
-import { appendCurrentInboundContext } from "../../../agents/embedded-agent-runner/run/runtime-context-prompt.js";
+import { appendCurrentInboundContext } from "../../../agents/run-shared/run/runtime-context-prompt.js";
 import { compareChannelAdmissionParticipants } from "../../../channels/message-access/admission-evidence.js";
 import { runWithoutSessionActorStorage } from "../../../config/sessions/session-actor-storage-binding.js";
 import { racePromiseWithAbortSignal } from "../../../infra/abort-signal.js";

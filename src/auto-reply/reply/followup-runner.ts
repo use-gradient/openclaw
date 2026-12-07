@@ -3,7 +3,7 @@ import {
   buildAgentRunTerminalOutcomeFromLifecycleEvent,
   classifyAgentRunTerminalOutcome,
 } from "../../agents/agent-run-terminal-outcome.js";
-import { hasCompletedSourceReplyDeliveryEvidence } from "../../agents/embedded-agent-runner/delivery-evidence.js";
+import { hasCompletedSourceReplyDeliveryEvidence } from "../../agents/run-shared/delivery-evidence.js";
 import { withoutRequiredSessionPlacement } from "../../agents/session-placement-admission.js";
 import { runWithAgentWorkspaceReadiness } from "../../agents/workspace-readiness.js";
 import type { ProgressContinuationCapability } from "../../channels/progress-continuation.js";
@@ -52,10 +52,6 @@ import {
   type FollowupRunnerParams,
 } from "./reply-agent-turn-preparation.js";
 import { runWithReplyOperationLifecycleAdmission } from "./reply-turn-admission-lifecycle.js";
-import {
-  isReplyOperationStalledBeforeOutput,
-  resolveStalledTurnNoticeText,
-} from "./stalled-turn-recovery.js";
 
 type FollowupDrainDisposition = { kind: "consumed" } | { kind: "retry"; error: unknown };
 
@@ -282,13 +278,7 @@ export function createFollowupRunner(
       // A closed execution result is terminal queue work. Commit consumption
       // before accounting/delivery so their failures cannot replay model or tool effects.
       disposition = { kind: "consumed" };
-      completion =
-        turn.queued.stalledTurnRecovery === true &&
-        isReplyOperationStalledBeforeOutput(turn.operation)
-          ? // A watchdog stall is a failure, not a user cancel: source owners
-            // surface its last-resort notice through their terminal error.
-            { kind: "failed", error: resolveStalledTurnNoticeText(turn.operation) }
-          : resolveFollowupCompletion(execution.execution.outcome);
+      completion = resolveFollowupCompletion(execution.execution.outcome);
       try {
         await execution.progress.drain();
       } catch (error) {

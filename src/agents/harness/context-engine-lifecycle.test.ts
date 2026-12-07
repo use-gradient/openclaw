@@ -18,10 +18,10 @@ import {
   registerTestMemoryPromptBuilder,
   type MemoryPromptSectionParams,
 } from "../../plugins/memory-state.test-fixtures.js";
-import { compactContextEngineWithSafetyTimeout } from "../embedded-agent-runner/compaction-safety-timeout.js";
-import { limitHistoryTurns } from "../embedded-agent-runner/history.js";
-import * as pressure from "../embedded-agent-runner/run/preemptive-compaction.js";
 import { OPENCLAW_RUNTIME_CONTEXT_CUSTOM_TYPE } from "../internal-runtime-context.js";
+import { compactContextEngineWithSafetyTimeout } from "../run-shared/compaction-safety-timeout.js";
+import { limitHistoryTurns } from "../run-shared/history.js";
+import * as pressure from "../run-shared/run/preemptive-compaction.js";
 import {
   assembleHarnessContextEngine,
   bootstrapHarnessContextEngine,

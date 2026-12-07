@@ -14,7 +14,6 @@ import { resolveAuthoredModelContextTokens } from "../agents/context-resolution.
 import { resolveContextTokensForModel } from "../agents/context.js";
 import { resolveCronStyleNow } from "../agents/current-time.js";
 import { DEFAULT_PROVIDER } from "../agents/defaults.js";
-import { resolveExtraParams } from "../agents/embedded-agent-runner/extra-params.js";
 import { resolveFastModeState } from "../agents/fast-mode.js";
 import { findModelInCatalog } from "../agents/model-catalog-lookup.js";
 import { resolveModelContextWindowProfile } from "../agents/model-context-window.js";
@@ -24,6 +23,7 @@ import {
 } from "../agents/model-runtime-aliases.js";
 import { buildModelAliasIndex, resolveModelRefFromString } from "../agents/model-selection.js";
 import { resolveOpenAITextVerbosity } from "../agents/openai-text-verbosity.js";
+import { resolveExtraParams } from "../agents/run-shared/extra-params.js";
 import { resolveSandboxRuntimeStatus } from "../agents/sandbox/runtime-status.js";
 import { formatCompactionStatus } from "../auto-reply/reply/compaction-notice.js";
 import type {

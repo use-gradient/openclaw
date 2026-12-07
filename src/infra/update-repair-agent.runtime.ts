@@ -5,10 +5,10 @@ import { extractAgentRunTerminalError, extractAgentRunText } from "../agents/age
 import type { AgentRunTerminalOutcome } from "../agents/agent-run-terminal-outcome.types.js";
 import { createAgentToolExecutionBudget } from "../agents/agent-tool-source-execution-guard.js";
 import { resolveEffectiveToolPolicy } from "../agents/agent-tools.policy.js";
+import { createCliOnlyRuntimeError } from "../agents/cli-only-runtime.js";
 import { resolveExecToolConfig } from "../agents/lazy-exec-tool.js";
 import { recordAgentCleanupFailure } from "../agents/run-cleanup-timeout.js";
 import { resolveSandboxConfigForAgent } from "../agents/sandbox/config.js";
-import { SessionManager } from "../agents/sessions/session-manager.js";
 import { isToolAllowedByPolicies } from "../agents/tool-policy-match.js";
 import { mergeAlsoAllowPolicy, resolveToolProfilePolicy } from "../agents/tool-policy.js";
 import { buildExecRunConfig } from "../commands/agent-exec-input.js";
@@ -19,7 +19,6 @@ import {
   LegacyPluginSdkResourceHost,
 } from "../plugins/legacy-sdk-resource-host.js";
 import { hasRetainedPluginRuntimeCloseError } from "../plugins/runtime-close-error.js";
-import { monotonicDeadlineAfter, remainingMonotonicMs } from "../shared/monotonic-time.js";
 import { createOpenClawDatabaseMaintenanceScope } from "../state/openclaw-state-db-async-lifecycle.js";
 import type { SystemAgentConfiguredRoute } from "../system-agent/inference-route.js";
 import { settleWithCleanup } from "./error-graph-internal.js";
@@ -339,7 +338,6 @@ async function runScopedUpdateRepairTurn(params: UpdateRepairTurnParams) {
     abort: (reason) => controller.abort(reason),
     isCurrent: params.isCurrent,
   });
-  const deadline = monotonicDeadlineAfter(params.timeoutMs);
   let timedOut = false;
   const timeout = setTimeout(() => {
     timedOut = true;
@@ -354,18 +352,15 @@ async function runScopedUpdateRepairTurn(params: UpdateRepairTurnParams) {
     status: AgentRunTerminalOutcome["status"];
   };
   try {
-    const [{ runEmbeddedAgent }, { runEmbeddedAgentEntry }, { getProcessSupervisor }, secrets] =
-      await Promise.all([
-        import("../agents/embedded-agent.js"),
-        import("../agents/embedded-agent-runner/run-entry.js"),
-        import("../process/supervisor/index.js"),
-        import("../secrets/provider-env-vars.js"),
-      ]);
+    const [{ runEmbeddedAgentEntry }, { getProcessSupervisor }, secrets] = await Promise.all([
+      import("../agents/run-shared/run-entry.js"),
+      import("../process/supervisor/index.js"),
+      import("../secrets/provider-env-vars.js"),
+    ]);
     assertCurrent();
     cleanupProcessScope = getProcessSupervisor().acquireScopeCleanup(sessionKey, {
       processTree: "required-all",
     });
-    const sessionManager = SessionManager.inMemory(target.installRoot);
     const result = await withInstallationTarget(
       {
         stateDir: target.stateDir,
@@ -401,40 +396,9 @@ async function runScopedUpdateRepairTurn(params: UpdateRepairTurnParams) {
                 },
                 sessionOverride: { kind: "preserve" },
                 abortSignal: signal,
-                runCandidate: (provider, model, options) => {
+                runCandidate: () => {
                   assertCurrent();
-                  return runEmbeddedAgent({
-                    ...options,
-                    ...(options.authProfileId ? { authProfileIdSource: "user" as const } : {}),
-                    preparedRunAdmission,
-                    runId,
-                    sessionId: runId,
-                    sessionKey,
-                    sessionFile: `in-memory:${runId}`,
-                    sessionManager,
-                    sessionPersistence: "detached",
-                    agentId: route.agentId,
-                    // Keep the credential owner durable; temporary agent-exec state
-                    // intentionally excludes shared OAuth to avoid duplicate refresh owners.
-                    agentDir: route.agentDir,
-                    workspaceDir: target.installRoot,
-                    cwd: target.installRoot,
-                    config: runConfig,
-                    prompt: params.prompt,
-                    provider,
-                    model,
-                    ...(route.authProfileId && provider === route.provider
-                      ? { authProfileId: route.authProfileId, authProfileIdSource: "user" as const }
-                      : {}),
-                    modelFallbacksOverride: modelFallbacks,
-                    codeModeOverride: false,
-                    cleanupBundleMcpOnRunEnd: true,
-                    disableTrajectory: true,
-                    trigger: "manual",
-                    timeoutMs: Math.max(1, remainingMonotonicMs(deadline)),
-                    abortSignal: signal,
-                    lane: sessionKey,
-                  });
+                  throw createCliOnlyRuntimeError();
                 },
               }),
           ),

@@ -1,4 +1,4 @@
-import type { MediaImageLayout } from "../../../agents/embedded-agent-runner/run/prompt-image-metadata.js";
+import type { MediaImageLayout } from "../../../agents/run-shared/run/prompt-image-metadata.js";
 import type {
   FollowupRun,
   ReplyOperationRunState,

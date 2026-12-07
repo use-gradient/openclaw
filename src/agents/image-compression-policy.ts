@@ -17,7 +17,7 @@ export async function resolveImageCompressionModelPolicy(params: {
     skipProviderRuntimeHooks: boolean,
   ): Promise<ImageCompressionModelPolicy> {
     try {
-      const { resolveModelAsync } = await import("./embedded-agent-runner/model.js");
+      const { resolveModelAsync } = await import("./run-shared/model.js");
       const resolved = await resolveModelAsync(
         params.provider,
         params.model,

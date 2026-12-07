@@ -3,8 +3,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import * as mcp from "../../gateway/mcp-http.loopback-runtime.js";
 import { onAgentEventForRun } from "../../infra/agent-events.js";
 import type { CliBackendExecute } from "../../plugins/cli-backend.types.js";
-import { classifyEmbeddedAgentRunResultForModelFallback } from "../embedded-agent-runner/result-fallback-classifier.js";
 import { runWithModelFallback } from "../model-fallback-runner.js";
+import { classifyEmbeddedAgentRunResultForModelFallback } from "../run-shared/result-fallback-classifier.js";
 import { buildCliRunResult } from "./cli-run-settlement.js";
 import {
   closePluginTestAdmissions,

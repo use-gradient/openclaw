@@ -16,8 +16,8 @@ import {
 import { captureReplyMessageJoinObservation } from "../../sessions/session-controller.message-join-observation.js";
 import { testing as replyTesting } from "../../sessions/session-controller.test-support.js";
 import { createTestOperatorAuthority } from "../admitted-run-context.test-support.js";
-import { createEmbeddedRunHandle, testing } from "../embedded-agent-runner/runs.test-support.js";
 import * as requesterOrigin from "../requester-origin.js";
+import { createEmbeddedRunHandle, testing } from "../run-shared/runs.test-support.js";
 import {
   getGatewayToolCallerIdentity,
   withoutGatewayToolCallerIdentity,

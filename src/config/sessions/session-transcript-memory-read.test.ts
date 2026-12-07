@@ -544,7 +544,7 @@ it("preflights incognito compaction through the explicit memory adapter without 
   const { prepareGatewaySessionCompaction } =
     await import("../../gateway/server-methods/sessions-compaction-runner.js");
   const { attachCompactionAccountingRecorder, readCompactionAccountingRecorder } =
-    await import("../../agents/embedded-agent-runner/run/compaction-accounting-bridge.js");
+    await import("../../agents/run-shared/run/compaction-accounting-bridge.js");
   await runWithSessionActorStorage(binding, async () => {
     const entry = actor.storage!.readCurrent({ type: "session.entry.read", input: {} }, authority)!;
     const prepared = await prepareGatewaySessionCompaction({

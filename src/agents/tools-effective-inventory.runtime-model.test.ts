@@ -1,8 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import {
-  makeModel,
-  makeOpenClawConfigFixture,
-} from "./embedded-agent-runner/model.test-harness.js";
+import { makeModel, makeOpenClawConfigFixture } from "./run-shared/model.test-harness.js";
 import {
   acquireEffectiveToolInventoryRuntimeModelContext as acquireContext,
   resolveConfiguredModelCompat,
@@ -34,11 +31,11 @@ vi.mock("./prepared-model-runtime.js", () => ({
   acquireReadOnlyPreparedModelRuntime: runtimeMocks.acquire,
 }));
 
-vi.mock("./embedded-agent-runner/model.js", () => ({
+vi.mock("./run-shared/model.js", () => ({
   resolveModelAsync: runtimeMocks.resolveModelAsync,
 }));
 
-vi.mock("./embedded-agent-runner/model.static-catalog.js", () => ({
+vi.mock("./run-shared/model.static-catalog.js", () => ({
   resolveBundledStaticCatalogModel: runtimeMocks.staticCatalogModel,
 }));
 

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import type { EmbeddedAgentQueueMessageOptions } from "../../agents/embedded-agent-runner/runs.js";
+import type { EmbeddedAgentQueueMessageOptions } from "../../agents/run-shared/runs.js";
 import {
   createEmbeddedRunHandle,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
   testing,
-} from "../../agents/embedded-agent-runner/runs.test-support.js";
+} from "../../agents/run-shared/runs.test-support.js";
 import { replaceSessionEntry } from "../../config/sessions/session-accessor.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { resetDiagnosticRunActivityForTest } from "../../logging/diagnostic-run-activity.js";

@@ -14,7 +14,7 @@ import {
   resolveThinkingProfile,
 } from "../auto-reply/thinking.js";
 import { resolveProviderPolicySurface } from "../plugins/provider-public-artifacts.js";
-import { resolveEmbeddedAgentStream } from "./embedded-agent-runner/stream-resolution.js";
+import { resolveEmbeddedAgentStream } from "./run-shared/stream-resolution.js";
 import { makeProviderModelFixture } from "./test-helpers/provider-model-fixture.js";
 
 const openaiModel = {

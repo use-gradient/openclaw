@@ -21,7 +21,6 @@ import type { AgentCredentialMap } from "./agent-auth-credentials.js";
 import * as ambientAuth from "./agent-auth-discovery.js";
 import * as modelDiscovery from "./agent-model-discovery.js";
 import { resolveAuthProfileDatabaseOwnerId } from "./auth-profiles/sqlite.js";
-import { resolveModelAsync } from "./embedded-agent-runner/model.js";
 import { modelDefinition } from "./model-auth.fixtures.test-support.js";
 import { createPreparedModelCatalogProviderNormalizer } from "./model-catalog-provider-normalizer.js";
 import { resetModelsJsonReadyCacheForTest } from "./models-config-state.test-support.js";
@@ -49,6 +48,7 @@ import {
 import * as inboundRegistry from "./prepared-model-runtime.inbound-registry.js";
 import { discardPreparedPluginGeneration } from "./prepared-model-runtime.plugin-lifetime.js";
 import { prepareAgentCatalogSource } from "./prepared-model-runtime.scoped-catalog.js";
+import { resolveModelAsync } from "./run-shared/model.js";
 import { AuthStorage } from "./sessions/auth-storage.js";
 import { ModelRegistry } from "./sessions/model-registry.js";
 

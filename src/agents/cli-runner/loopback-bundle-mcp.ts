@@ -10,11 +10,11 @@ import {
   materializeBundleMcpToolsForRun,
 } from "../agent-bundle-mcp-tools.js";
 import type { BundleMcpToolRuntime } from "../agent-bundle-mcp-types.js";
-import { applyFinalEffectiveToolPolicy } from "../embedded-agent-runner/effective-tool-policy.js";
+import { applyFinalEffectiveToolPolicy } from "../run-shared/effective-tool-policy.js";
 import {
   applyEmbeddedAttemptToolsAllow,
   shouldCreateBundleMcpRuntimeForAttempt,
-} from "../embedded-agent-runner/run/attempt-tool-construction-plan.js";
+} from "../run-shared/run/attempt-tool-construction-plan.js";
 import type { AnyAgentTool } from "../tools/common.js";
 import { cliBackendLog } from "./log.js";
 import type { resolveCliNativeMcpPolicy } from "./prepare-mcp.js";

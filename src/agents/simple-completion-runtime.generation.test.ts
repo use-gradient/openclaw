@@ -7,8 +7,8 @@ import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.
 import { resolveSecretSentinel } from "../secrets/sentinel.js";
 import { AsyncWorkScope } from "../shared/async-work-scope.js";
 import { createDeferredCore } from "../shared/deferred.js";
-import { createEmptyPreparedModelRuntimeFixture } from "./embedded-agent-runner/model.fixture.test-support.js";
 import type { PreparedModelRuntimeSnapshot } from "./prepared-model-runtime.js";
+import { createEmptyPreparedModelRuntimeFixture } from "./run-shared/model.fixture.test-support.js";
 import { AuthStorage, ModelRegistry } from "./sessions/index.js";
 import type { SimpleCompletionModelResolver } from "./simple-completion-scope.js";
 import {

@@ -1,11 +1,5 @@
 import { assert, expect, it, vi } from "vitest";
-import {
-  awaitGateBeforeSettlement,
-  createDeferred,
-  withinTest,
-} from "../../../test/helpers/promise.js";
 import { createCliTimeoutError } from "../../agents/cli-runner/no-output-timeout-policy.js";
-import { buildPayloads } from "../../agents/embedded-agent-runner/run/payloads.test-helpers.js";
 import { FailoverError } from "../../agents/failover-error.js";
 import { MODEL_CHAT_REJECTED_CODE } from "../../agents/failover/error.js";
 import { formatBillingErrorMessage } from "../../agents/failover/user-copy.js";
@@ -13,16 +7,13 @@ import {
   MISSING_REPLY_NOTICE_TEXT,
   MISSING_REPLY_SIDE_EFFECT_NOTICE_TEXT,
 } from "../../agents/reply-completion.js";
-import {
-  createAgentRunDirectAbortError,
-  createAgentRunRestartAbortError,
-} from "../../agents/run-termination.js";
+import { buildPayloads } from "../../agents/run-shared/run/payloads.test-helpers.js";
+import { createAgentRunRestartAbortError } from "../../agents/run-termination.js";
 import { makeAssistantMessageFixture } from "../../agents/test-helpers/assistant-message-fixtures.js";
 import { ChannelRunAuthorizationError } from "../../channels/message-access/run-authorization-error.js";
 import { setRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
 import { patchSessionEntryCore } from "../../config/sessions/session-accessor.js";
 import { projectChatDisplayMessages } from "../../gateway/chat-display-projection.core.js";
-import { deriveGatewaySessionLifecycleProjectionPatch } from "../../gateway/session-lifecycle-projection.js";
 import { reports, seed, target } from "../../gateway/session-lifecycle-run-failure.test-support.js";
 import { persistGatewaySessionLifecycleEvent } from "../../gateway/session-lifecycle-state.js";
 import { readSessionMessagesAsync } from "../../gateway/session-transcript-readers.js";
@@ -33,7 +24,6 @@ import {
 } from "../../process/gateway-work-admission.js";
 import { createReplyOperation } from "../../sessions/session-controller.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
-import { WorkerNodeLostError } from "../../worker/worker-node-loss.js";
 import { getReplyPayloadMetadata } from "../reply-payload.js";
 import { setupExecutionSuite } from "./agent-runner-execution-suite.test-support.js";
 import {
@@ -42,14 +32,9 @@ import {
   createFollowupRun,
   createMinimalRunAgentTurnParams,
   createTestFallbackSummaryError,
-  type EmbeddedAgentParams,
 } from "./agent-runner-execution.test-support.js";
 import { buildKnownAgentRunFailureReplyPayload } from "./agent-runner-failure-reply.js";
 import { createReplyDispatcher } from "./reply-dispatcher.js";
-import {
-  REPLY_OPERATION_RUN_STATE,
-  type ReplyOperationRunState,
-} from "./reply-operation-run-state.js";
 
 const { state, runTurn, runRawTurn, terminalEvents } = await setupExecutionSuite();
 
@@ -316,246 +301,6 @@ it("preserves controller restart cancellation when fallback exhaustion wraps its
   }
 });
 
-it("quietly cancels when restart admission refuses an active turn", async () => {
-  const replyOperation = runningOperation("restart-refusal");
-  state.runEmbeddedAgentMock.mockImplementationOnce(async (params: EmbeddedAgentParams) => {
-    await params.onAgentEvent?.({ stream: "lifecycle", data: { phase: "start" } });
-    params.onExecutionPhase?.({
-      phase: "model_call_started",
-      provider: "openai",
-      model: "fixture",
-    });
-    // The admission fence closes before the shutdown owner aborts the turn.
-    markGatewayRestartDraining();
-    throw new GatewayDrainingError();
-  });
-  try {
-    const result = await runRawTurn({ replyOperation });
-    expect(result.outcome).toEqual({ kind: "aborted", reason: "restart" });
-    expect(replyOperation.result).toEqual({ kind: "aborted", code: "aborted_for_restart" });
-    const terminals = terminalEvents(result.runId);
-    expect(terminals).toHaveLength(1);
-    expect(terminals[0]?.data).toMatchObject({
-      phase: "end",
-      aborted: true,
-      stopReason: "restart",
-    });
-    expect(
-      deriveGatewaySessionLifecycleProjectionPatch({
-        entry: { updatedAt: 1, startedAt: 1 },
-        event: { ...terminals[0]!, ts: 2 },
-      }),
-    ).toMatchObject({
-      status: "killed",
-      abortedLastRun: true,
-      suppressErrorNotice: true,
-      lastRunError: undefined,
-    });
-  } finally {
-    resetGatewayWorkAdmission();
-    replyOperation.complete();
-  }
-});
-
-it.each([
-  { label: "reconnected first interruption", continuing: true },
-  { label: "second interruption", continuing: false },
-])("settles $label through the node-loss continuation owner", async ({ continuing }) => {
-  const replyOperation = runningOperation("node-loss-terminal", "session");
-  const loss = new WorkerNodeLostError();
-  loss.canContinue = true;
-  state.runEmbeddedAgentMock.mockRejectedValueOnce(loss);
-  const continueStalledTurn = vi.fn(() => continuing);
-  const runState: ReplyOperationRunState = {
-    continueStalledTurn,
-    // The queued continuation retains the original invocation's options.
-    ...(!continuing
-      ? { replyCompletion: { expectation: "required" as const, outcome: "pending" as const } }
-      : {}),
-  };
-  const onAgentRunTerminalOutcome = vi.fn();
-  const params = createMinimalRunAgentTurnParams({ replyOperation });
-  params.opts = { [REPLY_OPERATION_RUN_STATE]: runState, onAgentRunTerminalOutcome };
-  try {
-    const result = await runRawTurn(params);
-    expect(result.outcome).toMatchObject({
-      kind: "rejected",
-      payload: {
-        text: continuing ? "" : `${loss.message} This turn will not be continued automatically.`,
-      },
-    });
-    expect(state.runEmbeddedAgentMock).toHaveBeenCalledOnce();
-    if (continuing) {
-      expect(runState.replyCompletion?.outcome).toBe("pending");
-      expect(replyOperation.result).toBeNull();
-      expect(onAgentRunTerminalOutcome).not.toHaveBeenCalled();
-    } else {
-      expect(replyOperation.result).toMatchObject({ kind: "failed", code: "run_failed" });
-      expect(onAgentRunTerminalOutcome).toHaveBeenCalledExactlyOnceWith("failed");
-    }
-    expect(continueStalledTurn).toHaveBeenCalledExactlyOnceWith(expect.any(String), replyOperation);
-    const terminals = terminalEvents(result.runId);
-    expect(terminals).toHaveLength(1);
-    expect(terminals[0]?.data).toMatchObject(
-      continuing
-        ? { phase: "end", yielded: true, terminalReply: { disposition: "empty" } }
-        : { phase: "error" },
-    );
-  } finally {
-    replyOperation.complete();
-  }
-});
-
-it.each([
-  { reason: "restart", code: "aborted_for_restart", phase: "end", stopReason: "restart" },
-  {
-    reason: "restart",
-    code: "aborted_for_restart",
-    phase: "end",
-    stopReason: "restart",
-    backendOwned: true,
-    restartError: true,
-  },
-  {
-    reason: "superseded",
-    code: "aborted_for_supersession",
-    phase: "error",
-    stopReason: "superseded",
-  },
-] as const)(
-  "records one $stopReason abort terminal event without returning a reply ($restartError)",
-  async (testCase) => {
-    const { reason, code, phase, stopReason } = testCase;
-    const upstreamAbort = new AbortController();
-    const replyOperation = runningOperation("abort-terminal", "session", upstreamAbort.signal);
-    const failMock = vi.spyOn(replyOperation, "fail");
-    state.runEmbeddedAgentMock.mockImplementationOnce(async () => {
-      if (reason === "superseded") {
-        replyOperation.supersede();
-      } else if (!("backendOwned" in testCase)) {
-        upstreamAbort.abort(createAgentRunRestartAbortError());
-      }
-      if ("restartError" in testCase) {
-        throw createAgentRunRestartAbortError();
-      }
-      throw Object.assign(new Error("aborted"), { name: "AbortError" });
-    });
-
-    try {
-      const result = await runRawTurn({
-        replyOperation,
-        opts: { abortSignal: upstreamAbort.signal },
-      });
-
-      expect(result.outcome).toEqual({ kind: "aborted", reason });
-      expect(replyOperation.result).toEqual({ kind: "aborted", code });
-      expect(failMock).not.toHaveBeenCalled();
-      expect(state.runEmbeddedAgentMock).toHaveBeenCalledOnce();
-      const terminals = terminalEvents(result.runId);
-      expect(terminals).toHaveLength(1);
-      expect(terminals[0]?.data).toMatchObject({ phase, aborted: true, stopReason });
-    } finally {
-      replyOperation.complete();
-      failMock.mockRestore();
-    }
-  },
-);
-
-it.for([false, true])(
-  "preserves the prior terminal row when cancellation precedes execution (started=%s)",
-  async (started, { signal }) => {
-    const reachedBoundary = createDeferred();
-    const release = createDeferred();
-    const upstreamAbort = new AbortController();
-    const replyOperation = createReplyOperation({
-      sessionKey: "agent:main:cancel-boundary",
-      sessionId: "cancel-boundary",
-      resetTriggered: false,
-      upstreamAbortSignal: upstreamAbort.signal,
-    });
-    state.runEmbeddedAgentMock.mockImplementationOnce(async (params: EmbeddedAgentParams) => {
-      if (started) {
-        await params.onAgentEvent?.({ stream: "lifecycle", data: { phase: "start" } });
-        params.onExecutionPhase?.({
-          phase: "model_call_started",
-          provider: "openai",
-          model: "gpt-5.4",
-        });
-      }
-      reachedBoundary.resolve();
-      await release.promise;
-      upstreamAbort.signal.throwIfAborted();
-      throw new Error("Cancellation must stop this candidate");
-    });
-    const pending = runRawTurn({ replyOperation, opts: { abortSignal: upstreamAbort.signal } });
-    try {
-      await withinTest(
-        awaitGateBeforeSettlement(
-          reachedBoundary.promise,
-          pending,
-          "Candidate never reached cancellation boundary",
-        ),
-        signal,
-      );
-      upstreamAbort.abort(createAgentRunDirectAbortError());
-      release.resolve();
-      const result = await pending;
-      expect(result.outcome).toMatchObject({ kind: "aborted", reason: "user" });
-      const terminals = terminalEvents(result.runId).filter(
-        (event) => event.data.phase === "error",
-      );
-      expect(terminals).toHaveLength(1);
-      const terminal = terminals[0]!;
-      const patch = deriveGatewaySessionLifecycleProjectionPatch({
-        entry: {
-          updatedAt: 2,
-          startedAt: 1,
-          endedAt: 2,
-          lastRunId: "prior-completed-run",
-          lastRunError: "prior timeout",
-        },
-        event: { ...terminal, ts: 3 },
-      });
-      if (started) {
-        expect(terminal.data.executionStarted).not.toBe(false);
-        expect(patch).toMatchObject({ status: "killed", abortedLastRun: true });
-      } else {
-        expect(patch).toEqual({});
-        expect(terminal.data).toMatchObject({ executionStarted: false, providerStarted: false });
-      }
-    } finally {
-      release.resolve();
-      await pending.catch(() => undefined);
-      replyOperation.complete();
-    }
-  },
-);
-
-it("surfaces CLI max-turn recovery context at normal verbosity", async () => {
-  const recoveryText =
-    "Claude CLI stopped after reaching the maximum number of turns (limit: 1). " +
-    "OpenClaw run: run-max-turns. OpenClaw session: session-1. Claude session: claude-session-1. " +
-    "Tool actions may already have run; verify their effects before retrying. " +
-    "Retry with a higher --max-turns value or a narrower task.";
-  const terminalStop = new FailoverError(recoveryText, {
-    reason: "unknown",
-    code: "cli_max_turns",
-    provider: "claude-cli",
-    model: "sonnet",
-  });
-  state.runEmbeddedAgentMock.mockRejectedValueOnce(
-    new AggregateError(
-      [terminalStop, new Error("fork successor persistence failed")],
-      "CLI turn failed and its fork successor could not be persisted",
-    ),
-  );
-
-  const payload = await finalPayload();
-
-  expect(payload).toMatchObject({ isError: true, text: recoveryText });
-  expect(payload.text).not.toBe(GENERIC_RUN_FAILURE_TEXT);
-});
-
 it("warns that interrupted CLI background work may have completed", () => {
   const payload = buildKnownAgentRunFailureReplyPayload({
     err: createCliTimeoutError(
@@ -588,20 +333,4 @@ it("surfaces Codex app-server bridge failures instead of generic copy", async ()
   expect(payload.text).not.toBe(GENERIC_RUN_FAILURE_TEXT);
   expect(payload.text).toContain("may still be running");
   expect(payload.text).toContain("hasn't confirmed whether the task finished");
-});
-
-it("forwards sanitized generic errors on external chat channels when verbose is on", async () => {
-  state.runEmbeddedAgentMock.mockRejectedValueOnce(
-    new Error("INVALID_ARGUMENT: some other failure"),
-  );
-
-  const payload = await finalPayload({
-    ...createRunAgentTurnParams(createFollowupRun()),
-    opts: {},
-    resolvedVerboseLevel: "on",
-  });
-
-  expect(payload.text).toBe(
-    "⚠️ Agent failed before reply: INVALID_ARGUMENT: some other failure. Please try again, or use /new to start a fresh session.",
-  );
 });

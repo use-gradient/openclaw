@@ -11,8 +11,8 @@ import { resolveSendableOutboundReplyParts } from "../../infra/outbound/reply-pa
 import { createBoundedOutboundMediaReadFile } from "../../media/bounded-read-file.js";
 import { resolveOutboundMediaMaxBytes } from "../../media/configured-max-bytes.js";
 import { resolveOutboundAttachmentFromBuffer } from "../../media/outbound-attachment.js";
-import { buildEmbeddedRunPayloads } from "../embedded-agent-runner/run/payloads.js";
 import { toRelativeWorkspacePath } from "../path-policy.js";
+import { buildEmbeddedRunPayloads } from "../run-shared/run/payloads.js";
 import type { AgentHarnessHostCapabilities } from "./host-capability-types.js";
 
 type Prepare = NonNullable<AgentHarnessHostCapabilities["prepareReplyMedia"]>;

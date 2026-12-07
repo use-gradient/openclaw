@@ -6,7 +6,7 @@ import { awaitGateBeforeSettlement } from "../../../test/helpers/promise.js";
 import { createTempDirTracker } from "../../../test/helpers/temp-dir.js";
 import type { McpToolCatalog } from "../../agents/agent-bundle-mcp-catalog.types.js";
 import * as conversationToolPolicyPipeline from "../../agents/conversation-tool-policy-pipeline.js";
-import * as toolSchemaRuntime from "../../agents/embedded-agent-runner/tool-schema-runtime.js";
+import * as toolSchemaRuntime from "../../agents/run-shared/tool-schema-runtime.js";
 import type { SandboxToolPolicy } from "../../agents/sandbox/types.js";
 import { createStubTool } from "../../agents/test-helpers/agent-tool-stubs.js";
 import { makeProviderModelFixture } from "../../agents/test-helpers/provider-model-fixture.js";
@@ -67,7 +67,7 @@ const runtimeMocks = vi.hoisted(() => ({
     threadId: "thread-2",
   })),
   applyFinalEffectiveToolPolicy: vi.fn<
-    typeof import("../../agents/embedded-agent-runner/effective-tool-policy.js").applyFinalEffectiveToolPolicy
+    typeof import("../../agents/run-shared/effective-tool-policy.js").applyFinalEffectiveToolPolicy
   >((params) => params.bundledTools),
   buildBundleMcpToolsFromCatalog: vi.fn<
     typeof import("../../agents/agent-bundle-mcp-tools.js").buildBundleMcpToolsFromCatalog
@@ -129,10 +129,8 @@ vi.mock("../../agents/agent-scope.js", async (importOriginal) => ({
   resolveAgentWorkspaceDir: runtimeMocks.resolveAgentWorkspaceDir,
   resolveSessionAgentId: runtimeMocks.resolveSessionAgentId,
 }));
-vi.mock("../../agents/embedded-agent-runner/effective-tool-policy.js", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("../../agents/embedded-agent-runner/effective-tool-policy.js")
-  >()),
+vi.mock("../../agents/run-shared/effective-tool-policy.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../agents/run-shared/effective-tool-policy.js")>()),
   applyFinalEffectiveToolPolicy: runtimeMocks.applyFinalEffectiveToolPolicy,
 }));
 vi.mock("../../agents/harness/registry.js", async (importOriginal) => ({
@@ -180,8 +178,8 @@ vi.mock("../node-plugin-tool-snapshot.js", async (importOriginal) => ({
 }));
 
 const { applyFinalEffectiveToolPolicy } = await vi.importActual<
-  typeof import("../../agents/embedded-agent-runner/effective-tool-policy.js")
->("../../agents/embedded-agent-runner/effective-tool-policy.js");
+  typeof import("../../agents/run-shared/effective-tool-policy.js")
+>("../../agents/run-shared/effective-tool-policy.js");
 
 type RespondCall = [boolean, unknown?, { code: number; message: string }?];
 async function invokeTools(

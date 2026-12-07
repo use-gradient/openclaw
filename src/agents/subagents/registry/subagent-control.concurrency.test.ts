@@ -20,8 +20,8 @@ import {
   reserveSessionControllerSource,
   retireSessionControllerInput,
 } from "../../../sessions/session-controller.mailbox.js";
-import { createEmbeddedRunHandle } from "../../embedded-agent-runner/runs.test-support.js";
 import { createEnteredGate } from "../../entered-gate.test-support.js";
+import { createEmbeddedRunHandle } from "../../run-shared/runs.test-support.js";
 import { createSubagentsTool } from "../../tools/subagents-tool.js";
 import { releaseSwarmRun } from "../swarm/swarm-scheduler.js";
 import {

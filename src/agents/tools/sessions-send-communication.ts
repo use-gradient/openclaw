@@ -26,7 +26,7 @@ import {
   sessionChanges,
   sessionChangeScopeAffectsStoredRows,
 } from "../../sessions/session-row-changes.js";
-import { registerActiveEmbeddedRunHumanInputWait } from "../embedded-agent-runner/run-state.js";
+import { registerActiveEmbeddedRunHumanInputWait } from "../run-shared/run-state.js";
 import { resolveSandboxRuntimeStatus } from "../sandbox/runtime-status.js";
 import { getLatestLiveSubagentRunByChildSessionKey } from "../subagents/registry/subagent-registry-read.js";
 import { getGatewayToolCallerIdentity } from "./gateway-caller-context.js";

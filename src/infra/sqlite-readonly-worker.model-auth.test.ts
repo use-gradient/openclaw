@@ -26,11 +26,8 @@ import { receiveAuthProfileUpdateValue } from "../agents/auth-profiles/store-upd
 import { withAuthProfileStoreAgentDir } from "../agents/auth-profiles/store.js";
 import type { AuthProfileStore } from "../agents/auth-profiles/types.js";
 import { persistAuthProfileBatch } from "../agents/auth-profiles/upsert-with-lock.js";
-import {
-  createEmptyAgentDiscoveryStores,
-  resolveModelAsync,
-} from "../agents/embedded-agent-runner/model.js";
-import type { ProviderRuntimeHooks } from "../agents/embedded-agent-runner/model.provider-hooks.js";
+import { createEmptyAgentDiscoveryStores, resolveModelAsync } from "../agents/run-shared/model.js";
+import type { ProviderRuntimeHooks } from "../agents/run-shared/model.provider-hooks.js";
 import { makeProviderModelFixture } from "../agents/test-helpers/provider-model-fixture.js";
 import { redactRegisteredSecretValues } from "../logging/secret-redaction-registry.js";
 import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";

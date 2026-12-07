@@ -1,5 +1,5 @@
 import { ErrorCodes, errorShape } from "../../../packages/gateway-protocol/src/index.js";
-import { resolveActiveEmbeddedRunOwnerForOperation } from "../../agents/embedded-agent-runner/runs.js";
+import { resolveActiveEmbeddedRunOwnerForOperation } from "../../agents/run-shared/runs.js";
 import { getRpcSourceForGateway } from "../../sessions/session-controller.rpc-sources.js";
 import {
   activeSessionOperations,

@@ -124,7 +124,7 @@ export type AgentHarnessHostCapabilities = Readonly<{
     maxChars: number;
     /** Omit for the admitted input; supply the current input for steering. */
     turn?: Pick<
-      import("../embedded-agent-runner/run/types.js").EmbeddedRunAttemptParams,
+      import("../run-shared/run/types.js").EmbeddedRunAttemptParams,
       "media" | "userTurnTranscriptRecorder"
     >;
     assertCurrent: () => void;
@@ -160,7 +160,9 @@ export type AgentHarnessHostCapabilities = Readonly<{
         } & (
           | {
               kind: "attempt";
-              attempt: import("../embedded-agent-runner/run/attempt-result.js").EmbeddedRunAttemptWithReceiptEvidence;
+              attempt: import("../run-shared/run/types.js").EmbeddedRunAttemptResult & {
+                answerSegments?: import("../embedded-agent-subscribe.handlers.types.js").EmbeddedAgentSubscribeState["answerSegments"];
+              };
             }
           | { kind: "payload"; payload: import("../../auto-reply/reply-payload.js").ReplyPayload }
         ))

@@ -24,9 +24,9 @@ import {
   type AgentRunTerminalOutcome,
 } from "../agent-run-terminal-outcome.js";
 import { resolveCliTranscriptUsage, type CliTranscriptUsage } from "../cli-transcript-usage.js";
-import type { EmbeddedAgentRunResult } from "../embedded-agent.js";
 import { runAgentHarnessBeforeMessageWriteHook } from "../harness/hook-helpers.js";
 import { projectAgentHarnessTranscriptMessageForDisplay } from "../harness/transcript-visibility.js";
+import type { EmbeddedAgentRunResult } from "../run-shared/types.js";
 import { buildUsageWithNoCost } from "../stream-message-shared.js";
 
 type TextTurnTranscriptContext = {

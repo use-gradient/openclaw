@@ -10,8 +10,8 @@ import type { InternalSessionEntry as SessionEntry } from "../../config/sessions
 import { contextBudgetStatusFixture } from "../../config/sessions/context-budget.test-support.js";
 import * as sessionAccessor from "../../config/sessions/session-accessor.js";
 import { composeSessionSourceAssertion } from "../../config/sessions/session-source-authority.js";
-import { publishEmbeddedRequestContext } from "../embedded-agent-runner/run/attempt-context-accounting.js";
 import { modelDefinition } from "../model-auth.fixtures.test-support.js";
+import { publishEmbeddedRequestContext } from "../run-shared/run/attempt-context-accounting.js";
 import { recordCliCompactionInStore } from "./session-store.js";
 import {
   createRunResult,

@@ -2,7 +2,7 @@ import { truncateUtf8Prefix } from "../../../utils/utf8-truncate.js";
 import {
   estimateToolResultTextChars,
   sliceToolResultTextToBudget,
-} from "../../embedded-agent-runner/tool-result-text-budget.js";
+} from "../../run-shared/tool-result-text-budget.js";
 import { toolResultFitsBudget, type ToolResultBudget } from "../../tool-result-limits.js";
 import type { ReadToolContinuation, ReadToolDetails } from "./tool-contracts.js";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, truncateHead } from "./truncate.js";

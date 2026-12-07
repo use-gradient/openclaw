@@ -84,7 +84,7 @@ function createCompletionRuntime(wrap = false) {
     responseStream(rateLimit(organization, retryAfterMs), false);
   const embedded = async (apiKey: string, transport = streamSimple, signal?: AbortSignal) => {
     const { resolveEmbeddedAgentStream } =
-      await import("../agents/embedded-agent-runner/stream-resolution.js");
+      await import("../agents/run-shared/stream-resolution.js");
     return resolveEmbeddedAgentStream({
       model: boundModel,
       llmRuntime: runtime,

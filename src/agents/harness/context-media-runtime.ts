@@ -7,13 +7,13 @@ import { isImageMediaFact, readPersistedMediaFacts } from "../../media/media-fac
 import { sessionMediaLocalRoots } from "../../media/session-media-local-roots.js";
 import { readAssistantDisplayContent } from "../../shared/assistant-display-content.js";
 import { isTranscriptOnlyOpenClawAssistantMessage } from "../../shared/transcript-only-openclaw-assistant.js";
-import { detectAndLoadPromptImages } from "../embedded-agent-runner/run/images.js";
+import { resolveImageSanitizationLimits } from "../image-sanitization.js";
+import { detectAndLoadPromptImages } from "../run-shared/run/images.js";
 import {
   readPersistedImageBlockFactIndexes,
   readPersistedMediaImageLayout,
-} from "../embedded-agent-runner/run/prompt-image-metadata.js";
-import type { EmbeddedRunAttemptParams } from "../embedded-agent-runner/run/types.js";
-import { resolveImageSanitizationLimits } from "../image-sanitization.js";
+} from "../run-shared/run/prompt-image-metadata.js";
+import type { EmbeddedRunAttemptParams } from "../run-shared/run/types.js";
 import type { AgentMessage } from "../runtime/index.js";
 import type { SandboxFsBridge } from "../sandbox/fs-bridge.js";
 import { resolveSessionPermissionCoreToolPolicy } from "../session-permission-exec-mode.js";

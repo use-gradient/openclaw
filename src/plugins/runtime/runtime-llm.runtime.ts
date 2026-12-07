@@ -323,8 +323,7 @@ export function createRuntimeLlm(
           signal: requestSignal,
           modelResolver: operatorAuthority
             ? async (...args) => {
-                const { resolveModelAsync } =
-                  await import("../../agents/embedded-agent-runner/model.js");
+                const { resolveModelAsync } = await import("../../agents/run-shared/model.js");
                 assertCurrent();
                 const resolved = await resolveModelAsync(...args);
                 if (resolved.model) {

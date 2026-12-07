@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { note } from "../../packages/terminal-core/src/note.js";
-import { buildRuntimeContextCustomMessage } from "../agents/embedded-agent-runner/run/runtime-context-prompt.js";
-import { sliceToolResultTextToBudget } from "../agents/embedded-agent-runner/tool-result-text-budget.js";
+import { buildRuntimeContextCustomMessage } from "../agents/run-shared/run/runtime-context-prompt.js";
+import { sliceToolResultTextToBudget } from "../agents/run-shared/tool-result-text-budget.js";
 import {
   evaluateSessionFreshness,
   resolveSessionResetPolicy,

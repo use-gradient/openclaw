@@ -21,8 +21,8 @@ import { loadAndActivateRootPluginRegistry } from "../plugins/loader.js";
 import { createPluginCache, retirePluginCache, withPluginCache } from "../plugins/plugin-cache.js";
 import { clearActivePluginRegistry } from "../plugins/runtime.js";
 import { omitWireFields } from "./embedded-agent-runner.wire.test-support.js";
-import { clearEmbeddedSessionPromptStates } from "./embedded-agent-runner/session-prompt-state.js";
 import { buildStableCachePrefix, type LiveResolvedModel } from "./live-cache-test-support.js";
+import { clearEmbeddedSessionPromptStates } from "./run-shared/session-prompt-state.js";
 import { buildUsageWithNoCost } from "./stream-message-shared.js";
 
 export function buildEmbeddedCachePrompt(suffix: string, sections = 48): string {

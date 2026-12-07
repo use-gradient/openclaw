@@ -1,13 +1,13 @@
 import type { CompactionResult } from "../../../packages/agent-core/src/harness/compaction/compaction.js";
 import type { BoundedConversation } from "../../../packages/agent-core/src/harness/compaction/utils.js";
-import type { BeforeCompactionHookMetrics } from "../../agents/embedded-agent-runner/compaction-hook-metrics.types.js";
+import type { BeforeCompactionHookMetrics } from "../../agents/run-shared/compaction-hook-metrics.types.js";
 import type {
   PreparedCompactionEntryFact,
   PreparedCompactionPlan,
   PreparedCompactionPlanOptions,
-} from "../../agents/embedded-agent-runner/prepared-compaction-plan.types.js";
-import type { PreparedCompactionReplayOptions } from "../../agents/embedded-agent-runner/replay-history.types.js";
-import type { ModelSnapshotEntry } from "../../agents/embedded-agent-runner/replay-model-snapshot.js";
+} from "../../agents/run-shared/prepared-compaction-plan.types.js";
+import type { PreparedCompactionReplayOptions } from "../../agents/run-shared/replay-history.types.js";
+import type { ModelSnapshotEntry } from "../../agents/run-shared/replay-model-snapshot.js";
 import type { SessionHeader } from "../../agents/sessions/session-manager-types.js";
 import type { DatabaseFileIdentity } from "../../infra/sqlite-worker-identity.js";
 import type { CompactionReadCounts } from "./session-compaction-read-counts.types.js";

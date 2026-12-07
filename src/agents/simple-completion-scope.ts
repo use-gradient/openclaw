@@ -1,5 +1,5 @@
-import { resolveModelAsync } from "./embedded-agent-runner/model.js";
 import type { PreparedModelRuntimeSnapshot } from "./prepared-model-runtime.js";
+import { resolveModelAsync } from "./run-shared/model.js";
 
 /** Shipped SDK resolver callbacks do not supply core-owned logical reference facts. */
 export type SimpleCompletionModelResolver = (

@@ -27,10 +27,6 @@ import {
   UnsupportedProviderRuntimeAuthCapabilityError,
 } from "../plugins/provider-runtime-auth.js";
 import { normalizeProviderTransportWithPlugin } from "../plugins/provider-runtime.js";
-import {
-  normalizeResolvedTransportApi,
-  sanitizeModelHeaders,
-} from "./embedded-agent-runner/model.inline-provider.js";
 import { applyLocalNoAuthHeaders } from "./model-auth-markers.js";
 import { resolveApiKeyForProviderCore } from "./model-auth-provider.js";
 import { isProviderAuthError, type ResolvedProviderAuth } from "./model-auth-runtime-shared.js";
@@ -50,6 +46,10 @@ import {
   unwrapSecretSentinelsForProviderEgress,
   unwrapModelHeaderSentinelsForProviderEgress,
 } from "./provider-secret-egress.js";
+import {
+  normalizeResolvedTransportApi,
+  sanitizeModelHeaders,
+} from "./run-shared/model.inline-provider.js";
 
 /** Decision SDK dispatch uses the existing prepared generation and credential owner, without a fake chat Model. */
 export async function executePreparedDecision(params: {

@@ -43,14 +43,14 @@ import {
 import { runOutsideSessionMcpToolCallAuthority } from "../agent-bundle-mcp-request-context.js";
 import { wrapAgentToolExecutionContext } from "../agent-tool-metadata.js";
 import {
-  captureActiveEmbeddedRunPersonalToolParticipants,
-  type EmbeddedRunToolAuthorityBinding,
-} from "../embedded-agent-runner/run-state.js";
-import {
   captureRequesterOrigin,
   requesterCreatorProfileId,
   type RequesterOrigin,
 } from "../requester-origin.js";
+import {
+  captureActiveEmbeddedRunPersonalToolParticipants,
+  type EmbeddedRunToolAuthorityBinding,
+} from "../run-shared/run-state.js";
 import { readToolStringParam, type AnyAgentTool } from "./common.js";
 import type { GatewayToolCallerSource } from "./gateway-caller-context.types.js";
 import type { GatewayToolCallerReceiptAdmission } from "./gateway-caller-receipt.types.js";

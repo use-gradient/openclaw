@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { resolvePromptBuildHookResult } from "../../agents/embedded-agent-runner/run/attempt-prompt-helpers.js";
+import { resolvePromptBuildHookResult } from "../../agents/run-shared/run/attempt-prompt-helpers.js";
 import {
   clearRuntimeConfigSnapshot,
   setRuntimeConfigSnapshot,

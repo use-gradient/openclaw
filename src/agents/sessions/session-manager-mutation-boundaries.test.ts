@@ -17,7 +17,7 @@ import {
   runOpenClawAgentWriteTransaction,
 } from "../../state/openclaw-agent-db.js";
 import { requireNativeSqliteDatabase } from "../../test-utils/native-sqlite.js";
-import { rewriteTranscriptEntriesInSessionManager } from "../embedded-agent-runner/transcript-rewrite.js";
+import { rewriteTranscriptEntriesInSessionManager } from "../run-shared/transcript-rewrite.js";
 import { assistantText, sessionScope } from "./session-manager-fixtures.test-support.js";
 import { SessionManager } from "./session-manager.js";
 import { cleanupTrackedSessionState } from "./session-state-cleanup.test-support.js";

@@ -1,11 +1,5 @@
 import crypto from "node:crypto";
-import { OPENCLAW_AGENT_RUNTIME_ID } from "../../agents/agent-runtime-id.js";
 import { createMissingReplyNotice } from "../../agents/reply-completion.js";
-import {
-  createSessionMaintenanceFollowup,
-  prepareSessionMaintenanceRequest,
-  scheduleSessionMaintenance,
-} from "../../agents/session-maintenance/run.js";
 import { withSystemEventOwner } from "../../infra/system-event-ownership.js";
 import { enqueueSystemEvent } from "../../infra/system-events.js";
 import { getReplyOperationSessionReader } from "../../sessions/session-controller.state.js";
@@ -352,65 +346,6 @@ export async function finalizeReplyAgentRun(
       const reply = returnWithQueuedFollowupDrain(
         finalPayloads.length <= 1 ? finalPayloads[0] : finalPayloads,
       );
-      const { replyOperation } = current;
-      const meta = runResult.meta;
-      const auth = current.execution.maintenanceAuthProfile;
-      if (
-        !activeSessionEntry ||
-        !sessionKey ||
-        !storePath ||
-        !accounting.providerUsed ||
-        !replyOperation.lifecycleGeneration ||
-        accounting.preserveUserFacingSessionState ||
-        current.execution.status !== "ok" ||
-        accounting.fallbackExhausted ||
-        autoCompactionCount > 0 ||
-        meta?.aborted ||
-        meta?.yielded ||
-        meta?.error ||
-        meta?.agentMeta?.agentHarnessId !== OPENCLAW_AGENT_RUNTIME_ID ||
-        auth === undefined ||
-        cfg.agents?.defaults?.compaction?.enabled === false
-      ) {
-        return { result: reply, accounting };
-      }
-      const maintenancePrepared = {
-        cfg,
-        sessionKey,
-        storePath,
-        timeoutMs: followupRun.run.timeoutMs,
-        runtimePolicySessionKey,
-      };
-      // The descriptor has no foreground authority; delivery settlement gates its new owner.
-      const maintenanceRequest = await prepareSessionMaintenanceRequest({
-        prepared: maintenancePrepared,
-        followupRun: createSessionMaintenanceFollowup({
-          run: followupRun.run,
-          sessionEntry: activeSessionEntry,
-          cfg,
-          sessionKey,
-          runtimePolicySessionKey:
-            runtimePolicySessionKey ?? followupRun.run.runtimePolicySessionKey,
-          provider: accounting.providerUsed,
-          model: accounting.modelUsed,
-          auth,
-        }),
-        sessionId: activeSessionEntry.sessionId,
-        lifecycleRevision: activeSessionEntry.lifecycleRevision,
-        lifecycleGeneration: replyOperation.lifecycleGeneration,
-        startedAt: replyOperation.startedAtMs,
-        agentHarnessId: meta.agentMeta.agentHarnessId,
-        compactionRequestBudget: current.execution.compactionRequestBudget,
-      });
-      if (maintenanceRequest) {
-        scheduleSessionMaintenance(
-          maintenanceRequest,
-          replyOperation.ownerSettlement.then(
-            () =>
-              replyOperation.result?.kind === "completed" && !replyOperation.abortSignal.aborted,
-          ),
-        );
-      }
       return { result: reply, accounting };
     },
   );

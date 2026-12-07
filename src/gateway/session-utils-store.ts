@@ -14,7 +14,6 @@ import {
 import { resolveConversationCapabilityProfile } from "../agents/conversation-capability-profile.js";
 import { isConversationToolAllowed } from "../agents/conversation-tool-policy-pipeline.js";
 import { DEFAULT_PROVIDER } from "../agents/defaults.js";
-import { resolveRunEntryCliRuntime } from "../agents/embedded-agent-runner/run-entry-runtime.js";
 import { resolveExecDefaults } from "../agents/exec-defaults.js";
 import { hasUnrestrictedGatewayExecution } from "../agents/execution-authority.js";
 import { isGatewayToolAllowedWithoutAction } from "../agents/gateway-tool-policy.js";
@@ -27,6 +26,7 @@ import {
   resolveDefaultModelForAgent,
   resolveModelRefFromString,
 } from "../agents/model-selection.js";
+import { resolveRunEntryCliRuntime } from "../agents/run-shared/run-entry-runtime.js";
 import { resolveSandboxRuntimeSettings } from "../agents/sandbox/config.js";
 import {
   projectEffectiveExecPolicy,

@@ -1,6 +1,6 @@
 import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RunEmbeddedAgentParams } from "../agents/embedded-agent-runner/run/params.js";
+import type { RunEmbeddedAgentParams } from "../agents/run-shared/run/params.js";
 import type { SessionEntry } from "../config/sessions/types.js";
 import type { PluginRuntime } from "../plugins/runtime/types.js";
 import type {

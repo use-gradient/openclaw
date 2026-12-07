@@ -11,15 +11,15 @@ import { getSessionControllerOperation } from "../sessions/session-controller.js
 import * as controllerSteer from "../sessions/session-controller.steer.js";
 import { captureSessionTarget } from "../sessions/session-controller.target.js";
 import { prepareSystemAgentRunAdmission } from "./admitted-run-context.js";
+import { withPreparedEmbeddedRunToolAuthority } from "./harness/tool-authority.runtime.js";
+import { captureRequesterOrigin } from "./requester-origin.js";
 import {
   detachActiveEmbeddedRun as clearActiveEmbeddedRun,
   attachActiveEmbeddedRun as setActiveEmbeddedRun,
   type EmbeddedAgentQueueHandle,
   type EmbeddedAgentQueueMessageOptions,
-} from "./embedded-agent-runner/runs.js";
-import { createEmbeddedRunHandle } from "./embedded-agent-runner/runs.test-support.js";
-import { withPreparedEmbeddedRunToolAuthority } from "./harness/tool-authority.runtime.js";
-import { captureRequesterOrigin } from "./requester-origin.js";
+} from "./run-shared/runs.js";
+import { createEmbeddedRunHandle } from "./run-shared/runs.test-support.js";
 import type { AnyAgentTool } from "./tools/common.js";
 import { withGatewayToolCallerIdentity } from "./tools/gateway-caller-context.js";
 import * as sessionsSendFollowup from "./tools/sessions-send-followup-custody.js";

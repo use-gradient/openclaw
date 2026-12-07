@@ -23,15 +23,15 @@ import type { ResolvedCliBackend } from "../cli-backends.js";
 import type { resolveCliSessionReuse } from "../cli-session.js";
 import type { AgentRunExecutionContext } from "../command/execution-context.types.js";
 import type { ContextWindowInfo } from "../context-window-guard.js";
-import type { EmbeddedAgentExecutionPhase } from "../embedded-agent-runner/execution-phase.js";
-import type { RunEmbeddedAgentParams } from "../embedded-agent-runner/run/params.js";
-import type { MediaImageLayout } from "../embedded-agent-runner/run/prompt-image-metadata.js";
 import type { ExecPolicyOverrides } from "../exec-defaults.js";
 import type { AgentExecutionAuthBinding } from "../execution-auth-binding.js";
 import type { FailoverReason } from "../failover/signal.js";
 import type { PreparedQuestionAnswerAuthority } from "../harness/host-private-capabilities.js";
 import type { AgentHarnessIsolatedCompletionParamsV2 } from "../harness/types.js";
 import type { IsolatedCompletionPurpose } from "../isolated-completion-purpose.js";
+import type { EmbeddedAgentExecutionPhase } from "../run-shared/execution-phase.js";
+import type { RunEmbeddedAgentParams } from "../run-shared/run/params.js";
+import type { MediaImageLayout } from "../run-shared/run/prompt-image-metadata.js";
 import type { prepareCliBundleMcpConfig } from "./bundle-mcp.js";
 import type { CliSessionBindingFacts } from "./session-binding.types.js";
 

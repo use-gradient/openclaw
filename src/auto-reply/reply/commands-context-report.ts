@@ -12,11 +12,11 @@ import {
   resolveBootstrapMaxChars,
   resolveBootstrapTotalMaxChars,
 } from "../../agents/embedded-agent-helpers/bootstrap.js";
-import { estimateMessageChars } from "../../agents/embedded-agent-runner/tool-result-char-estimator.js";
 import { findModelInCatalog } from "../../agents/model-catalog-lookup.js";
 import { selectModelCatalogRuntimeEntry } from "../../agents/model-catalog-view.js";
 import { resolveModelContextWindowProfile } from "../../agents/model-context-window.js";
 import { NO_MODEL_CONFIGURED_MESSAGE } from "../../agents/model-selection-config.js";
+import { estimateMessageChars } from "../../agents/run-shared/tool-result-char-estimator.js";
 import type { AgentMessage } from "../../agents/runtime/index.js";
 import { buildSystemPromptReport } from "../../agents/system-prompt-report.js";
 import { resolveEffectiveAgentRuntime } from "../../agents/thinking-runtime.js";

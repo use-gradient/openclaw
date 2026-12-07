@@ -5,8 +5,8 @@ import {
   createOAuthRefreshCredential,
 } from "../agents/auth-profiles/credential-fixtures.test-support.js";
 import { persistAuthProfileBatch } from "../agents/auth-profiles/upsert-with-lock.js";
-import { createEmptyPreparedModelRuntimeFixture } from "../agents/embedded-agent-runner/model.fixture.test-support.js";
 import * as providerStream from "../agents/provider-stream.js";
+import { createEmptyPreparedModelRuntimeFixture } from "../agents/run-shared/model.fixture.test-support.js";
 import { AuthStorage } from "../agents/sessions/auth-storage.js";
 import { ModelRegistry } from "../agents/sessions/model-registry.js";
 import { makeAgentAssistantMessage } from "../agents/test-helpers/agent-message-fixtures.js";

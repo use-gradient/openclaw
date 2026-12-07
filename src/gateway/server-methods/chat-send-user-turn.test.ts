@@ -6,7 +6,7 @@ import {
   GATEWAY_CLIENT_MODES,
 } from "../../../packages/gateway-protocol/src/client-info.js";
 import { createSolidPngBuffer } from "../../../test/helpers/image-fixtures.js";
-import { hydratePromptMediaMessages } from "../../agents/embedded-agent-runner/run/images.js";
+import { hydratePromptMediaMessages } from "../../agents/run-shared/run/images.js";
 import { normalizeCommandBody } from "../../auto-reply/commands-registry.js";
 import { finalizeInboundContext } from "../../auto-reply/reply/inbound-context.js";
 import { buildInboundUserContextPrefix } from "../../auto-reply/reply/inbound-meta.js";

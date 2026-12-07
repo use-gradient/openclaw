@@ -21,7 +21,7 @@ import {
   type OpenClawTestState,
 } from "../../test-utils/openclaw-test-state.js";
 import { createSessionConversationTestRegistry } from "../../test-utils/session-conversation-registry.js";
-import { truncateToolResultMessage } from "../embedded-agent-runner/tool-result-truncation.js";
+import { truncateToolResultMessage } from "../run-shared/tool-result-truncation.js";
 import type { AgentToolGatewayRequestCaller } from "./in-process-gateway.js";
 import * as inProcessGateway from "./in-process-gateway.js";
 import { createSessionStatusTool } from "./session-status-tool.js";

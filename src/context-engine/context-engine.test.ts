@@ -46,7 +46,7 @@ import type { ContextEngine, ContextEngineHostCapability } from "./types.js";
 
 const { compactRuntime } = vi.hoisted(() => ({ compactRuntime: vi.fn() }));
 // mock-isolation: observe delegation without starting a provider-backed runner.
-vi.mock("../agents/embedded-agent-runner/compact.runtime.js", () => ({
+vi.mock("../agents/run-shared/compact.runtime.js", () => ({
   compactEmbeddedAgentSessionOnDemand: compactRuntime,
 }));
 

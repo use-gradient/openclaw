@@ -11,7 +11,6 @@ import {
   clearRuntimeAuthProfileStoreSnapshots,
   setRuntimeAuthProfileStoreSnapshot,
 } from "../../agents/auth-profiles/runtime-snapshots.js";
-import * as modelResolution from "../../agents/embedded-agent-runner/model.js";
 import {
   acquireAgentRunPreparedModelRuntime,
   prepareModelRuntimeSnapshot,
@@ -19,6 +18,7 @@ import {
 } from "../../agents/prepared-model-runtime.js";
 import * as preparedRuntimes from "../../agents/prepared-model-runtime.js";
 import { resetPreparedModelRuntimeSnapshotsForTest } from "../../agents/prepared-model-runtime.test-support.js";
+import * as modelResolution from "../../agents/run-shared/model.js";
 import { AuthStorage } from "../../agents/sessions/auth-storage.js";
 import { ModelRegistry } from "../../agents/sessions/model-registry.js";
 import { acquireSimpleCompletionModelForAgent } from "../../agents/simple-completion-runtime.js";

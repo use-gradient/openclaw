@@ -1,10 +1,10 @@
 import { streamWithPayloadPatch } from "../llm/providers/stream-wrappers/stream-payload-utils.js";
-import { log } from "./embedded-agent-runner/logger.js";
 import { resolveAliasedParamValue, sanitizeExtraParamsRecord } from "./model-extra-params.js";
 import {
   getModelProviderRequestRouteFacts,
   resolveProviderRequestPolicyConfig,
 } from "./provider-request-config.js";
+import { log } from "./run-shared/logger.js";
 import type { StreamFn } from "./runtime/index.js";
 
 function shouldStripOpenAICompletionsStore(model: Parameters<StreamFn>[0]): boolean {

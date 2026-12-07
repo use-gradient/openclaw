@@ -1,5 +1,5 @@
 import type { MemoryAudience } from "../../plugins/memory-provider-types.js";
-import { resolveEmbeddedAttemptMemoryAudience } from "../embedded-agent-runner/run/attempt-memory-audience.js";
+import { resolveEmbeddedAttemptMemoryAudience } from "../run-shared/run/attempt-memory-audience.js";
 import type { RunCliAgentParams } from "./types.js";
 
 /**

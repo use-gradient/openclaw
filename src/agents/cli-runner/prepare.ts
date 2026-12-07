@@ -72,17 +72,17 @@ import {
   claudeCliSessionTranscriptHasContent,
   claudeCliSessionTranscriptHasOrphanedToolUse,
 } from "../command/attempt-execution.helpers.js";
+import type { ResolvedProviderAuth } from "../model-auth-runtime-shared.js";
+import { recordAdmittedModelRoutingDecision } from "../model-routing-decision.js";
 import {
   resolvePromptBuildHookResult,
   type ResolvedPromptBuildHookResult,
-} from "../embedded-agent-runner/run/attempt-prompt-helpers.js";
+} from "../run-shared/run/attempt-prompt-helpers.js";
 import {
   applyEmbeddedAttemptToolsAllow,
   mergeForcedEmbeddedAttemptToolsAllow,
-} from "../embedded-agent-runner/run/attempt-tool-construction-plan.js";
-import { remapSkillReferencePaths } from "../embedded-agent-runner/sandbox-skills.js";
-import type { ResolvedProviderAuth } from "../model-auth-runtime-shared.js";
-import { recordAdmittedModelRoutingDecision } from "../model-routing-decision.js";
+} from "../run-shared/run/attempt-tool-construction-plan.js";
+import { remapSkillReferencePaths } from "../run-shared/sandbox-skills.js";
 import { createUnrecordedScheduledAccountRefusal } from "../scheduled-unrecorded-account.js";
 import { waitForSessionMaintenance } from "../session-maintenance/coordinator.js";
 import { resolveStableCliSkillAuthoring } from "../stable-skill-authoring.js";

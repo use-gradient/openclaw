@@ -28,9 +28,6 @@ export const loadSessionStoreRuntime = createLazyPromise(
   () => import("./session-store.runtime.js"),
 );
 export const loadCliCompactionRuntime = createLazyPromise(() => import("./cli-compaction.js"));
-export const loadAgentRunnerMemoryRuntime = createLazyPromise(
-  () => import("../../auto-reply/reply/agent-runner-memory.js"),
-);
 export const loadTranscriptAppendRuntime = createLazyPromise(
   () => import("../../config/sessions/transcript.runtime.js"),
 );

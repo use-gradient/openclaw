@@ -71,7 +71,7 @@ export type AgentHarnessSupport =
     };
 
 type InternalEmbeddedRunAttemptParams =
-  import("../embedded-agent-runner/run/types.js").EmbeddedRunAttemptParams;
+  import("../run-shared/run/types.js").EmbeddedRunAttemptParams;
 /** @deprecated Read `terminal` instead. Remove no earlier than the 2026.9 stable release. */
 type AgentHarnessDeprecatedAttemptTerminalFields = {
   aborted?: boolean;
@@ -87,7 +87,7 @@ type AgentHarnessDeprecatedAttemptTerminalFields = {
     | null;
 };
 type AgentHarnessCanonicalAttemptResult = Omit<
-  import("../embedded-agent-runner/run/types.js").EmbeddedRunAttemptResult,
+  import("../run-shared/run/types.js").EmbeddedRunAttemptResult,
   "contextEngineTerminalAnchor"
 > &
   AgentHarnessDeprecatedAttemptTerminalFields;
@@ -351,7 +351,7 @@ export type AgentHarnessSideQuestionResult = {
   usage?: import("../usage.js").NormalizedUsage;
 };
 type LegacyAgentHarnessCompactParams =
-  import("../embedded-agent-runner/compact.types.js").CompactEmbeddedAgentSessionParams;
+  import("../run-shared/compact.types.js").CompactEmbeddedAgentSessionParams;
 /** Select version 2 for required host authority; the default preserves registered legacy callbacks. */
 export type AgentHarnessCompactParams<Version extends 1 | 2 = 1> = Version extends 2
   ? LegacyAgentHarnessCompactParams & {
@@ -363,8 +363,7 @@ export type AgentHarnessCompactParams<Version extends 1 | 2 = 1> = Version exten
   : LegacyAgentHarnessCompactParams;
 /** Current compaction implementation contract; registered legacy callbacks remain source-compatible. */
 export type AgentHarnessCompactParamsV2 = AgentHarnessCompactParams<2>;
-export type AgentHarnessCompactResult =
-  import("../embedded-agent-runner/types.js").EmbeddedAgentCompactResult;
+export type AgentHarnessCompactResult = import("../run-shared/types.js").EmbeddedAgentCompactResult;
 export type AgentHarnessNativeCompactionRequest = "after_context_engine" | "required_preflight";
 export type AgentHarnessNativeCompactionParams<Version extends 1 | 2 = 1> =
   AgentHarnessCompactParams<Version> & {

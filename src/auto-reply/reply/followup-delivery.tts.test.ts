@@ -11,19 +11,12 @@ import {
   createOpenClawTestState,
   type OpenClawTestState,
 } from "../../test-utils/openclaw-test-state.js";
-import {
-  getReplyPayloadMetadata,
-  isReplyPayloadTerminalContent,
-  setReplyPayloadMetadata,
-} from "../reply-payload.js";
+import { getReplyPayloadMetadata, setReplyPayloadMetadata } from "../reply-payload.js";
 import type { ReplyPayload } from "../types.js";
-import { deliverFollowupDecision, resolveFollowupDeliveryDecision } from "./followup-delivery.js";
+import { deliverFollowupDecision } from "./followup-delivery.js";
 import { createDefaults, createTurn } from "./followup-delivery.test-helpers.js";
 import { collectRuntimeMetadata } from "./queue/delivery-context.js";
 import { createMockReplyOperation } from "./test-helpers.js";
-
-const STALLED_TURN_NOTICE_TEXT =
-  "⚠️ This turn was interrupted because it stopped making progress. Please try again.";
 
 const outbound = vi.hoisted(() => vi.fn());
 
@@ -312,66 +305,3 @@ it("does not route audio after the queued operation is aborted during synthesis"
   );
   expect(outbound).not.toHaveBeenCalled();
 });
-
-it.each(["origin", "source-owned"] as const)(
-  "keeps the aborted stalled-recovery terminal notice under %s delivery custody",
-  async (route) => {
-    const { replyOperation } = createMockReplyOperation({
-      abortSignal: AbortSignal.abort(new Error("synthetic stalled recovery")),
-    });
-    const turn = createTurn({
-      config: { tts: { auto: "always", provider: providerId } },
-      operation: {
-        ...replyOperation,
-        result: { kind: "failed", code: "run_stalled" },
-        staleExpiryReason: "stuck_recovery",
-      },
-    });
-    turn.queued.stalledTurnRecovery = true;
-    turn.queued.run.sourceReplyDeliveryMode = "message_tool_only";
-    const sourceDelivery = vi.fn(async () => {});
-    if (route === "source-owned") {
-      turn.queued.originatingChannel = "webchat";
-      turn.queued.originatingTo = undefined;
-      turn.queued.queuedFollowupReplyDisposition = { kind: "deliver", deliver: sourceDelivery };
-    }
-    const decision = await resolveFollowupDeliveryDecision({
-      turn,
-      execution: { runId: turn.runId, outcome: { kind: "aborted", reason: "user" } },
-    });
-    expect(decision).toMatchObject({
-      kind: "deliver",
-      payloads: [{ text: STALLED_TURN_NOTICE_TEXT, isError: true }],
-    });
-    if (decision.kind !== "deliver") {
-      throw new Error("Expected the stalled recovery owner to produce its last-resort notice");
-    }
-    const runFollowup = vi.fn(async () => {});
-    const observed = vi.fn();
-    const result = await deliverFollowupDecision({
-      decision,
-      turn,
-      defaults: createDefaults(vi.fn(async () => {})),
-      runId: turn.runId,
-      runFollowup,
-      onObservedReplyDelivery: observed,
-    });
-
-    expect(synthesize).not.toHaveBeenCalled();
-    expect(result).toEqual({
-      kind: "completed",
-      payloads: route === "source-owned" ? decision.payloads : [],
-    });
-    const delivered =
-      route === "source-owned" && result.kind === "completed"
-        ? result.payloads[0]
-        : outbound.mock.calls[0]?.[0].payloads[0];
-    expect(delivered).toEqual({ text: STALLED_TURN_NOTICE_TEXT, isError: true });
-    expect(isReplyPayloadTerminalContent(delivered)).toBe(true);
-    expect(getReplyPayloadMetadata(delivered)?.deliverDespiteSourceReplySuppression).toBe(true);
-    expect(outbound).toHaveBeenCalledTimes(route === "origin" ? 1 : 0);
-    expect(observed).toHaveBeenCalledTimes(route === "origin" ? 1 : 0);
-    expect(sourceDelivery).not.toHaveBeenCalled();
-    expect(runFollowup).not.toHaveBeenCalled();
-  },
-);

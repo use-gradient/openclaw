@@ -1,14 +1,14 @@
 // Runtime LLM tests cover plugin provider hooks inside the model runtime adapter.
 import { createRequireRecord } from "openclaw/plugin-sdk/test-fixtures";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveContextEngineCapabilities } from "../../agents/embedded-agent-runner/context-engine-capabilities.js";
-import { runContextEngineMaintenance } from "../../agents/embedded-agent-runner/context-engine-maintenance.js";
-import { buildAfterTurnRuntimeContext } from "../../agents/embedded-agent-runner/run/attempt-prompt-helpers.js";
 import * as modelsConfigState from "../../agents/models-config-state.js";
 import {
   PreparedModelRuntimeOwnerNotPublishedError,
   PreparedModelRuntimePluginGenerationRetiredError,
 } from "../../agents/prepared-model-runtime.errors.js";
+import { resolveContextEngineCapabilities } from "../../agents/run-shared/context-engine-capabilities.js";
+import { runContextEngineMaintenance } from "../../agents/run-shared/context-engine-maintenance.js";
+import { buildAfterTurnRuntimeContext } from "../../agents/run-shared/run/attempt-prompt-helpers.js";
 import { makeProviderModelFixture } from "../../agents/test-helpers/provider-model-fixture.js";
 import { createRuntimeLlmUsageFixture } from "../../agents/test-helpers/usage-fixtures.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";

@@ -66,7 +66,7 @@ let getAiTransportHost: typeof import("@openclaw/ai").getAiTransportHost;
 let attachModelProviderRuntimePluginHandle: typeof import("./provider-hook-runtime.js").attachModelProviderRuntimePluginHandle;
 let resolveProviderPluginsForHooks: typeof import("./provider-hook-runtime.js").resolveProviderPluginsForHooks;
 let resolveLoadedProviderPluginsForHooks: typeof import("./provider-hook-runtime.js").resolveLoadedProviderPluginsForHooks;
-let resolvePreparedExtraParams: typeof import("../agents/embedded-agent-runner/extra-params.js").resolvePreparedExtraParams;
+let resolvePreparedExtraParams: typeof import("../agents/run-shared/extra-params.js").resolvePreparedExtraParams;
 let createEmptyPluginRegistry: typeof import("./registry-empty.js").createEmptyPluginRegistry;
 let resetPluginRuntimeStateForTest: typeof import("./runtime.js").resetPluginRuntimeStateForTest;
 let setActivePluginRegistry: typeof import("./runtime.js").setActivePluginRegistry;
@@ -250,8 +250,7 @@ describe("provider-runtime", () => {
     }));
     runtime = await import("./provider-runtime.js");
     owners = await loadProviderRuntimeTestOwners();
-    ({ resolvePreparedExtraParams } =
-      await import("../agents/embedded-agent-runner/extra-params.js"));
+    ({ resolvePreparedExtraParams } = await import("../agents/run-shared/extra-params.js"));
     ({
       attachModelProviderRuntimePluginHandle,
       resolveProviderPluginsForHooks,

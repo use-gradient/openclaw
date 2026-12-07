@@ -6,11 +6,8 @@ import {
   withinTest,
 } from "../../../test/helpers/promise.js";
 import { resolveSessionAuthSelection } from "../../agents/auth-profiles/session-override.js";
-import { getActiveNativeAttempt } from "../../agents/embedded-agent-runner/run-state.js";
-import {
-  detachActiveEmbeddedRun,
-  attachActiveEmbeddedRun,
-} from "../../agents/embedded-agent-runner/runs.js";
+import { getActiveNativeAttempt } from "../../agents/run-shared/run-state.js";
+import { detachActiveEmbeddedRun, attachActiveEmbeddedRun } from "../../agents/run-shared/runs.js";
 import type { SessionEntry } from "../../config/sessions.js";
 import { formatSqliteSessionFileMarker } from "../../config/sessions/legacy-sqlite-marker.js";
 import { createReplyOperation } from "../../sessions/session-controller.js";
@@ -46,11 +43,10 @@ vi.mock("./get-reply-run-helpers.js", async (importOriginal) => ({
   loadAgentRunnerRuntime: async () => ({ runReplyAgent: vi.fn() }),
   loadEmbeddedAgentRuntime: async () => ({
     resolveActiveEmbeddedRunSessionIdBySessionFile: (
-      await import("../../agents/embedded-agent-runner/runs.js")
+      await import("../../agents/run-shared/runs.js")
     ).resolveActiveEmbeddedRunSessionIdBySessionFile,
-    resolveActiveEmbeddedRunBySessionFile: (
-      await import("../../agents/embedded-agent-runner/runs.js")
-    ).resolveActiveEmbeddedRunBySessionFile,
+    resolveActiveEmbeddedRunBySessionFile: (await import("../../agents/run-shared/runs.js"))
+      .resolveActiveEmbeddedRunBySessionFile,
   }),
   loadSessionUpdatesRuntime: async () => ({
     ensureSkillSnapshot: async ({ sessionEntry }: { sessionEntry: SessionEntry }) => ({

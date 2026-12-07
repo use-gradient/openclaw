@@ -5,17 +5,17 @@ import {
   withinTest,
 } from "../../../test/helpers/promise.js";
 import { AgentDeletionAuthorityRollbackError } from "../../agents/agent-lifecycle-registry.js";
-import { getEmbeddedRunAttachment } from "../../agents/embedded-agent-runner/run-state.js";
+import { getEmbeddedRunAttachment } from "../../agents/run-shared/run-state.js";
 import {
   detachActiveEmbeddedRun as clearNativeRun,
   isEmbeddedAgentRunHandleActive,
   attachActiveEmbeddedRun as registerNativeRun,
-} from "../../agents/embedded-agent-runner/runs.js";
+} from "../../agents/run-shared/runs.js";
 import {
   clearTestEmbeddedRun,
   registerTestEmbeddedRun,
   createEmbeddedRunHandle,
-} from "../../agents/embedded-agent-runner/runs.test-support.js";
+} from "../../agents/run-shared/runs.test-support.js";
 import { SESSION_CONTROLLER_DRAIN_TIMEOUT_MS } from "../../sessions/session-controller.lifecycle.js";
 import * as sessionPlacement from "../worker-environments/session-placement-lifecycle.js";
 import {

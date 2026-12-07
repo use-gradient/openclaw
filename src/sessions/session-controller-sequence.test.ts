@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { EmbeddedAgentQueueHandle } from "../agents/embedded-agent-runner/run-state.js";
-import {
-  attachActiveEmbeddedRun,
-  detachActiveEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.js";
+import type { EmbeddedAgentQueueHandle } from "../agents/run-shared/run-state.js";
+import { attachActiveEmbeddedRun, detachActiveEmbeddedRun } from "../agents/run-shared/runs.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import {
   controllerGate as gate,

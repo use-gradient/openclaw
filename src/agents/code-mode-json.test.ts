@@ -6,7 +6,7 @@ import {
   CodeModeOutputState,
   toCodeModeJsonSafe,
 } from "./code-mode-json.js";
-import { estimateToolResultTextChars } from "./embedded-agent-runner/tool-result-text-budget.js";
+import { estimateToolResultTextChars } from "./run-shared/tool-result-text-budget.js";
 import { toolResultFitsBudget } from "./tool-result-limits.js";
 import { serializeToolSearchControlResult } from "./tool-search-control-result.js";
 

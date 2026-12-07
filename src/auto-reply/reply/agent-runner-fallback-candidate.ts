@@ -1,9 +1,10 @@
 import { markAutoFallbackPrimaryProbe } from "../../agents/agent-scope.js";
 import { resolveBootstrapWarningSignaturesSeen } from "../../agents/bootstrap-budget.js";
 import { resolveCliBackendConfig } from "../../agents/cli-backends.js";
-import { resolveRunEntryCliRuntime } from "../../agents/embedded-agent-runner/run-entry-runtime.js";
-import { runEmbeddedAgentEntry } from "../../agents/embedded-agent-runner/run-entry.js";
+import { createCliOnlyRuntimeError } from "../../agents/cli-only-runtime.js";
 import type { FastModeAutoProgressState } from "../../agents/fast-mode.js";
+import { resolveRunEntryCliRuntime } from "../../agents/run-shared/run-entry-runtime.js";
+import { runEmbeddedAgentEntry } from "../../agents/run-shared/run-entry.js";
 import { resolveSessionRuntimeOverrideForProvider } from "../../agents/session-runtime-compat.js";
 import { resolveCandidateAgentRuntime } from "../../agents/thinking-runtime.js";
 import { buildGenericCliContextEngineHostSupport } from "../../context-engine/host-compat.js";
@@ -26,8 +27,6 @@ import {
   invalidateTurnCompactionContext,
   recordTurnCompaction,
 } from "./agent-runner-compaction-accounting.js";
-import { runEmbeddedFallbackCandidate } from "./agent-runner-embedded-candidate.js";
-import type { MessageToolDeliveryState } from "./agent-runner-event-handler.js";
 import type { EmbeddedAgentRunResult } from "./agent-runner-execution.types.js";
 import { bindReplyFallbackSteeringRoute } from "./agent-runner-fallback-authority.js";
 import type {
@@ -86,10 +85,6 @@ export async function runAgentFallbackCandidates(params: AgentFallbackCycleParam
         : CommandLane.CronNested
       : CommandLane.Main;
   let queuedUserMessagePersistedAcrossFallback = false;
-  const messageToolDeliveryState: MessageToolDeliveryState = {
-    toolCallIds: new Set(),
-    completed: false,
-  };
   const userTurnTranscriptRecorder =
     turn.followupRun.userTurnTranscriptRecorder ?? turn.opts?.userTurnTranscriptRecorder;
   const fastModeStartedAtMs = Date.now();
@@ -251,6 +246,10 @@ export async function runAgentFallbackCandidates(params: AgentFallbackCycleParam
         const runtime = params.timing.measureSync("fallback_resolve_runtime", () =>
           resolveCandidateRuntime(provider, model, runOptions.agentHarnessRuntimeOverride),
         );
+        // Non-CLI runtimes ran on the removed embedded runner.
+        if (!runtime.useCliExecution) {
+          throw createCliOnlyRuntimeError();
+        }
         const candidateRun = runtime.candidateRun;
         bindSourceReplyDeliveryRuntime(candidateRun, sourceReplyDeliveryRuntime);
         // CLI prompts are fixed to their session binding, so dispatch must publish that
@@ -404,42 +403,17 @@ export async function runAgentFallbackCandidates(params: AgentFallbackCycleParam
             },
             deferredLifecycle: params.state.deferredLifecycle,
           } satisfies AgentFallbackCandidateCommonParams;
-          let result: EmbeddedAgentRunResult;
-          if (runtime.useCliExecution) {
-            result = await runCliFallbackCandidate({
-              ...common,
-              cliExecutionProvider: runtime.cliExecutionProvider,
-              lifecycleGeneration: params.state.lifecycleGeneration,
-              onCompactionAccounting: (fact) => {
-                if (fact.kind === "durable") {
-                  params.state.sessionWriter = fact.target;
-                }
-                recordTurnCompaction(params.state.compaction, fact);
-              },
-            });
-          } else {
-            const candidate = await runEmbeddedFallbackCandidate({
-              ...common,
-              candidateAgentRuntime,
-              getLifecycleGeneration: () => params.state.lifecycleGeneration,
-              onLifecycleGeneration: (generation) => {
-                params.state.lifecycleGeneration = generation;
-              },
-              messageToolDeliveryState,
-              onCompactionFacts: ({ accounting, postCompactionModelAttempted }) => {
-                if (accounting) {
-                  if (accounting.kind === "durable") {
-                    params.state.sessionWriter = accounting.target;
-                  }
-                  recordTurnCompaction(params.state.compaction, accounting);
-                }
-                params.state.postCompactionModelAttempted ||= postCompactionModelAttempted;
-              },
-            });
-            params.state.maintenanceAuthProfile = candidate.maintenanceAuthProfile;
-            params.state.compactionRequestBudget = candidate.compactionRequestBudget;
-            result = candidate.result;
-          }
+          let result: EmbeddedAgentRunResult = await runCliFallbackCandidate({
+            ...common,
+            cliExecutionProvider: runtime.cliExecutionProvider,
+            lifecycleGeneration: params.state.lifecycleGeneration,
+            onCompactionAccounting: (fact) => {
+              if (fact.kind === "durable") {
+                params.state.sessionWriter = fact.target;
+              }
+              recordTurnCompaction(params.state.compaction, fact);
+            },
+          });
           const thinking = result.meta.requestShaping?.thinking ?? candidateThinkLevel;
           const thinkingClamp = formatThinkingLevelClampNotice({
             requested: turn.followupRun.run.thinkLevel,

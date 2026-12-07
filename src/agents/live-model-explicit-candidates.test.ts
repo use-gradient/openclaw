@@ -7,8 +7,8 @@ import { loadPluginManifest } from "../plugins/manifest.js";
 import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";
 import { withPluginRuntimeGenerationScope } from "../plugins/runtime/generation-scope.js";
 import * as authProfileStore from "./auth-profiles/store-runtime.js";
-import { createEmptyAgentDiscoveryStores } from "./embedded-agent-runner/model.js";
 import { modelDefinition } from "./model-auth.fixtures.test-support.js";
+import { createEmptyAgentDiscoveryStores } from "./run-shared/model.js";
 import { appendLiveModelCandidates } from "./test-helpers/live-model-dynamic-candidates.js";
 import {
   makeConfiguredModel,

@@ -18,7 +18,7 @@ import {
   type InternalSessionTranscriptUpdate,
 } from "../../sessions/transcript-events.js";
 import { useSessionStoreTempDirs } from "../../test-utils/session-state-cleanup.js";
-import { isIntermediateAssistantTranscriptMessage } from "../embedded-agent-runner/message-visibility.js";
+import { isIntermediateAssistantTranscriptMessage } from "../run-shared/message-visibility.js";
 import {
   buildCliAssistantTranscriptUsage,
   persistCliAssistantTranscript,

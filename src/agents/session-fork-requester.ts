@@ -1,5 +1,5 @@
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
-import type { EmbeddedForegroundPromptContext } from "./embedded-agent-runner/run/params.js";
+import type { EmbeddedForegroundPromptContext } from "./run-shared/run/params.js";
 
 const REQUESTER_FIELDS = [
   "agentAccountId",

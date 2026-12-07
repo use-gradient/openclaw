@@ -17,9 +17,6 @@ import type { AssistantHistoryMessage } from "../llm/types.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { runWithGatewayIndependentRootWorkAdmission } from "../process/gateway-work-admission.js";
 import { resolveAgentDir, resolveAgentWorkspaceDir } from "./agent-scope-config.js";
-import { resolveExtraParams } from "./embedded-agent-runner/extra-params.js";
-import { resolveModelAsync } from "./embedded-agent-runner/model.js";
-import { parseCacheRetention } from "./embedded-agent-runner/prompt-cache-retention.js";
 import {
   isPromptCacheKeepWarmSessionKey as isWarmableSessionKey,
   MAX_WARM_TTL_MS,
@@ -29,6 +26,9 @@ import {
   resolvePromptCacheKeepWarmLeadMs,
   type PromptCacheKeepWarmCandidate as Candidate,
 } from "./prompt-cache-keep-warm-candidates.js";
+import { resolveExtraParams } from "./run-shared/extra-params.js";
+import { resolveModelAsync } from "./run-shared/model.js";
+import { parseCacheRetention } from "./run-shared/prompt-cache-retention.js";
 import {
   prepareSessionFork,
   readSessionForkTurn,

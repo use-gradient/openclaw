@@ -4,7 +4,7 @@ import { drainGlobalSingletonLifecycleState } from "../../shared/global-singleto
 import {
   prepareSessionSystemPrompt,
   retainEmbeddedSessionPromptState,
-} from "../embedded-agent-runner/session-prompt-state.js";
+} from "../run-shared/session-prompt-state.js";
 import type { SessionEntry } from "./session-manager-types.js";
 import { SessionManager } from "./session-manager.js";
 import { shareSessionSystemPrompt, shareSystemPromptPrefix } from "./system-prompt-pool.js";

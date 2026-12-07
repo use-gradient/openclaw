@@ -8,7 +8,7 @@ import { expect, it, vi } from "vitest";
 import { streamAgentResponse } from "../../packages/agent-core/src/agent-stream-response.js";
 import { generateBranchSummary } from "../../packages/agent-core/src/harness/compaction/branch-summarization.js";
 import { generateSummary } from "../../packages/agent-core/src/harness/compaction/compaction.js";
-import { wrapAnthropicStreamWithRecovery } from "../agents/embedded-agent-runner/thinking.js";
+import { wrapAnthropicStreamWithRecovery } from "../agents/run-shared/thinking.js";
 import {
   getModelRegistryRuntime,
   initializeModelRegistryRuntime,

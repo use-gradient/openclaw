@@ -5,10 +5,10 @@ import {
   hasCompletionMessageSessionSpawn,
   mergeAcceptedSessionSpawnsForRun,
 } from "./accepted-session-spawn.js";
-import type { RunEmbeddedAgentParams } from "./embedded-agent-runner/run/params.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
 import { recordModelFallbackStop } from "./failover-error.js";
 import { isSchedulerOwnedRequesterYield } from "./openclaw-tools.requester-yield.js";
+import type { RunEmbeddedAgentParams } from "./run-shared/run/params.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 import { createSessionPlacementSettlementClosedAbortError } from "./run-termination.js";
 import {
   markRequesterTurnYielded,

@@ -1,9 +1,9 @@
+import type { FailoverReason } from "../../agents/failover/signal.js";
 import type {
   CompactionAccountingFact,
   CompactionAccountingTarget,
-} from "../../agents/embedded-agent-runner/run/internal-params.js";
-import type { runEmbeddedAgent } from "../../agents/embedded-agent.js";
-import type { FailoverReason } from "../../agents/failover/signal.js";
+} from "../../agents/run-shared/run/internal-params.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import type { CompactionRequestBudget } from "../../agents/sessions/compaction/preparation.types.js";
 import type { SessionEntry } from "../../config/sessions.js";
 import type { AutomationResult } from "../../infra/agent-run-registry.types.js";
@@ -68,7 +68,7 @@ export type SettledAgentTurn = {
   sessionWriter?: CompactionAccountingTarget;
   maintenanceAuthProfile?: CompletedAgentAuthSelection;
   compactionRequestBudget?: CompactionRequestBudget;
-  result: Awaited<ReturnType<typeof runEmbeddedAgent>>;
+  result: EmbeddedAgentRunResult;
   resolved: { provider: string; model: string };
   fallback: { exhausted: boolean; attempts: RuntimeFallbackAttempt[] };
   autoCompactionCount: number;
@@ -146,4 +146,4 @@ export type AgentTurnParams = ReplyAgentTurnContext & {
   onCompactionNoticePayload?: (payload: ReplyPayload) => Promise<void> | void;
 };
 
-export type EmbeddedAgentRunResult = Awaited<ReturnType<typeof runEmbeddedAgent>>;
+export type { EmbeddedAgentRunResult };

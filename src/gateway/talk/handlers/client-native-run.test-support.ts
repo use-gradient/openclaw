@@ -1,7 +1,7 @@
 import type { AdmittedRunContext } from "../../../agents/admitted-run-context.js";
-import type { RunEmbeddedAgentParams } from "../../../agents/embedded-agent-runner/run/params.js";
-import * as embeddedRuns from "../../../agents/embedded-agent-runner/runs.js";
-import { createEmbeddedRunHandle } from "../../../agents/embedded-agent-runner/runs.test-support.js";
+import type { RunEmbeddedAgentParams } from "../../../agents/run-shared/run/params.js";
+import * as embeddedRuns from "../../../agents/run-shared/runs.js";
+import { createEmbeddedRunHandle } from "../../../agents/run-shared/runs.test-support.js";
 import {
   createAdmittedGatewayToolCallerIdentity,
   withGatewayToolCallerIdentity,

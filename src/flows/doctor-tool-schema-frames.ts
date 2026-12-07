@@ -77,7 +77,7 @@ export async function prepareDoctorToolSchemaFrames(
       }
       let model: ProviderRuntimeModel;
       if (standalone) {
-        const { resolveModelAsync } = await import("../agents/embedded-agent-runner/model.js");
+        const { resolveModelAsync } = await import("../agents/run-shared/model.js");
         const resolution = await resolveModelAsync(
           modelRef.provider,
           modelRef.model,

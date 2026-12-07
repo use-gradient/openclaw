@@ -6,28 +6,28 @@ import {
 } from "../../../packages/agent-core/src/harness/compaction/compaction-preparation.js";
 import { iterateSessionContextEntryFacts } from "../../../packages/agent-core/src/harness/session/session.js";
 import { sanitizeCompactionReplayMessages } from "../../agents/compaction-replay.js";
-import { estimateCompactionMessageTokens } from "../../agents/embedded-agent-runner/compaction-hook-metrics.js";
+import { estimateCompactionMessageTokens } from "../../agents/run-shared/compaction-hook-metrics.js";
 import {
   collectExactReplaySourceFact,
   resolveExactReplaySourcePolicy,
   collectExactReplayMediaFacts,
   compareExactReplayRows,
   prepareExactCompactionReplay,
-} from "../../agents/embedded-agent-runner/exact-compaction-replay.js";
+} from "../../agents/run-shared/exact-compaction-replay.js";
 import {
   collectPreparedCompactionEntryFact,
   prepareCompactionPlan,
   readPreparedCompactionMessage,
-} from "../../agents/embedded-agent-runner/prepared-compaction-plan.js";
+} from "../../agents/run-shared/prepared-compaction-plan.js";
 import type {
   PreparedCompactionEntryFact,
   PreparedCompactionMessageSource,
-} from "../../agents/embedded-agent-runner/prepared-compaction-plan.types.js";
+} from "../../agents/run-shared/prepared-compaction-plan.types.js";
 import {
   isSameModelSnapshot,
   readModelSnapshotStateFromEntries,
   MODEL_SNAPSHOT_CUSTOM_TYPE,
-} from "../../agents/embedded-agent-runner/replay-model-snapshot.js";
+} from "../../agents/run-shared/replay-model-snapshot.js";
 import { createCompactionReplacementProjector } from "../../agents/sessions/compaction/preparation.js";
 import { estimateCompactedRequestTokens } from "../../agents/sessions/compaction/request-budget.js";
 import type { SessionEntry, SessionHeader } from "../../agents/sessions/session-manager-types.js";

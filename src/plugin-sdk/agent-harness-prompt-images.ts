@@ -1,4 +1,4 @@
-import type { EmbeddedAgentQueueMessageOptions } from "../agents/embedded-agent-runner/runs.js";
+import type { EmbeddedAgentQueueMessageOptions } from "../agents/run-shared/runs.js";
 import type { SandboxFsBridge } from "../agents/sandbox/fs-bridge.js";
 import type { ImageContent } from "../llm/types.js";
 import type { PromptImageOrderEntry } from "../media/prompt-image-order.js";
@@ -36,7 +36,7 @@ export async function detectAndLoadAgentHarnessPromptImages(params: {
     { sessionMediaLocalRoots },
   ] = await Promise.all([
     import("../agents/image-sanitization.js"),
-    import("../agents/embedded-agent-runner/run/images.js"),
+    import("../agents/run-shared/run/images.js"),
     import("@openclaw/media-core/constants"),
     import("../media/session-media-local-roots.js"),
   ]);

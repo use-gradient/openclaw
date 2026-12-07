@@ -366,18 +366,6 @@ describe("executeAgentTurn: CLI credential selection", () => {
         [{ provider: runtime, model }],
         [{ provider: runtime, model }],
       ]);
-
-      applyModelOverrideToSessionEntry({ entry, selection: { provider, model } });
-      const apiTurn = await runTurn();
-      expect(
-        apiTurn,
-        `${JSON.stringify(apiTurn)}; candidate error: ${String(candidateError)}`,
-      ).toMatchObject({
-        kind: "success",
-        runResult: { payloads: [{ text: "API reply" }] },
-      });
-      expect(state.runCliAgentMock).toHaveBeenCalledTimes(3);
-      expect(state.runEmbeddedAgentMock).toHaveBeenCalledOnce();
     },
   );
 });

@@ -1,6 +1,6 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
-import type { MediaImageLayout } from "../../agents/embedded-agent-runner/run/prompt-image-metadata.js";
-import type { EmbeddedFullAccessBlockedReason } from "../../agents/embedded-agent-runner/types.js";
+import type { MediaImageLayout } from "../../agents/run-shared/run/prompt-image-metadata.js";
+import type { EmbeddedFullAccessBlockedReason } from "../../agents/run-shared/types.js";
 import { updateAmbientTranscriptWatermark } from "../../config/sessions/ambient-transcript-watermark.js";
 import { isImageMediaFact, type MediaFact } from "../../media/media-facts.js";
 import { createLazyImportLoader } from "../../shared/lazy-promise.js";
@@ -152,7 +152,7 @@ export function buildExecOverridePromptHint(params: {
 }
 
 const embeddedAgentRuntimeLoader = createLazyImportLoader(
-  () => import("../../agents/embedded-agent.runtime.js"),
+  () => import("../../agents/run-shared/runs.js"),
 );
 const agentRunnerRuntimeLoader = createLazyImportLoader(() => import("./agent-runner-run.js"));
 const sessionUpdatesRuntimeLoader = createLazyImportLoader(() => import("./session-updates.js"));

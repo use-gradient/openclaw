@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
-import { isEmbeddedRunHandleCompacting } from "../agents/embedded-agent-runner/runs.probes.js";
+import { isEmbeddedRunHandleCompacting } from "../agents/run-shared/runs.probes.js";
 import { racePromiseWithAbortSignal } from "../infra/abort-signal.js";
 import { notifyGatewayWorkMetricsChanged } from "../infra/gateway-work-metrics-events.js";
 import { diagnosticLogger as diag, logSessionStateChange } from "../logging/diagnostic-runtime.js";

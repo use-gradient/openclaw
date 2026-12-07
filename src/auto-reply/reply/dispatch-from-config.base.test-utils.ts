@@ -7,11 +7,11 @@ import {
   createDeferred,
   withinTest,
 } from "../../../test/helpers/promise.js";
+import { createMissingReplyNotice, resolveReplyCompletion } from "../../agents/reply-completion.js";
 import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
-} from "../../agents/embedded-agent-runner/runs.test-support.js";
-import { createMissingReplyNotice, resolveReplyCompletion } from "../../agents/reply-completion.js";
+} from "../../agents/run-shared/runs.test-support.js";
 import type { OpenClawConfig } from "../../config/config.js";
 import type { PluginHookReplyDispatchEvent } from "../../plugins/hook-types.js";
 import { setActivePluginRegistry } from "../../plugins/runtime.js";

@@ -21,8 +21,8 @@ import {
   assertSessionControllerOperation,
   markReplyOperationExecutionStarted,
 } from "../../sessions/session-controller.state.js";
-import type { EmbeddedAgentRunResult } from "../embedded-agent-runner.js";
 import { assertModelFallbackTranscriptContinuable } from "../model-fallback-transcript-continuation.js";
+import type { EmbeddedAgentRunResult } from "../run-shared/types.js";
 import {
   withGatewayToolCallerIdentity,
   getGatewayToolCallerIdentity,

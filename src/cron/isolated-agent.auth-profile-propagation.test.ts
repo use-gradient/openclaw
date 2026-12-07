@@ -11,11 +11,11 @@ import {
   testing as cliBackendsTesting,
 } from "../agents/cli-backends.test-support.js";
 import { resolveCliExecutionAuthProfileId } from "../agents/cli-execution-auth.js";
-import type { RunEmbeddedAgentInternalParams as AgentRequest } from "../agents/embedded-agent-runner/run/internal-params.js";
 import {
   isRecordedModelFallbackStop,
   recordModelFallbackStop,
 } from "../agents/model-fallback-stop.js";
+import type { RunEmbeddedAgentInternalParams as AgentRequest } from "../agents/run-shared/run/internal-params.js";
 import {
   runFallbackModelAttempt,
   runInitialModelFallbackAttempt,

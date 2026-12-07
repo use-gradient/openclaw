@@ -18,7 +18,7 @@ import { SESSION_WATCHDOG_QUIET_TOOL_MS } from "../sessions/session-controller.w
 import { createSessionControllerWatchdog } from "../sessions/session-controller.watchdog.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import { wrapToolWithBeforeToolCallHook } from "./agent-tools.before-tool-call.wrapper.js";
-import { createModelObserver } from "./embedded-agent-runner/run/attempt.model-diagnostic-observation.js";
+import { createModelObserver } from "./run-shared/run/attempt.model-diagnostic-observation.js";
 import { createStubTool } from "./test-helpers/agent-tool-stubs.js";
 
 const STUCK_SESSION_ABORT_MS = 360_000;

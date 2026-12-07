@@ -1,7 +1,7 @@
 /** Automatic live tool-result caps derived from the effective model context. */
 import { AsyncContext } from "../shared/async-context.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
-import { estimateToolResultTextChars } from "./embedded-agent-runner/tool-result-text-budget.js";
+import { estimateToolResultTextChars } from "./run-shared/tool-result-text-budget.js";
 
 const MAX_TOOL_RESULT_CONTEXT_SHARE = 0.3;
 

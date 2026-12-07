@@ -8,18 +8,15 @@ import {
   prepareAgentRunAdmission,
 } from "../../agents/admitted-run-context.js";
 import { createSteeredCliMessageInjection } from "../../agents/cli-runner/execute-plugin.steered-transcript.js";
-import { acceptCompactionSuccessor } from "../../agents/embedded-agent-runner/compaction-successor.js";
-import {
-  attachActiveEmbeddedRun,
-  detachActiveEmbeddedRun,
-} from "../../agents/embedded-agent-runner/runs.js";
-import { createEmbeddedRunHandle } from "../../agents/embedded-agent-runner/runs.test-support.js";
 import {
   prepareQuestionCallerAuthority,
   prepareReplyToolAuthorityCallerRead,
   readQuestionDispatchCapability,
 } from "../../agents/harness/host-private-capabilities.js";
 import { withPreparedEmbeddedRunToolAuthority } from "../../agents/harness/tool-authority.runtime.js";
+import { acceptCompactionSuccessor } from "../../agents/run-shared/compaction-successor.js";
+import { attachActiveEmbeddedRun, detachActiveEmbeddedRun } from "../../agents/run-shared/runs.js";
+import { createEmbeddedRunHandle } from "../../agents/run-shared/runs.test-support.js";
 import * as capabilityReads from "../../agents/subagents/spawn/subagent-session-store.js";
 import { setRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
 import type { SessionEntry } from "../../config/sessions.js";

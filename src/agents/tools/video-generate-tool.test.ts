@@ -31,7 +31,6 @@ import { listKnownProviderAuthEnvVarNamesCore } from "../../secrets/provider-env
 import type { VideoGenerationProvider } from "../../video-generation/provider-types.js";
 import * as videoGenerationRuntime from "../../video-generation/runtime.js";
 import type { AuthProfileStore } from "../auth-profiles/types.js";
-import { createEmptyPreparedModelRuntimeFixture } from "../embedded-agent-runner/model.fixture.test-support.js";
 import { formatAgentInternalEventsForPrompt } from "../internal-events.js";
 import { findMediaGenerationOperation } from "../media-generation-activity.js";
 import { observeMediaGenerationSettlement } from "../media-generation-activity.observer.test-support.js";
@@ -39,6 +38,7 @@ import {
   buildMediaTaskRuntimeContext,
   buildVideoGenerationTaskStatusDetails,
 } from "../media-generation-task-status.js";
+import { createEmptyPreparedModelRuntimeFixture } from "../run-shared/model.fixture.test-support.js";
 import { configWithDefaults } from "./media-config.test-support.js";
 import * as videoGenerateBackground from "./media-generate-background.js";
 import {

@@ -20,8 +20,8 @@ import {
 } from "../skills/test-support/home-env.test-support.js";
 import { loadBundledPluginFacade } from "../test-utils/bundled-plugin-public-surface.js";
 import { createTestOperatorAuthority } from "./admitted-run-context.test-support.js";
-import { resolveSandboxSkillRuntimeInputs } from "./embedded-agent-runner/sandbox-skills.js";
 import { preparePluginToolExecutionCapabilities } from "./plugin-tool-execution.js";
+import { resolveSandboxSkillRuntimeInputs } from "./run-shared/sandbox-skills.js";
 import { createAgentToolsSandboxContext } from "./test-helpers/agent-tools-sandbox-context.js";
 import { registerAgentWorkspaceAccess } from "./workspace-access.js";
 

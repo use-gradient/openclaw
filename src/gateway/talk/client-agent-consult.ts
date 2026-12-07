@@ -1,5 +1,5 @@
-import { prepareEmbeddedAgentRunCompletionClaim } from "../../agents/embedded-agent-runner/runs.js";
 import type { OperationalRunInstanceRef } from "../../agents/operational-run-instance.js";
+import { prepareEmbeddedAgentRunCompletionClaim } from "../../agents/run-shared/runs.js";
 import { registerRequesterFinalAttachment } from "../../agents/subagents/requester-final-attachment.js";
 import type { SessionEntry } from "../../config/sessions/types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";

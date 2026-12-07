@@ -9,7 +9,7 @@ import {
 import { disposeAllSessionMcpRuntimes } from "./agent-bundle-mcp-manager-api.js";
 import { buildBundleMcpToolsFromCatalog } from "./agent-bundle-mcp-materialize.js";
 import { createSessionMcpRuntime } from "./agent-bundle-mcp-runtime.js";
-import { buildAttemptSystemPrompt } from "./embedded-agent-runner/run/attempt-system-prompt.js";
+import { buildAttemptSystemPrompt } from "./run-shared/run/attempt-system-prompt.js";
 import { buildConfiguredAgentSystemPrompt } from "./system-prompt-config.js";
 
 async function startInstructionsMcpServer(params: { toolNames: string[]; instructions?: string }) {

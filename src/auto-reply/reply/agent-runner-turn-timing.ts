@@ -1,4 +1,4 @@
-import type { EmbeddedAgentExecutionPhase } from "../../agents/embedded-agent-runner/execution-phase.js";
+import type { EmbeddedAgentExecutionPhase } from "../../agents/run-shared/execution-phase.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import { createReplyTimingTracker } from "./reply-timing-tracker.js";
 

@@ -1,9 +1,9 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
-import { resolveEmbeddedRunCompactionSteeringRejection } from "../agents/embedded-agent-runner/runs.probes.js";
 import {
   bindMessageInjectionV2,
   createLegacyToolAuthorityQueuePreflight,
 } from "../agents/harness/tool-authority-preparation.js";
+import { resolveEmbeddedRunCompactionSteeringRejection } from "../agents/run-shared/runs.probes.js";
 import { createMessageInjectionAuthority } from "../auto-reply/reply/message-injection-authority.js";
 import { hasPromptImageInput } from "../media/prompt-image-input.js";
 import {

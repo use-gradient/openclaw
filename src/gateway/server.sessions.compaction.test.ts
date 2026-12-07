@@ -5,8 +5,8 @@ import { closeGatewayTestWebSocket } from "../../test/helpers/gateway-websocket.
 import type {
   CompactEmbeddedAgentSessionParams,
   QueuedCompactionHostOptions,
-} from "../agents/embedded-agent-runner/compact.types.js";
-import { acceptCompactionSuccessor } from "../agents/embedded-agent-runner/compaction-successor.js";
+} from "../agents/run-shared/compact.types.js";
+import { acceptCompactionSuccessor } from "../agents/run-shared/compaction-successor.js";
 import { createSessionCompactionEntry } from "../agents/sessions/session-compaction-persistence.js";
 import { enqueueFollowupRun } from "../auto-reply/reply/queue.js";
 import { createQueueTestRun } from "../auto-reply/reply/queue.test-helpers.js";

@@ -4,13 +4,13 @@ import {
   sanitizeAgentRunTerminalReply,
 } from "../agent-run-terminal-reply.js";
 import type { CliOutput } from "../cli-output-contracts.js";
+import { applyPluginTextReplacements } from "../plugin-text-transforms.js";
+import { resolveReplyExpectation } from "../reply-completion.js";
 import {
   hasCompletedSourceReplyDeliveryEvidence,
   resolveExplicitFinalSourceReplyDeliveryEvidence,
-} from "../embedded-agent-runner/delivery-evidence.js";
-import { buildEmbeddedRunPayloads } from "../embedded-agent-runner/run/payloads.js";
-import { applyPluginTextReplacements } from "../plugin-text-transforms.js";
-import { resolveReplyExpectation } from "../reply-completion.js";
+} from "../run-shared/delivery-evidence.js";
+import { buildEmbeddedRunPayloads } from "../run-shared/run/payloads.js";
 import type { PreparedCliRunContext, RunCliAgentParams } from "./types.js";
 
 export function resolveCliSourceReplyMirror(params: {

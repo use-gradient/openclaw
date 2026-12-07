@@ -5,7 +5,7 @@ import {
   compactContextEngineWithSafetyTimeout as compactEngine,
   compactWithSafetyTimeout,
   resolveCompactionTimeoutMs,
-} from "./embedded-agent-runner/compaction-safety-timeout.js";
+} from "./run-shared/compaction-safety-timeout.js";
 
 type CompactFn = ContextEngine["compact"];
 const baseParams = { sessionId: "session-1", sessionKey: "agent:main:session-1" };

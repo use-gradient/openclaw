@@ -1,5 +1,5 @@
-import type { CompactionAccountingFact } from "../../agents/embedded-agent-runner/run/internal-params.js";
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
+import type { CompactionAccountingFact } from "../../agents/run-shared/run/internal-params.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import type { NormalizeReplySkipReason } from "../../auto-reply/reply/normalize-reply-skip-reason.js";
 /** Execution and result contracts for isolated cron agent runs. */
 import type {

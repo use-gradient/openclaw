@@ -1,4 +1,4 @@
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import type {
   FollowupRun,
   ReplyOperation,

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
-import { prepareEmbeddedSessionActiveProjectKeys } from "./embedded-agent-runner/session-prompt-state.js";
 import { resolveProjectKey } from "./project-memory-scope.js";
+import { prepareEmbeddedSessionActiveProjectKeys } from "./run-shared/session-prompt-state.js";
 import { resolveSystemPromptRepoRoot } from "./system-prompt-params.js";
 
 const turnRepoRoots = new AsyncLocalStorage<Map<string, Promise<string | undefined>>>();

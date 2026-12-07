@@ -18,8 +18,8 @@ vi.mock("../../src/plugins/manifest-registry.js", async (importOriginal) => ({
   loadPluginManifestRegistryCore: manifestMocks.loadPluginManifestRegistryCore,
 }));
 
-import { resolveModelAsync } from "../../src/agents/embedded-agent-runner/model.js";
-import { resolveRuntimeHooks } from "../../src/agents/embedded-agent-runner/model.provider-hooks.js";
+import { resolveModelAsync } from "../../src/agents/run-shared/model.js";
+import { resolveRuntimeHooks } from "../../src/agents/run-shared/model.provider-hooks.js";
 import { loadPluginManifest } from "../../src/plugins/manifest.js";
 import { clearPluginMetadataLifecycleCaches } from "../../src/plugins/plugin-metadata-lifecycle.js";
 import { createPluginMetadataSnapshotFixture } from "../../src/plugins/plugin-metadata.test-support.js";

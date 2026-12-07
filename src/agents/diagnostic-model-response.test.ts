@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveDiagnosticModelResponse } from "./diagnostic-model-response.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 
 function result(meta: Partial<EmbeddedAgentRunResult["meta"]>): EmbeddedAgentRunResult {
   return { payloads: [], meta: { durationMs: 0, ...meta } } as EmbeddedAgentRunResult;

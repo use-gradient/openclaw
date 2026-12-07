@@ -108,26 +108,23 @@ vi.mock("../sessions/session-controller.js", async (original) => {
 });
 
 // Publish during real native target preparation, after scheduled start admission.
-vi.mock(
-  "../agents/embedded-agent-runner/run/attempt-transcript-lifecycle-prepare.js",
-  async (original) => {
-    const actual =
-      await original<
-        typeof import("../agents/embedded-agent-runner/run/attempt-transcript-lifecycle-prepare.js")
-      >();
-    return {
-      ...actual,
-      prepareEmbeddedAttemptTranscriptLifecycle: async (
-        ...args: Parameters<typeof actual.prepareEmbeddedAttemptTranscriptLifecycle>
-      ) => {
-        await admission.beforeTargetPreparation?.(
-          args[0].attempt.preparedSessionTarget?.assertCurrent,
-        );
-        return actual.prepareEmbeddedAttemptTranscriptLifecycle(...args);
-      },
-    };
-  },
-);
+vi.mock("../agents/run-shared/run/attempt-transcript-lifecycle-prepare.js", async (original) => {
+  const actual =
+    await original<
+      typeof import("../agents/run-shared/run/attempt-transcript-lifecycle-prepare.js")
+    >();
+  return {
+    ...actual,
+    prepareEmbeddedAttemptTranscriptLifecycle: async (
+      ...args: Parameters<typeof actual.prepareEmbeddedAttemptTranscriptLifecycle>
+    ) => {
+      await admission.beforeTargetPreparation?.(
+        args[0].attempt.preparedSessionTarget?.assertCurrent,
+      );
+      return actual.prepareEmbeddedAttemptTranscriptLifecycle(...args);
+    },
+  };
+});
 
 // Match Gateway startup: scheduled session turns settle through the real reply runtime.
 await Promise.all([

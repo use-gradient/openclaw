@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { QueuedCompactionHostOptions } from "../agents/embedded-agent-runner/compact.types.js";
+import type { QueuedCompactionHostOptions } from "../agents/run-shared/compact.types.js";
 import { createSessionCompactionEntry } from "../agents/sessions/session-compaction-persistence.js";
 import { SESSION_TOTAL_TOKENS_VERSION } from "../config/sessions.js";
 import {

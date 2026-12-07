@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   serviceStop: vi.fn(),
 }));
 vi.mock("../agents/embedded-agent.js", () => ({ runEmbeddedAgent: mocks.runEmbeddedAgent }));
-vi.mock("../agents/embedded-agent-runner/run-entry.js", () => ({
+vi.mock("../agents/run-shared/run-entry.js", () => ({
   runEmbeddedAgentEntry: async (params: {
     selection: { provider: string; model: string };
     runCandidate: (

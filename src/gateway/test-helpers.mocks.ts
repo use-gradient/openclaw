@@ -51,7 +51,7 @@ function createEmbeddedRunMockExports() {
     captureEmbeddedRunDrainTarget: (
       sessionId: string,
       owner: Parameters<
-        typeof import("../agents/embedded-agent-runner/runs.js").captureEmbeddedRunDrainTarget
+        typeof import("../agents/run-shared/runs.js").captureEmbeddedRunDrainTarget
       >[1],
     ) =>
       embeddedRunMock.activeIds.has(sessionId)
@@ -292,28 +292,27 @@ vi.mock("../config/io.js", async () => {
   };
 });
 
-vi.mock("../agents/embedded-agent.js", async () => {
-  return await importEmbeddedRunMockModule<typeof import("../agents/embedded-agent.js")>(
-    "../agents/embedded-agent.js",
+vi.mock("../agents/run-shared/compact.queued.js", async () => {
+  const actual = await vi.importActual<typeof import("../agents/run-shared/compact.queued.js")>(
+    "../agents/run-shared/compact.queued.js",
+  );
+  return {
+    ...actual,
+    compactQueuedEmbeddedAgentSession: (...args: unknown[]) =>
+      embeddedRunMock.compactEmbeddedAgentSession(...args),
+  };
+});
+
+vi.mock("../agents/run-shared/runs.js", async () => {
+  return await importEmbeddedRunMockModule<typeof import("../agents/run-shared/runs.js")>(
+    "../agents/run-shared/runs.js",
   );
 });
 
-vi.mock("/src/agents/embedded-agent.js", async () => {
-  return await importEmbeddedRunMockModule<typeof import("../agents/embedded-agent.js")>(
-    "../agents/embedded-agent.js",
+vi.mock("/src/agents/run-shared/runs.js", async () => {
+  return await importEmbeddedRunMockModule<typeof import("../agents/run-shared/runs.js")>(
+    "../agents/run-shared/runs.js",
   );
-});
-
-vi.mock("../agents/embedded-agent-runner/runs.js", async () => {
-  return await importEmbeddedRunMockModule<
-    typeof import("../agents/embedded-agent-runner/runs.js")
-  >("../agents/embedded-agent-runner/runs.js");
-});
-
-vi.mock("/src/agents/embedded-agent-runner/runs.js", async () => {
-  return await importEmbeddedRunMockModule<
-    typeof import("../agents/embedded-agent-runner/runs.js")
-  >("../agents/embedded-agent-runner/runs.js");
 });
 
 // mock-isolation: Gateway fixtures must not collect real channel or session state.

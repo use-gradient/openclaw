@@ -1,5 +1,5 @@
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
 import { isContextOverflowErrorFromTables } from "./failover/context-overflow-tables.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 
 /**
  * A precheck publishes a tentative overflow lifecycle error before recovery runs.

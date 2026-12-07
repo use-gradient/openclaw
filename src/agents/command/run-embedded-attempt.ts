@@ -21,12 +21,6 @@ import {
   entryMatchesAutoFallbackPrimaryProbe,
   markAutoFallbackPrimaryProbe,
 } from "../agent-scope.js";
-import { buildRunEntryTerminal } from "../embedded-agent-runner/run-entry-terminal.js";
-import {
-  runEmbeddedAgentEntry,
-  type EmbeddedAgentRunEntryTerminal,
-} from "../embedded-agent-runner/run-entry.js";
-import { createDeferredEmbeddedRunLifecycleManager } from "../embedded-agent-runner/run/deferred-lifecycle-owner.js";
 import { resolveFastModeState } from "../fast-mode.js";
 import { prepareInternalSessionEffectsSession } from "../internal-session-effects.js";
 import { LiveSessionModelSwitchError } from "../live-model-switch.js";
@@ -41,6 +35,12 @@ import {
   resolveThinkingSelection,
 } from "../model-thinking-default.js";
 import { createModelVisibilityPolicy } from "../model-visibility-policy.js";
+import { buildRunEntryTerminal } from "../run-shared/run-entry-terminal.js";
+import {
+  runEmbeddedAgentEntry,
+  type EmbeddedAgentRunEntryTerminal,
+} from "../run-shared/run-entry.js";
+import { createDeferredEmbeddedRunLifecycleManager } from "../run-shared/run/deferred-lifecycle-owner.js";
 import {
   AGENT_RUN_RESTART_ABORT_STOP_REASON,
   createAgentRunRestartAbortError,

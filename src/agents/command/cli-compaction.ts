@@ -24,30 +24,30 @@ import {
 import { resolveCliBackendConfig } from "../cli-backends.js";
 import { clearCliSessionInStore } from "../cli-session-store.js";
 import { exceedsContextWindow } from "../context-pressure.js";
-import {
-  isBenignCompactionSkipReason,
-  isBenignCompactionSkipResult,
-} from "../embedded-agent-runner/compact-reasons.js";
-import type { QueuedCompactionHostOptions } from "../embedded-agent-runner/compact.types.js";
-import { buildEmbeddedCompactionRuntimeContext } from "../embedded-agent-runner/compaction-runtime-context.js";
-import {
-  compactContextEngineWithSafetyTimeout,
-  resolveCompactionTimeoutMs,
-} from "../embedded-agent-runner/compaction-safety-timeout.js";
-import {
-  acceptCompactionSuccessor,
-  type AcceptedCompactionSuccessor,
-} from "../embedded-agent-runner/compaction-successor.js";
-import { runContextEngineMaintenance } from "../embedded-agent-runner/context-engine-maintenance.js";
-import { shouldPreemptivelyCompactBeforePrompt } from "../embedded-agent-runner/run/preemptive-compaction.js";
-import { resolveLiveToolResultMaxChars } from "../embedded-agent-runner/tool-result-truncation.js";
-import type { EmbeddedAgentCompactResult } from "../embedded-agent-runner/types.js";
 import { isRecoverableNativeHarnessBindingFailure } from "../harness/compaction-recovery.js";
 import { maybeCompactAgentHarnessSession } from "../harness/compaction.js";
 import { retainAgentHarnessCompactionSource } from "../harness/host-source-authority.js";
 import { ensureSelectedAgentHarnessPlugin } from "../harness/runtime-plugin.js";
 import { acquireAgentRunPreparedModelRuntime } from "../prepared-model-runtime.js";
 import type { PreparedModelRuntimePluginGeneration } from "../prepared-model-runtime.types.js";
+import {
+  isBenignCompactionSkipReason,
+  isBenignCompactionSkipResult,
+} from "../run-shared/compact-reasons.js";
+import type { QueuedCompactionHostOptions } from "../run-shared/compact.types.js";
+import { buildEmbeddedCompactionRuntimeContext } from "../run-shared/compaction-runtime-context.js";
+import {
+  compactContextEngineWithSafetyTimeout,
+  resolveCompactionTimeoutMs,
+} from "../run-shared/compaction-safety-timeout.js";
+import {
+  acceptCompactionSuccessor,
+  type AcceptedCompactionSuccessor,
+} from "../run-shared/compaction-successor.js";
+import { runContextEngineMaintenance } from "../run-shared/context-engine-maintenance.js";
+import { shouldPreemptivelyCompactBeforePrompt } from "../run-shared/run/preemptive-compaction.js";
+import { resolveLiveToolResultMaxChars } from "../run-shared/tool-result-truncation.js";
+import type { EmbeddedAgentCompactResult } from "../run-shared/types.js";
 import { SessionManager } from "../sessions/session-manager.js";
 import { recordCliCompactionInStore } from "./session-store.js";
 

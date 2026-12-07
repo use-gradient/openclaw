@@ -1,4 +1,4 @@
-import type { EmbeddedAgentCompactResult } from "../embedded-agent-runner/types.js";
+import type { EmbeddedAgentCompactResult } from "../run-shared/types.js";
 
 function isRecoverableNativeHarnessBindingReason(reason: unknown): boolean {
   if (typeof reason !== "string") {

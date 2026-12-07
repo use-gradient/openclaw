@@ -11,7 +11,7 @@ import type {
   MediaUnderstandingProvider,
 } from "../../plugin-sdk/media-understanding.js";
 import * as capabilities from "../../plugins/capability-provider-runtime.js";
-import * as models from "../embedded-agent-runner/model.js";
+import * as models from "../run-shared/model.js";
 import { createImageTool } from "./image-tool.js";
 import * as execution from "./image-tool.model-execution.js";
 
@@ -65,7 +65,7 @@ export async function executeImplicitImageTool(
   return { result, requests };
 }
 
-type ResolveModelAsync = (typeof import("../embedded-agent-runner/model.js"))["resolveModelAsync"];
+type ResolveModelAsync = (typeof import("../run-shared/model.js"))["resolveModelAsync"];
 
 type ImageToolProviderDeps = {
   buildProviderRegistry: typeof registry.buildMediaUnderstandingRegistry;

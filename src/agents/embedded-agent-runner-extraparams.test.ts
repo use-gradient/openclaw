@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   testing as extraParamsTesting,
   type WrapProviderStreamFnParams,
-} from "./embedded-agent-runner/extra-params.test-support.js";
+} from "./run-shared/extra-params.test-support.js";
 import { makeProviderModelFixture } from "./test-helpers/provider-model-fixture.js";
 import { createZeroUsageFixture } from "./test-helpers/usage-fixtures.js";
 
@@ -54,8 +54,8 @@ import {
   resolveAgentTransportOverride,
   resolveExplicitSettingsTransport,
   resolvePreparedExtraParams,
-} from "./embedded-agent-runner/extra-params.js";
-import { log } from "./embedded-agent-runner/logger.js";
+} from "./run-shared/extra-params.js";
+import { log } from "./run-shared/logger.js";
 
 function installFullProviderRuntimeDepsForTest() {
   // Install a test-only provider runtime that composes the same wrapper families

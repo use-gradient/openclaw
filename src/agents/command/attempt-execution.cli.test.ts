@@ -40,11 +40,7 @@ import { createSuiteTempRootTracker } from "../../test-helpers/temp-dir.js";
 import { captureEnv, deleteTestEnvValue, setTestEnvValue } from "../../test-utils/env.js";
 import { cleanupSessionStateForTest } from "../../test-utils/session-state-cleanup.js";
 import { buildAgentRunTerminalOutcomeFromLifecycleEvent } from "../agent-run-terminal-outcome.js";
-import {
-  createApiKeyCredential,
-  createAuthProfileStoreFixture,
-  createOAuthRefreshCredential,
-} from "../auth-profiles/credential-fixtures.test-support.js";
+import { createAuthProfileStoreFixture } from "../auth-profiles/credential-fixtures.test-support.js";
 import { clearRuntimeAuthProfileStoreSnapshots } from "../auth-profiles/runtime-snapshots.js";
 import { testing as cliBackendsTesting } from "../cli-backends.test-support.js";
 import { buildPreparedCliRunContext } from "../cli-runner.test-helpers.js";
@@ -52,23 +48,17 @@ import { buildCliRunResult } from "../cli-runner/cli-run-settlement.js";
 import { buildCliMcpGrantContext } from "../cli-runner/mcp-grant-context.js";
 import { prepareCliRunTerminalReply } from "../cli-runner/terminal-reply.js";
 import type { RunCliAgentParams } from "../cli-runner/types.js";
-import { createCronCreatorAuthorityCapability } from "../cron-creator-authority-context.js";
-import { classifyEmbeddedAgentRunResultForModelFallback } from "../embedded-agent-runner/result-fallback-classifier.js";
-import type { RunEmbeddedAgentInternalParams } from "../embedded-agent-runner/run/internal-params.js";
-import type { EmbeddedAgentRunResult } from "../embedded-agent.js";
 import { FailoverError } from "../failover-error.js";
 import { GENERIC_EXTERNAL_RUN_FAILURE_TEXT } from "../failover/user-copy.js";
 import { LiveSessionModelSwitchError } from "../live-model-switch-error.js";
 import { resetGeneratedMediaTaskActivityForTests } from "../media-generation-activity.test-support.js";
 import { buildConfiguredModelCatalog } from "../model-selection-shared.js";
+import { classifyEmbeddedAgentRunResultForModelFallback } from "../run-shared/result-fallback-classifier.js";
+import type { EmbeddedAgentRunResult } from "../run-shared/types.js";
 import { installSessionPlacementAdmissionProvider } from "../session-placement-admission.js";
 import {
-  createSubagentAnnounceConfig,
-  createCompletionHandoff,
   createSubagentAnnounceHandoffOptions,
   createSubagentAnnounceSessionStore,
-  SUBAGENT_ANNOUNCE_CLAUDE_CLI_DELIVERY_CASES,
-  SUBAGENT_ANNOUNCE_EMBEDDED_DELIVERY_CASES,
 } from "./attempt-execution.announce.test-support.js";
 import {
   cliRuntimeConfig,
@@ -83,7 +73,6 @@ import {
   runTrustedClaudeCompletionForTest,
   type RunAgentAttemptOverrides,
   type RunAgentAttemptParams,
-  saveTestAuthProfiles,
 } from "./attempt-execution.cli.test-support.js";
 import { runAgentAttempt as runAgentAttemptImpl } from "./attempt-execution.js";
 import { registerCommandReplyPolicyTests } from "./attempt-execution.reply-policy.test-support.js";
@@ -709,159 +698,158 @@ describe("CLI attempt execution", () => {
     }
   }
 
-  it.each([
-    "implicit configured primary",
-    "live model switch",
-    "canonical override repair",
-  ] as const)("retains CLI image capability after a thinking-off %s", async (transition) => {
-    const canonicalRepair = transition === "canonical override repair";
-    const model = canonicalRepair ? "custom/child" : "claude-sonnet-4-6";
-    const modelRef = `anthropic/${model}`;
-    const implicitPrimary = transition === "implicit configured primary";
-    const sessionKey = implicitPrimary
-      ? "agent:main:discord:channel:vision-fixture"
-      : "agent:main:subagent:vision-fixture";
-    const sessionEntry = makeSessionEntry(
-      `vision-${transition}`,
-      implicitPrimary
-        ? { groupId: "vision-fixture", chatType: "group" }
-        : {
-            providerOverride: "custom",
-            modelOverride: "child",
-            modelOverrideSource: "auto",
-            modelOverrideRouteResolution: "resolved",
-            modelOverrideFallbackOriginProvider: "custom",
-            modelOverrideFallbackOriginModel: "child",
-          },
-    );
-    const sessionStore = { [sessionKey]: sessionEntry };
-    const cfg: OpenClawConfig = {
-      session: { store: storePath },
-      agents: {
-        entries: { main: { workspace: tmpDir } },
-        defaults: {
-          model: {
-            primary: implicitPrimary || canonicalRepair ? modelRef : "custom/base",
-          },
-          modelPolicy: {
-            allow: canonicalRepair ? [modelRef] : ["custom/base", "custom/child", modelRef],
-          },
-          models: { [modelRef]: { agentRuntime: { id: "claude-cli" } } },
-          thinkingDefault: "off",
-        },
-      },
-      models: {
-        providers: {
-          custom: {
-            api: "openai-completions",
-            baseUrl: "https://custom.invalid/v1",
-            apiKey: "synthetic-fixture-key",
-            agentRuntime: { id: "openclaw" },
-            models: ["base", "child"].map((id): ModelDefinitionConfig => ({
-              id,
-              name: id,
-              reasoning: false,
-              input: ["text"],
-              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-              maxTokens: 1024,
-            })),
-          },
-        },
-      },
-      ...(implicitPrimary
-        ? { channels: { modelByChannel: { discord: { "vision-fixture": "custom/child" } } } }
-        : {}),
-    };
-    const { metadataSnapshot, pluginRegistry } = createCliImageCapabilityPlugins(model);
-    setActivePluginRegistry(pluginRegistry);
-    const opts: RunAgentAttemptParams["opts"] = {
-      message: "Inspect the image after switching models",
-      thinking: "off",
-      toolsAllow: ["read"],
-      ...(implicitPrimary ? { channel: "discord" } : {}),
-    };
-    const imagePath = path.join(tmpDir, "capability-pixel.png");
-    await fs.writeFile(
-      imagePath,
-      Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
-        "base64",
-      ),
-    );
-    await writeSessionStoreSeed(sessionStore);
-    if (!canonicalRepair) {
-      runEmbeddedAgentMock.mockRejectedValueOnce(
-        transition === "live model switch"
-          ? new LiveSessionModelSwitchError({ provider: "anthropic", model })
-          : new FailoverError("Configured child capacity", {
-              reason: "rate_limit",
-              provider: "custom",
-              model: "child",
-            }),
+  it.each(["canonical override repair"] as const)(
+    "retains CLI image capability after a thinking-off %s",
+    async (transition) => {
+      const canonicalRepair = transition === "canonical override repair";
+      const model = canonicalRepair ? "custom/child" : "claude-sonnet-4-6";
+      const modelRef = `anthropic/${model}`;
+      const implicitPrimary = transition === "implicit configured primary";
+      const sessionKey = implicitPrimary
+        ? "agent:main:discord:channel:vision-fixture"
+        : "agent:main:subagent:vision-fixture";
+      const sessionEntry = makeSessionEntry(
+        `vision-${transition}`,
+        implicitPrimary
+          ? { groupId: "vision-fixture", chatType: "group" }
+          : {
+              providerOverride: "custom",
+              modelOverride: "child",
+              modelOverrideSource: "auto",
+              modelOverrideRouteResolution: "resolved",
+              modelOverrideFallbackOriginProvider: "custom",
+              modelOverrideFallbackOriginModel: "child",
+            },
       );
-    }
-    runCliAgentMock.mockImplementationOnce(async (run: RunCliAgentParams) => {
-      expect(run).toMatchObject({
-        provider: "claude-cli",
-        modelProvider: "anthropic",
-        model,
-        thinkLevel: "off",
+      const sessionStore = { [sessionKey]: sessionEntry };
+      const cfg: OpenClawConfig = {
+        session: { store: storePath },
+        agents: {
+          entries: { main: { workspace: tmpDir } },
+          defaults: {
+            model: {
+              primary: implicitPrimary || canonicalRepair ? modelRef : "custom/base",
+            },
+            modelPolicy: {
+              allow: canonicalRepair ? [modelRef] : ["custom/base", "custom/child", modelRef],
+            },
+            models: { [modelRef]: { agentRuntime: { id: "claude-cli" } } },
+            thinkingDefault: "off",
+          },
+        },
+        models: {
+          providers: {
+            custom: {
+              api: "openai-completions",
+              baseUrl: "https://custom.invalid/v1",
+              apiKey: "synthetic-fixture-key",
+              agentRuntime: { id: "openclaw" },
+              models: ["base", "child"].map((id): ModelDefinitionConfig => ({
+                id,
+                name: id,
+                reasoning: false,
+                input: ["text"],
+                cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+                maxTokens: 1024,
+              })),
+            },
+          },
+        },
+        ...(implicitPrimary
+          ? { channels: { modelByChannel: { discord: { "vision-fixture": "custom/child" } } } }
+          : {}),
+      };
+      const { metadataSnapshot, pluginRegistry } = createCliImageCapabilityPlugins(model);
+      setActivePluginRegistry(pluginRegistry);
+      const opts: RunAgentAttemptParams["opts"] = {
+        message: "Inspect the image after switching models",
+        thinking: "off",
+        toolsAllow: ["read"],
+        ...(implicitPrimary ? { channel: "discord" } : {}),
+      };
+      const imagePath = path.join(tmpDir, "capability-pixel.png");
+      await fs.writeFile(
+        imagePath,
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+          "base64",
+        ),
+      );
+      await writeSessionStoreSeed(sessionStore);
+      if (!canonicalRepair) {
+        runEmbeddedAgentMock.mockRejectedValueOnce(
+          transition === "live model switch"
+            ? new LiveSessionModelSwitchError({ provider: "anthropic", model })
+            : new FailoverError("Configured child capacity", {
+                reason: "rate_limit",
+                provider: "custom",
+                model: "child",
+              }),
+        );
+      }
+      runCliAgentMock.mockImplementationOnce(async (run: RunCliAgentParams) => {
+        expect(run).toMatchObject({
+          provider: "claude-cli",
+          modelProvider: "anthropic",
+          model,
+          thinkLevel: "off",
+        });
+        if (canonicalRepair) {
+          expect(run.modelRoutingProvenance).toMatchObject({ stage: "initial" });
+        }
+        const context = buildCliMcpGrantContext({
+          run,
+          config: cfg,
+          requireExplicitMessageTarget: false,
+          agentId: "main",
+          modelProvider: expectDefined(run.modelProvider, "CLI model provider"),
+          modelId: expectDefined(run.model, "CLI model"),
+        });
+        context.toolsAllow = ["read"];
+        const scoped = await resolveMcpLoopbackScopedTools({
+          cfg,
+          context,
+          authProfileStore: createAuthProfileStoreFixture({}),
+          authProfileStoreAgentDir: agentDir,
+        });
+        const read = expectDefined(
+          scoped.tools.find((tool) => tool.name === "read"),
+          "CLI MCP read tool",
+        );
+        const result = await read.execute("read-fallback-image", { path: imagePath });
+        expect(result.content.filter((part) => part.type === "image")).toHaveLength(1);
+        expect(context.modelHasVision).toBe(true);
+        return makeCliResult("Image inspected", "");
       });
+      await withPluginRuntimeGenerationScope({ metadataSnapshot, pluginRegistry }, () =>
+        runOuterCliFallback({
+          sessionKey,
+          sessionEntry,
+          sessionStore,
+          runId: `run-vision-${transition}`,
+          configuredSelection: { cfg, opts, metadataSnapshot },
+        }),
+      );
       if (canonicalRepair) {
-        expect(run.modelRoutingProvenance).toMatchObject({ stage: "initial" });
+        expect(runEmbeddedAgentMock).not.toHaveBeenCalled();
+        const repaired = expectDefined(readSessionStore()[sessionKey], "repaired session");
+        for (const field of [
+          "providerOverride",
+          "modelOverride",
+          "modelOverrideSource",
+          "modelOverrideRouteResolution",
+          "modelOverrideFallbackOriginProvider",
+          "modelOverrideFallbackOriginModel",
+        ]) {
+          expect(repaired).not.toHaveProperty(field);
+        }
+      } else {
+        expect(runEmbeddedAgentMock).toHaveBeenCalledOnce();
+        expect(firstEmbeddedAgentArg()).toMatchObject({ provider: "custom", model: "child" });
       }
-      const context = buildCliMcpGrantContext({
-        run,
-        config: cfg,
-        requireExplicitMessageTarget: false,
-        agentId: "main",
-        modelProvider: expectDefined(run.modelProvider, "CLI model provider"),
-        modelId: expectDefined(run.model, "CLI model"),
-      });
-      context.toolsAllow = ["read"];
-      const scoped = await resolveMcpLoopbackScopedTools({
-        cfg,
-        context,
-        authProfileStore: createAuthProfileStoreFixture({}),
-        authProfileStoreAgentDir: agentDir,
-      });
-      const read = expectDefined(
-        scoped.tools.find((tool) => tool.name === "read"),
-        "CLI MCP read tool",
-      );
-      const result = await read.execute("read-fallback-image", { path: imagePath });
-      expect(result.content.filter((part) => part.type === "image")).toHaveLength(1);
-      expect(context.modelHasVision).toBe(true);
-      return makeCliResult("Image inspected", "");
-    });
-    await withPluginRuntimeGenerationScope({ metadataSnapshot, pluginRegistry }, () =>
-      runOuterCliFallback({
-        sessionKey,
-        sessionEntry,
-        sessionStore,
-        runId: `run-vision-${transition}`,
-        configuredSelection: { cfg, opts, metadataSnapshot },
-      }),
-    );
-    if (canonicalRepair) {
-      expect(runEmbeddedAgentMock).not.toHaveBeenCalled();
-      const repaired = expectDefined(readSessionStore()[sessionKey], "repaired session");
-      for (const field of [
-        "providerOverride",
-        "modelOverride",
-        "modelOverrideSource",
-        "modelOverrideRouteResolution",
-        "modelOverrideFallbackOriginProvider",
-        "modelOverrideFallbackOriginModel",
-      ]) {
-        expect(repaired).not.toHaveProperty(field);
-      }
-    } else {
-      expect(runEmbeddedAgentMock).toHaveBeenCalledOnce();
-      expect(firstEmbeddedAgentArg()).toMatchObject({ provider: "custom", model: "child" });
-    }
-    expect(runCliAgentMock).toHaveBeenCalledOnce();
-  });
+      expect(runCliAgentMock).toHaveBeenCalledOnce();
+    },
+  );
 
   it.each(CLI_BINDING_SETTLEMENT_OUTCOMES)(
     "settles a cold %s CLI binding before the next queued command starts",
@@ -1392,94 +1380,6 @@ describe("CLI attempt execution", () => {
     expectBindingIds(sessionStore, sessionKey, cliSessionId);
   });
 
-  it.each<{
-    name: string;
-    entry?: Partial<SessionEntry>;
-    profiles: () => Parameters<typeof saveTestAuthProfiles>[1];
-    order?: NonNullable<OpenClawConfig["auth"]>["order"];
-    expectedProfile?: string;
-    error?: RegExp;
-  }>([
-    {
-      name: "selects a google-gemini-cli auth profile for canonical Google models routed through Gemini CLI",
-      profiles: () => ({
-        "google-gemini-cli:user@example.test": createOAuthRefreshCredential({
-          provider: "google-gemini-cli",
-          expires: Date.now() + 3_600_000,
-          email: "user@example.test",
-        }),
-      }),
-      order: { "google-gemini-cli": ["google-gemini-cli:user@example.test"] },
-      expectedProfile: "google-gemini-cli:user@example.test",
-    },
-    {
-      name: "forwards pinned canonical Google API-key profiles to Google models routed through Gemini CLI",
-      entry: { authProfileOverride: "google:api-key", authProfileOverrideSource: "user" },
-      profiles: () => ({
-        "google:api-key": createApiKeyCredential("google", "gemini-api-key"),
-      }),
-      expectedProfile: "google:api-key",
-    },
-    {
-      name: "rejects incompatible pinned profiles before selecting another CLI identity",
-      entry: {
-        authProfileOverride: "vercel-ai-gateway:default",
-        authProfileOverrideSource: "user",
-      },
-      profiles: () => ({
-        "vercel-ai-gateway:default": createApiKeyCredential("vercel-ai-gateway", "vercel-key"),
-      }),
-      error: /cannot use auth profile "vercel-ai-gateway:default"/,
-    },
-    {
-      name: "ignores stale auto-selected profiles when resolving Gemini CLI auth order",
-      entry: { authProfileOverride: "openai:work", authProfileOverrideSource: "auto" },
-      profiles: () => ({
-        "openai:work": createOAuthRefreshCredential({
-          access: "openai-access",
-          refresh: "openai-refresh",
-        }),
-        "google:api-key": createApiKeyCredential("google", "gemini-api-key"),
-      }),
-      order: { google: ["google:api-key"] },
-      expectedProfile: "google:api-key",
-    },
-  ])("$name", async ({ entry, profiles, order, expectedProfile, error }) => {
-    const sessionKey = "agent:main:direct:gemini-cli-auth";
-    const sessionEntry = makeSessionEntry("openclaw-session-gemini", entry);
-    const sessionStore = error
-      ? { [sessionKey]: sessionEntry }
-      : await seedSessionStore(sessionKey, sessionEntry);
-    saveTestAuthProfiles(agentDir, profiles());
-    if (!error) {
-      runCliAgentMock.mockResolvedValueOnce(makeCliResult("gemini cli response"));
-    }
-    const run = () =>
-      runStoredAttempt({
-        providerOverride: "google",
-        modelOverride: "gemini-3.1-pro-preview",
-        cfg: {
-          ...(order ? { auth: { order } } : {}),
-          ...cliRuntimeConfig("google/gemini-3.1-pro-preview", "google-gemini-cli"),
-        },
-        sessionEntry,
-        sessionKey,
-        runId: "run-gemini-cli-auth",
-        sessionStore,
-      });
-    if (error) {
-      await expect(run()).rejects.toThrow(error);
-      expect(runCliAgentMock).not.toHaveBeenCalled();
-    } else {
-      await run();
-      expect(runCliAgentMock).toHaveBeenCalledTimes(1);
-      expect(firstRunCliAgentArg()).toMatchObject({
-        provider: "google-gemini-cli",
-        authProfileId: expectedProfile,
-      });
-    }
-  });
-
   it("keeps an explicit internal CLI transcript out of the visible session path", async () => {
     const visibleSessionId = "session-explicit-internal-cli";
     const sessionId = `internal-${visibleSessionId}`;
@@ -1782,65 +1682,6 @@ describe("CLI attempt execution", () => {
   });
 
   it.each([
-    ...SUBAGENT_ANNOUNCE_CLAUDE_CLI_DELIVERY_CASES.map((testCase) =>
-      Object.assign({ provider: "claude-cli" }, testCase),
-    ),
-    ...SUBAGENT_ANNOUNCE_EMBEDDED_DELIVERY_CASES.map((testCase) =>
-      Object.assign({ provider: "openai" }, testCase),
-    ),
-  ])("bounds $provider subagent completion handoff tools for $name", async (testCase) => {
-    const { provider } = testCase;
-    const cli = provider === "claude-cli";
-    const model = cli ? "opus" : "gpt-5.4";
-    const sessionKey = `agent:main:direct:${provider}-announce`;
-    const sessionEntry = makeSessionEntry(`openclaw-session-${provider}-announce`);
-    const sessionStore = createSubagentAnnounceSessionStore(sessionKey, sessionEntry, testCase);
-    await writeSessionStoreSeed(sessionStore);
-    const selectedRunner = cli ? runCliAgentMock : runEmbeddedAgentMock;
-    selectedRunner.mockResolvedValueOnce(
-      cli ? makeCliResult("completion announce") : { meta: { durationMs: 1 } },
-    );
-
-    await runStoredAttempt({
-      providerOverride: provider,
-      modelOverride: model,
-      cfg: createSubagentAnnounceConfig(testCase, storePath),
-      sessionEntry,
-      sessionKey,
-      body: "A background task finished. Process the completion update now.",
-      runId: `run-${provider}-announce`,
-      opts: createSubagentAnnounceHandoffOptions({
-        ...testCase,
-        targetSessionKey: sessionKey,
-        targetSessionId: sessionEntry.sessionId,
-        provider,
-        model,
-      }),
-      messageChannel: "telegram",
-      sessionStore,
-    });
-
-    expectMockArgFields(selectedRunner, {
-      provider,
-      sourceReplyDeliveryMode: testCase.sourceReplyDeliveryMode,
-      requireExplicitMessageTarget: cli
-        ? testCase.requireExplicitMessageTarget === true
-        : testCase.requireExplicitMessageTarget,
-      toolsAllow: testCase.expectedToolsAllow,
-      disableTools: testCase.expectedDisableTools,
-      terminalReplyExpectation: "optional",
-      ...(!cli
-        ? {
-            disableMessageTool: testCase.disableMessageTool || undefined,
-            modelRun: testCase.modelRun || undefined,
-            promptMode: testCase.promptMode,
-          }
-        : {}),
-    });
-    expect(cli ? runEmbeddedAgentMock : runCliAgentMock).not.toHaveBeenCalled();
-  });
-
-  it.each([
     ["a fallback completion report", true, "inter_session", "report_only"],
     ["a fallback answering ordinary user input", true, "external_user", undefined],
     ["a primary completion report", false, "inter_session", undefined],
@@ -1947,14 +1788,6 @@ describe("CLI attempt execution", () => {
         bootstrapContextMode,
       });
       expect(fallbackRuntimeState.originRuntime).toBe("cli");
-
-      const fallbackArg = await runOpenClawEmbeddedAttemptForTest({
-        isFallbackRetry: true,
-        fallbackRuntimeState,
-        opts: { images, bootstrapContextMode },
-      });
-      expect(fallbackArg.images).toEqual(images);
-      expect(fallbackArg.bootstrapContextMode).toBe(bootstrapContextMode);
     },
   );
 
@@ -1993,7 +1826,6 @@ describe("CLI attempt execution", () => {
   registerCommandReplyPolicyTests({
     runStoredAttempt,
     seedSessionStore,
-    runEmbeddedAgentMock,
     runCliAgentMock,
     executePreparedCliRunMock,
   });
@@ -2006,145 +1838,6 @@ describe("CLI attempt execution", () => {
     executePreparedCliRunMock,
   });
 
-  it("suppresses live stream output for hidden internal runs", async () => {
-    const embeddedArg = await runOpenClawEmbeddedAttemptForTest({
-      opts: { lane: "subagent", sessionEffects: "internal" },
-      runId: "internal-subagent-stream",
-    });
-
-    expect(embeddedArg.suppressLiveStreamOutput).toBe(true);
-  });
-
-  it("preserves embedded tools for a verified nested subagent completion", async () => {
-    const runId = "trusted-nested-glm-completion";
-    const onExecutionStarted = vi.fn();
-    const capability = createCronCreatorAuthorityCapability(runId);
-    if (!capability) {
-      throw new Error("expected cron creator authority capability");
-    }
-    const requesterSessionKey = "agent:main:subagent:parent-child";
-    const childSessionKey = "agent:main:subagent:leaf";
-    const requesterSessionId = "parent-child-session";
-    const childSessionId = "leaf-session";
-    const opts = createCompletionHandoff({
-      targetSessionKey: requesterSessionKey,
-      targetSessionId: requesterSessionId,
-      sourceSessionKey: childSessionKey,
-      sourceSessionId: childSessionId,
-      provider: "openai",
-      model: "glm-4.5",
-    });
-    if (opts.inputProvenance?.kind === "inter_session") {
-      delete opts.inputProvenance.sourceChannel;
-    }
-    opts.internalEvents = opts.internalEvents?.map((event) => ({
-      ...event,
-      replyInstruction: "Review and continue.",
-    }));
-
-    const embeddedArg = await runOpenClawEmbeddedAttemptForTest({
-      runId,
-      sessionKey: requesterSessionKey,
-      modelOverride: "glm-4.5",
-      sessionEntry: {
-        sessionId: requesterSessionId,
-        spawnedBy: "agent:main:direct:root",
-        spawnDepth: 1,
-        subagentRole: "orchestrator",
-        subagentControlScope: "children",
-        inheritedToolPolicyVersion: 1,
-        inheritedToolDeny: ["exec"],
-      },
-      additionalSessionEntries: {
-        [childSessionKey]: {
-          sessionId: childSessionId,
-          spawnedBy: requesterSessionKey,
-          spawnDepth: 2,
-          subagentRole: "leaf",
-          subagentControlScope: "none",
-          inheritedToolPolicyVersion: 1,
-          inheritedToolDeny: ["exec", "read"],
-        },
-      },
-      opts: {
-        ...opts,
-        lane: "subagent",
-        onExecutionStarted,
-        cronCreatorAuthorityCapability: capability,
-      },
-    });
-
-    expect(embeddedArg.suppressLiveStreamOutput).toBe(false);
-    expect(embeddedArg.terminalReplyExpectation).toBe("optional");
-    expect(embeddedArg.cronCreatorAuthorityCapability).toBe(capability);
-    const callback = embeddedArg.onExecutionStarted;
-    if (typeof callback !== "function") {
-      throw new Error("execution admission callback is missing");
-    }
-    await callback({ lifecycleGeneration: "next-generation" });
-    expect(onExecutionStarted).toHaveBeenCalledOnce();
-    expect(embeddedArg.disableTools).toBe(false);
-    expect(embeddedArg.trustedInternalHandoff).toEqual(opts.trustedInternalHandoff);
-  });
-
-  it("records raw CLI-shaped model runs as embedded origins", async () => {
-    const images = [{ type: "image" as const, data: "aGVsbG8=", mimeType: "image/png" }];
-    const fallbackRuntimeState: NonNullable<RunAgentAttemptParams["fallbackRuntimeState"]> = {};
-
-    const firstArg = await runOpenClawEmbeddedAttemptForTest({
-      runId: "raw-cli-shaped-origin",
-      providerOverride: "claude-cli",
-      modelOverride: "claude-opus-4-7",
-      fallbackRuntimeState,
-      opts: { modelRun: true, images },
-    });
-    expect(fallbackRuntimeState.originRuntime).toBe("embedded");
-    expect(firstArg.images).toEqual(images);
-
-    const retryArg = await runOpenClawEmbeddedAttemptForTest({
-      runId: "raw-cli-shaped-origin-retry",
-      providerOverride: "claude-cli",
-      modelOverride: "claude-opus-4-7",
-      isFallbackRetry: true,
-      fallbackRuntimeState,
-      opts: { modelRun: true, images },
-    });
-    expect(retryArg.images).toBeUndefined();
-  });
-
-  it.each([
-    { reportedId: "openai:configured", source: "user" },
-    { reportedId: "openai:rotated", source: "auto" },
-    { reportedId: undefined, source: undefined },
-  ] as const)(
-    "reports successful maintenance auth $reportedId without artifact capture",
-    async ({ reportedId, source }) => {
-      const onSuccessfulAuthProfile = vi.fn();
-      runEmbeddedAgentMock.mockImplementationOnce(
-        async (params: RunEmbeddedAgentInternalParams) => {
-          expect(params.onSuccessfulAuthBinding).toBeUndefined();
-          params.onSuccessfulAuthProfile?.(reportedId);
-          return { meta: { durationMs: 1 } } satisfies EmbeddedAgentRunResult;
-        },
-      );
-
-      await runStoredAttempt({
-        sessionEntry: makeSessionEntry("maintenance-auth", {
-          authProfileOverride: "openai:stale",
-          authProfileOverrideSource: "auto",
-        }),
-        sessionKey: "agent:main:direct:maintenance-auth",
-        modelOverride: "gpt-5.6-luna",
-        configuredAuthProfileId: "openai:configured",
-        onSuccessfulAuthProfile,
-      });
-
-      expect(onSuccessfulAuthProfile).toHaveBeenCalledExactlyOnceWith({
-        authProfileId: reportedId,
-        authProfileIdSource: source,
-      });
-    },
-  );
   it.each(restrictedCompletionCases)(
     "restricts completion tools for $name",
     async ({

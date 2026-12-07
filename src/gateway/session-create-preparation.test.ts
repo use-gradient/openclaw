@@ -6,7 +6,7 @@ import { awaitGateBeforeSettlement } from "../../test/helpers/promise.js";
 import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.test-support.js";
+} from "../agents/run-shared/runs.test-support.js";
 import {
   appendTranscriptMessage,
   loadSessionEntry,

@@ -4,7 +4,7 @@ import {
   createEmbeddedRunHandle as createHandle,
   registerTestEmbeddedRun,
   testing as embeddedTesting,
-} from "../../agents/embedded-agent-runner/runs.test-support.js";
+} from "../../agents/run-shared/runs.test-support.js";
 import type {
   ReplyBackendMessageInjectionV2 as Injection,
   ReplyToolAuthorityOverlay as Overlay,

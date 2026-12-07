@@ -1,10 +1,7 @@
 import { assert, expect, it } from "vitest";
-import { PROVIDER_CONVERSATION_STATE_ERROR_USER_MESSAGE } from "../../agents/failover/user-copy.js";
-import { WorkerNodeLostError } from "../../worker/worker-node-loss.js";
 import {
   setupAgentRunnerExecutionTestState,
   getExecuteAgentTurnForTest,
-  createFollowupRun,
   createMinimalRunAgentTurnParams,
   GENERIC_RUN_FAILURE_TEXT,
   NON_DIRECT_FAILURE_SURFACE_CASES,
@@ -25,18 +22,6 @@ async function internalFailure(error: Error) {
   });
 }
 
-it("preserves typed node-loss guidance on internal control surfaces", async () => {
-  state.isInternalMessageChannelMock.mockReturnValue(true);
-  const failure = new WorkerNodeLostError();
-  state.runEmbeddedAgentMock.mockRejectedValueOnce(failure);
-  const result = await executeAgentTurn(createMinimalRunAgentTurnParams());
-  expect(result).toMatchObject({
-    kind: "final",
-    payload: { text: `${failure.message} This turn will not be continued automatically.` },
-  });
-  expect(state.runEmbeddedAgentMock).toHaveBeenCalledTimes(1);
-});
-
 it.each([NON_DIRECT_FAILURE_SURFACE_CASES[0]])(
   "surfaces a safe failure for an accepted request in $label chats",
   async (testCase) => {
@@ -56,33 +41,6 @@ it.each([NON_DIRECT_FAILURE_SURFACE_CASES[0]])(
   },
 );
 
-it("does not auto-reset role-ordering provider conversation-state errors", async () => {
-  const followupRun = createFollowupRun();
-  const sessionEntry = {
-    sessionId: followupRun.run.sessionId,
-    lifecycleRevision: "original-generation",
-    updatedAt: 1,
-  };
-  const sessionSnapshot = { ...sessionEntry };
-  const sessionStore = { main: sessionEntry };
-  state.runEmbeddedAgentMock.mockRejectedValueOnce(new Error("400 Incorrect role information"));
-
-  const result = await executeAgentTurn({
-    ...createMinimalRunAgentTurnParams({
-      followupRun,
-      sessionCtx: { Provider: "telegram", ChatId: "chat-1" },
-    }),
-    commandBody: "hello",
-    getActiveSessionEntry: () => sessionStore.main,
-    activeSessionStore: sessionStore,
-  });
-
-  expect(followupRun.run.sessionId).toBe(sessionSnapshot.sessionId);
-  expect(sessionStore.main).toEqual(sessionSnapshot);
-  assert(result.kind === "final");
-  expect(result.payload.text).toBe(PROVIDER_CONVERSATION_STATE_ERROR_USER_MESSAGE);
-});
-
 it("shows recovery guidance without provider diagnostics on internal control surfaces", async () => {
   const providerError = "provider failed with actionable details";
   const result = await internalFailure(new Error(providerError));
@@ -92,15 +50,4 @@ it("shows recovery guidance without provider diagnostics on internal control sur
   expect(result.payload.text).not.toContain(providerError);
   expect(result.payload.text).toContain("openclaw logs --follow");
   expect(result.payload.text).toMatch(/terminal/i);
-});
-
-it("preserves curated execution-node recovery on internal control surfaces", async () => {
-  const result = await internalFailure(
-    new Error(
-      "Codex execution node disconnected; start a fresh attempt. (execution node failed: node disconnected (codex.exec-server.stdio.v1))",
-    ),
-  );
-
-  assert(result.kind === "final");
-  expect(result.payload.text).toMatch(/Codex execution node disconnected.*fresh attempt/iu);
 });

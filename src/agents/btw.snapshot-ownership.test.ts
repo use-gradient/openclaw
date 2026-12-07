@@ -6,15 +6,13 @@ import { onInternalDiagnosticEvent } from "../infra/diagnostic-events.js";
 import { createReplyOperation } from "../sessions/session-controller.operation.js";
 import { captureSessionTarget } from "../sessions/session-controller.target.js";
 import * as btw from "./btw.test-support.js";
-import type { EmbeddedAgentQueueHandle } from "./embedded-agent-runner/run-state.js";
 import * as modelsConfigState from "./models-config-state.js";
+import type { EmbeddedAgentQueueHandle } from "./run-shared/run-state.js";
 
 btw.setupBtwTestHooks();
 
 it("BTW live context ownership keeps same-ID conversations separate through native cleanup", async () => {
-  const runs = await vi.importActual<typeof import("./embedded-agent-runner/runs.js")>(
-    "./embedded-agent-runner/runs.js",
-  );
+  const runs = await vi.importActual<typeof import("./run-shared/runs.js")>("./run-shared/runs.js");
   btw.getActiveEmbeddedRunSnapshotMock.mockImplementation(runs.getActiveEmbeddedRunSnapshot);
   btw.mockDoneAnswer("Side answer.");
   const sessionId = "shared-conversation-id";

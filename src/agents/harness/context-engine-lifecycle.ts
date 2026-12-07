@@ -26,9 +26,9 @@ import {
   type PreparedAgentRunAdmission,
 } from "../admitted-run-context.js";
 import { DEFAULT_CONTEXT_TOKENS } from "../defaults.js";
-import { runContextEngineMaintenance } from "../embedded-agent-runner/context-engine-maintenance.js";
-import { estimateRenderedLlmBoundaryTokenPressure } from "../embedded-agent-runner/run/preemptive-compaction.js";
 import { stripRuntimeContextCustomMessages } from "../internal-runtime-context.js";
+import { runContextEngineMaintenance } from "../run-shared/context-engine-maintenance.js";
+import { estimateRenderedLlmBoundaryTokenPressure } from "../run-shared/run/preemptive-compaction.js";
 import type { AgentMessage } from "../runtime/index.js";
 import { sanitizeToolUseResultPairingForModel } from "../session-transcript-repair.js";
 import {
@@ -50,7 +50,7 @@ import type { ContextEngineTurnAttemptFacts } from "./context-engine-turn-attemp
 export {
   buildAfterTurnRuntimeContext as buildHarnessContextEngineRuntimeContext,
   buildAfterTurnRuntimeContextFromUsage as buildHarnessContextEngineRuntimeContextFromUsage,
-} from "../embedded-agent-runner/run/attempt-prompt-helpers.js";
+} from "../run-shared/run/attempt-prompt-helpers.js";
 
 function preparePreTurnRuntimeContext(
   runtimeContext: ContextEngineRuntimeContext | undefined,

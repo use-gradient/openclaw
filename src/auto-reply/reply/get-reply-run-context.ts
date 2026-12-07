@@ -1,8 +1,5 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import { resolveAgentConfig } from "../../agents/agent-scope.js";
-import type { CurrentInboundPromptContext } from "../../agents/embedded-agent-runner/run/params.js";
-import { appendCurrentInboundContext } from "../../agents/embedded-agent-runner/run/runtime-context-prompt.js";
-import { resolveEmbeddedFullAccessState } from "../../agents/embedded-agent-runner/sandbox-info.js";
 import { resolveRequestGitCoauthorPrompt } from "../../agents/git-coauthor-prompt.js";
 import type { RuntimeContextFragment } from "../../agents/internal-runtime-context.js";
 import { buildPrAttributionPrompt, preparePrAttribution } from "../../agents/pr-attribution.js";
@@ -10,6 +7,9 @@ import {
   isSyntheticSourceReplyTurn,
   resolveReplyCompletion,
 } from "../../agents/reply-completion.js";
+import type { CurrentInboundPromptContext } from "../../agents/run-shared/run/params.js";
+import { appendCurrentInboundContext } from "../../agents/run-shared/run/runtime-context-prompt.js";
+import { resolveEmbeddedFullAccessState } from "../../agents/run-shared/sandbox-info.js";
 import { resolveIngressWorkspaceOverrideForSessionRun } from "../../agents/spawned-context.js";
 import type { SilentReplyPromptMode } from "../../agents/system-prompt.types.js";
 import { resolveEffectiveAgentRuntime } from "../../agents/thinking-runtime.js";

@@ -4,7 +4,7 @@ import { normalizeOptionalString } from "@openclaw/normalization-core/string-coe
 import {
   CODE_MODE_MCP_CATALOG_MISS_MESSAGE,
   isEmbeddedRunTerminalToolFailure,
-} from "../agents/embedded-agent-runner/terminal-tool-failure.js";
+} from "../agents/run-shared/terminal-tool-failure.js";
 import { isExecLikeToolName } from "../agents/tool-error-summary.js";
 import { isToolAllowedByPolicyName } from "../agents/tool-policy-match.js";
 import { normalizeToolPolicyName as normalizePolicyToolName } from "../agents/tool-policy.js";

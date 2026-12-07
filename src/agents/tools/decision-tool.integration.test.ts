@@ -17,8 +17,8 @@ import {
 import { withEnvAsync } from "../../test-utils/env.js";
 import { resolveAgentDir } from "../agent-scope.js";
 import * as harness from "../decision-inference.test-support.js";
-import { createEmptyPreparedModelRuntimeFixture } from "../embedded-agent-runner/model.fixture.test-support.js";
 import { acquireReadOnlyPreparedModelRuntime } from "../prepared-model-runtime.js";
+import { createEmptyPreparedModelRuntimeFixture } from "../run-shared/model.fixture.test-support.js";
 import { DecisionEvaluateInput, DecisionEvaluateOutput } from "./decision-tool-schema.js";
 import { createDecisionTool } from "./decision-tool.js";
 

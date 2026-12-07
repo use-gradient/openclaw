@@ -1,9 +1,6 @@
 import { vi } from "vitest";
 import { createEmptyPluginRegistry } from "../plugins/registry-empty.js";
-import type {
-  EmbeddedRunAttemptParams,
-  EmbeddedRunAttemptResult,
-} from "./embedded-agent-runner/run/types.js";
+import type { EmbeddedRunAttemptParams, EmbeddedRunAttemptResult } from "./run-shared/run/types.js";
 import { createResolvedEmbeddedRunnerModel } from "./test-helpers/embedded-agent-runner-e2e-fixtures.js";
 import {
   installEmbeddedRunnerBackoffE2eMocks,
@@ -57,7 +54,7 @@ export function createFallbackE2eMocks(
       sleepWithAbort: (ms, signal) => sleepWithAbortMock(ms, signal),
     });
     // mock-isolation: resolve synthetic models without provider credentials or discovery.
-    vi.doMock("./embedded-agent-runner/model.js", () => ({
+    vi.doMock("./run-shared/model.js", () => ({
       resolveModelAsync: async (provider: string, model: string) =>
         createResolvedEmbeddedRunnerModel(provider, model),
     }));

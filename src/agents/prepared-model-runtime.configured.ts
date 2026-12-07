@@ -28,12 +28,6 @@ import {
   resolveSubagentSpawnModelFallbacksOverride,
   resolveAgentWorkspaceDir,
 } from "./agent-scope.js";
-import {
-  buildInlineProviderModels,
-  completeInlineProviderModel,
-  type InlineModelEntry,
-} from "./embedded-agent-runner/model.inline-provider.js";
-import type { StaticModelIdMatcher } from "./embedded-agent-runner/model.static-id.js";
 import { resolveConfiguredModelHarnessRuntime } from "./harness-runtimes.js";
 import { resolveLegacyInheritedAuthDir } from "./legacy-inherited-auth-dir.js";
 import type { ModelCatalogEntry } from "./model-catalog.types.js";
@@ -49,6 +43,12 @@ import type {
   PreparedRuntimeCapabilityModel,
   PreparedModelRuntimeInput,
 } from "./prepared-model-runtime.types.js";
+import {
+  buildInlineProviderModels,
+  completeInlineProviderModel,
+  type InlineModelEntry,
+} from "./run-shared/model.inline-provider.js";
+import type { StaticModelIdMatcher } from "./run-shared/model.static-id.js";
 import type { AuthStorageData } from "./sessions/auth-storage.js";
 import { resolveEffectiveAgentRuntime } from "./thinking-runtime.js";
 

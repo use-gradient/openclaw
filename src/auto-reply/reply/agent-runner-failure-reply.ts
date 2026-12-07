@@ -12,8 +12,6 @@ import {
   renderAgentHarnessPreflightUserMessage,
   renderUserFacingText,
 } from "../../agents/embedded-agent-helpers/user-facing-text.js";
-import { classifyCompactionReason } from "../../agents/embedded-agent-runner/compact-reasons.js";
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
 import {
   describeFailoverError,
   FailoverError,
@@ -58,6 +56,8 @@ import {
   shouldDeliverMissingReplyNotice,
   type ReplyExpectation,
 } from "../../agents/reply-completion.js";
+import { classifyCompactionReason } from "../../agents/run-shared/compact-reasons.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import {
   collectErrorGraphCandidates,

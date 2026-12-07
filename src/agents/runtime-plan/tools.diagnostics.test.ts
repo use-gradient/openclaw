@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   normalizeProviderToolSchemas: vi.fn((params: { tools: unknown[] }) => params.tools),
 }));
 
-vi.mock("../embedded-agent-runner/tool-schema-runtime.js", () => ({
+vi.mock("../run-shared/tool-schema-runtime.js", () => ({
   logProviderToolSchemaDiagnostics: mocks.logProviderToolSchemaDiagnostics,
   normalizeProviderToolSchemas: mocks.normalizeProviderToolSchemas,
 }));

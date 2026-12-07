@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { formatErrorStackWithMessage } from "@openclaw/normalization-core/error-coercion";
 import type { ExecProcessFailureKind } from "../agents/bash-tools.exec-output.js";
-import type { EmbeddedAgentExecutionPhaseInfo } from "../agents/embedded-agent-runner/execution-phase.js";
+import type { EmbeddedAgentExecutionPhaseInfo } from "../agents/run-shared/execution-phase.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { pluginInstanceInvocation } from "../plugins/plugin-instance-invocation.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";

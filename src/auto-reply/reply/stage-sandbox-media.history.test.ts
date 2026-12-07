@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createSolidPngBuffer } from "../../../test/helpers/image-fixtures.js";
 import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
-import { hydratePromptMediaMessages } from "../../agents/embedded-agent-runner/run/images.js";
+import { hydratePromptMediaMessages } from "../../agents/run-shared/run/images.js";
 import { createHostSandboxFsBridge } from "../../agents/test-helpers/host-sandbox-fs-bridge.js";
 import { sanitizeChatHistoryMessages } from "../../gateway/chat-display-projection.sanitize.js";
 import { STAGED_INPUT_MAX_BYTES } from "../../media/staged-inputs.js";

@@ -31,12 +31,12 @@ import {
   createAuthProfileStoreFixture,
 } from "../auth-profiles/credential-fixtures.test-support.js";
 import type { AuthProfileCredential, AuthProfileStore } from "../auth-profiles/types.js";
+import { minimaxUnderstandImage } from "../minimax-vlm.js";
 import {
   createModelGenerationFixture,
   publishCurrentModelGeneration,
   resetModelGenerationFixtureState,
-} from "../embedded-agent-runner/model.generation-scope.test-support.js";
-import { minimaxUnderstandImage } from "../minimax-vlm.js";
+} from "../run-shared/model.generation-scope.test-support.js";
 import {
   createContainerWorkspaceSandboxFsBridge,
   createHostSandboxFsBridge,

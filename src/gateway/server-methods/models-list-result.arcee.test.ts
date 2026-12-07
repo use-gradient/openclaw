@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { expect, it, onTestFinished } from "vitest";
+import { resolveModelProviderAuthConfig } from "../../agents/model-auth-provider-route.js";
+import type { ModelCatalogEntry } from "../../agents/model-catalog.types.js";
 import {
   createEmptyAgentDiscoveryStores,
   resolveModelAsync,
-} from "../../agents/embedded-agent-runner/model.js";
-import { resolveModelProviderAuthConfig } from "../../agents/model-auth-provider-route.js";
-import type { ModelCatalogEntry } from "../../agents/model-catalog.types.js";
+} from "../../agents/run-shared/model.js";
 import type { ModelDefinitionConfig } from "../../config/types.models.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { createOpenClawTestState } from "../../test-utils/openclaw-test-state.js";

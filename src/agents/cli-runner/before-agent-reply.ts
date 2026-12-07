@@ -9,7 +9,7 @@ import {
 } from "../../plugins/hook-agent-context.js";
 import { prepareAgentRunTerminalReply } from "../agent-run-terminal-reply.js";
 import { resolveCliBackendConfig } from "../cli-backends.js";
-import type { EmbeddedAgentRunResult } from "../embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "../run-shared/types.js";
 import { cliBackendLog, formatCliBackendOutputDigest } from "./log.js";
 import type { RunCliAgentParams } from "./types.js";
 

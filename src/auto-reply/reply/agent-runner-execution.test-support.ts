@@ -4,12 +4,12 @@ import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import { createRequireRecord } from "../../../test/helpers/record.js";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
 import { testing as cliBackendsTesting } from "../../agents/cli-backends.test-support.js";
-import type { runEmbeddedAgentEntry } from "../../agents/embedded-agent-runner/run-entry.js";
-import type { RunEmbeddedAgentInternalParams } from "../../agents/embedded-agent-runner/run/internal-params.js";
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
 import { FailoverError, type FallbackAttemptRecord } from "../../agents/failover-error.js";
 import { AUTH_INVALID_TOKEN_USER_TEXT } from "../../agents/failover/user-copy.js";
 import { model as createModelFixture } from "../../agents/model-catalog-fixtures.test-support.js";
+import type { runEmbeddedAgentEntry } from "../../agents/run-shared/run-entry.js";
+import type { RunEmbeddedAgentInternalParams } from "../../agents/run-shared/run/internal-params.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import {
   initialModelFallbackAttemptOptions,
   type TestModelFallbackRunnerParams,
@@ -96,9 +96,8 @@ vi.mock("../../agents/embedded-agent.js", () => ({
   runEmbeddedAgent: (params: unknown) => state.runEmbeddedAgentMock(params),
 }));
 
-vi.mock("../../agents/embedded-agent-runner/run-entry.js", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../agents/embedded-agent-runner/run-entry.js")>();
+vi.mock("../../agents/run-shared/run-entry.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../agents/run-shared/run-entry.js")>();
   return {
     ...actual,
     runEmbeddedAgentEntry: (params: RunEntryParams) =>

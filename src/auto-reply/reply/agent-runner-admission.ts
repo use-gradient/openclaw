@@ -1,5 +1,5 @@
 import type { AdmittedRunContext } from "../../agents/admitted-run-context.js";
-import { createDeferredEmbeddedRunLifecycleManager } from "../../agents/embedded-agent-runner/run/deferred-lifecycle-owner.js";
+import { createDeferredEmbeddedRunLifecycleManager } from "../../agents/run-shared/run/deferred-lifecycle-owner.js";
 import { readChannelContextGatewayContextResolver } from "../../channels/message-access/admission-evidence.js";
 import { selectLiveRuntimeConfig } from "../../config/runtime-snapshot.js";
 import { composeSessionSourceAssertion } from "../../config/sessions/session-source-authority.js";

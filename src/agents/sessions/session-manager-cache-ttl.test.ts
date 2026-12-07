@@ -7,15 +7,15 @@ import { seedUnindexedTranscriptForTest } from "../../config/sessions/session-ac
 import { replaceTranscriptEventsSync } from "../../config/sessions/session-accessor.sqlite-transcript-write.test-support.js";
 import { runWithSessionTranscriptReadFence } from "../../config/sessions/session-transcript-read-fence.js";
 import { useSessionStoreTempDirs } from "../../test-utils/session-state-cleanup.js";
-import { serializeCacheTtlToolResultProjections } from "../embedded-agent-runner/cache-ttl-checkpoint.js";
+import { serializeCacheTtlToolResultProjections } from "../run-shared/cache-ttl-checkpoint.js";
 import {
   createToolResultPromptProjectionState,
   persistToolResultProjections,
-} from "../embedded-agent-runner/session-prompt-state.js";
+} from "../run-shared/session-prompt-state.js";
 import {
   restoreCacheTtlToolResultProjections,
   truncateOversizedToolResultsInMessages,
-} from "../embedded-agent-runner/tool-result-truncation.js";
+} from "../run-shared/tool-result-truncation.js";
 import type { AgentMessage } from "../runtime/index.js";
 import { sessionScope } from "./session-manager-fixtures.test-support.js";
 import { sessionManagerReadToolResultProjectionEntries } from "./session-manager-view-types.js";

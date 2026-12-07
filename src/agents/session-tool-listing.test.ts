@@ -8,12 +8,12 @@ import { setPluginToolMeta } from "../plugins/tool-metadata.js";
 import { createChannelTestPluginBase, createTestRegistry } from "../test-utils/channel-plugins.js";
 import { isAgentToolExecutionAvailable } from "./agent-tool-availability.js";
 import { createOpenClawCodingTools } from "./agent-tools.js";
-import { listSessionForkTools } from "./embedded-agent-runner/session-fork-request.js";
+import { listSessionForkTools } from "./run-shared/session-fork-request.js";
 import {
   clearEmbeddedSessionPromptStates,
   prepareSessionToolSurface,
   retainEmbeddedSessionPromptState,
-} from "./embedded-agent-runner/session-prompt-state.js";
+} from "./run-shared/session-prompt-state.js";
 import { createStubTool } from "./test-helpers/agent-tool-stubs.js";
 import { clearToolSearchCatalog, createToolSearchCatalogRef } from "./tool-search-catalog.js";
 import { resolveToolSearchConfig } from "./tool-search-config.js";

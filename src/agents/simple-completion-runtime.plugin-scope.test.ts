@@ -20,11 +20,11 @@ import { createSyncSuiteTempRootTracker } from "../plugins/test-helpers/fs-fixtu
 import { clearSecretsRuntimeSnapshotState } from "../secrets/runtime-state.js";
 import { withEnvAsync } from "../test-utils/env.js";
 import * as authProfileStoreRuntime from "./auth-profiles/store-runtime.js";
-import { resolveModelAsync } from "./embedded-agent-runner/model.js";
 import { withPreparedModelInference } from "./prepared-model-inference.js";
 import { acquireAgentRunPreparedModelRuntime } from "./prepared-model-runtime.js";
 import { resetPreparedModelRuntimeSnapshotsForTest } from "./prepared-model-runtime.test-support.js";
 import { registerProviderStreamForModel } from "./provider-stream.js";
+import { resolveModelAsync } from "./run-shared/model.js";
 import { AuthStorage, ModelRegistry } from "./sessions/index.js";
 import { completeWithAuthProfileFailover } from "./simple-completion-profile-failover.js";
 import {

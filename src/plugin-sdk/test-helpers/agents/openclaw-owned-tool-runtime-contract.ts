@@ -11,17 +11,10 @@ import { createProcessSessionFixture } from "../../../agents/bash-process-regist
 import { createExecTool } from "../../../agents/bash-tools.exec-run.js";
 import { createRunExit } from "../../../agents/bash-tools.exec-runtime.test-support.js";
 import { createProcessTool } from "../../../agents/bash-tools.process.js";
-import { resolveCurrentAttemptAssistant } from "../../../agents/embedded-agent-runner/run/attempt-terminal-evidence.js";
-import { createEmbeddedRunContextRecoveryState } from "../../../agents/embedded-agent-runner/run/context-recovery-state.js";
-import { buildEmbeddedRunPayloads } from "../../../agents/embedded-agent-runner/run/payloads.js";
-import { resolveEmbeddedRunAttemptTerminalState } from "../../../agents/embedded-agent-runner/run/terminal-outcome.js";
-import { prepareEmbeddedRunTerminal } from "../../../agents/embedded-agent-runner/run/terminal-preparation.js";
-import { mergeAttemptToolMediaPayloads } from "../../../agents/embedded-agent-runner/run/tool-media-payloads.js";
-import type { EmbeddedRunAttemptResult } from "../../../agents/embedded-agent-runner/run/types.js";
-import { createUsageAccumulator } from "../../../agents/embedded-agent-runner/usage-accumulator.js";
 import { createAdmittedHostCapabilityTestFixture } from "../../../agents/harness/host-capability.test-support.js";
+import { mergeAttemptToolMediaPayloads } from "../../../agents/run-shared/run/tool-media-payloads.js";
+import type { EmbeddedRunAttemptResult } from "../../../agents/run-shared/run/types.js";
 import type { AgentToolResult } from "../../../agents/runtime/index.js";
-import type { ToolErrorSummary } from "../../../agents/tool-error-summary.js";
 import { setToolTerminalPresentation } from "../../../agents/tool-terminal-presentation.js";
 import type { AnyAgentTool } from "../../../agents/tools/common.js";
 import { getCoreTtsAttemptResultMediaUrls } from "../../../agents/tools/tts-tool-result-provenance.js";
@@ -47,8 +40,6 @@ import { getProcessSupervisor } from "../../../process/supervisor/index.js";
 import type { RunExit, SpawnInput } from "../../../process/supervisor/types.js";
 import { createDeferredCore } from "../../../shared/deferred.js";
 import * as ttsRuntime from "../../../tts/tts.js";
-
-export { createToolTerminalObserver as createContractToolTerminalObserver } from "../../../agents/tool-terminal-outcome.js";
 
 type ToolResult = AgentToolResult<unknown>;
 
@@ -174,47 +165,6 @@ export function createOwnerBackedContractTool(
     ...(params.trustedLocalMedia === true ? { trustedLocalMedia: true } : {}),
   });
   return tool;
-}
-
-export function buildContractReplyPayloads(
-  params:
-    | { assistantText: string; lastToolError?: ToolErrorSummary }
-    | Pick<Parameters<typeof prepareEmbeddedRunTerminal>[0], "attempt" | "runParams">,
-) {
-  if ("attempt" in params) {
-    const { attempt, runParams } = params;
-    const provider = runParams.provider ?? "codex";
-    const model = runParams.model ?? "runtime-contract";
-    // Use the terminal owner so canonical assistant/segment selection and tool
-    // media merging stay identical to ordinary final delivery.
-    return (
-      prepareEmbeddedRunTerminal({
-        attempt,
-        runParams,
-        currentAttemptCompletedAssistant: attempt.currentAttemptCompletedAssistant,
-        provider,
-        model,
-        activeErrorContext: { provider, model },
-        authProfileStore: { version: 1, profiles: {} },
-        sessionIdUsed: attempt.sessionIdUsed,
-        outerContextTokenMeta: {},
-        usageAccumulator: createUsageAccumulator(),
-        contextRecoveryState: createEmbeddedRunContextRecoveryState(),
-        resolvedToolResultFormat: "plain",
-        terminalState: resolveEmbeddedRunAttemptTerminalState({
-          attempt,
-          assistant: resolveCurrentAttemptAssistant(attempt),
-          abortSignal: runParams.abortSignal,
-        }),
-      }).payloadsWithToolMedia ?? []
-    );
-  }
-  return buildEmbeddedRunPayloads({
-    assistantTexts: [params.assistantText],
-    lastAssistant: undefined,
-    lastToolError: params.lastToolError,
-    sessionKey: "session:runtime-contract",
-  });
 }
 
 export function installOpenClawOwnedToolHooks(params?: {

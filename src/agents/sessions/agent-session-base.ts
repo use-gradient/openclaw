@@ -7,7 +7,7 @@ import { gateAgentToolExecution } from "../agent-tool-availability.js";
 import {
   getSteeringRuntimeContext,
   shouldRetainSteeringRuntimeContext,
-} from "../embedded-agent-runner/run/runtime-context-prompt.js";
+} from "../run-shared/run/runtime-context-prompt.js";
 import type {
   Agent,
   AgentEvent,

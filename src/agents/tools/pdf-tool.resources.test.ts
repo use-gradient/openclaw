@@ -31,11 +31,11 @@ import { AsyncWorkScope, trackAsyncWork } from "../../shared/async-work-scope.js
 import { createDeferredCore } from "../../shared/deferred.js";
 import { withEnvAsync } from "../../test-utils/env.js";
 import { getSessionMcpRequestSignal } from "../agent-bundle-mcp-request-context.js";
-import { makeModel } from "../embedded-agent-runner/model.test-harness.js";
 import * as modelAuth from "../model-auth.js";
 import * as preparedRuntime from "../prepared-model-runtime.js";
 import { closePreparedModelRuntimeSnapshots } from "../prepared-model-runtime.lifecycle.js";
 import { closeEphemeralPreparedModelRuntimeResources } from "../prepared-model-runtime.resources.js";
+import { makeModel } from "../run-shared/model.test-harness.js";
 import { makeAssistantMessageFixture } from "../test-helpers/assistant-message-fixtures.js";
 import { FAKE_PDF_MEDIA, requirePdfTool, stubPdfInput } from "./pdf-tool.test-support.js";
 

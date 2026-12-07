@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EmbeddedAgentQueueHandle } from "../agents/embedded-agent-runner/run-state.js";
+import { createEnteredGate } from "../agents/entered-gate.test-support.js";
+import type { EmbeddedAgentQueueHandle } from "../agents/run-shared/run-state.js";
 import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   createEmbeddedRunHandle,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.test-support.js";
-import { createEnteredGate } from "../agents/entered-gate.test-support.js";
+} from "../agents/run-shared/runs.test-support.js";
 import { createQueueTestRun } from "../auto-reply/reply/queue.test-helpers.js";
 import { scheduleFollowupDrain } from "../auto-reply/reply/queue/drain.js";
 import { enqueueFollowupRun } from "../auto-reply/reply/queue/enqueue.js";

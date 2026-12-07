@@ -105,7 +105,7 @@ vi.mock("../plugins/provider-runtime.runtime.js", () => ({
   prepareProviderRuntimeAuth: prepareProviderRuntimeAuthMock,
 }));
 
-vi.mock("../agents/embedded-agent-runner/model.js", () => ({
+vi.mock("../agents/run-shared/model.js", () => ({
   resolveModelAsync: resolveModelAsyncMock,
 }));
 
