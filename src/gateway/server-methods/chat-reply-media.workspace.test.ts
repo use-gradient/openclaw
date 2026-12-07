@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expectDefined } from "@openclaw/normalization-core/expect";
-import { onTestFinished, beforeEach, describe, expect, it } from "vitest";
+import { onTestFinished, beforeEach, describe, expect, it, vi } from "vitest";
 import { ensureSandboxWorkspaceForSession } from "../../agents/sandbox/context.js";
 import { setRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
 import { replaceSessionEntry } from "../../config/sessions/session-accessor.js";
@@ -324,6 +324,21 @@ describe("WebChat reply media workspace ownership", () => {
       ]);
     },
   );
+
+  it("reads exec-node media from the workspace when the node shares it", async () => {
+    vi.stubEnv("OPENCLAW_NODE_SHARED_WORKSPACE", "1");
+    const { cfg, workspaceDir } = createMediaTestContext({ allowRead: true });
+    cfg.tools = { ...cfg.tools, fs: { workspaceOnly: false } };
+    // The workspace is a link to the shared mount; the node names files by the mount path.
+    const shared = testState.path("shared-mount", "workspaces", "main");
+    await fs.mkdir(shared, { recursive: true });
+    await fs.symlink(shared, workspaceDir, process.platform === "win32" ? "junction" : "dir");
+    const source = await writeMedia(path.join(shared, "media", "shot.png"));
+    const scope = await seedScope(cfg, { execNode: "remote-node", permissionMode: "full" });
+    const [payload] = await normalize(scope, [source]);
+    await expectImage(payload?.mediaUrls?.[0]);
+    expect(payload?.text).toBeUndefined();
+  });
 
   it("rejects managed-directory aliases to remote sessions' Gateway-local files", async () => {
     const { cfg } = createMediaTestContext({ allowRead: true });
