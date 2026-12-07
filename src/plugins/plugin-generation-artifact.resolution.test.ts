@@ -4,17 +4,12 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import {
-  captureRetainedNativeWorkerSource,
-  closeDefaultRetainedNativeWorkerSource,
-} from "../infra/worker-native-lifecycle.js";
+import { closeDefaultRetainedNativeWorkerSource } from "../infra/worker-native-lifecycle.js";
 import { withMockedPlatform } from "../test-utils/vitest-spies.js";
 import * as jitiFactory from "./jiti-factory.js";
 import { createPluginCaptureResolver } from "./plugin-capture-resolution.js";
 import { capturePluginGenerationArtifact } from "./plugin-generation-artifact.js";
 import { captureResources } from "./plugin-generation-capture.test-support.js";
-import { withPluginGenerationSourceCustody } from "./plugin-generation-source-lookup.js";
-import { preparePluginGenerationArtifact } from "./plugin-generation-worker.js";
 import { writeArtifacts as writeTree } from "./public-surface.test-support.js";
 
 const temp = useAutoCleanupTempDirTracker(afterEach);
@@ -83,75 +78,37 @@ it.each([
   expect(artifact.hasSource(path.join(root, "private.txt"))).toBe(false);
 });
 
-it.each([false, true])(
-  "bounds resolution work for fifty TypeScript imports (custody: %s)",
-  async (custody) => {
-    const root = temp.make("plugin-resolution-");
-    const entry = path.join(root, "index.ts");
-    const imports: string[] = [];
-    for (let index = 0; index < 25; index++) {
-      const directory = path.join(root, `part-${index}`);
-      writeTree(directory, {
-        "value.ts": `export const value = ${index};`,
-        "index.ts": 'export { value } from "./value.js";',
-      });
-      imports.push(`export { value as value${index} } from "./part-${index}/index.js";`);
-    }
-    fs.writeFileSync(entry, imports.join("\n"));
-    const createResolver = vi.spyOn(jitiFactory, "createJiti");
-    const captureStack = Error.captureStackTrace.bind(Error);
-    let resolutionErrors = 0;
-    vi.spyOn(Error, "captureStackTrace").mockImplementation((target, constructor) => {
-      resolutionErrors += Error.stackTraceLimit === Infinity ? 1 : 0;
-      captureStack(target, constructor);
+it("bounds resolution work for fifty TypeScript imports", async () => {
+  const root = temp.make("plugin-resolution-");
+  const entry = path.join(root, "index.ts");
+  const imports: string[] = [];
+  for (let index = 0; index < 25; index++) {
+    const directory = path.join(root, `part-${index}`);
+    writeTree(directory, {
+      "value.ts": `export const value = ${index};`,
+      "index.ts": 'export { value } from "./value.js";',
     });
-    const workerCounts = new Int32Array(new SharedArrayBuffer(8));
-    const nativeSource = captureRetainedNativeWorkerSource({ runtimeGeneration: undefined });
-    const create = nativeSource.create.bind(nativeSource);
-    if (custody) {
-      vi.spyOn(nativeSource, "create").mockImplementation((filename, options = {}, ...rest) =>
-        create(
-          new URL("./doctor-capture-probe.test-support.ts", import.meta.url),
-          {
-            ...options,
-            workerData: {
-              ...options.workerData,
-              doctorCaptureWorkerUrl: String(filename),
-              doctorResolutionCounts: workerCounts,
-            },
-          },
-          ...rest,
-        ),
-      );
-    }
-    const capture = async () => {
-      await using resources = captureResources();
-      const artifact = resources.keep(
-        custody
-          ? (
-              await preparePluginGenerationArtifact({
-                rootDir: root,
-                source: entry,
-                standalone: true,
-              })
-            ).artifact
-          : capturePluginGenerationArtifact(root, entry, (run) => run()),
-      );
-      for (let index = 0; index < 25; index++) {
-        expect(
-          fs.readFileSync(artifact.resolve(path.join(root, `part-${index}/value.ts`)), "utf8"),
-        ).toBe(`export const value = ${index};`);
-      }
-      const resolverCount = custody
-        ? Atomics.load(workerCounts, 0)
-        : createResolver.mock.calls.length;
-      expect(resolverCount).toBeGreaterThan(0);
-      expect.soft(resolverCount).toBeLessThanOrEqual(custody ? 3 : 1);
-      expect(resolutionErrors + Atomics.load(workerCounts, 1)).toBe(0);
-    };
-    await (custody ? withPluginGenerationSourceCustody(capture) : capture());
-  },
-);
+    imports.push(`export { value as value${index} } from "./part-${index}/index.js";`);
+  }
+  fs.writeFileSync(entry, imports.join("\n"));
+  const createResolver = vi.spyOn(jitiFactory, "createJiti");
+  const captureStack = Error.captureStackTrace.bind(Error);
+  let resolutionErrors = 0;
+  vi.spyOn(Error, "captureStackTrace").mockImplementation((target, constructor) => {
+    resolutionErrors += Error.stackTraceLimit === Infinity ? 1 : 0;
+    captureStack(target, constructor);
+  });
+  await using resources = captureResources();
+  const artifact = resources.keep(capturePluginGenerationArtifact(root, entry, (run) => run()));
+  for (let index = 0; index < 25; index++) {
+    expect(
+      fs.readFileSync(artifact.resolve(path.join(root, `part-${index}/value.ts`)), "utf8"),
+    ).toBe(`export const value = ${index};`);
+  }
+  expect(createResolver.mock.calls.length).toBeGreaterThan(0);
+  expect.soft(createResolver.mock.calls.length).toBeLessThanOrEqual(1);
+  expect(resolutionErrors).toBe(0);
+});
 
 it.each(["value.js", "value.js.ts", "value.js/index.js", "value.js.json", "value.js.mjs.js"])(
   "matches Jiti's TypeScript sibling selection alongside %s",

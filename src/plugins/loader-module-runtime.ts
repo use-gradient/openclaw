@@ -235,7 +235,7 @@ export function createPluginModuleLoader(options: {
       // Compute workers already own retained native-ESM source captures. Keep their
       // inline acquisition path so a prepared artifact cannot compete with that owner.
       // An inspection that joins a retained native ESM artifact binds it synchronously;
-      // acquiring another worker capture would only be discarded.
+      // acquiring another capture would only be discarded.
       const retained = () =>
         hasRetainedNativeEsmArtifact({
           origin: owner.record.origin,

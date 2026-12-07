@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-/** Preparation work; timings overlap when different owners prepare concurrently. */
+/** Source capture work counted for one preparation scope. */
 export type PluginGenerationMetrics = {
   captures: number;
   captureReuse: number;
@@ -14,10 +14,6 @@ export type PluginGenerationMetrics = {
   receiptFileReads: number;
   receiptReadBytes: number;
   hashReadBytes: number;
-  /** Worker-observed operation duration, including admission and callback waits. */
-  workerMs: number;
-  /** Host-observed round-trip duration; overlaps workerMs, not host CPU time. */
-  hostMs: number;
 };
 
 const preparationMetrics = new AsyncLocalStorage<PluginGenerationMetrics>();
@@ -34,8 +30,6 @@ export function createPluginGenerationMetrics(): PluginGenerationMetrics {
     receiptFileReads: 0,
     receiptReadBytes: 0,
     hashReadBytes: 0,
-    workerMs: 0,
-    hostMs: 0,
   };
 }
 

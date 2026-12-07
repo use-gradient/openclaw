@@ -631,7 +631,7 @@ export function* createPluginGenerationArtifactSteps(
       capturedDirectories,
     ];
     const clearCaptures = () => captures.forEach((capture) => capture.clear());
-    const { recoveryInput, ...sourceLookup } = createPluginGenerationSourceLookup({
+    const sourceLookup = createPluginGenerationSourceLookup({
       rootDir,
       sourceRoot,
       capturedRoot: root,
@@ -678,7 +678,6 @@ export function* createPluginGenerationArtifactSteps(
       retainSourceCustody: markPluginSourceCaptureOperation(() =>
         custodyFacts(sourceLookup.captureRecoverySource),
       ),
-      describeSourceCustody: () => custodyFacts(recoveryInput),
       ...createPluginGenerationModuleLookup({
         capturedPaths,
         capturedDirectories,

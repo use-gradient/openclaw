@@ -7,14 +7,9 @@ import { FsSafeError } from "@openclaw/fs-safe/errors";
 import { afterEach, expect, it, vi } from "vitest";
 import { captureThrown } from "../../test/helpers/capture-thrown.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import {
-  captureRetainedNativeWorkerSource,
-  closeDefaultRetainedNativeWorkerSource,
-} from "../infra/worker-native-lifecycle.js";
+import { closeDefaultRetainedNativeWorkerSource } from "../infra/worker-native-lifecycle.js";
 import { capturePluginGenerationArtifact } from "./plugin-generation-artifact.js";
 import { expectBytes, observeFileIo, readText } from "./plugin-generation-capture.test-support.js";
-import { withPluginGenerationSourceCustody } from "./plugin-generation-source-lookup.js";
-import { preparePluginGenerationArtifact } from "./plugin-generation-worker.js";
 import { withPluginSourceCaptureDirectory } from "./plugin-package-metadata-capture.js";
 
 vi.mock("@openclaw/fs-safe/advanced", async (importOriginal) => ({
@@ -76,46 +71,6 @@ function interceptCopies(
 function captureFailure(capture: () => unknown) {
   return captureThrown(capture, "Expected capture to fail");
 }
-
-it.each(["changed bytes", "escaping link"])(
-  "rejects tampered retained source: %s",
-  async (change) => {
-    const bytes = Buffer.from("initial");
-    const source = fixture(bytes, "fixture.dat");
-    const outside = path.join(temp.make("plugin-custody-outside-"), "fixture.dat");
-    fs.writeFileSync(outside, bytes);
-    const nativeSource = captureRetainedNativeWorkerSource({ runtimeGeneration: undefined });
-    const create = nativeSource.create.bind(nativeSource);
-    vi.spyOn(nativeSource, "create").mockImplementation((filename, options = {}, ...rest) =>
-      create(
-        new URL("./doctor-capture-probe.test-support.ts", import.meta.url),
-        {
-          ...options,
-          workerData: {
-            ...options.workerData,
-            doctorCaptureWorkerUrl: String(filename),
-            doctorCopyTamper: { mode: change, basename: "fixture.dat", outside },
-          },
-        },
-        ...rest,
-      ),
-    );
-    await withPluginGenerationSourceCustody(async () => {
-      const capture = preparePluginGenerationArtifact({
-        rootDir: source.directory,
-        source: source.filename,
-      });
-      await expect(
-        capture.then(async ({ artifact }) => {
-          await artifact.disposeAsync();
-          throw new Error("Expected capture to reject the tampered source");
-        }),
-      ).rejects.toThrow(change === "escaping link" ? "Cannot capture plugin source" : reloadError);
-    });
-    expect(nativeSource.hasActiveWorkers).toBe(false);
-    expectBytes(source.filename, bytes);
-  },
-);
 
 it.skipIf(process.platform !== "darwin")(
   "clones files and aliases independently on APFS",

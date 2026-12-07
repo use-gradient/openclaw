@@ -3,10 +3,6 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { expectBytesEqual } from "../../test/helpers/file-snapshots.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import {
-  closeDefaultRetainedNativeWorkerSource,
-  captureRetainedNativeWorkerSource,
-} from "../infra/worker-native-lifecycle.js";
 import { withArtifactPreservingStateReads } from "../state/artifact-preserving-state-reads.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import { resolvePluginInstallRoots, withPluginInstallRoots } from "./install-root-context.js";
@@ -27,9 +23,8 @@ import { withPluginSourceCaptureStorage } from "./plugin-source-capture-context.
 import { writeArtifacts } from "./public-surface.test-support.js";
 
 const dirs = useAutoCleanupTempDirTracker(afterEach);
-afterEach(async () => {
+afterEach(() => {
   vi.restoreAllMocks();
-  await closeDefaultRetainedNativeWorkerSource();
 });
 
 async function withInspection<T>(run: () => Promise<T>) {
@@ -42,7 +37,7 @@ async function withInspection<T>(run: () => Promise<T>) {
   );
 }
 
-it("inspects the selected graph without acquiring original bytes on the caller thread", async () => {
+it("inspects the selected graph without evaluating plugin code", async () => {
   const parent = fs.realpathSync(dirs.make("plugin-inspection-source-"));
   const rootDir = path.join(parent, "plugin");
   writeArtifacts(path.join(parent, "node_modules", "missing-inspection-package"), {
@@ -56,19 +51,6 @@ it("inspects the selected graph without acquiring original bytes on the caller t
       "import './dependency.mjs'; import 'missing-inspection-package'; throw new Error('must not execute');",
     "dependency.mjs": "export const value = 42;",
   });
-  for (let i = 0; i < 128; i++) {
-    fs.writeFileSync(path.join(rootDir, `${i}.txt`), "payload".repeat(1024));
-  }
-  const identity = fs.statSync(entryFile, { bigint: true });
-  const read = fs.readSync;
-  let sourceReads = 0;
-  vi.spyOn(fs, "readSync").mockImplementation(((fd: number, ...args: unknown[]) => {
-    const opened = fs.fstatSync(fd, { bigint: true });
-    if (opened.dev === identity.dev && opened.ino === identity.ino) {
-      sourceReads++;
-    }
-    return Reflect.apply(read, fs, [fd, ...args]);
-  }) as typeof fs.readSync);
   const unresolved: Array<{ name: string; importer: string }> = [];
   const result = await withInspection(() =>
     inspectDependencies([{ rootDir, entryFile }], {
@@ -84,10 +66,6 @@ it("inspects the selected graph without acquiring original bytes on the caller t
     },
   ]);
   expect(unresolved).toContainEqual({ name: "missing-inspection-package", importer: entryFile });
-  expect(sourceReads).toBe(0);
-  expect(captureRetainedNativeWorkerSource({ runtimeGeneration: undefined }).hasActiveWorkers).toBe(
-    false,
-  );
 });
 
 it("keeps source digests and native admission for every selected owner", async () => {
@@ -143,12 +121,9 @@ it("keeps source digests and native admission for every selected owner", async (
       ),
     );
   });
-  expect(captureRetainedNativeWorkerSource({ runtimeGeneration: undefined }).hasActiveWorkers).toBe(
-    false,
-  );
 });
 
-it("preserves syntax errors, callback failures and empty selections without retaining workers", async () => {
+it("preserves syntax errors, callback failures and empty selections", async () => {
   const parent = fs.realpathSync(dirs.make("plugin-inspection-error-"));
   const rootDir = path.join(parent, "plugin");
   writeArtifacts(path.join(parent, "node_modules", "missing-inspection-package"), {
@@ -175,8 +150,5 @@ it("preserves syntax errors, callback failures and empty selections without reta
       references: [],
     });
     expect(await inspectSources([])).toEqual({ sourceDigests: {} });
-    expect(
-      captureRetainedNativeWorkerSource({ runtimeGeneration: undefined }).hasActiveWorkers,
-    ).toBe(false);
   });
 });

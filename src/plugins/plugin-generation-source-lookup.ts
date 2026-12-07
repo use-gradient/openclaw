@@ -2,11 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 import { hasErrnoCode } from "../infra/errno.js";
-import {
-  settleWithCleanup,
-  throwIfSettledRejected,
-  throwSettledAggregate,
-} from "../infra/error-graph-internal.js";
+import { settleWithCleanup, throwIfSettledRejected } from "../infra/error-graph-internal.js";
 import { captureRetainedNativeWorkerSource } from "../infra/worker-native-lifecycle.js";
 import { runInDetachedAsyncContext } from "../shared/detached-async-context.js";
 import { isPathInside, relativePluginPathInsideRootSync } from "./path-safety.js";
@@ -68,91 +64,19 @@ export type PluginInspectedModule = {
   >;
 };
 export type PluginSourceCustodyFork = SourceCustody<PluginRecoverySource>;
-export type PluginSourceCustodyTransfer = SourceCustody<RecoveryInput>;
-const sourceCustody = new AsyncLocalStorage<{
-  closing: boolean;
-  prepared: Map<object, Map<string, Promise<PreparedSourceCustody>>>;
-}>();
-
-type PreparedSourceCustody = {
-  captureId: number;
-  sourceDigest: string;
-  disposeAsync(): Promise<void>;
-};
+/** Marks one management operation; setup reads inside it prepare their sources first. */
+const sourceCustody = new AsyncLocalStorage<true>();
 
 export function hasPluginGenerationSourceCustody(): boolean {
   return sourceCustody.getStore() !== undefined;
 }
 
-/** Retain an unexecuted worker source; each caller still prepares its own private artifact. */
-export async function retainPreparedPluginGenerationSource(
-  owner: object,
-  key: string,
-  create: () => Promise<PreparedSourceCustody>,
-): Promise<PreparedSourceCustody | undefined> {
-  const scope = sourceCustody.getStore();
-  if (!scope) {
-    return undefined;
-  }
-  if (scope.closing) {
-    throw new Error("Plugin source custody has closed");
-  }
-  let sources = scope.prepared.get(owner);
-  if (!sources) {
-    sources = new Map();
-    scope.prepared.set(owner, sources);
-  }
-  let preparing = sources.get(key);
-  if (!preparing) {
-    preparing = create();
-    sources.set(key, preparing);
-  }
-  try {
-    const source = await preparing;
-    if (scope.closing) {
-      throw new Error("Plugin source custody has closed");
-    }
-    return source;
-  } catch (error) {
-    if (sources.get(key) === preparing) {
-      sources.delete(key);
-    }
-    throw error;
-  }
-}
-
-/** Retain files across management phases, without retaining their callback instances or leases. */
+/** Scope one management operation (Doctor, setup reads, policy preparation). */
 export async function withPluginGenerationSourceCustody<T>(run: () => Promise<T>): Promise<T> {
   if (sourceCustody.getStore()) {
     return await run();
   }
-  const scope = createPluginGenerationSourceCustody();
-  try {
-    return await scope.run(run);
-  } finally {
-    await scope.disposeAsync();
-  }
-}
-
-function createPluginGenerationSourceCustody() {
-  const scope = {
-    closing: false,
-    prepared: new Map<object, Map<string, Promise<PreparedSourceCustody>>>(),
-    async disposeAsync() {
-      this.closing = true;
-      const results = await Promise.allSettled(
-        [...this.prepared.values()].flatMap((sources) =>
-          [...sources.values()].map(async (source) => (await source).disposeAsync()),
-        ),
-      );
-      this.prepared.clear();
-      throwSettledAggregate(results, "Plugin source custody cleanup failed");
-    },
-  };
-  return {
-    run: <T>(run: () => T): T => sourceCustody.run(scope, run),
-    disposeAsync: () => scope.disposeAsync(),
-  };
+  return await sourceCustody.run(true, run);
 }
 
 /** Reuse captured bytes across one management operation; source edits take effect next time. */
@@ -314,38 +238,6 @@ function copyRecoverySource(input: RecoveryInput): PluginRecoverySource {
     }
     if (hasErrnoCode(error, "ENOENT")) {
       throw new PluginSourceRecoveryUnavailableError(error);
-    }
-    throw error;
-  }
-}
-
-export async function receivePluginSourceCustody(
-  transfer: PluginSourceCustodyTransfer,
-  preparation: { close(): Promise<void>; assertAvailable(): void },
-): Promise<PluginSourceCustodyFork> {
-  // Keep the origin pinned through the copy. A destination outside the preparation scope
-  // owns its directory and native leases independently once the original session closes.
-  let source: PluginRecoverySource | undefined;
-  try {
-    const received = await settleWithCleanup(
-      pluginSourceCaptureDirectory.exit(async () => {
-        source = await copyRecoverySourceAsync(transfer.source);
-        preparation.assertAvailable();
-        return source;
-      }),
-      () => preparation.close(),
-      "Plugin operation source handoff and preparation cleanup failed",
-    );
-    return { ...transfer, source: received };
-  } catch (error) {
-    try {
-      await source?.disposeAsync();
-    } catch (cleanupError) {
-      throw new AggregateError(
-        [error, cleanupError],
-        "Plugin operation source handoff and destination cleanup failed",
-        { cause: cleanupError },
-      );
     }
     throw error;
   }
@@ -538,7 +430,6 @@ export function createPluginGenerationSourceLookup({
     };
   };
   return {
-    recoveryInput,
     hasSource: (source: string) => resolveCaptured(source) !== undefined,
     resolve: markPluginSourcePreparationOperation((source: string, rejectHardlinks = false) => {
       // Public exports may be loaded for the first time after the original package
