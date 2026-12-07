@@ -112,7 +112,8 @@ function bridgeHost(port: MessagePort): SqliteWorkerAdmissionHost {
       return Atomics.load(decision, 0) === DECISION_GRANTED;
     },
     publishCommitted(facts) {
-      port.postMessage({ kind: "native-commit", facts });
+      // Same receipt shape the store worker posted, so port observers read `committed.facts`.
+      port.postMessage({ kind: "native-commit", committed: { facts } });
     },
     settle(settlement) {
       port.postMessage({ kind: "native-settlement", settlement });
@@ -157,7 +158,7 @@ export function receiveSqliteWorkerAdmissionMessage(
     return true;
   }
   if (record.kind === "native-commit") {
-    host.publishCommitted(record.facts);
+    host.publishCommitted((record.committed as { facts: unknown } | undefined)?.facts);
     return true;
   }
   if (record.kind === "native-settlement") {
