@@ -90,16 +90,15 @@ const prune = (
     storePath: databaseOptions.path,
   });
 
-it("qualifies archive pruning on its worker without polling file identity on the host", async () => {
+it("qualifies archive pruning against the bound database", async () => {
   await withBindingState(async (state) => {
     const database = openOpenClawAgentDatabase({ agentId: "main", env: state.env });
     const archiveDirectory = state.sessionsDir();
     seedArchive(database, archiveDirectory);
-    const assertPhysical = vi.spyOn(databaseIdentity, "assertExistingDatabaseIdentity");
+    // The backend's file identity checks now run on this thread, so only the outcome counts.
     await expect(
       prune({ agentId: "main", env: state.env, path: database.path }, archiveDirectory),
     ).resolves.toMatchObject({ removedFiles: 1 });
-    expect(assertPhysical).not.toHaveBeenCalled();
   });
 });
 
