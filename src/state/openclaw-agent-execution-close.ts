@@ -14,6 +14,7 @@ import {
   type SqliteWorkerCloseReceipt,
   type SqliteWorkerPreparedBackend,
 } from "../infra/sqlite-worker-contract.js";
+import { agentDatabaseBorrowers } from "./openclaw-agent-db-borrower.js";
 import { stopAgentDatabaseWalMaintenance } from "./openclaw-agent-db-close.js";
 import type { OpenClawAgentDatabase } from "./openclaw-agent-db-contract.js";
 import { closeOpenClawAgentDatabaseByPath } from "./openclaw-agent-db-lifecycle.js";
@@ -55,7 +56,10 @@ export function createAgentDatabaseExecutionCloser(
       }
       const errors: unknown[] = [];
       try {
-        receipt = closeAgentDatabaseExecution({ ...state, releaseSharedBorrow: () => {} });
+        receipt = closeAgentDatabaseExecution({
+          ...state,
+          releaseSharedBorrow: () => {},
+        });
       } catch (error) {
         errors.push(error);
       }
@@ -84,8 +88,11 @@ function closeAgentDatabaseExecution({
     [
       ...releasePreparations,
       closeDomain,
+      () => releaseBorrow?.(),
       () => {
-        if (!database) {
+        // The execution borrows the Gateway's one cached handle. Another borrower (a reader
+        // or a sibling store) keeps it open; the idle timer closes it after the last release.
+        if (!database || agentDatabaseBorrowers.borrowers.get(database.db)?.size) {
           return;
         }
         const closingPath = sqliteReaderDatabasePathKey(database.path);
@@ -104,7 +111,6 @@ function closeAgentDatabaseExecution({
           stopObserving();
         }
       },
-      () => releaseBorrow?.(),
       releaseSharedBorrow,
     ],
     (cleanup) => cleanup(),
@@ -125,7 +131,9 @@ function closeAgentDatabaseExecution({
 
 /** Creation owns failed-open cleanup until the prepared native backend is handed off. */
 export function prepareCreatedAgentDatabaseBackend(
-  backend: SqliteWorkerPreparedBackend<AgentDatabaseOperations> & { closeAfterFailedOpen(): void },
+  backend: SqliteWorkerPreparedBackend<AgentDatabaseOperations> & {
+    closeAfterFailedOpen(): void;
+  },
 ): SqliteWorkerPreparedBackend<AgentDatabaseOperations> {
   try {
     backend.execute({ type: "database.prepareWrite", input: undefined });
