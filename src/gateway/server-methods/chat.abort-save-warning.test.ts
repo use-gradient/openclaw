@@ -2,7 +2,7 @@
 // oxfmt-ignore
 import { useChatAbortRegistryFixture } from "./chat.abort-registry.test-support.js";
 import { expect, it, vi } from "vitest";
-import { withWorkerPreload } from "../../../test/helpers/runtime-preload.js";
+import { useSqliteWorkerFault } from "../../../test/helpers/sqlite-worker-fault.js";
 import * as subagentKill from "../../agents/subagents/registry/subagent-control-kill.js";
 import { getRuntimeConfig } from "../../config/config.js";
 import {
@@ -23,32 +23,17 @@ import {
   invokeChatAbortHandler,
 } from "./chat.abort.test-helpers.js";
 
-vi.mock("../../infra/worker-cpu.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../infra/worker-cpu.js")>();
-  const trigger =
-    "CREATE TEMP TRIGGER IF NOT EXISTS reject_abort_reply BEFORE INSERT ON transcript_events " +
-    "WHEN json_extract(NEW.event_json, '$.message.openclawAbort.runId') = 'run-save-failure' " +
-    "BEGIN SELECT RAISE(ABORT, 'fixture transcript write failed'); END";
-  // Install the fault on the writing connection after canonical schema admission.
-  const preload = `
-    import { DatabaseSync } from "node:sqlite";
-    const prepare = DatabaseSync.prototype.prepare;
-    DatabaseSync.prototype.prepare = function(sql) {
-      if (sql.startsWith('insert into "transcript_events"')) {
-        this.exec(${JSON.stringify(trigger)});
-      }
-      return prepare.call(this, sql);
-    };
-  `;
-  return {
-    ...actual,
-    createCpuTrackedWorker(
-      ...[filename, options]: Parameters<typeof actual.createCpuTrackedWorker>
-    ) {
-      return actual.createCpuTrackedWorker(filename, withWorkerPreload(options, preload));
-    },
-  };
-});
+// Reject only this run's abort reply on the connection that writes the transcript.
+const saveFault = useSqliteWorkerFault([
+  {
+    name: "reject_abort_reply",
+    match: /^insert into transcript_events\b/u,
+    sql:
+      "CREATE TEMP TRIGGER reject_abort_reply BEFORE INSERT ON transcript_events " +
+      "WHEN json_extract(NEW.event_json, '$.message.openclawAbort.runId') = 'run-save-failure' " +
+      "BEGIN SELECT RAISE(ABORT, 'fixture transcript write failed'); END",
+  },
+]);
 
 const fixture = useChatAbortRegistryFixture();
 
@@ -82,6 +67,7 @@ it.each(["run", "session"] as const)(
       sessionId: "save-warning-session",
     };
     await replaceSessionEntry(scope, { sessionId: scope.sessionId, updatedAt: Date.now() });
+    saveFault.enable();
     const runId = "run-save-failure";
     const active = createActiveRun(scope.sessionKey, scope);
     const context = createChatAbortContext({
