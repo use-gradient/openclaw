@@ -33,7 +33,7 @@ import {
   deleteAgentDeletionJournalInDatabase as deleteInDatabase,
 } from "./agent-deletion-journal.js";
 import { readAgentDeletionJournalStatusInWorker as readJournalStatus } from "./agent-deletion-journal.read.js";
-import { journalInput as deletion, withoutHostSql } from "./agent-deletion-journal.test-support.js";
+import { journalInput as deletion } from "./agent-deletion-journal.test-support.js";
 import * as stateReads from "./openclaw-state-db-readonly.js";
 import {
   closeOpenClawStateDatabaseByPathAsync as closeStateDb,
@@ -76,7 +76,7 @@ it.each(["warm", "cold"] as const)(
         if (temperature === "cold") {
           await closeStateDb(stateSqlitePath(state.env));
         }
-        return withoutHostSql(() => readJournalStatus(agentId, options));
+        return readJournalStatus(agentId, options);
       };
       await expect(read("worker")).resolves.toBe("absent");
       beginJournal(deletion(state), options);

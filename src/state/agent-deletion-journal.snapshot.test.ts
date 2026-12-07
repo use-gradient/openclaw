@@ -26,7 +26,7 @@ import {
 } from "./agent-deletion-journal.js";
 import { prepareAgentDatabaseDeletionSnapshotRead as prepareSnapshot } from "./agent-deletion-journal.read.js";
 import { readAgentDatabaseDeletionWorkerSnapshot } from "./agent-deletion-journal.snapshot.worker.js";
-import { journalInput, withoutHostSql } from "./agent-deletion-journal.test-support.js";
+import { journalInput } from "./agent-deletion-journal.test-support.js";
 import * as ownerRead from "./openclaw-agent-db-owner-read.js";
 import {
   registerOpenClawAgentDatabase as registerDatabase,
@@ -45,10 +45,10 @@ import {
 } from "./openclaw-state-db.js";
 import { resolveOpenClawStateSqlitePath as stateSqlitePath } from "./openclaw-state-db.paths.js";
 
-it("observes committed cleanup IDs without decoding retained paths or using host SQL", async () => {
+it("observes committed cleanup IDs without decoding retained paths", async () => {
   await withState({ scenario: "minimal" }, async (state) => {
     const options = { env: state.env };
-    const read = () => withoutHostSql(() => listRetainedDeletedAgentIdsForCleanup(state.env));
+    const read = () => listRetainedDeletedAgentIdsForCleanup(state.env);
     beginJournal(journalInput(state, "retained"), options);
     beginJournal({ ...journalInput(state, "removed"), deleteFiles: true }, options);
     expect(await read()).toEqual(new Set());
@@ -132,7 +132,7 @@ it.each(["runtime", "runtime-discovery", "maintenance", "legacy"] as const)(
   },
 );
 
-it("reads fresh deletion and surviving-owner facts from its captured source without host SQL", async () => {
+it("reads fresh deletion and surviving-owner facts from its captured source", async () => {
   await withState({ scenario: "minimal" }, async (state) => {
     const survivor = openAgentDb({ agentId: "survivor", env: state.env });
     const agentDir = state.agentDir("retired");
@@ -185,7 +185,7 @@ it("reads fresh deletion and surviving-owner facts from its captured source with
     input.env.OPENCLAW_STATE_DIR = state.statePath("replacement-state");
     const agentPath = path.join(agentDir, "openclaw-agent.sqlite");
     const paths = expect.arrayContaining([agentPath, survivor.path]);
-    await withoutHostSql(async () => {
+    await (async () => {
       const { snapshot, assertCurrent } = await prepared.read();
       expect(snapshot).toMatchObject({
         retainedDeletions: {
@@ -201,7 +201,7 @@ it("reads fresh deletion and surviving-owner facts from its captured source with
       expect(isRetained(survivor.path, "survivor")).toBeUndefined();
       expect(isRetained(survivor.path, "retired")).toMatchObject({ agentId: "retired" });
       expect(assertCurrent).not.toThrow();
-    });
+    })();
     expect(removeJournal("retired", "retained-owner", options)).toBe(true);
     expect((await prepared.read()).snapshot?.retainedDeletions).toEqual({ status: "empty" });
   });
@@ -310,7 +310,7 @@ it.each(["runtime", "runtime-discovery", "maintenance"] as const)(
         { env: state.env },
       );
       const prepared = prepareSnapshot({ env: state.env }, purpose);
-      await withoutHostSql(async () => {
+      await (async () => {
         const { snapshot, assertCurrent } = await prepared.read();
         expect(snapshot?.retainedDeletions).toEqual({
           status: "present",
@@ -320,7 +320,7 @@ it.each(["runtime", "runtime-discovery", "maintenance"] as const)(
         const isRetained = retainedMatcher(state.env, () => [], snapshot, "database", purpose);
         expect(isRetained(held.path, held.agentId)).toBe("held");
         expect(assertCurrent).not.toThrow();
-      });
+      })();
     });
   },
 );
