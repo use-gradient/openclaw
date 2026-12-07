@@ -1,26 +1,10 @@
 import { vi } from "vitest";
 import * as startupLog from "./server-startup-log.js";
-import * as systemCa from "./system-ca-warmup.js";
-
-type SystemCaWarmup = typeof systemCa.beginMacOSSystemCaWarmupOnce;
-
-const systemCaMock = vi.hoisted(() => ({ current: undefined as SystemCaWarmup | undefined }));
-
-// Bind before startup captures the static import; unmodified fixtures use the real owner.
-vi.mock("./system-ca-warmup.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./system-ca-warmup.js")>();
-  return {
-    ...actual,
-    beginMacOSSystemCaWarmupOnce: (options?: Parameters<SystemCaWarmup>[0]) =>
-      (systemCaMock.current ?? actual.beginMacOSSystemCaWarmupOnce)(options),
-  };
-});
 
 export type GatewayStartupModuleMocks = {
   logGatewayStartup: (
     params: Parameters<typeof startupLog.logGatewayStartup>[0],
   ) => void | Promise<void>;
-  warmSystemCa: typeof systemCa.beginMacOSSystemCaWarmupOnce;
 };
 
 export function installGatewayStartupModuleMocks(
@@ -32,13 +16,6 @@ export function installGatewayStartupModuleMocks(
     const spy = vi.spyOn(startupLog, "logGatewayStartup");
     spy.mockImplementation(async (params) => mocks.logGatewayStartup(params));
     restorers.push(() => spy.mockRestore());
-  }
-  if (systemCa.beginMacOSSystemCaWarmupOnce !== mocks.warmSystemCa) {
-    const previous = systemCaMock.current;
-    systemCaMock.current = mocks.warmSystemCa;
-    restorers.push(() => {
-      systemCaMock.current = previous;
-    });
   }
 }
 

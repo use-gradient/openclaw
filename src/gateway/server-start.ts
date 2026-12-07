@@ -13,7 +13,6 @@ import type { GatewayServer, GatewayServerOptions } from "./server-public.js";
 import { createGatewayHttpTransport } from "./server-runtime-state.js";
 import { rethrowGatewayStartupError, runGatewayCloseSteps } from "./server-shutdown.js";
 import { finishGatewayStartup } from "./server-startup-finish.js";
-import { beginMacOSSystemCaWarmupOnce } from "./system-ca-warmup.js";
 
 const { log, logTailscale, logChannels, logHealth, logCron, logReload, logHooks, logWsControl } =
   gatewayKernelLogs;
@@ -50,11 +49,6 @@ async function startGatewayServerWithSdkHost(
   });
   // A Gateway restart must refresh restored skill catalogs, even in the same process.
   bumpSkillsSnapshotVersion({ reason: "manual" });
-  if (!gatewayKernel.minimalTestGateway) {
-    // Start the Keychain read early so it overlaps bootstrap; post-attach awaits the
-    // shared promise before plugins can use TLS.
-    void beginMacOSSystemCaWarmupOnce({ log });
-  }
   let startupSettled: Promise<void>;
   let tailscaleStopping: Promise<void> | undefined;
   let stopStartingTailscale: (() => void) | undefined;
