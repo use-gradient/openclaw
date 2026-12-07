@@ -4,7 +4,7 @@ import { afterAll, assert, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { createSolidPngBuffer } from "../../../test/helpers/image-fixtures.js";
 import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import { materializeProviderContext } from "../../agents/embedded-agent-runner/run/images.js";
+import { materializeProviderContext } from "../../agents/run-shared/run/images.js";
 import { resolveSandboxConfigForAgent } from "../../agents/sandbox/config.js";
 import type { prepareSandboxDependencyTemplate } from "../../agents/sandbox/dependency-template.js";
 import { createHostSandboxFsBridge } from "../../agents/test-helpers/host-sandbox-fs-bridge.js";

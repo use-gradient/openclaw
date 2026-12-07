@@ -67,8 +67,6 @@ import { settlePreparedCliRunWithTrajectory } from "./cli-runner/trajectory.js";
 import { runWithCliTurn } from "./cli-runner/turn-admission.js";
 import type { PreparedCliRunContext, RunCliAgentParams } from "./cli-runner/types.js";
 import { claudeCliSessionTranscriptHasContent } from "./command/attempt-execution.helpers.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner.js";
-import { resolveSourceReplyDelivery } from "./embedded-agent-runner/delivery-evidence.js";
 import { recordModelFallbackStop } from "./failover-error.js";
 import { runBeforeAgentRunGate } from "./harness/before-agent-run.js";
 import { buildAgentHookContext } from "./harness/hook-context.js";
@@ -78,6 +76,8 @@ import {
   runAgentHarnessLlmOutputHook,
 } from "./harness/lifecycle-hook-helpers.js";
 import { isRequiredReplyExpectation, resolveReplyExpectation } from "./reply-completion.js";
+import { resolveSourceReplyDelivery } from "./run-shared/delivery-evidence.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 import { isAgentRunDirectAbortReason } from "./run-termination.js";
 import {
   createAdmittedGatewayToolCallerIdentity,

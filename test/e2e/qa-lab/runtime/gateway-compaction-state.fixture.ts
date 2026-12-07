@@ -28,7 +28,7 @@ type StateRuntime = {
     typeof import("openclaw/plugin-sdk/session-transcript-runtime"),
     "appendSessionTranscriptMessageByIdentity"
   >;
-  claimAgentSessionWriter: typeof import("../../../../src/agents/embedded-agent-runner/run/session-bootstrap.js").claimAgentSessionWriter;
+  claimAgentSessionWriter: typeof import("../../../../src/agents/run-shared/run/session-bootstrap.js").claimAgentSessionWriter;
   loadSessionEntry: typeof import("../../../../src/config/sessions/session-accessor.js").loadSessionEntry;
   resolveSessionTranscriptDatabasePath: typeof import("../../../../src/config/sessions/session-accessor.js").resolveSessionTranscriptDatabasePath;
 };

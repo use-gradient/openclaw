@@ -9,8 +9,8 @@ import {
   loadPairedComputerUseAvailabilityForSurface,
   type PairedComputerUseAvailability,
 } from "../agents/computer-use-node-capabilities.js";
-import { applyEmbeddedAttemptToolsAllow } from "../agents/embedded-agent-runner/run/attempt-tool-construction-plan.js";
 import { loadNodeExecAvailability } from "../agents/node-exec-availability.js";
+import { applyEmbeddedAttemptToolsAllow } from "../agents/run-shared/run/attempt-tool-construction-plan.js";
 import { pickSandboxToolPolicy } from "../agents/sandbox-tool-policy.js";
 import { prepareSessionCapabilityRead } from "../agents/subagents/spawn/subagent-session-store.js";
 import {

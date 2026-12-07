@@ -6,14 +6,14 @@ import {
 } from "../../../utils/message-channel.js";
 import { normalizeAgentRunTerminalDeliverySnapshot } from "../../agent-run-terminal-delivery.js";
 import { normalizeAgentRunTerminalReplySnapshot } from "../../agent-run-terminal-reply.js";
+import type { ReplyExpectation } from "../../reply-completion.js";
 import {
   getAgentCommandDeliveryFailure,
   getGatewayAgentResult,
   hasCommittedOutboundDeliveryEvidence,
   getAutomaticDeliveryEvidence,
-} from "../../embedded-agent-runner/delivery-evidence.js";
-import { hasVisibleAgentPayload } from "../../embedded-agent-runner/message-visibility.js";
-import type { ReplyExpectation } from "../../reply-completion.js";
+} from "../../run-shared/delivery-evidence.js";
+import { hasVisibleAgentPayload } from "../../run-shared/message-visibility.js";
 import {
   buildRequesterCompletionDeliveryResult,
   hasMessagingToolDeliveryToSource,

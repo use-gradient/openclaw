@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import { expect, it, vi } from "vitest";
 import { createSolidPngBuffer } from "../../test/helpers/image-fixtures.js";
 import { awaitGateBeforeSettlement, createDeferred } from "../../test/helpers/promise.js";
-import { createEmbeddedAttemptTranscriptLifecycle } from "../agents/embedded-agent-runner/run/attempt-transcript-lifecycle.js";
+import { createEmbeddedAttemptTranscriptLifecycle } from "../agents/run-shared/run/attempt-transcript-lifecycle.js";
 import * as directWake from "../agents/subagents/announce/subagent-announce-direct-delivery.js";
 import {
   getGatewayToolCallerIdentity,

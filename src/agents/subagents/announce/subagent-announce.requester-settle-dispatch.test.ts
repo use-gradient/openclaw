@@ -24,8 +24,8 @@ import { rpcSourceTesting } from "../../../sessions/session-lifecycle-admission.
 import { createDeferredCore } from "../../../shared/deferred.js";
 import { withOpenClawTestState } from "../../../test-utils/openclaw-test-state.js";
 import { createAdmittedRunOperatorAuthority } from "../../admitted-run-context.js";
-import { prepareEmbeddedAttemptTimeout } from "../../embedded-agent-runner/run/attempt-timeout-prepare.js";
 import { createEnteredGate } from "../../entered-gate.test-support.js";
+import { prepareEmbeddedAttemptTimeout } from "../../run-shared/run/attempt-timeout-prepare.js";
 import { resolveAgentTimeoutMs } from "../../timeout.js";
 import { SessionFollowupCompletion } from "../completion/session-followup-completion.js";
 import { consumeSubagentPauseNotice } from "../registry/subagent-delivery-state.js";

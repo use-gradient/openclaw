@@ -4,12 +4,12 @@ import { useChatAbortRegistryFixture } from "./chat.abort-registry.test-support.
 import { expectDefined } from "@openclaw/normalization-core";
 import { afterEach, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
+import type { AgentHarness } from "../../agents/harness/types.js";
 import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
   createEmbeddedRunHandle,
-} from "../../agents/embedded-agent-runner/runs.test-support.js";
-import type { AgentHarness } from "../../agents/harness/types.js";
+} from "../../agents/run-shared/runs.test-support.js";
 import { writeSubagentSessionEntry } from "../../agents/subagents/registry/subagent-registry.persistence.test-support.js";
 import { getRuntimeConfig } from "../../config/config.js";
 import { loadSessionEntry, replaceSessionEntry } from "../../config/sessions/session-accessor.js";

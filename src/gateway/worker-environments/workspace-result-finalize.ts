@@ -1,8 +1,8 @@
 import type { Result } from "@openclaw/normalization-core/result";
 import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
 import { appendAgentRunFailure } from "../../agents/agent-run-result.js";
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
 import { recordModelFallbackStop } from "../../agents/failover-error.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import { resolveSandboxToolPolicyForAgent } from "../../agents/sandbox/tool-policy.js";
 import type { SessionPlacementTurnParams } from "../../agents/session-placement-admission.js";
 import { withSessionPlacementComputer } from "../../agents/session-placement-computer.js";

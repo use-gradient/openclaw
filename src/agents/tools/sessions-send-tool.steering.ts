@@ -8,7 +8,7 @@ import type {
 } from "../../sessions/session-controller.contracts.js";
 import type { SessionControllerSteerResult } from "../../sessions/session-controller.steer.js";
 import { createDeferredCore } from "../../shared/deferred.js";
-import { getControllerEmbeddedAttachment } from "../embedded-agent-runner/run-state.js";
+import { getControllerEmbeddedAttachment } from "../run-shared/run-state.js";
 
 /** The recipient owns accepted input until commit or cancellation, independently of the sender. */
 export async function queueSessionsSendSteeringWithCustody(

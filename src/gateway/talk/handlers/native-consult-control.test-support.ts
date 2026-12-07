@@ -1,11 +1,11 @@
 import { describe, expect, it, vi, type Mock } from "vitest";
 import { awaitGateBeforeSettlement } from "../../../../test/helpers/promise.js";
-import type { RunEmbeddedAgentParams } from "../../../agents/embedded-agent-runner/run/params.js";
+import type { RunEmbeddedAgentParams } from "../../../agents/run-shared/run/params.js";
 import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   createEmbeddedRunHandle,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
-} from "../../../agents/embedded-agent-runner/runs.test-support.js";
+} from "../../../agents/run-shared/runs.test-support.js";
 import type { OpenClawConfig } from "../../../config/types.openclaw.js";
 import { createReplyOperation } from "../../../sessions/session-controller.js";
 import {

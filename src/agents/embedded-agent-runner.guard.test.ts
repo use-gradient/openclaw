@@ -21,12 +21,12 @@ import { attachRuntimeUserTurnTranscriptContext } from "../sessions/user-turn-tr
 import { createUserTurnTranscriptRecorder } from "../sessions/user-turn-transcript.js";
 import { createTestUserTurnTranscriptTarget } from "../sessions/user-turn-transcript.test-support.js";
 import { createDeferredCore } from "../shared/deferred.js";
+import { runAgentHarnessBeforeMessageWriteHook } from "./harness/hook-helpers.js";
 import {
   attachSteeringRuntimeContext,
   getSteeringRuntimeContext,
-} from "./embedded-agent-runner/run/runtime-context-prompt.js";
-import { flushPendingToolResultsAfterIdle } from "./embedded-agent-runner/wait-for-idle-before-flush.js";
-import { runAgentHarnessBeforeMessageWriteHook } from "./harness/hook-helpers.js";
+} from "./run-shared/run/runtime-context-prompt.js";
+import { flushPendingToolResultsAfterIdle } from "./run-shared/wait-for-idle-before-flush.js";
 import { guardSessionManager } from "./session-tool-result-guard-wrapper.js";
 import { makeAgentAssistantMessage } from "./test-helpers/agent-message-fixtures.js";
 import { textToolResult } from "./test-helpers/sparse-transcript.test-support.js";

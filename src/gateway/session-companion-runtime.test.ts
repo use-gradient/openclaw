@@ -33,11 +33,9 @@ import { companionRuntimeConfig } from "./session-companion-runtime.test-support
 import { createSessionCompanion } from "./session-companion.js";
 
 const runLoop = vi.hoisted(() =>
-  vi.fn<
-    (typeof import("../agents/embedded-agent-runner/run-loop.js"))["runPreparedEmbeddedLoop"]
-  >(),
+  vi.fn<(typeof import("../agents/run-shared/run-loop.js"))["runPreparedEmbeddedLoop"]>(),
 );
-vi.mock("../agents/embedded-agent-runner/run-loop.js", () => ({
+vi.mock("../agents/run-shared/run-loop.js", () => ({
   runPreparedEmbeddedLoop: runLoop,
 }));
 
@@ -178,7 +176,7 @@ describe("Side chat with a published Gateway runtime", () => {
           catalogMode: "static",
         });
         // Keep source-module preparation outside the RPC deadline and hydration barrier.
-        await import("../agents/embedded-agent-runner/run.js");
+        await import("../agents/run-shared/run.js");
         let connected = true;
         const invoke = async (question: string, signal?: AbortSignal) => {
           const respond = vi.fn();

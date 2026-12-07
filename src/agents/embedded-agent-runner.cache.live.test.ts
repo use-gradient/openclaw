@@ -20,8 +20,6 @@ import {
   runEmbeddedReleasePrefixScenario,
 } from "./embedded-agent-runner.cache.test-support.js";
 import { runEmbeddedAgent } from "./embedded-agent-runner.js";
-import { compactEmbeddedAgentSessionOnDemand } from "./embedded-agent-runner/compact.runtime.js";
-import type { beginPromptCacheObservation } from "./embedded-agent-runner/prompt-cache-observability.js";
 import { extractEmbeddedAssistantText } from "./embedded-agent-utils.js";
 import {
   resolveLiveCacheModel,
@@ -36,6 +34,8 @@ import {
   withLiveCacheHeartbeat,
 } from "./live-cache-test-support.js";
 import { createSingleUserPromptMessage, useLiveTestRuntimeConfig } from "./live-test-helpers.js";
+import { compactEmbeddedAgentSessionOnDemand } from "./run-shared/compact.runtime.js";
+import type { beginPromptCacheObservation } from "./run-shared/prompt-cache-observability.js";
 
 const describeCacheLive = LIVE_CACHE_TEST_ENABLED ? describe : describe.skip;
 

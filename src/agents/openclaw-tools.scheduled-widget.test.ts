@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearRuntimeConfigSnapshot, setRuntimeConfigSnapshot } from "../config/io.js";
 import { createOpenClawCodingTools, createOpenClawCodingToolsAsync } from "./agent-tools.js";
-import { resolveEmbeddedAttemptToolConstructionPlan } from "./embedded-agent-runner/run/attempt-tool-construction-plan.js";
 import { createOpenClawTools } from "./openclaw-tools.js";
+import { resolveEmbeddedAttemptToolConstructionPlan } from "./run-shared/run/attempt-tool-construction-plan.js";
 import { createOpenClawOnlyToolConstructionPlan } from "./test-helpers/tool-construction-plan.js";
 import * as gateway from "./tools/in-process-gateway.js";
 

@@ -13,7 +13,7 @@ import {
 import { materializeBundleMcpToolsForRun } from "../../../../dist/agents/agent-bundle-mcp-materialize.js";
 import { toToolDefinitions } from "../../../../dist/agents/agent-tool-definition-adapter.js";
 import { resolveConversationCapabilityProfile } from "../../../../dist/agents/conversation-capability-profile.js";
-import { applyFinalEffectiveToolPolicy } from "../../../../dist/agents/embedded-agent-runner/effective-tool-policy.js";
+import { applyFinalEffectiveToolPolicy } from "../../../../dist/agents/run-shared/effective-tool-policy.js";
 import type { OpenClawConfig } from "../../../../dist/config/types.openclaw.js";
 import { GatewayScheduler } from "../../../../dist/infra/gateway-scheduler.js";
 import { getPluginToolMeta } from "../../../../dist/plugins/tool-metadata.js";

@@ -9,7 +9,7 @@ import {
   stagedInputFileName,
 } from "../media/staged-inputs.js";
 import { getMediaDir } from "../media/store.js";
-import { resolveMediaFactLocalRef } from "./embedded-agent-runner/run/images.media-refs.js";
+import { resolveMediaFactLocalRef } from "./run-shared/run/images.media-refs.js";
 import type { createWorkspaceAttachmentPreparer } from "./workspace-attachment-preparer.js";
 
 type Preparer = ReturnType<typeof createWorkspaceAttachmentPreparer>;

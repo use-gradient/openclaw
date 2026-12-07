@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../state/openclaw-agent-db.js";
-import { prepareAttemptSystemPromptAdditions } from "./embedded-agent-runner/run/attempt-system-prompt-additions.js";
+import { prepareAttemptSystemPromptAdditions } from "./run-shared/run/attempt-system-prompt-additions.js";
 
 describe("incognito system prompt", () => {
   it("preserves existing context bytes before appending the incognito instruction", async () => {

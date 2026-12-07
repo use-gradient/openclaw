@@ -11,7 +11,7 @@ import { makeUserMessage } from "../../test/helpers/user-message.js";
 import { withEnvAsync } from "../test-utils/env.js";
 import { createOpenClawReadTool } from "./agent-tools.read.js";
 import { buildExecForegroundResult } from "./bash-tools.exec-support.js";
-import { createPromptCacheRequestObserver } from "./embedded-agent-runner/prompt-cache-request-observer.js";
+import { createPromptCacheRequestObserver } from "./run-shared/prompt-cache-request-observer.js";
 import { guardSessionManager } from "./session-tool-result-guard-wrapper.js";
 import { installSessionToolResultGuard } from "./session-tool-result-guard.js";
 import { createReadTool } from "./sessions/tools/read.js";

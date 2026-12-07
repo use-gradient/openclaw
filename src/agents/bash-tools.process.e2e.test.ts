@@ -42,7 +42,7 @@ import { runEmbeddedAgent } from "./embedded-agent.js";
 import { isToolResultError } from "./tool-result-error.js";
 
 // mock-isolation: Only model inference is synthetic; process and session-event custody are real.
-vi.mock("./embedded-agent-runner/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
+vi.mock("./run-shared/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
 const model = vi.mocked(runEmbeddedAgent);
 await Promise.all([
   import("../auto-reply/dispatch.js"),

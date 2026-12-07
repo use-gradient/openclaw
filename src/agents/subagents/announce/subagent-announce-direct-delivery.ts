@@ -22,10 +22,6 @@ import {
   normalizeMessageChannel,
 } from "../../../utils/message-channel.js";
 import {
-  isEmbeddedAgentRunHandleActive,
-  resolveEmbeddedRunAbandonment,
-} from "../../embedded-agent-runner/runs.js";
-import {
   hasFailedSubagentNoOutputCompletion,
   hasVisibleCompletionResult,
 } from "../../internal-event-contract.js";
@@ -38,6 +34,10 @@ import {
   resolveCommandReplyExpectation,
   resolveCompletionInputReplyExpectation,
 } from "../../reply-completion.js";
+import {
+  isEmbeddedAgentRunHandleActive,
+  resolveEmbeddedRunAbandonment,
+} from "../../run-shared/runs.js";
 import { readRetainedRequesterToolCaller } from "../../tools/gateway-caller-context.js";
 import {
   deliverCompletionDirect,

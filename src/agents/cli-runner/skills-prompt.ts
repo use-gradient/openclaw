@@ -2,7 +2,7 @@ import { resolveSessionSkillExecutionWorkspace } from "../../skills/loading/work
 import { resolveReusableWorkspaceSkillSnapshot } from "../../skills/runtime/session-snapshot.js";
 import type { SkillUsagePath } from "../../skills/types.js";
 import { resolveAgentWorkspaceDir } from "../agent-scope-config.js";
-import { resolveRuntimeSkillsPrompt } from "../embedded-agent-runner/skills-prompt.js";
+import { resolveRuntimeSkillsPrompt } from "../run-shared/skills-prompt.js";
 import { ensureSandboxWorkspaceForSession } from "../sandbox/context.js";
 import type { RunCliAgentParams } from "./types.js";
 

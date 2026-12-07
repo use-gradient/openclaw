@@ -8,8 +8,8 @@ import { createTempDirTracker } from "../../test/helpers/temp-dir.js";
 // Exercise the native host graph used by loaded plugins, rather than a transformed copy.
 const requireHost = createRequire(import.meta.url);
 const { createEmbeddedRunHandle } = requireHost(
-  "../agents/embedded-agent-runner/runs.test-support.ts",
-) as typeof import("../agents/embedded-agent-runner/runs.test-support.js");
+  "../agents/run-shared/runs.test-support.ts",
+) as typeof import("../agents/run-shared/runs.test-support.js");
 const { admitted, attempt } = requireHost(
   "../agents/harness/tool-authority.runtime.test-support.ts",
 ) as typeof import("../agents/harness/tool-authority.runtime.test-support.js");

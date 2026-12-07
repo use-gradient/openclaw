@@ -32,7 +32,7 @@ import { createLazyImportLoader } from "../shared/lazy-promise.js";
 import { resolveAgentRuntimeLabel } from "./agent-runtime-label.js";
 
 const staticModelCatalogResolverLoader = createLazyImportLoader(async () => {
-  const modelCatalog = await import("../agents/embedded-agent-runner/model.static-catalog.js");
+  const modelCatalog = await import("../agents/run-shared/model.static-catalog.js");
   return {
     resolveManifestModel: modelCatalog.createBundledStaticCatalogModelResolver({
       // Runtime-discovery manifest rows still provide a cold-cache fallback.

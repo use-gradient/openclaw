@@ -11,7 +11,7 @@ import { createDeferred, withinTest } from "../../../test/helpers/promise.js";
 import {
   createPendingSteerToolControl,
   steerActiveSessionWithOptionalDeliveryWait,
-} from "../../agents/embedded-agent-runner/run/attempt-queue-message.js";
+} from "../../agents/run-shared/run/attempt-queue-message.js";
 import { setSteeringMessageIdentity } from "../../agents/sessions/steering-message-identity.js";
 import { createQueueTestRun } from "../../auto-reply/reply/queue.test-helpers.js";
 import { scheduleFollowupDrain } from "../../auto-reply/reply/queue/drain.js";

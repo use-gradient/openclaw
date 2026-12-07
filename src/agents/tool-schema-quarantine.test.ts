@@ -11,7 +11,7 @@ import { withStateDirEnv } from "../test-helpers/state-dir-env.js";
 import {
   createEmbeddedRunPermissionChanges as createChanges,
   withAuthorizedPermissionChange as withPermission,
-} from "./embedded-agent-runner/run/permission-change.js";
+} from "./run-shared/run/permission-change.js";
 import { createStubTool } from "./test-helpers/agent-tool-stubs.js";
 import {
   listPersistedRuntimeToolSchemaQuarantines as listQuarantines,

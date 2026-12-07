@@ -1,7 +1,7 @@
 import type {
   CompactionAccountingFact,
   CompactionAccountingTarget,
-} from "../../agents/embedded-agent-runner/run/internal-params.js";
+} from "../../agents/run-shared/run/internal-params.js";
 import type { AgentTurnCompaction } from "./agent-runner-execution.types.js";
 
 export function hasSameCompactionWriter(

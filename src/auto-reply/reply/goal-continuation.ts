@@ -1,6 +1,6 @@
 import { hasCompletionMessageSessionSpawn } from "../../agents/accepted-session-spawn.js";
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
 import { getRegisteredAgentHarness } from "../../agents/harness/registry.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import { accountSessionGoalUsage } from "../../config/sessions/goals-transitions.js";
 import { matchesSessionGeneration } from "../../config/sessions/session-delivery-generation.types.js";
 import { readSessionEntryReadOnlyInWorker } from "../../config/sessions/session-entry-read-runtime.js";

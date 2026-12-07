@@ -25,11 +25,11 @@ import {
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 import { resolveAdmittedRunActiveAssertion } from "./admitted-run-context.js";
 import { resolveSessionAgentIds } from "./agent-scope.js";
-import type { RunEmbeddedAgentInternalParams } from "./embedded-agent-runner/run/internal-params.js";
-import { resolveEmbeddedRunSessionLanePolicy } from "./embedded-agent-runner/run/lane-runtime.js";
-import type { RunEmbeddedAgentParams } from "./embedded-agent-runner/run/params.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
 import { settleRequesterRun } from "./requester-run-settlement.js";
+import type { RunEmbeddedAgentInternalParams } from "./run-shared/run/internal-params.js";
+import { resolveEmbeddedRunSessionLanePolicy } from "./run-shared/run/lane-runtime.js";
+import type { RunEmbeddedAgentParams } from "./run-shared/run/params.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 import { createSessionPlacementSettlementClosedAbortError } from "./run-termination.js";
 import type { SandboxContext } from "./sandbox/types.js";
 import { beginForegroundSessionMaintenance } from "./session-maintenance/coordinator.js";

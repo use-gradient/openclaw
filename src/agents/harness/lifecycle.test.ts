@@ -14,7 +14,7 @@ import {
   type DiagnosticTraceContext,
 } from "../../infra/diagnostic-trace-context.js";
 import { prepareAgentRunTerminalReply } from "../agent-run-terminal-reply.js";
-import type { EmbeddedRunAttemptResult } from "../embedded-agent-runner/run/types.js";
+import type { EmbeddedRunAttemptResult } from "../run-shared/run/types.js";
 import {
   getCoreTtsAttemptResultMediaUrls,
   markCoreTtsAttemptResult,

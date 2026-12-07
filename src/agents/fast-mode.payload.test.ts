@@ -10,8 +10,8 @@ import { streamSimple } from "../llm/stream.js";
 import type { Model } from "../llm/types.js";
 import { buildProviderStreamFamilyHooks } from "../plugin-sdk/provider-stream.js";
 import { attachModelProviderRuntimePluginHandle } from "../plugins/provider-hook-runtime.js";
-import { applyExtraParamsToAgent } from "./embedded-agent-runner/extra-params.js";
 import { resolveFastModeState } from "./fast-mode.js";
+import { applyExtraParamsToAgent } from "./run-shared/extra-params.js";
 import type { StreamFn } from "./runtime/index.js";
 import { makeProviderModelFixture } from "./test-helpers/provider-model-fixture.js";
 

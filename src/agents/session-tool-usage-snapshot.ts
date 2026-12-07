@@ -1,5 +1,5 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
-import { getSessionToolUsageRanking } from "./embedded-agent-runner/session-prompt-state.js";
+import { getSessionToolUsageRanking } from "./run-shared/session-prompt-state.js";
 import {
   readToolUsageRankingSnapshot,
   type ToolUsageRankingSnapshot,

@@ -8,12 +8,6 @@ import { dedupeByKey } from "../shared/dedupe-by-key.js";
 import { discoverModelsAsync } from "./agent-model-discovery.js";
 import { getPreparedRuntimeAuthMaterializations } from "./auth-profiles/runtime-materializations.js";
 import {
-  buildInlineProviderModels,
-  completeInlineProviderModel,
-} from "./embedded-agent-runner/model.inline-provider.js";
-import { loadBundledProviderStaticCatalogContextModels } from "./embedded-agent-runner/model.static-catalog.js";
-import { createPreparedConfiguredRuntimeModelLookup } from "./embedded-agent-runner/model.static-id.js";
-import {
   enrichHarnessRows,
   modelCatalogRouteVariantKey,
   modelCatalogRowToEntry,
@@ -52,6 +46,12 @@ import type {
   PreparedModelRuntimePluginGeneration,
   PreparedModelRuntimeSnapshot,
 } from "./prepared-model-runtime.types.js";
+import {
+  buildInlineProviderModels,
+  completeInlineProviderModel,
+} from "./run-shared/model.inline-provider.js";
+import { loadBundledProviderStaticCatalogContextModels } from "./run-shared/model.static-catalog.js";
+import { createPreparedConfiguredRuntimeModelLookup } from "./run-shared/model.static-id.js";
 import { AuthStorage } from "./sessions/auth-storage.core.js";
 
 const fullModelCatalogSnapshots = new WeakSet<ModelCatalogSnapshot>();

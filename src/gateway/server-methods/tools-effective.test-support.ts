@@ -62,12 +62,10 @@ vi.mock("../../plugins/runtime.js", async (importOriginal) => ({
   getActivePluginChannelRegistryVersion: vi.fn(() => 1),
   getActivePluginRegistryVersion: vi.fn(() => 1),
 }));
-vi.mock("../../agents/embedded-agent-runner/effective-tool-policy.js", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("../../agents/embedded-agent-runner/effective-tool-policy.js")
-  >()),
+vi.mock("../../agents/run-shared/effective-tool-policy.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../agents/run-shared/effective-tool-policy.js")>()),
   applyFinalEffectiveToolPolicy: vi.fn<
-    typeof import("../../agents/embedded-agent-runner/effective-tool-policy.js").applyFinalEffectiveToolPolicy
+    typeof import("../../agents/run-shared/effective-tool-policy.js").applyFinalEffectiveToolPolicy
   >((params) => params.bundledTools),
 }));
 

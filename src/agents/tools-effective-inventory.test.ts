@@ -130,18 +130,18 @@ vi.mock("./channel-tools.js", () => ({
     effectiveInventoryState.channelMeta[tool.name],
 }));
 
-vi.mock("./embedded-agent-runner/tool-schema-runtime.js", () => ({
+vi.mock("./run-shared/tool-schema-runtime.js", () => ({
   normalizeProviderToolSchemas: (options: { tools: AnyAgentTool[] }) =>
     effectiveInventoryState.normalizeToolsMock(options),
   logProviderToolSchemaDiagnostics: vi.fn(),
 }));
 
-vi.mock("./embedded-agent-runner/model.static-catalog.js", () => ({
+vi.mock("./run-shared/model.static-catalog.js", () => ({
   resolveBundledStaticCatalogModel: (options: unknown) =>
     effectiveInventoryState.staticCatalogModelMock(options),
 }));
 
-vi.mock("./embedded-agent-runner/model.js", () => ({
+vi.mock("./run-shared/model.js", () => ({
   resolveModelAsync: vi.fn(),
 }));
 

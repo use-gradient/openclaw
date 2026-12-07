@@ -7,8 +7,8 @@ import { buildBundleMcpToolsFromCatalog } from "./agent-bundle-mcp-materialize.j
 import type { PreparedNativeMcpPolicy, SessionMcpRuntime } from "./agent-bundle-mcp-types.js";
 import { isRecord } from "./bundle-mcp-adapter.js";
 import type { ResolvedConversationCapabilityProfile } from "./conversation-capability-profile.js";
-import { applyFinalEffectiveToolPolicy } from "./embedded-agent-runner/effective-tool-policy.js";
-import { applyEmbeddedAttemptToolsAllow } from "./embedded-agent-runner/run/attempt-tool-construction-plan.js";
+import { applyFinalEffectiveToolPolicy } from "./run-shared/effective-tool-policy.js";
+import { applyEmbeddedAttemptToolsAllow } from "./run-shared/run/attempt-tool-construction-plan.js";
 
 function buildPolicyProjectionTools(catalog: McpToolCatalog) {
   // Callable names are policy identities. Reserve them before hidden inventory

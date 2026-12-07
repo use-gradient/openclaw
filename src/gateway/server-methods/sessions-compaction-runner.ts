@@ -2,10 +2,10 @@ import { floorPositiveFiniteNumber } from "@openclaw/normalization-core/number-c
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import { resolveAgentRunCwd, resolveAgentWorkspaceDir } from "../../agents/agent-scope-config.js";
 import { resolveContextTokensForModel } from "../../agents/context.js";
-import { resolveCompactionTimeoutMs } from "../../agents/embedded-agent-runner/compaction-safety-timeout.js";
-import type { PreparedCompactionSession } from "../../agents/embedded-agent-runner/run/compaction-accounting-bridge.js";
-import { compactEmbeddedAgentSession } from "../../agents/embedded-agent.js";
 import { NO_MODEL_CONFIGURED_MESSAGE } from "../../agents/model-selection-config.js";
+import { compactQueuedEmbeddedAgentSession as compactEmbeddedAgentSession } from "../../agents/run-shared/compact.queued.js";
+import { resolveCompactionTimeoutMs } from "../../agents/run-shared/compaction-safety-timeout.js";
+import type { PreparedCompactionSession } from "../../agents/run-shared/run/compaction-accounting-bridge.js";
 import { isOwnedSessionSandboxed } from "../../agents/sandbox/runtime-status.js";
 import { resolveManualCompactionCliTarget } from "../../agents/session-runtime-compat.js";
 import { preflightManualSessionCompaction } from "../../agents/sessions/manual-compaction-preflight.js";

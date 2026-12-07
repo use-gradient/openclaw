@@ -1,6 +1,6 @@
-/** Formats stable cron timeout and execution error messages. */
-import { formatEmbeddedAgentExecutionPhase } from "../../agents/embedded-agent-runner/execution-phase.js";
 import { renderStorageFailureSummary } from "../../agents/failover/assistant-request-failure-copy.js";
+/** Formats stable cron timeout and execution error messages. */
+import { formatEmbeddedAgentExecutionPhase } from "../../agents/run-shared/execution-phase.js";
 import { extractErrorCode, formatErrorMessageWithCode } from "../../infra/errors.js";
 import { classifyGatewayStorageFailure } from "../../infra/sqlite-error-diagnostics.js";
 import {

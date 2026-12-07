@@ -13,8 +13,8 @@ import { withPluginRuntimeRegistryScope } from "../plugins/runtime/gateway-reque
 import { setPluginRuntimeLoadContext } from "../plugins/runtime/load-context.js";
 import { acquireEffectiveToolInventoryRuntimeModelContext } from "./tools-effective-inventory.js";
 
-vi.mock("./embedded-agent-runner/model.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./embedded-agent-runner/model.js")>()),
+vi.mock("./run-shared/model.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./run-shared/model.js")>()),
   resolveModelAsync: async (provider: string, modelId: string) => ({
     model: { id: modelId, name: modelId, provider, api: "openai-responses", baseUrl: "" },
   }),

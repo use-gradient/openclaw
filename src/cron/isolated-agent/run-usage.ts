@@ -6,7 +6,7 @@ import {
   createUsageAccumulator,
   mergeUsageIntoAccumulator,
   toNormalizedUsage,
-} from "../../agents/embedded-agent-runner/usage-accumulator.js";
+} from "../../agents/run-shared/usage-accumulator.js";
 import { deriveContextPromptTokens, hasBillableUsage } from "../../agents/usage.js";
 import { emitTrustedDiagnosticEvent, isDiagnosticsEnabled } from "../../infra/diagnostic-events.js";
 import {

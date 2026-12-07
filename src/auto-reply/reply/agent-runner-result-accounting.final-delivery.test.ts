@@ -3,11 +3,11 @@ import path from "node:path";
 import { expect, it } from "vitest";
 import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import type { MessagingToolSourceReplyPayload } from "../../agents/embedded-agent-messaging.types.js";
-import { buildEmbeddedRunPayloads } from "../../agents/embedded-agent-runner/run/payloads.js";
-import { prepareEmbeddedRunTerminal } from "../../agents/embedded-agent-runner/run/terminal-preparation.js";
-import { resolveEmbeddedRunTerminal } from "../../agents/embedded-agent-runner/run/terminal-resolution.js";
-import { makeTerminalInput } from "../../agents/embedded-agent-runner/run/terminal-resolution.test-support.js";
-import { createUsageAccumulator } from "../../agents/embedded-agent-runner/usage-accumulator.js";
+import { buildEmbeddedRunPayloads } from "../../agents/run-shared/run/payloads.js";
+import { prepareEmbeddedRunTerminal } from "../../agents/run-shared/run/terminal-preparation.js";
+import { resolveEmbeddedRunTerminal } from "../../agents/run-shared/run/terminal-resolution.js";
+import { makeTerminalInput } from "../../agents/run-shared/run/terminal-resolution.test-support.js";
+import { createUsageAccumulator } from "../../agents/run-shared/usage-accumulator.js";
 import {
   buildEmbeddedRunnerAssistant,
   makeEmbeddedRunnerAttempt,

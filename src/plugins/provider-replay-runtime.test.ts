@@ -2,8 +2,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { buildSessionContext } from "../../packages/agent-core/src/harness/session/session.js";
 import type { SessionTreeEntry } from "../../packages/agent-core/src/harness/types.js";
 import type { AgentMessage } from "../../packages/agent-core/src/types.js";
-import { limitHistoryTurns } from "../agents/embedded-agent-runner/history.js";
-import { validateReplayTurns } from "../agents/embedded-agent-runner/replay-history.js";
+import { limitHistoryTurns } from "../agents/run-shared/history.js";
+import { validateReplayTurns } from "../agents/run-shared/replay-history.js";
 import { resolveTranscriptPolicy } from "../agents/transcript-policy.js";
 import { freezeJsonSnapshot } from "../shared/immutable-data.js";
 import {

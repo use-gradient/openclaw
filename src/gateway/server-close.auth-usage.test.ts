@@ -4,7 +4,7 @@ import { markAuthProfileSuccess } from "../agents/auth-profiles/profiles.js";
 import { saveAuthProfileStore } from "../agents/auth-profiles/store-runtime.js";
 import type { AuthProfileStore } from "../agents/auth-profiles/types.js";
 import { markAuthProfileFailure } from "../agents/auth-profiles/usage.js";
-import { markEmbeddedRunAuthProfileSuccess } from "../agents/embedded-agent-runner/run/auth-profile-success.js";
+import { markEmbeddedRunAuthProfileSuccess } from "../agents/run-shared/run/auth-profile-success.js";
 import { loadSessionEntry, replaceSessionEntry } from "../config/sessions/session-accessor.js";
 import { sqliteWorkerOwnerProbe as probe } from "../infra/sqlite-worker-owner-probe.test-support.js";
 import * as personalAccountAuth from "../plugins/personal-account-auth.js";

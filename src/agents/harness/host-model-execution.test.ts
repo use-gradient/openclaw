@@ -12,8 +12,8 @@ import {
   type AdmittedRunOperatorAuthority,
 } from "../admitted-run-context.js";
 import { createTestOperatorAuthority } from "../admitted-run-context.test-support.js";
-import type { PreparedNativeSessionRuntime } from "../embedded-agent-runner/run/model-setup.js";
 import { prepareOperatorModelPolicy } from "../operator-model-policy.js";
+import type { PreparedNativeSessionRuntime } from "../run-shared/run/model-setup.js";
 import { makeEmbeddedRunnerAttempt } from "../test-helpers/embedded-agent-runner-e2e-fixtures.js";
 import { createAgentHarnessHostCapabilities } from "./host-capability.js";
 import { getRegisteredAgentHarness, registerAgentHarness } from "./registry.js";

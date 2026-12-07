@@ -8,7 +8,7 @@ import {
   runWithToolExecutionValidation,
 } from "../agent-tools.execution-validation.js";
 import type { AnyAgentTool } from "../agent-tools.types.js";
-import { boundToolResult } from "../embedded-agent-runner/tool-result-bound.js";
+import { boundToolResult } from "../run-shared/tool-result-bound.js";
 import type { PrivateTempFileOptions } from "../sessions/tools/private-temp-file.js";
 import { consumeToolExecutionNotStarted as consumeTrustedToolNoStartError } from "../tool-effect-receipt.js";
 import { formatToolExecutionErrorMessage } from "../tool-execution-error.js";

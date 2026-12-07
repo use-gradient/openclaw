@@ -1,5 +1,5 @@
-import { appendCurrentInboundContext } from "../../agents/embedded-agent-runner/run/runtime-context-prompt.js";
 import type { leaseMcpAppModelContextForSessionTurn } from "../../agents/mcp-ui-resource.js";
+import { appendCurrentInboundContext } from "../../agents/run-shared/run/runtime-context-prompt.js";
 import type { AgentTurnParams } from "./agent-runner-execution.types.js";
 import type { CurrentTurnImages } from "./current-turn-images.js";
 

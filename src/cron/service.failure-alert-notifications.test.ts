@@ -17,8 +17,8 @@ import { CronService } from "./service.js";
 import { createNoopLogger } from "./service.test-harness.js";
 
 // mock-isolation: Only model output is synthetic; fallback admission and session execution are real.
-vi.mock("../agents/embedded-agent-runner/run.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../agents/embedded-agent-runner/run.js")>()),
+vi.mock("../agents/run-shared/run.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../agents/run-shared/run.js")>()),
   runEmbeddedAgent: vi.fn(),
 }));
 const runEmbeddedAgentMock = vi.mocked(runEmbeddedAgent);

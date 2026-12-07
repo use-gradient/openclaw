@@ -17,7 +17,7 @@ import { wrapToolWithBeforeToolCallHook } from "./agent-tools.before-tool-call.j
 import { finalizeAgentTools } from "./agent-tools.finalize.js";
 import { codeModeReplayIdForToolCall } from "./code-mode-bridge.js";
 import { createCodeModeCatalogProjection } from "./code-mode-catalog.js";
-import { boundToolResult } from "./embedded-agent-runner/tool-result-bound.js";
+import { boundToolResult } from "./run-shared/tool-result-bound.js";
 import { readToolInputSchema } from "./sessions/tools/tool-schemas.js";
 import { assertCompleteToolResult, resolveToolResultBudget } from "./tool-result-limits.js";
 import {

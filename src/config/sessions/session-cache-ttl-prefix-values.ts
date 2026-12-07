@@ -2,7 +2,7 @@ import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import {
   isCacheTtlTouch,
   readCacheTtlCheckpoint,
-} from "../../agents/embedded-agent-runner/cache-ttl-checkpoint.js";
+} from "../../agents/run-shared/cache-ttl-checkpoint.js";
 import type { CacheTtlProjectionPrefix } from "./session-accessor.sqlite-contract.js";
 import { isIndexedSessionEntry } from "./session-entry-codec.js";
 

@@ -1,14 +1,14 @@
 import { expectDefined } from "@openclaw/normalization-core/expect";
 import { afterEach, assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { createOperationalRunInstanceRef } from "../agents/admitted-run-context.js";
-import { log as runnerLog } from "../agents/embedded-agent-runner/logger.js";
-import { registerActiveEmbeddedRunHumanInputWait } from "../agents/embedded-agent-runner/run-state.js";
-import { isEmbeddedAgentRunHandleActive as isActive } from "../agents/embedded-agent-runner/runs.js";
+import { log as runnerLog } from "../agents/run-shared/logger.js";
+import { registerActiveEmbeddedRunHumanInputWait } from "../agents/run-shared/run-state.js";
+import { isEmbeddedAgentRunHandleActive as isActive } from "../agents/run-shared/runs.js";
 import {
   createEmbeddedRunHandle as makeHandle,
   registerTestEmbeddedRun as admitRun,
   testing as embeddedRunsTesting,
-} from "../agents/embedded-agent-runner/runs.test-support.js";
+} from "../agents/run-shared/runs.test-support.js";
 import { withGatewayToolCallerIdentity } from "../agents/tools/gateway-caller-context.js";
 import { MessageInjectionAcceptedUnconfirmedError } from "../auto-reply/reply/message-injection-authority.js";
 import {

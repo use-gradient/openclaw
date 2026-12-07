@@ -6,7 +6,7 @@ import {
   peekPreExecutionBlockedToolCall,
 } from "./agent-tools.before-tool-call.state.js";
 import { projectPluginMessageDeliveryFact } from "./embedded-agent-message-delivery.js";
-import type { EmbeddedRunAttemptParams } from "./embedded-agent-runner/run/types.js";
+import type { EmbeddedRunAttemptParams } from "./run-shared/run/types.js";
 import { isToolCallDispatcherName, unwrapToolCallForDisplay } from "./tool-display-call.js";
 import { buildToolEffectReceipt, readToolEffectReceipt } from "./tool-effect-receipt.js";
 import type { ToolErrorSummary } from "./tool-error-summary.js";

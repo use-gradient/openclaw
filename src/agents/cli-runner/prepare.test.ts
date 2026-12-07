@@ -4059,12 +4059,11 @@ describe("prepareCliRunContext", () => {
           runBeforePromptBuild,
           runBeforeAgentRun,
         } as never);
-        const { runEmbeddedAgent: runEmbeddedAgentImpl } =
-          await import("../embedded-agent-runner/run.js");
+        const { runEmbeddedAgent: runEmbeddedAgentImpl } = await import("../run-shared/run.js");
         signal.throwIfAborted();
         const runEmbeddedAgent = wrapRunWithTestPreparedAdmission(runEmbeddedAgentImpl);
         const runId = `memory-cli-${scenario}`;
-        const maintenance = await import("../embedded-agent-runner/context-engine-maintenance.js");
+        const maintenance = await import("../run-shared/context-engine-maintenance.js");
         const coordinator = await import("../session-maintenance/coordinator.js");
         const releaseMaintenance = createDeferred();
         const maintenanceStarted = createDeferred();

@@ -11,7 +11,7 @@ import {
   createDeferred,
   withinTest,
 } from "../../test/helpers/promise.js";
-import { runEmbeddedAgent } from "../agents/embedded-agent-runner/run.js";
+import { runEmbeddedAgent } from "../agents/run-shared/run.js";
 import { withFullRuntimeReplyConfig } from "../auto-reply/reply/get-reply-fast-path.js";
 import { getReplyFromConfig } from "../auto-reply/reply/get-reply.js";
 import * as sessionEventHandoff from "../auto-reply/reply/session-event-handoff.js";
@@ -35,7 +35,7 @@ import {
 } from "./test-helpers.js";
 
 // mock-isolation: Both Gateway barrel instances share this inference boundary; admission stays real.
-vi.mock("../agents/embedded-agent-runner/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
+vi.mock("../agents/run-shared/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
 const hookModel = vi.mocked(runEmbeddedAgent);
 
 installGatewayTestHooks({ scope: "suite" });

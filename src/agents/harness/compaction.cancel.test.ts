@@ -16,12 +16,12 @@ import {
   createApiKeyCredential,
   createAuthProfileStoreFixture,
 } from "../auth-profiles/credential-fixtures.test-support.js";
+import { prepareOperatorModelPolicy } from "../operator-model-policy.js";
 import {
   createModelGenerationFixture,
   publishCurrentModelGeneration,
   resetModelGenerationFixtureState,
-} from "../embedded-agent-runner/model.generation-scope.test-support.js";
-import { prepareOperatorModelPolicy } from "../operator-model-policy.js";
+} from "../run-shared/model.generation-scope.test-support.js";
 import { makeProviderModelFixture } from "../test-helpers/provider-model-fixture.js";
 import { maybeCompactAgentHarnessSession } from "./compaction.js";
 import type { AgentHarnessHostCapabilities } from "./host-capability-types.js";
@@ -46,7 +46,7 @@ vi.mock("../model-auth.js", async (importOriginal) => ({
     compactAuthMocks.ensureAuthProfileStoreWithoutExternalProfiles,
   getApiKeyForModelCore: compactAuthMocks.getApiKeyForModelCore,
 }));
-vi.mock("../embedded-agent-runner/model.js", () => ({
+vi.mock("../run-shared/model.js", () => ({
   resolveModelAsync: compactAuthMocks.resolveModelAsync,
 }));
 vi.mock("../runtime-plan/prepare-auth.js", async (importOriginal) => ({

@@ -28,7 +28,7 @@ import type { ClientToolDefinition } from "./command/shared-types.js";
 import {
   findClientToolNameConflicts,
   isClientToolNameConflictError,
-} from "./embedded-agent-runner/tool-name-allowlist.js";
+} from "./run-shared/tool-name-allowlist.js";
 import { wrapToolDefinition } from "./sessions/tools/tool-definition-wrapper.js";
 import { markToolExecutionNotStarted } from "./tool-effect-receipt.js";
 import { createToolTerminalObserver } from "./tool-terminal-outcome.js";

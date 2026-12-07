@@ -19,8 +19,8 @@ import {
   type AdmittedRunContext,
   type AdmittedRunOperatorAuthority,
 } from "../admitted-run-context.js";
-import type { EmbeddedRunAttemptParams } from "../embedded-agent-runner/run/types.js";
 import { requiresOperatorModelExecutionPolicy } from "../operator-access-program.js";
+import type { EmbeddedRunAttemptParams } from "../run-shared/run/types.js";
 import type { getGatewayToolCallerIdentity } from "../tools/gateway-caller-context.js";
 import type { AgentHarnessHostCapabilities } from "./host-capability-types.js";
 

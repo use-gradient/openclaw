@@ -1,5 +1,4 @@
 import { classifyAgentRunTerminalOutcome } from "../../agents/agent-run-terminal-outcome.js";
-import { hasCompletedSourceReplyDeliveryEvidence } from "../../agents/embedded-agent-runner/delivery-evidence.js";
 import { isContextOverflowError } from "../../agents/failover/context-overflow.js";
 import { isProviderRequestSizeCeilingError } from "../../agents/failover/message-patterns.js";
 import {
@@ -10,6 +9,7 @@ import {
   isHostMissingReplyNoticeText,
   resolveReplyExpectation,
 } from "../../agents/reply-completion.js";
+import { hasCompletedSourceReplyDeliveryEvidence } from "../../agents/run-shared/delivery-evidence.js";
 import { emitAgentEvent } from "../../infra/agent-events.js";
 import { defaultRuntime } from "../../runtime.js";
 import { resolveDeferredLifecycleTerminal } from "./agent-lifecycle-terminal.js";

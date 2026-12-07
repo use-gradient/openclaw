@@ -13,7 +13,7 @@ import {
 } from "../../../packages/gateway-protocol/src/client-info.js";
 import { collectTextContentBlocks } from "../../agents/content-blocks.js";
 import { DEFAULT_PROVIDER } from "../../agents/defaults.js";
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import { normalizeThinkLevel, THINKING_LEVELS_HELP } from "../../auto-reply/thinking.shared.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { ADMIN_SCOPE } from "../../gateway/operator-scopes.js";

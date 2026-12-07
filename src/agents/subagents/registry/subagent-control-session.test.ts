@@ -7,7 +7,7 @@ import {
   clearTestEmbeddedRun as clearRun,
   registerTestEmbeddedRun as attachRun,
   createEmbeddedRunHandle,
-} from "../../embedded-agent-runner/runs.test-support.js";
+} from "../../run-shared/runs.test-support.js";
 import { killSubagentRunAdmin } from "./subagent-control.js";
 import { SUBAGENT_ENDED_REASON_KILLED } from "./subagent-lifecycle-events.js";
 import {

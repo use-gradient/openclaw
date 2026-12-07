@@ -1,9 +1,9 @@
 import { expect, it, vi } from "vitest";
-import { createModelAliasMetadata } from "../agents/embedded-agent-runner/model-alias-metadata.test-support.js";
-import { createEmptyPreparedModelRuntimeFixture } from "../agents/embedded-agent-runner/model.fixture.test-support.js";
-import { createEmptyAgentDiscoveryStores } from "../agents/embedded-agent-runner/model.js";
-import { createPreparedConfiguredRuntimeModelLookup } from "../agents/embedded-agent-runner/model.static-id.js";
 import type { PreparedModelRuntimeSnapshot } from "../agents/prepared-model-runtime.js";
+import { createModelAliasMetadata } from "../agents/run-shared/model-alias-metadata.test-support.js";
+import { createEmptyPreparedModelRuntimeFixture } from "../agents/run-shared/model.fixture.test-support.js";
+import { createEmptyAgentDiscoveryStores } from "../agents/run-shared/model.js";
+import { createPreparedConfiguredRuntimeModelLookup } from "../agents/run-shared/model.static-id.js";
 import { makeProviderModelFixture } from "../agents/test-helpers/provider-model-fixture.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { createEmptyPluginRegistry } from "../plugins/registry-empty.js";

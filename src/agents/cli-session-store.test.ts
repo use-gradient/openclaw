@@ -23,7 +23,7 @@ import {
   seedSessionStore,
   withTempSessionStore,
 } from "./command/session-store.test-support.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 
 vi.mock("./model-selection.js", () => ({
   isCliProvider: (provider: string, _cfg?: OpenClawConfig) =>

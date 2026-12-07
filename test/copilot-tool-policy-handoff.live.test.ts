@@ -14,9 +14,9 @@ import {
   createOperationalRunInstanceRef,
   prepareAgentRunAdmission,
 } from "../src/agents/admitted-run-context.js";
-import type { EmbeddedRunAttemptParams } from "../src/agents/embedded-agent-runner/run/types.js";
 import { clearAgentHarnesses, registerAgentHarness } from "../src/agents/harness/registry.js";
 import { runAgentHarnessAttempt } from "../src/agents/harness/selection.js";
+import type { EmbeddedRunAttemptParams } from "../src/agents/run-shared/run/types.js";
 import { AuthStorage, ModelRegistry } from "../src/agents/sessions/index.js";
 import { replaceSessionEntry } from "../src/config/sessions/session-accessor.js";
 import { useAutoCleanupTempDirTracker } from "./helpers/temp-dir.js";

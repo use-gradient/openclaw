@@ -1,4 +1,4 @@
-import type { ActiveEmbeddedRunOwner } from "../../agents/embedded-agent-runner/runs.js";
+import type { ActiveEmbeddedRunOwner } from "../../agents/run-shared/runs.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { getAgentEventLifecycleGeneration } from "../../infra/agent-events.js";
 import { normalizeAgentId } from "../../routing/session-key.js";

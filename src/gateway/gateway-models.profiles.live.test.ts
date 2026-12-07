@@ -26,14 +26,6 @@ import {
   saveAuthProfileStore,
 } from "../agents/auth-profiles/store-runtime.js";
 import type { AuthProfileStore } from "../agents/auth-profiles/types.js";
-import {
-  getActiveNativeAttempt,
-  ACTIVE_EMBEDDED_RUNS_BY_RUN_ID,
-} from "../agents/embedded-agent-runner/run-state.js";
-import {
-  clearTestEmbeddedRun as clearActiveEmbeddedRun,
-  registerTestEmbeddedRun as setActiveEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.test-support.js";
 import { collectProviderApiKeys } from "../agents/live-auth-keys.js";
 import { isModelNotFoundErrorMessage } from "../agents/live-model-errors.js";
 import {
@@ -57,6 +49,14 @@ import { normalizeProviderId } from "../agents/model-selection.js";
 import { resolveBuiltInModelSuppressionFromManifest } from "../agents/model-suppression.js";
 import { ensureOpenClawModelsJson } from "../agents/models-config.js";
 import { resolveProviderIdForAuth } from "../agents/provider-auth-aliases.js";
+import {
+  getActiveNativeAttempt,
+  ACTIVE_EMBEDDED_RUNS_BY_RUN_ID,
+} from "../agents/run-shared/run-state.js";
+import {
+  clearTestEmbeddedRun as clearActiveEmbeddedRun,
+  registerTestEmbeddedRun as setActiveEmbeddedRun,
+} from "../agents/run-shared/runs.test-support.js";
 import {
   appendLiveModelCandidates,
   applyLiveProviderPluginDiscoveryCompat,

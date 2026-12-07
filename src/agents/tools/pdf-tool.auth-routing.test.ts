@@ -10,7 +10,7 @@ import type { ProviderPlugin } from "../../plugins/types.js";
 import { loadBundledPluginFacade } from "../../test-utils/bundled-plugin-public-surface.js";
 import { createOAuthRefreshCredential } from "../auth-profiles/credential-fixtures.test-support.js";
 import { persistAuthProfileBatch } from "../auth-profiles/upsert-with-lock.js";
-import { createEmptyPreparedModelRuntimeFixture } from "../embedded-agent-runner/model.fixture.test-support.js";
+import { createEmptyPreparedModelRuntimeFixture } from "../run-shared/model.fixture.test-support.js";
 import { AuthStorage } from "../sessions/auth-storage.js";
 import { ModelRegistry } from "../sessions/model-registry.js";
 import { makeAgentAssistantMessage } from "../test-helpers/agent-message-fixtures.js";

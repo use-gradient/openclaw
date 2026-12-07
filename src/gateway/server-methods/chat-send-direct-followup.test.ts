@@ -8,14 +8,14 @@ import {
   withinTest,
 } from "../../../test/helpers/promise.js";
 import { createOperationalRunInstanceRef } from "../../agents/admitted-run-context.js";
-import * as runs from "../../agents/embedded-agent-runner/runs.js";
-import { createEmbeddedRunHandle } from "../../agents/embedded-agent-runner/runs.test-support.js";
 import { createEnteredGate } from "../../agents/entered-gate.test-support.js";
 import {
   captureRequesterOrigin,
   hasSameRequesterOrigin,
   resolveRequesterPrincipalKey,
 } from "../../agents/requester-origin.js";
+import * as runs from "../../agents/run-shared/runs.js";
+import { createEmbeddedRunHandle } from "../../agents/run-shared/runs.test-support.js";
 import { withGatewayToolCallerIdentity } from "../../agents/tools/gateway-caller-context.js";
 import type { dispatchInboundMessage } from "../../auto-reply/dispatch.js";
 import type { executeAgentTurn } from "../../auto-reply/reply/agent-runner-execution.js";
@@ -662,9 +662,7 @@ it.for([false, true])(
     const wait = <T>(pending: PromiseLike<T>) => withinTest(pending, signal);
     const waitForGate = (...args: Parameters<typeof awaitGateBeforeSettlement>) =>
       wait(awaitGateBeforeSettlement(...args));
-    const actualRuns = await vi.importActual<typeof runs>(
-      "../../agents/embedded-agent-runner/runs.js",
-    );
+    const actualRuns = await vi.importActual<typeof runs>("../../agents/run-shared/runs.js");
     const embeddedRuntime = await replyRunHelpers.loadEmbeddedAgentRuntime();
     const runtimeLoader = vi
       .spyOn(replyRunHelpers, "loadEmbeddedAgentRuntime")

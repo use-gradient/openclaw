@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveExtraParams } from "./embedded-agent-runner/extra-params.js";
+import { resolveExtraParams } from "./run-shared/extra-params.js";
 
 const gpt5Defaults = { parallel_tool_calls: true, text_verbosity: "low" };
 

@@ -5,8 +5,8 @@ import {
   type ResolvedConversationCapabilityProfile,
 } from "../conversation-capability-profile.js";
 import { isConversationToolAllowed } from "../conversation-tool-policy-pipeline.js";
-import { applyEmbeddedAttemptToolsAllow } from "../embedded-agent-runner/run/attempt-tool-construction-plan.js";
 import { resolveExecConfigState } from "../exec-defaults.js";
+import { applyEmbeddedAttemptToolsAllow } from "../run-shared/run/attempt-tool-construction-plan.js";
 import { resolveEffectiveToolFsWorkspaceOnly } from "../tool-fs-policy.js";
 import { expandToolGroups, normalizeToolPolicyName } from "../tool-policy.js";
 import { resolveToolSearchConfig } from "../tool-search-config.js";

@@ -6,7 +6,7 @@ import {
 import { serializeConversationEntry } from "../../../packages/agent-core/src/harness/compaction/utils.js";
 import { convertToLlm } from "../../../packages/agent-core/src/harness/messages.js";
 import { sanitizeCompactionMessages } from "../../agents/compaction-planning.js";
-import { readPreparedCompactionMessage } from "../../agents/embedded-agent-runner/prepared-compaction-plan.js";
+import { readPreparedCompactionMessage } from "../../agents/run-shared/prepared-compaction-plan.js";
 import type { SessionEntry } from "../../agents/sessions/session-manager-types.js";
 import {
   executeSqliteQuerySync,

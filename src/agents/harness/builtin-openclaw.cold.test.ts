@@ -10,7 +10,7 @@ const completeWithPreparedSimpleCompletionModel = vi.hoisted(() =>
 );
 
 // mock-isolation: Loading the real runner would erase the cold-import boundary under test.
-vi.mock("../embedded-agent-runner/run/attempt.js", () => {
+vi.mock("../run-shared/run/attempt.js", () => {
   loadEmbeddedAttempt();
   return { runEmbeddedAttempt: vi.fn() };
 });

@@ -7,11 +7,8 @@ import { createDeferred, withinTest } from "../../test/helpers/promise.js";
 import { createTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { upsertAcpSessionMeta } from "../acp/runtime/session-meta.js";
 import { bindActiveOperatorTurnAuthority } from "../agents/cron-creator-authority-context.js";
-import type { EmbeddedAgentQueueHandle } from "../agents/embedded-agent-runner/run-state.js";
-import {
-  detachActiveEmbeddedRun,
-  attachActiveEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.js";
+import type { EmbeddedAgentQueueHandle } from "../agents/run-shared/run-state.js";
+import { detachActiveEmbeddedRun, attachActiveEmbeddedRun } from "../agents/run-shared/runs.js";
 import { createSessionsHistoryTool } from "../agents/tools/sessions-history-tool.js";
 import type { GetReplyOptions } from "../auto-reply/get-reply-options.types.js";
 import { HEARTBEAT_PROMPT } from "../auto-reply/heartbeat.js";

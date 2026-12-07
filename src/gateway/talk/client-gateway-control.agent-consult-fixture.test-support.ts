@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import { createMockSubsystemLogger } from "../../../test/helpers/mock-subsystem-logger.js";
 import type { OperationalRunInstanceRef } from "../../agents/admitted-run-context.js";
-import { testing as embeddedRunsTesting } from "../../agents/embedded-agent-runner/runs.test-support.js";
+import { testing as embeddedRunsTesting } from "../../agents/run-shared/runs.test-support.js";
 import { sharingPolicyClient } from "../session-sharing.test-utils.js";
 import { createTalkClientAgentConsultRunner } from "./client-agent-consult.js";
 import {

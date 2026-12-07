@@ -10,8 +10,8 @@ import {
 } from "../../config/sessions/session-transcript-reconcile.test-support.js";
 import { createUserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
-import { removeTrailingMidTurnPrecheckAssistantError } from "../embedded-agent-runner/run/attempt-transcript-helpers.js";
-import { truncateOversizedToolResultsInSessionManager } from "../embedded-agent-runner/tool-result-truncation.js";
+import { removeTrailingMidTurnPrecheckAssistantError } from "../run-shared/run/attempt-transcript-helpers.js";
+import { truncateOversizedToolResultsInSessionManager } from "../run-shared/tool-result-truncation.js";
 import {
   captureCompletedTurnMessageAnchor,
   completedTurnMessageAnchor,

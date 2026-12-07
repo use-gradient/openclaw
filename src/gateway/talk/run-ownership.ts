@@ -1,4 +1,4 @@
-import { getControllerEmbeddedAttachment } from "../../agents/embedded-agent-runner/run-state.js";
+import { getControllerEmbeddedAttachment } from "../../agents/run-shared/run-state.js";
 import { isAgentEventLifecycleGenerationCurrent } from "../../infra/agent-events.js";
 import { getGatewayContextResolver } from "../../plugins/runtime/gateway-request-scope.js";
 import { captureSessionTarget } from "../../sessions/session-controller.lifecycle.js";

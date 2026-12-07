@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createDeferred, withTestTimeout } from "../../../test/helpers/promise.js";
 import { ReplyDispatchDeliveryError } from "../../auto-reply/reply/reply-dispatch-outcome.js";
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.types.js";
-import { steerActiveSessionWithOptionalDeliveryWait } from "../embedded-agent-runner/run/attempt-queue-message.js";
 import * as questionDispatch from "../harness/gateway-question-dispatch.js";
 import type { AgentHarnessQuestionGatewayCall as GatewayCall } from "../harness/gateway-question-dispatch.js";
 import {
   captureAgentPluginRuntimeRefresh,
   createAgentPluginRuntimeRefresh,
 } from "../plugin-runtime-refresh.js";
+import { steerActiveSessionWithOptionalDeliveryWait } from "../run-shared/run/attempt-queue-message.js";
 import {
   cancelAskUserPromptDelivery,
   createAskUserTool,

@@ -1,7 +1,7 @@
 import type { StreamFn } from "openclaw/plugin-sdk/agent-core";
 import type { DiagnosticTraceContext } from "openclaw/plugin-sdk/diagnostic-runtime";
 import { createAssistantMessageEventStream } from "openclaw/plugin-sdk/llm";
-import { wrapStreamFnWithDiagnosticModelCallEvents } from "../../../../src/agents/embedded-agent-runner/run/attempt.model-diagnostic-events.js";
+import { wrapStreamFnWithDiagnosticModelCallEvents } from "../../../../src/agents/run-shared/run/attempt.model-diagnostic-events.js";
 import { makeAgentAssistantMessage } from "../../../../src/agents/test-helpers/agent-message-fixtures.js";
 
 export async function runModelCallAndCaptureTraceparent(params: {

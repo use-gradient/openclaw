@@ -3,8 +3,8 @@ import { awaitGateBeforeSettlement, createDeferred } from "../../test/helpers/pr
 import {
   detachActiveEmbeddedRun as detachEmbeddedRun,
   attachActiveEmbeddedRun as attachEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.js";
-import { createEmbeddedRunHandle } from "../agents/embedded-agent-runner/runs.test-support.js";
+} from "../agents/run-shared/runs.js";
+import { createEmbeddedRunHandle } from "../agents/run-shared/runs.test-support.js";
 import { setRuntimeConfigSnapshot } from "../config/runtime-snapshot.js";
 import { registerChatAbortController } from "../gateway/chat-abort.js";
 import { registerInternalHook, unregisterInternalHook } from "../hooks/internal-hooks.js";

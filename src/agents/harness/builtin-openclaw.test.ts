@@ -1,13 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { beforeEach, expect, it, vi } from "vitest";
-import type { EmbeddedRunAttemptParams } from "../embedded-agent-runner/run/types.js";
+import type { EmbeddedRunAttemptParams } from "../run-shared/run/types.js";
 import * as fixtures from "./lifecycle.test-support.js";
 import type { AgentHarnessIsolatedCompletionParamsV2 } from "./types.js";
 
 const runEmbeddedAttempt = vi.hoisted(() => vi.fn());
 const completeWithPreparedSimpleCompletionModel = vi.hoisted(() => vi.fn());
 
-vi.mock("../embedded-agent-runner/run/attempt.js", () => ({ runEmbeddedAttempt }));
+vi.mock("../run-shared/run/attempt.js", () => ({ runEmbeddedAttempt }));
 vi.mock("../simple-completion-execution.js", () => ({ completeWithPreparedSimpleCompletionModel }));
 
 import { createOpenClawAgentHarness, isBuiltInOpenClawAgentHarness } from "./builtin-openclaw.js";

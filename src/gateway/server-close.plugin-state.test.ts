@@ -6,7 +6,7 @@ import {
   createDeferred,
   withinTest,
 } from "../../test/helpers/promise.js";
-import { loadOpenRouterModelCapabilities } from "../agents/embedded-agent-runner/openrouter-model-capabilities.js";
+import { loadOpenRouterModelCapabilities } from "../agents/run-shared/openrouter-model-capabilities.js";
 import { AsyncWorkScope } from "../shared/async-work-scope.js";
 import { openOpenClawStateDatabase } from "../state/openclaw-state-db.js";
 import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths.js";

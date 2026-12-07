@@ -1,5 +1,5 @@
 import { getAsyncWorkSignal } from "../../shared/async-work-scope.js";
-import type { EmbeddedRunAttemptParams } from "../embedded-agent-runner/run/types.js";
+import type { EmbeddedRunAttemptParams } from "../run-shared/run/types.js";
 import type { AgentHarnessHostCapabilities } from "./host-capability-types.js";
 
 export function bindHarnessTrajectory(

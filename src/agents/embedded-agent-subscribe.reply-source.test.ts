@@ -13,9 +13,9 @@ import {
   resolveAssistantReplySource,
   withAssistantReplySource,
 } from "./embedded-agent-reply-source.js";
-import type { UserTranscriptContext } from "./embedded-agent-runner/run/attempt-llm-boundary.types.js";
-import { buildPayloads } from "./embedded-agent-runner/run/payloads.test-helpers.js";
 import { createSubscribedSessionHarness } from "./embedded-agent-subscribe.e2e-harness.js";
+import type { UserTranscriptContext } from "./run-shared/run/attempt-llm-boundary.types.js";
+import { buildPayloads } from "./run-shared/run/payloads.test-helpers.js";
 import { persistAgentSessionMessage } from "./sessions/agent-session-transcript.js";
 import { SessionManager } from "./sessions/session-manager.js";
 import { makeAgentAssistantMessage } from "./test-helpers/agent-message-fixtures.js";

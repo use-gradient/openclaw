@@ -2,8 +2,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import { clearEmbeddedSessionPromptStates } from "./embedded-agent-runner/session-prompt-state.js";
 import { prepareAgentPromptProjects, withAgentPromptProjects } from "./prompt-projects.js";
+import { clearEmbeddedSessionPromptStates } from "./run-shared/session-prompt-state.js";
 
 const tempDirs = useAutoCleanupTempDirTracker(afterEach);
 const sessionIds = new Set<string>();

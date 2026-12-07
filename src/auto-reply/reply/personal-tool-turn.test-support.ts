@@ -6,14 +6,14 @@ import {
   type AdmittedRunOperatorAuthority,
 } from "../../agents/admitted-run-context.js";
 import { createTestOperatorAuthority } from "../../agents/admitted-run-context.test-support.js";
-import type { EmbeddedAgentQueueHandle } from "../../agents/embedded-agent-runner/run-state.js";
+import { withPreparedEmbeddedRunToolAuthority } from "../../agents/harness/tool-authority.runtime.js";
+import { prepareOperatorModelPolicy } from "../../agents/operator-model-policy.js";
+import type { EmbeddedAgentQueueHandle } from "../../agents/run-shared/run-state.js";
 import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
   createEmbeddedRunHandle,
-} from "../../agents/embedded-agent-runner/runs.test-support.js";
-import { withPreparedEmbeddedRunToolAuthority } from "../../agents/harness/tool-authority.runtime.js";
-import { prepareOperatorModelPolicy } from "../../agents/operator-model-policy.js";
+} from "../../agents/run-shared/runs.test-support.js";
 import {
   withGatewayToolCallerIdentity,
   withGatewayPersonalToolUser,

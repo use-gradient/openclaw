@@ -45,8 +45,8 @@ import {
   prepareCompactionSafeguardSummary,
 } from "../agent-hooks/compaction-safeguard-preparation.js";
 import { sanitizeCompactionMessages } from "../compaction-planning.js";
-import { prepareCompactionReplay } from "../embedded-agent-runner/prepared-compaction-replay.test-support.js";
 import { resolveImageSanitizationLimits } from "../image-sanitization.js";
+import { prepareCompactionReplay } from "../run-shared/prepared-compaction-replay.test-support.js";
 import { makeProviderModelFixture } from "../test-helpers/provider-model-fixture.js";
 import { resolveTranscriptPolicy } from "../transcript-policy.js";
 import {

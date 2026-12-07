@@ -110,7 +110,7 @@ it("settles the real repair turn without closing a parent lease before Doctor ad
     // Keep cold loading outside the deterministic model-turn budget.
     await Promise.all([
       import("../agents/embedded-agent.js"),
-      import("../agents/embedded-agent-runner/run-entry.js"),
+      import("../agents/run-shared/run-entry.js"),
     ]);
     const parent = createMaintenanceScope();
     try {

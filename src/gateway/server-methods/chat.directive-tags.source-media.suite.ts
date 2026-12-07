@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 import { expect, it } from "vitest";
-import { buildSourceReplyPayloadState } from "../../agents/embedded-agent-runner/run/source-reply-payloads.js";
+import { buildSourceReplyPayloadState } from "../../agents/run-shared/run/source-reply-payloads.js";
 import { setReplyPayloadMetadata, type ReplyPayload } from "../../auto-reply/reply-payload.js";
 import { appendUsageLine } from "../../auto-reply/reply/agent-runner-usage-line.js";
 import {

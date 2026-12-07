@@ -19,12 +19,12 @@ import {
   type PreparedAgentRunAdmission,
 } from "./admitted-run-context.js";
 import { resolveBeforeToolCallApprovalOutcome } from "./agent-tools.before-tool-call.approval.js";
-import type { EmbeddedAgentQueueHandle } from "./embedded-agent-runner/runs.js";
+import type { EmbeddedAgentQueueHandle } from "./run-shared/runs.js";
 import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
   testing as embeddedRunTesting,
-} from "./embedded-agent-runner/runs.test-support.js";
+} from "./run-shared/runs.test-support.js";
 import {
   createAdmittedGatewayToolCallerIdentity,
   withGatewayToolCallerIdentity,

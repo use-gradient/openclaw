@@ -3,7 +3,6 @@ import type { ModelProviderConfig } from "../config/types.models.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { PluginMetadataSnapshot } from "../plugins/plugin-metadata-snapshot.types.js";
 import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";
-import { resolveEmbeddedRuntimeModelPolicy } from "./embedded-agent-runner/run/setup.js";
 import { modelDefinition } from "./model-auth.fixtures.test-support.js";
 import { providerConfig } from "./model-catalog-fixtures.test-support.js";
 import type { ModelCatalogEntry } from "./model-catalog.types.js";
@@ -14,6 +13,7 @@ import {
   collectPreparedModelRuntimeProviderIds as providerIds,
 } from "./prepared-model-runtime.configured.js";
 import { materializePreparedModelCatalog } from "./prepared-model-runtime.full-catalog.js";
+import { resolveEmbeddedRuntimeModelPolicy } from "./run-shared/run/setup.js";
 import { AuthStorage, ModelRegistry } from "./sessions/index.js";
 
 const harness = (id: string) => ({ agentRuntime: { id } });

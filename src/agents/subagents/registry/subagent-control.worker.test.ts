@@ -30,13 +30,13 @@ import { resolveOpenClawAgentSqlitePath } from "../../../state/openclaw-agent-db
 import { withEnvAsync } from "../../../test-utils/env.js";
 import { observeMainThreadSql } from "../../../test-utils/main-thread-sql-spies.test-support.js";
 import { prepareAgentRunTerminalReply } from "../../agent-run-terminal-reply.js";
-import * as embedded from "../../embedded-agent-runner/runs.js";
+import { createOpenClawToolsAsync } from "../../openclaw-tools.js";
+import * as embedded from "../../run-shared/runs.js";
 import {
   clearTestEmbeddedRun as detachRun,
   registerTestEmbeddedRun as attachRun,
   createEmbeddedRunHandle,
-} from "../../embedded-agent-runner/runs.test-support.js";
-import { createOpenClawToolsAsync } from "../../openclaw-tools.js";
+} from "../../run-shared/runs.test-support.js";
 import { loadAgentRuntimePluginRegistryHandle } from "../../runtime-plugins.js";
 import * as records from "../../subagent-test-fixtures.test-helpers.js";
 import {

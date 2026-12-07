@@ -4,11 +4,11 @@ import {
   createOperationalRunInstanceRef,
   prepareAgentRunAdmission,
 } from "../../agents/admitted-run-context.js";
-import type { RunEmbeddedAgentInternalParams as AgentRunParams } from "../../agents/embedded-agent-runner/run/internal-params.js";
 import { expectPendingQuestionAnswerClaimable } from "../../agents/harness/gateway-question-claim.test-support.js";
 import type { AgentQuestionDispatcher } from "../../agents/harness/gateway-question-dispatch.js";
 import { registerPendingAgentQuestion } from "../../agents/harness/gateway-question.js";
 import { withPreparedEmbeddedRunToolAuthority } from "../../agents/harness/tool-authority.runtime.js";
+import type { RunEmbeddedAgentInternalParams as AgentRunParams } from "../../agents/run-shared/run/internal-params.js";
 import { listSubagentRunsForRequester } from "../../agents/subagents/registry/subagent-registry.test-helpers.js";
 import { diagnosticLogger } from "../../logging/diagnostic-runtime.js";
 import { getSessionControllerOperation } from "../../sessions/session-controller.js";

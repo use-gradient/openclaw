@@ -22,11 +22,11 @@ import { createApiKeyCredential } from "./auth-profiles/credential-fixtures.test
 import { executePreparedCliRunMock } from "./btw.mocks.test-support.js";
 import * as btw from "./btw.test-support.js";
 import { testing as cliBackendsTesting } from "./cli-backends.test-support.js";
+import type { AgentHarness } from "./harness/types.js";
 import {
   createModelGenerationFixture,
   publishCurrentModelGeneration,
-} from "./embedded-agent-runner/model.generation-scope.test-support.js";
-import type { AgentHarness } from "./harness/types.js";
+} from "./run-shared/model.generation-scope.test-support.js";
 
 function createSeedTranscript() {
   const userEntry = btw.createTranscriptEntry({

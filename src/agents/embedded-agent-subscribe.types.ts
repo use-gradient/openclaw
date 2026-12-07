@@ -4,10 +4,10 @@
 import type { ReasoningLevel, ThinkLevel } from "../auto-reply/thinking.js";
 import type { AssistantMessage } from "../llm/types.js";
 import type { HookRunner } from "../plugins/hooks.js";
-import type { UserTranscriptContext } from "./embedded-agent-runner/run/attempt-llm-boundary.types.js";
-import type { EmbeddedRunAttemptInternalParams } from "./embedded-agent-runner/run/internal-params.js";
-import type { EmbeddedRunAttemptParams } from "./embedded-agent-runner/run/types.js";
 import type { PreparedProviderFailoverOwner } from "./failover/provider-patterns.js";
+import type { UserTranscriptContext } from "./run-shared/run/attempt-llm-boundary.types.js";
+import type { EmbeddedRunAttemptInternalParams } from "./run-shared/run/internal-params.js";
+import type { EmbeddedRunAttemptParams } from "./run-shared/run/types.js";
 import type { AgentMessage } from "./runtime/index.js";
 import type { AgentSession } from "./sessions/index.js";
 import type { RunToolUsageRecorder } from "./tool-usage-recorder.js";

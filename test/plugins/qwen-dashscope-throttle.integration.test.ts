@@ -10,9 +10,9 @@ import { readPersistedAuthProfileStateRaw } from "../../src/agents/auth-profiles
 import { loadAuthProfileStoreWithoutExternalProfiles } from "../../src/agents/auth-profiles/store-runtime.js";
 import type { AuthProfileState } from "../../src/agents/auth-profiles/types.js";
 import { isProfileInCooldown } from "../../src/agents/auth-profiles/usage-state.js";
-import { handleEmbeddedAssistantFailure } from "../../src/agents/embedded-agent-runner/run/assistant-failure.js";
-import { makeAssistantFailureInput } from "../../src/agents/embedded-agent-runner/run/assistant-failure.test-support.js";
-import { createEmbeddedRunFailoverRetryController } from "../../src/agents/embedded-agent-runner/run/failover-retry-controller.js";
+import { handleEmbeddedAssistantFailure } from "../../src/agents/run-shared/run/assistant-failure.js";
+import { makeAssistantFailureInput } from "../../src/agents/run-shared/run/assistant-failure.test-support.js";
+import { createEmbeddedRunFailoverRetryController } from "../../src/agents/run-shared/run/failover-retry-controller.js";
 import { makeProviderModelFixture } from "../../src/agents/test-helpers/provider-model-fixture.js";
 import { withPluginMetadataSnapshotScope } from "../../src/plugins/current-plugin-metadata-snapshot.js";
 import { loadPluginManifestRegistryCore } from "../../src/plugins/manifest-registry.js";

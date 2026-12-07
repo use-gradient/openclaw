@@ -4,12 +4,12 @@ import { useChatAbortRegistryFixture } from "./chat.abort-registry.test-support.
 import { writeFile } from "node:fs/promises";
 import { expectDefined } from "@openclaw/normalization-core";
 import { expect, it, vi } from "vitest";
-import { resolveActiveEmbeddedRunOwner } from "../../agents/embedded-agent-runner/runs.js";
+import { resolveActiveEmbeddedRunOwner } from "../../agents/run-shared/runs.js";
 import {
   clearTestEmbeddedRun as clearActiveEmbeddedRun,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
   createEmbeddedRunHandle,
-} from "../../agents/embedded-agent-runner/runs.test-support.js";
+} from "../../agents/run-shared/runs.test-support.js";
 import { resolveAgentRunAbortLifecycleFields } from "../../agents/run-termination.js";
 import { subagentRuns } from "../../agents/subagents/registry/subagent-registry-memory.js";
 import { mutateSubagentRuns } from "../../agents/subagents/registry/subagent-registry-persistence.js";

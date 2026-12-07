@@ -139,8 +139,8 @@ vi.mock("./model-discovery-context.js", () => ({
   resolveModelPluginMetadataSnapshot: () => undefined,
 }));
 
-vi.mock("./embedded-agent-runner/model.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./embedded-agent-runner/model.js")>()),
+vi.mock("./run-shared/model.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./run-shared/model.js")>()),
   resolveModelAsync: (...args: unknown[]) => resolveModelAsyncMock(...args),
 }));
 
@@ -247,7 +247,7 @@ vi.mock("./harness/host-capability.js", () => {
   };
 });
 
-vi.mock("./embedded-agent-runner/runs.js", () => ({
+vi.mock("./run-shared/runs.js", () => ({
   getActiveEmbeddedRunSnapshot: (...args: unknown[]) => getActiveEmbeddedRunSnapshotMock(...args),
 }));
 
@@ -317,7 +317,7 @@ vi.mock("./provider-stream.js", () => ({
     registerProviderStreamForModelMock(...args),
 }));
 
-vi.mock("./embedded-agent-runner/stream-resolution.js", () => ({
+vi.mock("./run-shared/stream-resolution.js", () => ({
   resolveEmbeddedAgentStream: (...args: unknown[]) => resolveEmbeddedAgentStreamMock(...args),
 }));
 

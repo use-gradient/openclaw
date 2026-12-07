@@ -6,7 +6,7 @@ import type { ModelCompatConfig } from "../config/zod-schema.model-compat.js";
 import {
   createBundledStaticCatalogModelResolver,
   listBundledVendorCatalogRows,
-} from "./embedded-agent-runner/model.static-catalog.js";
+} from "./run-shared/model.static-catalog.js";
 
 /**
  * Facts a bundled first-party catalog declares about the model itself. Route facts

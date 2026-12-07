@@ -33,7 +33,7 @@ import { createBaseOnlyToolConstructionPlan } from "./test-helpers/tool-construc
 import { withGatewayToolCallerIdentity } from "./tools/gateway-caller-context.js";
 
 // mock-isolation: Keep inference outside the real Linux process and session admission path.
-vi.mock("./embedded-agent-runner/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
+vi.mock("./run-shared/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
 const model = vi.mocked(runEmbeddedAgent);
 await Promise.all([
   import("../auto-reply/dispatch.js"),

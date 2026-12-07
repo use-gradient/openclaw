@@ -4,7 +4,7 @@ import { copyAgentToolMetadata } from "../agent-tool-metadata.js";
 import {
   logProviderToolSchemaDiagnostics,
   normalizeProviderToolSchemas,
-} from "../embedded-agent-runner/tool-schema-runtime.js";
+} from "../run-shared/tool-schema-runtime.js";
 import type { AgentTool } from "../runtime/index.js";
 import {
   filterProviderNormalizableTools,

@@ -3,7 +3,7 @@ import { hasSameCompactionWriter } from "../../auto-reply/reply/agent-runner-com
 import { incrementCompactionCount } from "../../auto-reply/reply/session-updates.js";
 import type { SessionEntry } from "../../config/sessions/types.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
-import type { CompactionAccountingFact } from "../embedded-agent-runner/run/internal-params.js";
+import type { CompactionAccountingFact } from "../run-shared/run/internal-params.js";
 import type { CompactionRequestBudget } from "../sessions/compaction/preparation.types.js";
 import type { AgentCommandOpts } from "./types.js";
 

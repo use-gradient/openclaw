@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { markEmbeddedRunAuthProfileSuccess } from "../agents/embedded-agent-runner/run/auth-profile-success.js";
+import { markEmbeddedRunAuthProfileSuccess } from "../agents/run-shared/run/auth-profile-success.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import { createOpenClawDatabaseMaintenanceScope } from "../state/openclaw-state-db-async-lifecycle.js";
 

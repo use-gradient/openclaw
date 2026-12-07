@@ -5,26 +5,24 @@ import {
   cliBackendAcceptsAuthProfileForwarding,
   resolveCliExecutionAuthProfileId,
 } from "../../agents/cli-execution-auth.js";
+import { createCliOnlyRuntimeError } from "../../agents/cli-only-runtime.js";
 import { resolveCliRuntimeToolsAllow } from "../../agents/cli-runner/tool-policy.js";
 import { settleCliSessionResult } from "../../agents/cli-session-store.js";
 import {
   applyCliSessionBindingResult,
   assertCliSessionBindingResultCommitAllowed,
 } from "../../agents/cli-session.js";
-import { runEmbeddedAgentEntry } from "../../agents/embedded-agent-runner/run-entry.js";
-import { createDeferredEmbeddedRunLifecycleManager } from "../../agents/embedded-agent-runner/run/deferred-lifecycle-owner.js";
 import type { FastModeAutoProgressState } from "../../agents/fast-mode.js";
 import { runAgentHarnessBeforeMessageWriteHook } from "../../agents/harness/hook-helpers.js";
 import {
   getGeneratedMediaTaskIdsForSessionKey,
   hasNewGeneratedMediaTaskForSessionKey,
 } from "../../agents/media-generation-activity.js";
-import {
-  findModelInCatalog,
-  modelSupportsInput,
-  prepareModelRunCapabilities,
-} from "../../agents/model-catalog-lookup.js";
+import { findModelInCatalog, modelSupportsInput } from "../../agents/model-catalog-lookup.js";
 import { resolveConfiguredThinkingDefault } from "../../agents/model-thinking-default.js";
+import { runEmbeddedAgentEntry } from "../../agents/run-shared/run-entry.js";
+import { createDeferredEmbeddedRunLifecycleManager } from "../../agents/run-shared/run/deferred-lifecycle-owner.js";
+import type { RunEmbeddedAgentParams } from "../../agents/run-shared/run/params.js";
 import { resolveScheduledToolCallerContext } from "../../agents/scheduled-tool-policy.js";
 import { createUnrecordedScheduledAccountRefusal } from "../../agents/scheduled-unrecorded-account.js";
 import { withLocalSessionPlacementTurnSettlement } from "../../agents/session-placement-admission.js";
@@ -37,7 +35,6 @@ import {
   createUserTurnTranscriptRecorder,
   type UserTurnTranscriptRecorder,
 } from "../../sessions/user-turn-transcript.js";
-import { createLazyImportLoader } from "../../shared/lazy-promise.js";
 import { deliveryContextFromSession } from "../../utils/delivery-context.read.js";
 import { resolveCronJobConfigRevision } from "../config-revision.js";
 import { resolveCronJobToolPolicyContext } from "../execution-context-admission.js";
@@ -74,12 +71,6 @@ import {
 import { setCronSessionAgentHarnessId, setCronSessionRuntimeModel } from "./run-session-state.js";
 import { resolveThinkingSelection } from "./run.runtime.js";
 import type { CronCompletedPromptRun } from "./run.types.js";
-
-type CronEmbeddedRuntime = typeof import("./run-embedded.runtime.js");
-
-const cronEmbeddedRuntimeLoader = createLazyImportLoader<CronEmbeddedRuntime>(
-  () => import("./run-embedded.runtime.js"),
-);
 
 /** Creates the model-fallback executor for one isolated cron prompt run. */
 export function createCronPromptExecutor(
@@ -248,7 +239,7 @@ export function createCronPromptExecutor(
     } catch {
       // Non-canonicalizable job config: no grant registration for this run.
     }
-    const { modelResolve, currentChannelId } = await prepareCronModelResolveInput({
+    const { modelResolve } = await prepareCronModelResolveInput({
       ...params,
       trigger,
       prompt: promptText,
@@ -316,7 +307,6 @@ export function createCronPromptExecutor(
           throw new Error(params.abortReason());
         }
         const {
-          sessionRuntimeOverride,
           executionProvider,
           cliExecution,
           runtime: candidateRuntime,
@@ -482,7 +472,7 @@ export function createCronPromptExecutor(
             userTurnTranscriptRecorder,
             suppressNextUserMessagePersistence:
               userTurnTranscriptRecorder.hasPersisted() || userTurnTranscriptRecorder.isBlocked(),
-          }) satisfies Partial<Parameters<CronEmbeddedRuntime["runCronEmbeddedAgent"]>[0]>;
+          }) satisfies Partial<RunEmbeddedAgentParams>;
         const cyberAccessProgram =
           runOptions.cyberAccessProgram ??
           params.job.cyberAccessProgram ??
@@ -642,65 +632,7 @@ export function createCronPromptExecutor(
             await deferredLifecycle.complete();
           }
         }
-        const { runCronEmbeddedAgent } = await cronEmbeddedRuntimeLoader.load();
-        // Embedded runs receive both the explicit route and the current-channel
-        // id so message-tool policy can target the same chat as fallback delivery.
-        const embeddedRunParams: Parameters<CronEmbeddedRuntime["runCronEmbeddedAgent"]>[0] = {
-          ...buildCommonRunParams(),
-          cleanupBundleMcpOnRunEnd: params.usesDetachedRunSession,
-          allowGatewaySubagentBinding: true,
-          messageTo: params.resolvedDelivery.to,
-          messageThreadId: params.resolvedDelivery.threadId,
-          currentChannelId,
-          agentDir: params.agentDir,
-          provider: providerOverride,
-          agentHarnessRuntimeOverride: sessionRuntimeOverride,
-          // Same capability the reply path and agent command prepare: harness-native effort lists
-          // (Codex `max`) reach the runtime model only through it.
-          modelThinkingCapability: prepareModelRunCapabilities(
-            [thinkingCatalog, []],
-            [providerOverride, modelOverride, candidateRuntime],
-          ).modelThinkingCapability,
-          requestedRouteResolution: "resolved",
-          modelFallbacksOverride: runOptions.modelFallbacksOverride,
-          resolvedModelSelection: runOptions.resolvedModelSelection,
-          cyberAccessProgram,
-          authProfileId: runOptions.authProfileId ?? params.liveSelection.authProfileId,
-          authProfileIdSource: runOptions.authProfileId
-            ? "user"
-            : params.liveSelection.authProfileIdSource,
-          ...inference?.runParams(providerOverride),
-          // Cron keeps overload failures local while sharing real credential failures.
-          authProfileFailurePolicy: runOptions.authProfileFailurePolicy ?? "local_transient",
-          verboseLevel: params.resolvedVerboseLevel,
-          runTimeoutOverrideMs: params.runTimeoutOverrideMs,
-          toolsAllow: params.agentPayload?.toolsAllow,
-          scheduledRuntimeAuthority: params.job.runtimeAuthority,
-          scheduledRuntimeAuthorityRecoveryRequired:
-            params.job.runtimeAuthorityRecoveryRequired === true,
-          execSession: params.cronSession.sessionEntry,
-          execOverrides: params.suppressExecNotifyOnExit
-            ? {
-                notifyOnExit: false,
-                notifyOnExitEmptySuccess: false,
-              }
-            : undefined,
-          deferTerminalLifecycle: true,
-          onAgentEvent: params.lifecycle.note,
-          disableMessageTool: !sourceDelivery.messageTool.enabled,
-          forceMessageTool: sourceDelivery.messageTool.force,
-          allowTransientCooldownProbe: runOptions.allowTransientCooldownProbe,
-          assistantErrorTranscript: runOptions.assistantErrorTranscript,
-          abortSignal: params.abortSignal,
-          onLaneWait: params.onLaneWait,
-        };
-        const result = await runCronEmbeddedAgent(embeddedRunParams, params, (snapshot) => {
-          currentContextSnapshot = snapshot;
-        });
-        bootstrapPromptWarningSignaturesSeen = resolveBootstrapWarningSignaturesSeen(
-          result.meta?.systemPromptReport,
-        );
-        return result;
+        throw createCliOnlyRuntimeError();
       },
     })
       .catch((error: unknown) => {

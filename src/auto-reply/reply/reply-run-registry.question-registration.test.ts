@@ -5,12 +5,12 @@ import {
   createDeferred,
   withTestTimeout,
 } from "../../../test/helpers/promise.js";
-import { claimEmbeddedPendingUserInputAnswer as claimAnswer } from "../../agents/embedded-agent-runner/run/attempt-queue-message.js";
 import {
   cancelPendingAgentQuestionForSession,
   runAgentHarnessGatewayQuestion,
 } from "../../agents/harness/gateway-question.js";
 import { withQuestionGateway } from "../../agents/harness/gateway-question.test-support.js";
+import { claimEmbeddedPendingUserInputAnswer as claimAnswer } from "../../agents/run-shared/run/attempt-queue-message.js";
 import { clearAgentRunContext, registerAgentRunContext } from "../../infra/agent-run-registry.js";
 import { beginReplyMessageInjectionTarget } from "../../sessions/session-controller.js";
 import { captureCurrentReplyMessageInjectionTarget } from "../../sessions/session-controller.message-injection.js";

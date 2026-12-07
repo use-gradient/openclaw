@@ -8,12 +8,12 @@ import { MODEL_APIS } from "../config/model-config-vocabulary.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { ProviderThinkingPolicySource } from "../plugins/provider-thinking.types.js";
 import { resolveAgentEntry } from "./agent-scope-config.js";
-import { createBundledStaticCatalogModelResolver } from "./embedded-agent-runner/model.static-catalog.js";
 import { mergeConfiguredThinkingLevelMap } from "./model-catalog-metadata.js";
 import type { ModelCatalogEntry } from "./model-catalog.types.js";
 import { withoutOverriddenThinkingProfile } from "./model-compat-catalog.js";
 import { resolveModelExtraParamSources } from "./model-extra-params.js";
 import { buildConfiguredModelCatalog } from "./model-selection-shared.js";
+import { createBundledStaticCatalogModelResolver } from "./run-shared/model.static-catalog.js";
 
 type ThinkingDefaultParams = {
   cfg: OpenClawConfig;

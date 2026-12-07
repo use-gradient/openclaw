@@ -1,8 +1,8 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { extractMessagingToolSourceReplyPayload } from "../../agents/embedded-agent-messaging-extraction.js";
-import type { RunEmbeddedAgentInternalParams } from "../../agents/embedded-agent-runner/run/internal-params.js";
 import { createOpenClawToolsAsync } from "../../agents/openclaw-tools.js";
+import type { RunEmbeddedAgentInternalParams } from "../../agents/run-shared/run/internal-params.js";
 import { setRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
 import { deriveSessionMetaPatch } from "../../config/sessions/metadata.js";
 import { replaceSessionEntry } from "../../config/sessions/session-accessor.sqlite-entry.js";

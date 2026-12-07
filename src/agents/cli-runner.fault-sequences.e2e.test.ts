@@ -19,9 +19,9 @@ import { runPreparedCliAgent } from "./cli-runner.js";
 import { buildPreparedCliRunContext } from "./cli-runner.test-helpers.js";
 import { createManagedRun, supervisorSpawnMock } from "./cli-runner/execute.test-support.js";
 import type { PreparedCliRunContext, RunCliAgentParams } from "./cli-runner/types.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
 import { isFailoverError } from "./failover-error.js";
 import { runWithModelFallback } from "./model-fallback-runner.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 import {
   installEmbeddedRunnerBaseE2eMocks,
   installEmbeddedRunnerFastRunE2eMocks,
@@ -98,7 +98,7 @@ User: earlier context
 latest ask
 </next_user_message>`;
 
-let runEmbeddedAgent: typeof import("./embedded-agent-runner/run.js").runEmbeddedAgent;
+let runEmbeddedAgent: typeof import("./run-shared/run.js").runEmbeddedAgent;
 let scenarioRoot = "";
 let harness: ScenarioHarness;
 
@@ -107,7 +107,7 @@ beforeAll(async () => {
   installEmbeddedRunnerFastRunE2eMocks({
     runEmbeddedAttempt: (params) => testMocks.nativeRunBudgetAttempt(params),
   });
-  ({ runEmbeddedAgent } = await import("./embedded-agent-runner/run.js"));
+  ({ runEmbeddedAgent } = await import("./run-shared/run.js"));
 });
 
 beforeEach(async () => {

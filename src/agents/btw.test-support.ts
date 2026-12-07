@@ -9,9 +9,9 @@ import {
 } from "../test-utils/openclaw-test-state.js";
 import { createApiKeyCredential } from "./auth-profiles/credential-fixtures.test-support.js";
 import * as mocks from "./btw.mocks.test-support.js";
-import { guardModelFixtureWorkspace } from "./embedded-agent-runner/model.fixture.test-support.js";
-import { resetModelGenerationFixtureState } from "./embedded-agent-runner/model.generation-scope.test-support.js";
 import type { AgentHarness } from "./harness/types.js";
+import { guardModelFixtureWorkspace } from "./run-shared/model.fixture.test-support.js";
+import { resetModelGenerationFixtureState } from "./run-shared/model.generation-scope.test-support.js";
 import { createUsageFixture } from "./test-helpers/usage-fixtures.js";
 export let state: OpenClawTestState;
 let workspaceGuard: ReturnType<typeof guardModelFixtureWorkspace>;

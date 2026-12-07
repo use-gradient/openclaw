@@ -13,13 +13,13 @@ import {
   resolveProviderTextTransforms,
   transformProviderSystemPrompt,
 } from "../../plugins/provider-runtime.js";
-import { resolvePreparedExtraParams } from "../embedded-agent-runner/extra-params.js";
-import { classifyEmbeddedAgentRunResultForModelFallback } from "../embedded-agent-runner/result-fallback-classifier.js";
+import { resolveModelCyberAccessProgramDefault } from "../model-catalog-access-programs.js";
+import { resolvePreparedExtraParams } from "../run-shared/extra-params.js";
+import { classifyEmbeddedAgentRunResultForModelFallback } from "../run-shared/result-fallback-classifier.js";
 import {
   logProviderToolSchemaDiagnostics,
   normalizeProviderToolSchemas,
-} from "../embedded-agent-runner/tool-schema-runtime.js";
-import { resolveModelCyberAccessProgramDefault } from "../model-catalog-access-programs.js";
+} from "../run-shared/tool-schema-runtime.js";
 import type { AgentTool } from "../runtime/index.js";
 import { resolveTranscriptPolicy } from "../transcript-policy.js";
 import { buildAgentRuntimeAuthPlan } from "./auth.js";

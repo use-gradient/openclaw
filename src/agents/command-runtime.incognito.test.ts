@@ -26,13 +26,13 @@ import {
 import { loadSessionTranscriptEvents as loadTranscriptEvents } from "../config/sessions/session-transcript-events.js";
 import type { InternalSessionEntry as SessionEntry } from "../config/sessions/types.js";
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../state/openclaw-agent-db.paths.js";
-import { createCliDispatchTranscriptRecorder } from "./embedded-agent-runner/cli-backend-dispatch-transcript.js";
 import {
   createInternalSessionEffectsCleanup,
   prepareInternalSessionEffectsSession,
   removeInternalSessionEffectsSession,
 } from "./internal-session-effects.js";
 import { persistPendingFinalDeliveryMarker } from "./pending-final-delivery-marker.js";
+import { createCliDispatchTranscriptRecorder } from "./run-shared/cli-backend-dispatch-transcript.js";
 import { createAgentPatchedSessionModelRunGuard } from "./session-model-auto-revert.js";
 
 const tempDirs = useAutoCleanupTempDirTracker(afterAll);

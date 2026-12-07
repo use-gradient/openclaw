@@ -1,11 +1,8 @@
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
-import { getActiveNativeAttempt } from "../../agents/embedded-agent-runner/run-state.js";
-import {
-  attachActiveEmbeddedRun,
-  detachActiveEmbeddedRun,
-} from "../../agents/embedded-agent-runner/runs.js";
+import { getActiveNativeAttempt } from "../../agents/run-shared/run-state.js";
+import { attachActiveEmbeddedRun, detachActiveEmbeddedRun } from "../../agents/run-shared/runs.js";
 import {
   clearRuntimeConfigSnapshot,
   setRuntimeConfigSnapshot,

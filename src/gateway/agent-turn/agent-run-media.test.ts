@@ -8,9 +8,9 @@ import { observeParentSqlite } from "../../../test/helpers/sqlite-parent-observe
 import { makeRunAgentAttemptParams } from "../../agents/command/attempt-execution.cli.test-support.js";
 import { runAgentAttempt } from "../../agents/command/attempt-execution.js";
 import type { AgentCommandGatewayIngressOpts } from "../../agents/command/types.js";
-import { createEmbeddedAttemptTranscriptLifecycle } from "../../agents/embedded-agent-runner/run/attempt-transcript-lifecycle.js";
-import { buildSourceReplyPayloadState } from "../../agents/embedded-agent-runner/run/source-reply-payloads.js";
 import { runAgentHarnessBeforeMessageWriteHook } from "../../agents/harness/hook-helpers.js";
+import { createEmbeddedAttemptTranscriptLifecycle } from "../../agents/run-shared/run/attempt-transcript-lifecycle.js";
+import { buildSourceReplyPayloadState } from "../../agents/run-shared/run/source-reply-payloads.js";
 import { makeAgentAssistantMessage } from "../../agents/test-helpers/agent-message-fixtures.js";
 import type { ReplyPayload } from "../../auto-reply/reply-payload.js";
 import { setRuntimeConfigSnapshot } from "../../config/io.js";

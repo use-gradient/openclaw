@@ -1,7 +1,7 @@
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { buildInlineProviderModels } from "./embedded-agent-runner/model.inline-provider.js";
 import { buildConfiguredModelCatalog } from "./model-selection-shared.js";
 import type { PreparedModelRuntimePluginGeneration } from "./prepared-model-runtime.types.js";
+import { buildInlineProviderModels } from "./run-shared/model.inline-provider.js";
 
 export function prepareConfiguredModelFacts(
   config: OpenClawConfig,

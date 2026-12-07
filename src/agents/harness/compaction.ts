@@ -13,9 +13,6 @@ import { resolveUserPath } from "../../utils.js";
 import { prepareSystemAgentRunAdmission } from "../admitted-run-context.js";
 import { isDefaultAgentRuntimeId, normalizeOptionalAgentRuntimeId } from "../agent-runtime-id.js";
 import { resolveAgentDir, resolveSessionAgentIds } from "../agent-scope.js";
-import type { CompactEmbeddedAgentSessionParams } from "../embedded-agent-runner/compact.types.js";
-import { resolveModelAsync } from "../embedded-agent-runner/model.js";
-import type { EmbeddedAgentCompactResult } from "../embedded-agent-runner/types.js";
 import {
   applySecretRefHeaderSentinels,
   ensureAuthProfileStoreAsync,
@@ -28,6 +25,9 @@ import {
   unwrapModelHeaderSentinelsForProviderEgress,
   unwrapSecretSentinelsForProviderEgress,
 } from "../provider-secret-egress.js";
+import type { CompactEmbeddedAgentSessionParams } from "../run-shared/compact.types.js";
+import { resolveModelAsync } from "../run-shared/model.js";
+import type { EmbeddedAgentCompactResult } from "../run-shared/types.js";
 import { materializePreparedRuntimeModel } from "../runtime-plan/materialize-model.js";
 import {
   agentRuntimeAuthPlanMatchesTarget,

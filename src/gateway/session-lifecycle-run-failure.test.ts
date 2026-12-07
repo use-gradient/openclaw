@@ -10,15 +10,15 @@ import { admitCliHistoryAccount } from "../agents/cli-runner/history-boundary.js
 import { loadCliSessionPromptContext } from "../agents/cli-runner/session-history.js";
 import type { PreparedCliRunContext } from "../agents/cli-runner/types.js";
 import { createAgentCommandLifecycle } from "../agents/command/lifecycle.js";
+import { FailoverError } from "../agents/failover-error.js";
+import { renderAssistantRequestFailureCopy } from "../agents/failover/assistant-request-failure-copy.js";
 import {
   buildRunEntryTerminal,
   resolveRunEntryTerminalOutcome,
-} from "../agents/embedded-agent-runner/run-entry-terminal.js";
-import { resolveEmbeddedRunTerminal } from "../agents/embedded-agent-runner/run/terminal-resolution.js";
-import { makeTerminalInput } from "../agents/embedded-agent-runner/run/terminal-resolution.test-support.js";
-import type { EmbeddedAgentRunResult } from "../agents/embedded-agent-runner/types.js";
-import { FailoverError } from "../agents/failover-error.js";
-import { renderAssistantRequestFailureCopy } from "../agents/failover/assistant-request-failure-copy.js";
+} from "../agents/run-shared/run-entry-terminal.js";
+import { resolveEmbeddedRunTerminal } from "../agents/run-shared/run/terminal-resolution.js";
+import { makeTerminalInput } from "../agents/run-shared/run/terminal-resolution.test-support.js";
+import type { EmbeddedAgentRunResult } from "../agents/run-shared/types.js";
 import { SessionManager } from "../agents/sessions/session-manager.js";
 import { buildEmbeddedRunnerAssistant } from "../agents/test-helpers/embedded-agent-runner-e2e-fixtures.js";
 import {

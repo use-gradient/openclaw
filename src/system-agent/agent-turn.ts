@@ -5,13 +5,13 @@ import { prepareSystemAgentRunAdmission } from "../agents/admitted-run-context.j
 import { extractAgentRunTerminalError, extractAgentRunText } from "../agents/agent-run-result.js";
 import { resolveAgentEffectiveModelPrimary } from "../agents/agent-scope.js";
 import { resolveCliBackendConfig, type ResolvedCliBackend } from "../agents/cli-backends.js";
+import { createCliOnlyRuntimeError } from "../agents/cli-only-runtime.js";
 import { normalizeCliModel } from "../agents/cli-runner/helpers.js";
-import type { EmbeddedAgentRunResult } from "../agents/embedded-agent.js";
+import type { EmbeddedAgentRunResult } from "../agents/run-shared/types.js";
 import { SessionManager } from "../agents/sessions/index.js";
 import { resolveAgentTimeoutMs } from "../agents/timeout.js";
 import { resolveStateDir } from "../config/paths.js";
 import type { CliSessionBinding } from "../config/sessions.js";
-import { CommandLane } from "../process/lanes.js";
 import { buildAgentMainSessionKey, toAgentStoreSessionKey } from "../routing/session-key.js";
 import { SYSTEM_AGENT_ID } from "./agent-id.js";
 import { buildSystemAgentSystemPrompt } from "./assistant-prompts.js";
@@ -241,13 +241,10 @@ export async function runSystemAgentTurn(
   const plan = await requireSystemAgentInferenceRoute(binding, "agent-turn", () =>
     clearFailedSystemAgentSessionState(params.session),
   );
-  let expectedAgentHarnessRuntimeArtifact: ReturnType<
-    typeof resolveSystemAgentExpectedAgentHarnessRuntimeArtifact
-  >;
   let workspaceDir: string;
   try {
-    expectedAgentHarnessRuntimeArtifact =
-      resolveSystemAgentExpectedAgentHarnessRuntimeArtifact(binding);
+    // Validates the bound runtime artifact before any turn work starts.
+    resolveSystemAgentExpectedAgentHarnessRuntimeArtifact(binding);
     workspaceDir = path.join(resolveStateDir(), "openclaw", "workspace");
     await fs.mkdir(workspaceDir, { recursive: true });
   } catch (error) {
@@ -371,20 +368,7 @@ export async function runSystemAgentTurn(
       // An intervening embedded turn cannot be represented in the CLI's native
       // transcript. A later CLI route must reseed instead of reviving stale context.
       delete params.session.cliSession;
-      const { runEmbeddedAgent: runEmbedded } = await import("../agents/embedded-agent.js");
-      result = await runEmbedded({
-        ...shared,
-        lane: CommandLane.SystemAgentInference,
-        toolsAllow: ["openclaw"],
-        // The helper cannot read workspace skills; skip their discovery and environment setup.
-        toolExecutionAllow: ["openclaw"],
-        systemAgentTool,
-        disableMessageTool: true,
-        agentHarnessRuntimeOverride: plan.agentHarnessRuntimeOverride,
-        sandboxSessionKey: policySessionKey,
-        ...(expectedAgentHarnessRuntimeArtifact ? { expectedAgentHarnessRuntimeArtifact } : {}),
-        ...(plan.authProfileId ? { authProfileIdSource: "user" as const } : {}),
-      });
+      throw createCliOnlyRuntimeError();
     }
     // Failed runs can retain partial text; it must not publish a reply or a tool directive.
     const terminalError = extractAgentRunTerminalError(result);

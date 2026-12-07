@@ -31,8 +31,8 @@ import {
 } from "../../../sessions/session-controller.mailbox.js";
 import * as stateWorker from "../../../state/openclaw-state-worker-store.js";
 import { observeMainThreadSql } from "../../../test-utils/main-thread-sql-spies.test-support.js";
-import { createEmbeddedRunHandle } from "../../embedded-agent-runner/runs.test-support.js";
 import { createEnteredGate } from "../../entered-gate.test-support.js";
+import { createEmbeddedRunHandle } from "../../run-shared/runs.test-support.js";
 import { createSubagentRunRecord } from "../../subagent-test-fixtures.test-helpers.js";
 import {
   attachActiveEmbeddedRun,

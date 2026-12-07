@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
 import { createTestOperatorAuthority } from "../../agents/admitted-run-context.test-support.js";
-import { normalizeProviderModelRef } from "../../agents/embedded-agent-runner/model.registry-resolution.js";
-import { steerActiveSessionWithOptionalDeliveryWait } from "../../agents/embedded-agent-runner/run/attempt-queue-message.js";
 import { FailoverError } from "../../agents/failover-error.js";
 import { registerPendingAgentQuestion } from "../../agents/harness/gateway-question.js";
 import {
@@ -14,6 +12,8 @@ import {
 import { LiveSessionModelSwitchError } from "../../agents/live-model-switch-error.js";
 import { runWithModelFallback } from "../../agents/model-fallback-runner.js";
 import { prepareOperatorModelPolicy } from "../../agents/operator-model-policy.js";
+import { normalizeProviderModelRef } from "../../agents/run-shared/model.registry-resolution.js";
+import { steerActiveSessionWithOptionalDeliveryWait } from "../../agents/run-shared/run/attempt-queue-message.js";
 import { withGatewayToolCallerIdentity } from "../../agents/tools/gateway-caller-context.js";
 import * as metadata from "../../plugins/current-plugin-metadata-snapshot.js";
 import { createPluginMetadataSnapshotFixture } from "../../plugins/plugin-metadata.test-support.js";

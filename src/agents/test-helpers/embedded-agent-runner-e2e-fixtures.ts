@@ -4,10 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import type { AssistantMessage } from "openclaw/plugin-sdk/llm";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
-import { buildAttemptReplayMetadata } from "../embedded-agent-runner/run/attempt-terminal-evidence.js";
-import type { EmbeddedRunAttemptResult } from "../embedded-agent-runner/run/types.js";
 import { configForProviders } from "../model-auth.fixtures.test-support.js";
 import { model as catalogModel } from "../model-catalog-fixtures.test-support.js";
+import { buildAttemptReplayMetadata } from "../run-shared/run/attempt-terminal-evidence.js";
+import type { EmbeddedRunAttemptResult } from "../run-shared/run/types.js";
 import { makeAgentAssistantMessage } from "./agent-message-fixtures.js";
 import { createUsageFixture } from "./usage-fixtures.js";
 

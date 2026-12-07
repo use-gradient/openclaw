@@ -5,7 +5,7 @@ import { captureOwnedTranscriptWriteAssertion } from "../../config/sessions/tran
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import { warnPluginSdkDeprecation } from "../../plugins/sdk-deprecation.js";
 import { consumeRunSkillUsage } from "../../skills/runtime/run-usage.js";
-import type { EmbeddedForegroundPromptContext } from "../embedded-agent-runner/run/params.js";
+import type { EmbeddedForegroundPromptContext } from "../run-shared/run/params.js";
 import {
   completedTurnMessageAnchor,
   type CompletedTurnMessageAnchor,

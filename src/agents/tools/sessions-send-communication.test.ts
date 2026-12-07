@@ -17,7 +17,7 @@ import {
 import { sessionChanges, type SessionRowChange } from "../../sessions/session-row-changes.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { useSessionStoreTempDirs } from "../../test-utils/session-state-cleanup.js";
-import { acceptCompactionSuccessor } from "../embedded-agent-runner/compaction-successor.js";
+import { acceptCompactionSuccessor } from "../run-shared/compaction-successor.js";
 import { createSubagentRunRecord } from "../subagent-test-fixtures.test-helpers.js";
 import { subagentRuns } from "../subagents/registry/subagent-registry-memory.js";
 import { callAgentToolGatewayRequest } from "./in-process-gateway.js";
@@ -64,8 +64,8 @@ vi.mock("../../gateway/session-utils-store-worker.js", async (importOriginal) =>
     };
   },
 }));
-vi.mock("../embedded-agent-runner/run-state.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../embedded-agent-runner/run-state.js")>()),
+vi.mock("../run-shared/run-state.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../run-shared/run-state.js")>()),
   registerActiveEmbeddedRunHumanInputWait: vi.fn(),
 }));
 vi.mock("../subagents/registry/subagent-registry-read.js", async (importOriginal) => ({

@@ -21,11 +21,11 @@ import { estimateAggregateUsageCostAsync } from "../../utils/usage-format.js";
 import { clearAllCliSessions } from "../cli-session.js";
 import { resolveContextTokensForModel } from "../context.js";
 import { DEFAULT_CONTEXT_TOKENS } from "../defaults.js";
-import type { CompactionAccountingFact } from "../embedded-agent-runner/run/internal-params.js";
-import type { EmbeddedAgentCompactResult } from "../embedded-agent-runner/types.js";
+import type { CompactionAccountingFact } from "../run-shared/run/internal-params.js";
+import type { EmbeddedAgentCompactResult } from "../run-shared/types.js";
 import { deriveSessionTotalTokens, hasNonzeroUsage } from "../usage.js";
 
-type RunResult = Awaited<ReturnType<(typeof import("../embedded-agent.js"))["runEmbeddedAgent"]>>;
+type RunResult = import("../run-shared/types.js").EmbeddedAgentRunResult;
 
 export async function updateSessionStoreAfterAgentRun(params: {
   agentId: string;

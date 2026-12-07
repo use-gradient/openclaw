@@ -45,12 +45,12 @@ import type { ExecuteNodeHostCommandParams } from "./bash-tools.exec-host-node.t
 import * as execHostShared from "./bash-tools.exec-host-shared.js";
 import type { ExecToolDetails } from "./bash-tools.exec-result.types.js";
 import { createApprovalSlug } from "./bash-tools.exec-runtime.js";
-import { abortable } from "./embedded-agent-runner/run/abortable.js";
 import { formatExecDeniedReasonMessage } from "./exec-approval-result.js";
 import {
   EXEC_NODE_PATH_PREPEND_WARNING,
   withNodePathPrependWarning,
 } from "./exec-node-path-prepend.js";
+import { abortable } from "./run-shared/run/abortable.js";
 import type { AgentToolResult } from "./runtime/index.js";
 import { callGatewayTool } from "./tools/gateway.js";
 

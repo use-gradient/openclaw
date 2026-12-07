@@ -1,5 +1,5 @@
-import { resolveManifestModelCatalogProviderAliasMetadata } from "../../agents/embedded-agent-runner/model.manifest-alias.js";
 import type { ModelFallbackAttemptProvenance } from "../../agents/model-fallback.types.js";
+import { resolveManifestModelCatalogProviderAliasMetadata } from "../../agents/run-shared/model.manifest-alias.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import type {
   ReplyOperation,

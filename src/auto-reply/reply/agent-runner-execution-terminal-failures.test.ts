@@ -5,7 +5,6 @@ import {
   withinTest,
 } from "../../../test/helpers/promise.js";
 import { createCliTimeoutError } from "../../agents/cli-runner/no-output-timeout-policy.js";
-import { buildPayloads } from "../../agents/embedded-agent-runner/run/payloads.test-helpers.js";
 import { FailoverError } from "../../agents/failover-error.js";
 import { MODEL_CHAT_REJECTED_CODE } from "../../agents/failover/error.js";
 import { formatBillingErrorMessage } from "../../agents/failover/user-copy.js";
@@ -13,6 +12,7 @@ import {
   MISSING_REPLY_NOTICE_TEXT,
   MISSING_REPLY_SIDE_EFFECT_NOTICE_TEXT,
 } from "../../agents/reply-completion.js";
+import { buildPayloads } from "../../agents/run-shared/run/payloads.test-helpers.js";
 import {
   createAgentRunDirectAbortError,
   createAgentRunRestartAbortError,

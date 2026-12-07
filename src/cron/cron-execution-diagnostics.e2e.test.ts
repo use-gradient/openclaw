@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { abortAndDrainEmbeddedAgentRun } from "../agents/embedded-agent-runner/runs.js";
 import type { EmbeddedAgentRunMeta } from "../agents/embedded-agent.js";
 import { FailoverError } from "../agents/failover-error.js";
+import { abortAndDrainEmbeddedAgentRun } from "../agents/run-shared/runs.js";
 import { createAgentRunSupersededAbortError } from "../agents/run-termination.js";
 import type { OpenClawConfig } from "../config/config.js";
 import { setRuntimeConfigSnapshot } from "../config/runtime-snapshot.js";

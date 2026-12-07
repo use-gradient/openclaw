@@ -5,7 +5,7 @@ import {
   fitCodeModeResultReference,
   type CodeModeResultReference,
 } from "./code-mode-result-preview.js";
-import { estimateToolResultTextChars } from "./embedded-agent-runner/tool-result-text-budget.js";
+import { estimateToolResultTextChars } from "./run-shared/tool-result-text-budget.js";
 import { toolResultFitsBudget, type ToolResultBudget } from "./tool-result-limits.js";
 import {
   renderToolSearchControlText,

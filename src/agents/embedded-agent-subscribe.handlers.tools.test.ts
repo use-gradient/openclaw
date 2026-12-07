@@ -20,7 +20,6 @@ import { addSession, deleteSession, markExited } from "./bash-process-registry.j
 import { createProcessSessionFixture } from "./bash-process-registry.test-helpers.js";
 import { createProcessTool } from "./bash-tools.process.js";
 import { projectEmbeddedMessageDeliveryFact } from "./embedded-agent-message-delivery.js";
-import { buildEmbeddedRunPayloads } from "./embedded-agent-runner/run/payloads.js";
 import {
   activateAskUserPrompt,
   createBasicAskUserArgs,
@@ -41,6 +40,7 @@ import {
 import type { ToolHandlerContext } from "./embedded-agent-subscribe.handlers.types.js";
 import * as questionDispatch from "./harness/gateway-question-dispatch.js";
 import { claimPendingAgentQuestionAnswer } from "./harness/gateway-question.js";
+import { buildEmbeddedRunPayloads } from "./run-shared/run/payloads.js";
 import {
   cancelAskUserPromptDelivery,
   normalizeAskUserParams,
@@ -1518,8 +1518,8 @@ describe("handleToolExecutionEnd exec approval prompts", () => {
       { prepareEmbeddedRunTerminal },
     ] = await Promise.all([
       import("./agent-run-terminal-receipt.js"),
-      import("./embedded-agent-runner/run/terminal-preparation.test-support.js"),
-      import("./embedded-agent-runner/run/terminal-preparation.js"),
+      import("./run-shared/run/terminal-preparation.test-support.js"),
+      import("./run-shared/run/terminal-preparation.js"),
     ]);
     const prepared = prepareEmbeddedRunTerminal(
       createTerminalPreparationInput({

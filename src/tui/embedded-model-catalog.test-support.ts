@@ -1,10 +1,10 @@
 import { expect, it, type Mock } from "vitest";
 import type { createDeferred } from "../../test/helpers/promise.js";
-import { createEmptyPreparedModelRuntimeFixture } from "../agents/embedded-agent-runner/model.fixture.test-support.js";
 import type { ModelCatalogEntry, ModelCatalogSnapshot } from "../agents/model-catalog.types.js";
 import type { LoadPreparedModelCatalogParams as CatalogParams } from "../agents/prepared-model-catalog.js";
 import { bindPreparedModelRuntimeAuth } from "../agents/prepared-model-runtime-auth.js";
 import type { PreparedModelRuntimeSnapshot } from "../agents/prepared-model-runtime.types.js";
+import { createEmptyPreparedModelRuntimeFixture } from "../agents/run-shared/model.fixture.test-support.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { buildModelsListResult } from "../gateway/server-methods/models-list-result.js";
 import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";

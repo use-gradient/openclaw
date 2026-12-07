@@ -10,17 +10,17 @@ import {
 import { getAgentRunContext } from "../infra/agent-run-registry.js";
 import type { AssistantHistoryMessage, HistoryUsage, Usage } from "../llm/types.js";
 import {
-  createUsageAccumulator,
-  mergeUsageIntoAccumulator,
-  toNormalizedUsage,
-} from "./embedded-agent-runner/usage-accumulator.js";
-import {
   snapshotAssistantMessage,
   type AssistantSnapshotReasoning,
 } from "./embedded-agent-subscribe.assistant-snapshot.js";
 import { runBestEffortCallback } from "./embedded-agent-subscribe.callback.js";
 import { isSubscribeTranscriptOnlyOpenClawAssistantMessage } from "./embedded-agent-subscribe.handlers.messages.stream.js";
 import type { SubscribeEmbeddedAgentSessionParams } from "./embedded-agent-subscribe.types.js";
+import {
+  createUsageAccumulator,
+  mergeUsageIntoAccumulator,
+  toNormalizedUsage,
+} from "./run-shared/usage-accumulator.js";
 import type { AgentSessionEvent } from "./sessions/index.js";
 import {
   deriveSessionTotalTokens,

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
-import { prepareRuntimeSkillEntries as resolveEntries } from "../../agents/embedded-agent-runner/skills-prompt.js";
+import { prepareRuntimeSkillEntries as resolveEntries } from "../../agents/run-shared/skills-prompt.js";
 import { createDeferredCore as deferred } from "../../shared/deferred.js";
 import {
   closeOpenClawStateDatabaseAsync as closeDatabase,

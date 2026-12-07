@@ -7,12 +7,12 @@ import { createSteeredCliMessageInjection } from "../agents/cli-runner/execute-p
 import { attachCliReplyBackend } from "../agents/cli-runner/execution-target.js";
 import { captureCliRunToolAuthority } from "../agents/cli-runner/tool-authority.js";
 import { runWithCliTurn } from "../agents/cli-runner/turn-admission.js";
+import * as embeddedAgent from "../agents/embedded-agent.js";
 import {
   registerTestEmbeddedRun,
   clearTestEmbeddedRun,
   createEmbeddedRunHandle,
-} from "../agents/embedded-agent-runner/runs.test-support.js";
-import * as embeddedAgent from "../agents/embedded-agent.js";
+} from "../agents/run-shared/runs.test-support.js";
 import {
   finalizeRequesterFinalAttachment,
   promoteRequesterFinalAttachment,

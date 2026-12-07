@@ -1,7 +1,7 @@
 import { clearPreparedEmbeddedAgentSettings } from "../../agents/agent-project-settings.js";
 import { stopSessionExecProcesses } from "../../agents/bash-process-control.js";
-import { clearPromptCacheObservations } from "../../agents/embedded-agent-runner/prompt-cache-observability.js";
-import { clearEmbeddedSessionPromptStates } from "../../agents/embedded-agent-runner/session-prompt-state.js";
+import { clearPromptCacheObservations } from "../../agents/run-shared/prompt-cache-observability.js";
+import { clearEmbeddedSessionPromptStates } from "../../agents/run-shared/session-prompt-state.js";
 import { killSessionSubagentRuns } from "../../agents/subagents/registry/subagent-control-kill.js";
 import { stopRetainedSessionSends } from "../../agents/tools/sessions-send-self-hold.js";
 import { retainPreparedSessionGenerationFacts } from "../../config/sessions/session-accessor.sqlite-entry-cache-publication-state.js";

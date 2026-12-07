@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../state/openclaw-agent-db.js";
-import { prepareAttemptSystemPromptAdditions } from "./embedded-agent-runner/run/attempt-system-prompt-additions.js";
+import { prepareAttemptSystemPromptAdditions } from "./run-shared/run/attempt-system-prompt-additions.js";
 
 const { hasPairedCardRenderer } = vi.hoisted(() => ({
   hasPairedCardRenderer: vi.fn<() => Promise<boolean>>(),

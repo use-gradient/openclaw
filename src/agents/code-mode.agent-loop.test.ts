@@ -40,13 +40,13 @@ import {
   resultDetails,
   testing,
 } from "./code-mode.test-support.js";
-import { buildEmbeddedExtensionFactories } from "./embedded-agent-runner/extensions.js";
-import { steerActiveSessionWithOptionalDeliveryWait } from "./embedded-agent-runner/run/attempt-queue-message.js";
-import { createAgentTurnTaintState } from "./embedded-agent-runner/run/turn-taint-state.js";
 import {
   captureAgentPluginRuntimeRefresh,
   createAgentPluginRuntimeRefresh,
 } from "./plugin-runtime-refresh.js";
+import { buildEmbeddedExtensionFactories } from "./run-shared/extensions.js";
+import { steerActiveSessionWithOptionalDeliveryWait } from "./run-shared/run/attempt-queue-message.js";
+import { createAgentTurnTaintState } from "./run-shared/run/turn-taint-state.js";
 import { Agent } from "./runtime/index.js";
 import { createResourceLoader } from "./sessions/agent-session-loop-resource-loader.test-support.js";
 import { AgentSession } from "./sessions/agent-session.js";

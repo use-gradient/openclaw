@@ -1,5 +1,5 @@
 import { assert, expect, it } from "vitest";
-import type { RunEmbeddedAgentInternalParams } from "../../agents/embedded-agent-runner/run/internal-params.js";
+import type { RunEmbeddedAgentInternalParams } from "../../agents/run-shared/run/internal-params.js";
 import { useBundledProviderPolicyArtifactsForTest } from "../../plugin-sdk/test-helpers/provider-policy-artifacts.test-support.js";
 import { setupExecutionSuite } from "./agent-runner-execution-suite.test-support.js";
 

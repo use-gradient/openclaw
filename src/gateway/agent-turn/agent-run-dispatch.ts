@@ -13,9 +13,9 @@ import {
   createCronCreatorAuthorityCapability,
   runWithCronCreatorAuthorityCapability,
 } from "../../agents/cron-creator-authority-context.js";
-import { findReplaySafeRunAbort } from "../../agents/embedded-agent-runner/transcript-conflict.js";
 import { isTimeoutError } from "../../agents/failover-error.js";
 import { isHostMissingReplyNoticeText } from "../../agents/reply-completion.js";
+import { findReplaySafeRunAbort } from "../../agents/run-shared/transcript-conflict.js";
 import type {
   FollowupCompletionOwner,
   FollowupReply,

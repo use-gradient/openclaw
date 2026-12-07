@@ -19,15 +19,6 @@ import {
   formatUserFacingAssistantErrorText,
   GENERIC_ASSISTANT_ERROR_TEXT,
 } from "./embedded-agent-helpers/error-text.js";
-import { classifyCompactionReason } from "./embedded-agent-runner/compact-reasons.js";
-import { hasCommittedMessagingToolDeliveryEvidence } from "./embedded-agent-runner/delivery-evidence.js";
-import {
-  hasAttemptTerminalState,
-  hasAsyncActivity,
-} from "./embedded-agent-runner/run/attempt-terminal-evidence.js";
-import { resolveFinalAssistantVisibleText } from "./embedded-agent-runner/run/helpers.js";
-import { isIncompleteTerminalAssistantTurn } from "./embedded-agent-runner/run/incomplete-turn-classification.js";
-import { isMidTurnMaintenanceAssistantSignal } from "./embedded-agent-runner/run/midturn-precheck.js";
 import { runBestEffortCallback } from "./embedded-agent-subscribe.callback.js";
 import {
   hasAssistantVisibleReply,
@@ -36,6 +27,15 @@ import {
 import { finalizeToolActivity } from "./embedded-agent-subscribe.handlers.tools.start.js";
 import type { EmbeddedAgentSubscribeContext } from "./embedded-agent-subscribe.handlers.types.js";
 import { isAssistantMessage } from "./embedded-agent-utils.js";
+import { classifyCompactionReason } from "./run-shared/compact-reasons.js";
+import { hasCommittedMessagingToolDeliveryEvidence } from "./run-shared/delivery-evidence.js";
+import {
+  hasAttemptTerminalState,
+  hasAsyncActivity,
+} from "./run-shared/run/attempt-terminal-evidence.js";
+import { resolveFinalAssistantVisibleText } from "./run-shared/run/helpers.js";
+import { isIncompleteTerminalAssistantTurn } from "./run-shared/run/incomplete-turn-classification.js";
+import { isMidTurnMaintenanceAssistantSignal } from "./run-shared/run/midturn-precheck.js";
 import type { AgentSessionEvent } from "./sessions/index.js";
 import { summarizeToolValidationError } from "./tool-error-summary.js";
 

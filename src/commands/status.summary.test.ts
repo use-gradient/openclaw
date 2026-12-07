@@ -99,7 +99,7 @@ vi.mock("../agents/defaults.js", () => ({
   DEFAULT_PROVIDER: "openai",
 }));
 
-vi.mock("../agents/embedded-agent-runner/model.static-catalog.js", () => ({
+vi.mock("../agents/run-shared/model.static-catalog.js", () => ({
   createBundledStaticCatalogModelResolver: vi.fn(() =>
     vi.fn(({ provider, modelId }) =>
       provider === "openai" && modelId === "gpt-5.5"

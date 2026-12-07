@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { streamWithIdleTimeout } from "../../../../src/agents/embedded-agent-runner/run/llm-idle-timeout.js";
+import { streamWithIdleTimeout } from "../../../../src/agents/run-shared/run/llm-idle-timeout.js";
 import {
   getDiagnosticSessionActivitySnapshot,
   markDiagnosticRunProgress,

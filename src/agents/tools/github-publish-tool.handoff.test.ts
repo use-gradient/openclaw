@@ -41,9 +41,9 @@ import { wrapToolWithAbortSignal } from "../agent-tools.abort.js";
 import { completionConfig } from "../bash-tools.lifecycle.test-support.js";
 import { applyCodeModeCatalog } from "../code-mode.js";
 import { createCodeModeHarness } from "../code-mode.test-support.js";
-import { SESSIONS_YIELD_ABORT_REASON } from "../embedded-agent-runner/run/attempt-sessions-yield.js";
 import { runEmbeddedAgent } from "../embedded-agent.js";
 import { createOperationalRunInstanceRef } from "../operational-run-instance.js";
+import { SESSIONS_YIELD_ABORT_REASON } from "../run-shared/run/attempt-sessions-yield.js";
 import { createSandboxTestContext } from "../sandbox/test-fixtures.js";
 import { clearToolSearchCatalog } from "../tool-search.js";
 import {
@@ -56,7 +56,7 @@ import { createGitHubPublishTool } from "./github-publish-tool.js";
 import { callAgentToolGatewayRequest } from "./in-process-gateway.js";
 
 // mock-isolation: Preserve real event admission and Gateway dispatch; replace only model execution.
-vi.mock("../embedded-agent-runner/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
+vi.mock("../run-shared/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
 const runEmbeddedAgentMock = vi.mocked(runEmbeddedAgent);
 await Promise.all([
   import("../../auto-reply/dispatch.js"),

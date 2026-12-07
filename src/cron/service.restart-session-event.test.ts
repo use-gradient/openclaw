@@ -40,7 +40,7 @@ import { runCronSessionTurn } from "./session-run.js";
 import { cronStoreKey } from "./store/key.js";
 
 // mock-isolation: Only model and channel I/O are synthetic; admission, delivery and receipts stay real.
-vi.mock("../agents/embedded-agent-runner/run.js", () => ({
+vi.mock("../agents/run-shared/run.js", () => ({
   runEmbeddedAgent: vi.fn(),
 }));
 const runEmbeddedAgentMock = vi.mocked(runEmbeddedAgent);

@@ -53,14 +53,14 @@ import { buildCliMcpGrantContext } from "../cli-runner/mcp-grant-context.js";
 import { prepareCliRunTerminalReply } from "../cli-runner/terminal-reply.js";
 import type { RunCliAgentParams } from "../cli-runner/types.js";
 import { createCronCreatorAuthorityCapability } from "../cron-creator-authority-context.js";
-import { classifyEmbeddedAgentRunResultForModelFallback } from "../embedded-agent-runner/result-fallback-classifier.js";
-import type { RunEmbeddedAgentInternalParams } from "../embedded-agent-runner/run/internal-params.js";
 import type { EmbeddedAgentRunResult } from "../embedded-agent.js";
 import { FailoverError } from "../failover-error.js";
 import { GENERIC_EXTERNAL_RUN_FAILURE_TEXT } from "../failover/user-copy.js";
 import { LiveSessionModelSwitchError } from "../live-model-switch-error.js";
 import { resetGeneratedMediaTaskActivityForTests } from "../media-generation-activity.test-support.js";
 import { buildConfiguredModelCatalog } from "../model-selection-shared.js";
+import { classifyEmbeddedAgentRunResultForModelFallback } from "../run-shared/result-fallback-classifier.js";
+import type { RunEmbeddedAgentInternalParams } from "../run-shared/run/internal-params.js";
 import { installSessionPlacementAdmissionProvider } from "../session-placement-admission.js";
 import {
   createSubagentAnnounceConfig,

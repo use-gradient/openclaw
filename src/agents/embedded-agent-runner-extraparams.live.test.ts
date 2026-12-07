@@ -3,8 +3,8 @@ import type { Model } from "openclaw/plugin-sdk/llm";
 import { streamSimple } from "openclaw/plugin-sdk/llm";
 import { describe, expect, it } from "vitest";
 import type { OpenClawConfig } from "../config/config.js";
-import { applyExtraParamsToAgent } from "./embedded-agent-runner/extra-params.js";
 import { isLiveTestEnabled } from "./live-test-helpers.js";
+import { applyExtraParamsToAgent } from "./run-shared/extra-params.js";
 import type { StreamFn } from "./runtime/index.js";
 
 const OPENAI_KEY = process.env.OPENAI_API_KEY ?? "";

@@ -17,14 +17,14 @@ import {
   type ProviderStreamOptions,
 } from "../packages/ai/src/provider-types.js";
 import { createOperationalRunInstanceRef } from "../src/agents/admitted-run-context.js";
+import { setPreparedModelFullCatalogAuth } from "../src/agents/prepared-model-runtime-auth.js";
+import { createPreparedAccountCatalogAccess } from "../src/agents/prepared-model-runtime.catalog-auth.js";
 import {
   testing as extraParamsTesting,
   type WrapProviderStreamFnParams,
-} from "../src/agents/embedded-agent-runner/extra-params.test-support.js";
-import { createModelGenerationFixture } from "../src/agents/embedded-agent-runner/model.generation-scope.test-support.js";
-import { prepareEmbeddedAttemptTransport } from "../src/agents/embedded-agent-runner/run/attempt-stream-settle.js";
-import { setPreparedModelFullCatalogAuth } from "../src/agents/prepared-model-runtime-auth.js";
-import { createPreparedAccountCatalogAccess } from "../src/agents/prepared-model-runtime.catalog-auth.js";
+} from "../src/agents/run-shared/extra-params.test-support.js";
+import { createModelGenerationFixture } from "../src/agents/run-shared/model.generation-scope.test-support.js";
+import { prepareEmbeddedAttemptTransport } from "../src/agents/run-shared/run/attempt-stream-settle.js";
 import type { StreamFn } from "../src/agents/runtime/index.js";
 import {
   castAgentMessage,

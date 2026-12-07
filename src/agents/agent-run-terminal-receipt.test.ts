@@ -7,8 +7,8 @@ import {
   formatAgentRunRouteChange,
   type AgentRunTerminalReceipt,
 } from "./agent-run-terminal-receipt.js";
-import { makeModel } from "./embedded-agent-runner/model.test-harness.js";
 import { isProviderModelRerouted } from "./provider-model-route.js";
+import { makeModel } from "./run-shared/model.test-harness.js";
 
 const visibleRerouteReceipt: AgentRunTerminalReceipt = {
   runId: "run-1",

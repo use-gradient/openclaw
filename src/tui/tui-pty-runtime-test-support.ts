@@ -19,7 +19,7 @@ export const tuiPtyRuntimeEntrypoints = {
   },
   embeddedPayloads: {
     currentModuleUrl,
-    sourceWorkerName: "../agents/embedded-agent-runner/run/payloads",
+    sourceWorkerName: "../agents/run-shared/run/payloads",
     distWorkerPath: "agents/embedded-agent-runner/run/payloads.js",
   },
   replyPayload: {

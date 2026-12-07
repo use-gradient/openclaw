@@ -1,4 +1,4 @@
-import { estimateToolResultTextChars } from "./embedded-agent-runner/tool-result-text-budget.js";
+import { estimateToolResultTextChars } from "./run-shared/tool-result-text-budget.js";
 
 type JsonBudget = { chars: number; contextChars: number };
 type JsonPrefix = { text: string; bytes: number; jsonBytes: number; budget: JsonBudget };

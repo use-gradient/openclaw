@@ -18,7 +18,7 @@ import {
   getCliSessionBinding,
   setCliSessionBinding,
 } from "./cli-session.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 
 type CliSessionStoreTarget = {
   agentId: string;

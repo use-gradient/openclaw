@@ -32,11 +32,11 @@ import {
   prepareConversationCapabilityProfile,
   type ResolvedConversationCapabilityProfile,
 } from "../agents/conversation-capability-profile.js";
+import { runAgentCleanupStep } from "../agents/run-cleanup-timeout.js";
 import {
   applyEmbeddedAttemptToolsAllow,
   resolveEmbeddedAttemptToolConstructionPlan,
-} from "../agents/embedded-agent-runner/run/attempt-tool-construction-plan.js";
-import { runAgentCleanupStep } from "../agents/run-cleanup-timeout.js";
+} from "../agents/run-shared/run/attempt-tool-construction-plan.js";
 import { loadAgentRuntimePluginRegistryHandle } from "../agents/runtime-plugins.js";
 import { resolveSandboxContext } from "../agents/sandbox/context.js";
 import {

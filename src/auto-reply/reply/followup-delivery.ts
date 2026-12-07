@@ -2,13 +2,6 @@ import { hasOutboundReplyContent } from "openclaw/plugin-sdk/reply-payload";
 import { hasCompletionMessageSessionSpawn } from "../../agents/accepted-session-spawn.js";
 import { resolveSessionAgentId } from "../../agents/agent-scope.js";
 import {
-  hasCommittedSourceReplyDeliveryEvidence,
-  hasCompletedSourceReplyDeliveryEvidence,
-  hasVisibleCommittedMessagingToolDeliveryEvidence,
-  resolveExplicitFinalSourceReplyDeliveryEvidence,
-  resolveSourceReplyDelivery,
-} from "../../agents/embedded-agent-runner/delivery-evidence.js";
-import {
   createMissingReplyNotice,
   MISSING_REPLY_NOTICE_TEXT,
   isRequiredReplyExpectation,
@@ -17,6 +10,13 @@ import {
   resolveReplyCompletion,
   shouldDeliverMissingReplyNotice,
 } from "../../agents/reply-completion.js";
+import {
+  hasCommittedSourceReplyDeliveryEvidence,
+  hasCompletedSourceReplyDeliveryEvidence,
+  hasVisibleCommittedMessagingToolDeliveryEvidence,
+  resolveExplicitFinalSourceReplyDeliveryEvidence,
+  resolveSourceReplyDelivery,
+} from "../../agents/run-shared/delivery-evidence.js";
 import { buildAgentRuntimeDeliveryPlan } from "../../agents/runtime-plan/build.js";
 import { logVerbose } from "../../globals.js";
 import { defaultRuntime } from "../../runtime.js";

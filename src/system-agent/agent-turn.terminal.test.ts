@@ -1,11 +1,11 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import type { EmbeddedAgentRunResult } from "../agents/embedded-agent-runner/types.js";
 import * as embeddedAgent from "../agents/embedded-agent.js";
 import {
   PreparedModelRuntimeOwnerNotPublishedError,
   PreparedModelRuntimePublicationSupersededError,
 } from "../agents/prepared-model-runtime.errors.js";
+import type { EmbeddedAgentRunResult } from "../agents/run-shared/types.js";
 import {
   AGENT_RUN_SUPERSEDED_STOP_REASON,
   createAgentRunSupersededAbortError,

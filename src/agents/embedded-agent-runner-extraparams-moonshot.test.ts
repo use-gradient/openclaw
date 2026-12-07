@@ -4,7 +4,7 @@ import { expectDefined } from "@openclaw/normalization-core";
 import { buildProviderStreamFamilyHooks } from "openclaw/plugin-sdk/provider-stream-family";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runExtraParamsPayloadCase } from "./embedded-agent-runner-extraparams.test-support.js";
-import { testing as extraParamsTesting } from "./embedded-agent-runner/extra-params.test-support.js";
+import { testing as extraParamsTesting } from "./run-shared/extra-params.test-support.js";
 
 function createReadToolCallHistory() {
   return [

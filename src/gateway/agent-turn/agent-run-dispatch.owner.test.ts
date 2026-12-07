@@ -3,7 +3,7 @@ import { createDeferred } from "../../../test/helpers/promise.js";
 import { sanitizeAgentRunTerminalReply } from "../../agents/agent-run-terminal-reply.js";
 import type { AgentCommandDeliveryResult } from "../../agents/command/delivery-result.js";
 import type { AgentCommandOpts } from "../../agents/command/types.js";
-import { ReplaySafeRunAbortError } from "../../agents/embedded-agent-runner/transcript-conflict.js";
+import { ReplaySafeRunAbortError } from "../../agents/run-shared/transcript-conflict.js";
 import { createAgentRunRestartAbortError } from "../../agents/run-termination.js";
 import { SessionFollowupCompletion } from "../../agents/subagents/completion/session-followup-completion.js";
 import type { SubagentRunRecord } from "../../agents/subagents/registry/subagent-registry.types.js";

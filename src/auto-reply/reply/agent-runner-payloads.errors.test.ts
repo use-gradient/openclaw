@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { buildEmbeddedRunPayloads } from "../../agents/embedded-agent-runner/run/payloads.js";
+import { buildEmbeddedRunPayloads } from "../../agents/run-shared/run/payloads.js";
 import { resetPluginRuntimeStateForTest } from "../../plugins/runtime.js";
 import {
   sanitizeAssistantVisibleText,

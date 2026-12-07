@@ -15,12 +15,12 @@ import {
 } from "../plugins/loader.test-fixtures.js";
 import { withPluginRuntimeRegistryScope } from "../plugins/runtime/gateway-request-scope.js";
 import { withPluginRuntimeGenerationScope } from "../plugins/runtime/generation-scope.js";
-import * as modelResolution from "./embedded-agent-runner/model.registry-resolution.js";
 import { resolveModelCandidateChain } from "./model-fallback-candidates.js";
 import { resolveFallbackRateLimitModel } from "./model-fallback-rate-limit-model.js";
 import { prepareModelFallbackRateLimit } from "./model-fallback-rate-limit.js";
 import { runWithModelFallback } from "./model-fallback-runner.js";
 import { withPreparedModelRuntimePluginGenerationScope } from "./prepared-model-runtime-generation-scope.js";
+import * as modelResolution from "./run-shared/model.registry-resolution.js";
 import { buildEmbeddedRunnerAssistant } from "./test-helpers/embedded-agent-runner-e2e-fixtures.js";
 import { createFallbackRateLimitFixture } from "./test-helpers/fallback-rate-limit-fixture.js";
 

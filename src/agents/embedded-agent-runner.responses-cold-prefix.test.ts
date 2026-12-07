@@ -20,8 +20,8 @@ import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import { prepareSystemAgentRunAdmission } from "./admitted-run-context.js";
 import { runEmbeddedAgent } from "./embedded-agent-runner.js";
 import { cacheRunnerConfig } from "./embedded-agent-runner.wire.test-support.js";
-import { clearEmbeddedSessionPromptStates } from "./embedded-agent-runner/session-prompt-state.js";
 import { prepareInternalSessionEffectsSession } from "./internal-session-effects.js";
+import { clearEmbeddedSessionPromptStates } from "./run-shared/session-prompt-state.js";
 import { writeTempPlugin } from "./test-helpers/temp-plugin-extension-fixtures.js";
 
 function responseMessage(id: string, text: string) {

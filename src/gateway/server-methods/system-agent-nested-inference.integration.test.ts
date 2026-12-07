@@ -11,10 +11,10 @@ import {
   withinTest,
 } from "../../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import { runEmbeddedAgent } from "../../agents/embedded-agent-runner/run-orchestrator.js";
-import type { RunEmbeddedAgentParams } from "../../agents/embedded-agent-runner/run/params.js";
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
 import * as embeddedAgent from "../../agents/embedded-agent.js";
+import { runEmbeddedAgent } from "../../agents/run-shared/run-orchestrator.js";
+import type { RunEmbeddedAgentParams } from "../../agents/run-shared/run/params.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import { createTestConfigSnapshot } from "../../commands/test-runtime-config-helpers.js";
 import * as configModule from "../../config/config.js";
 import {
@@ -62,7 +62,7 @@ vi.mock("../../agents/embedded-agent.js", async (importOriginal) => ({
   runEmbeddedAgent: vi.fn(),
 }));
 
-vi.mock("../../agents/embedded-agent-runner/cli-backend-dispatch.js", () => ({
+vi.mock("../../agents/run-shared/cli-backend-dispatch.js", () => ({
   // This function is called inside run-orchestrator's admitted global-lane task.
   runEmbeddedAgentViaCliBackendIfEligible: dispatch,
 }));

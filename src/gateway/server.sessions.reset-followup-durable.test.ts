@@ -1,6 +1,6 @@
 import path from "node:path";
 import { afterEach, assert, expect, it } from "vitest";
-import { buildEmbeddedRunPayloads } from "../agents/embedded-agent-runner/run/payloads.js";
+import { buildEmbeddedRunPayloads } from "../agents/run-shared/run/payloads.js";
 import { withAgentTurnCompletion } from "../auto-reply/reply/agent-runner-completion.js";
 import { accountFollowupTurn } from "../auto-reply/reply/agent-runner-result-accounting.js";
 import {

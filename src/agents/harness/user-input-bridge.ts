@@ -1,7 +1,7 @@
 import { markReplyPayloadForSourceSuppressionDelivery } from "../../auto-reply/reply-payload.js";
 import { runWithQuestionChannelDeliveries } from "../../infra/question-channel-runtime.js";
 import type { MessagePresentation } from "../../interactive/payload.js";
-import type { EmbeddedRunAttemptParams } from "../embedded-agent-runner/run/types.js";
+import type { EmbeddedRunAttemptParams } from "../run-shared/run/types.js";
 import type {
   AgentHarnessQuestionGatewayCall,
   AgentQuestionDispatcher,

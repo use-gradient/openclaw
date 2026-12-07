@@ -45,7 +45,6 @@ import {
   readRunOperatorAuthority,
 } from "../admitted-run-context.js";
 import { createTestOperatorAuthority } from "../admitted-run-context.test-support.js";
-import { createDeferredEmbeddedRunLifecycleManager } from "../embedded-agent-runner/run/deferred-lifecycle-owner.js";
 import {
   bindWorkerToolPreparation,
   prepareReplyToolAuthorityCallerRead,
@@ -54,6 +53,7 @@ import { bindPreparedToolAuthority } from "../harness/tool-authority-preparation
 import { buildAgentInternalEventContext } from "../internal-events.js";
 import { RUNTIME_EVENT_USER_PROMPT } from "../internal-runtime-context.js";
 import { captureRequesterOrigin } from "../requester-origin.js";
+import { createDeferredEmbeddedRunLifecycleManager } from "../run-shared/run/deferred-lifecycle-owner.js";
 import { executePluginOwnedProcess } from "./execute-plugin.js";
 import { closePluginTestAdmissions, createExecution } from "./execute-plugin.test-support.js";
 import { captureCliRunToolAuthority } from "./tool-authority.js";

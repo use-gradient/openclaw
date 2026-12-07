@@ -21,8 +21,8 @@ import {
   withOpenClawTestState,
   type OpenClawTestState,
 } from "../../test-utils/openclaw-test-state.js";
-import { compactEmbeddedAgentSessionDirect as compactSession } from "../embedded-agent-runner/compact.js";
-import { readCompactionAccountingRecorder } from "../embedded-agent-runner/run/compaction-accounting-bridge.js";
+import { compactEmbeddedAgentSessionDirect as compactSession } from "../run-shared/compact.js";
+import { readCompactionAccountingRecorder } from "../run-shared/run/compaction-accounting-bridge.js";
 import { resolveCompactionRetentionBudgetFromTokens } from "../sessions/compaction/request-budget.js";
 import { estimateCompactionHistoryTokens } from "../sessions/context-token-pressure.js";
 import { withSessionCompactionPersistenceAsync as persistCompaction } from "../sessions/session-compaction-persistence.js";
@@ -33,7 +33,7 @@ import type { AgentHarnessContextMediaRequest } from "./host-capability-types.js
 import { bindBoundedSeed } from "./host-seed.js";
 
 // mock-isolation: Keep real transcript and atomic persistence, replacing only summary model execution.
-vi.mock("../embedded-agent-runner/compact.js", () => ({
+vi.mock("../run-shared/compact.js", () => ({
   compactEmbeddedAgentSessionDirect: vi.fn(),
 }));
 

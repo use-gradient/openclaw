@@ -7,7 +7,7 @@ import { supportsContextEngineDurableTurnAdvancement } from "../../context-engin
 import type { ContextEngine, ContextEngineSessionTarget } from "../../context-engine/types.js";
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.types.js";
 import { rethrowIncognitoSessionError } from "../../state/incognito-session-error.js";
-import { runContextEngineMaintenance } from "../embedded-agent-runner/context-engine-maintenance.js";
+import { runContextEngineMaintenance } from "../run-shared/context-engine-maintenance.js";
 import type { ContextEngineLogicalTurnLease } from "./context-engine-logical-turn.js";
 import { openContextEngineTurnOutboxWorkerStore } from "./context-engine-turn-outbox-store.js";
 import {

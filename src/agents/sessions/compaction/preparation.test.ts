@@ -5,7 +5,7 @@ import { MAX_COMPACTION_SUMMARY_CHARS } from "../../../../packages/agent-core/sr
 import { convertToLlm } from "../../../../packages/agent-core/src/harness/messages.js";
 import { projectSessionContextMessage } from "../../../../packages/agent-core/src/harness/session/session.js";
 import type { PersistedUserTurnMessage } from "../../../sessions/user-turn-input.types.js";
-import { resolveProjectedRequestPressure } from "../../embedded-agent-runner/run/preemptive-compaction.js";
+import { resolveProjectedRequestPressure } from "../../run-shared/run/preemptive-compaction.js";
 import { createZeroUsageFixture } from "../../test-helpers/usage-fixtures.js";
 import {
   collectMessageTokenPressureFact,

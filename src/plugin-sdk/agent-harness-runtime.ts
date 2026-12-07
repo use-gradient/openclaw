@@ -13,19 +13,6 @@ import type {
   CodexBundleMcpThreadConfig,
   LoadCodexBundleMcpThreadConfigParams,
 } from "../agents/codex-mcp-config.types.js";
-import { log as runnerLog } from "../agents/embedded-agent-runner/logger.js";
-import type {
-  EmbeddedRunAttemptParams as CoreEmbeddedRunAttemptParams,
-  EmbeddedRunAttemptResult,
-} from "../agents/embedded-agent-runner/run/types.js";
-import {
-  abortAndDrainEmbeddedAgentRun,
-  abortEmbeddedAgentRun,
-  detachActiveEmbeddedRun,
-  attachActiveEmbeddedRun,
-  type EmbeddedAgentQueueMessageOptions,
-} from "../agents/embedded-agent-runner/runs.js";
-import { queueDetachedEmbeddedAgentMessage } from "../agents/embedded-agent-runner/runs.message-injection.js";
 import {
   buildDeprecatedSkillWorkshopPromptSection,
   DEPRECATED_SKILL_WORKSHOP_TOOL_NAME,
@@ -38,6 +25,19 @@ import {
   isStructuredInputRecord,
   snapshotStructuredInput,
 } from "../agents/harness/structured-input.js";
+import { log as runnerLog } from "../agents/run-shared/logger.js";
+import type {
+  EmbeddedRunAttemptParams as CoreEmbeddedRunAttemptParams,
+  EmbeddedRunAttemptResult,
+} from "../agents/run-shared/run/types.js";
+import {
+  abortAndDrainEmbeddedAgentRun,
+  abortEmbeddedAgentRun,
+  detachActiveEmbeddedRun,
+  attachActiveEmbeddedRun,
+  type EmbeddedAgentQueueMessageOptions,
+} from "../agents/run-shared/runs.js";
+import { queueDetachedEmbeddedAgentMessage } from "../agents/run-shared/runs.message-injection.js";
 import { createToolPolicyMatcher } from "../agents/tool-policy-match.js";
 import { expandToolGroups } from "../agents/tool-policy-shared.js";
 import {
@@ -224,8 +224,8 @@ export type {
   ContextEngineOperation,
   ContextEngineProjection,
 } from "../context-engine/types.js";
-export type { CompactEmbeddedAgentSessionParams } from "../agents/embedded-agent-runner/compact.js";
-export type { EmbeddedAgentCompactResult } from "../agents/embedded-agent-runner/types.js";
+export type { CompactEmbeddedAgentSessionParams } from "../agents/run-shared/compact.js";
+export type { EmbeddedAgentCompactResult } from "../agents/run-shared/types.js";
 export type { AnyAgentTool } from "../agents/tools/common.js";
 export type {
   MessagingToolSend,
@@ -277,10 +277,10 @@ export { emitAgentEvent, onAgentEvent, resetAgentEventsForTest } from "../infra/
 export { runAgentCleanupStep } from "../agents/run-cleanup-timeout.js";
 export { resolveAgentRunAbortLifecycleFields } from "../agents/run-termination.js";
 export { isHostScopedAgentToolActive } from "../agents/agent-tools.ring-zero-context.js";
-export { log as embeddedAgentLog } from "../agents/embedded-agent-runner/logger.js";
+export { log as embeddedAgentLog } from "../agents/run-shared/logger.js";
 export { buildAgentRuntimePlan } from "../agents/runtime-plan/build.js";
 export { prepareAgentRuntimeAuth } from "../agents/runtime-plan/prepare-auth.js";
-export { classifyEmbeddedAgentRunResultForModelFallback } from "../agents/embedded-agent-runner/result-fallback-classifier.js";
+export { classifyEmbeddedAgentRunResultForModelFallback } from "../agents/run-shared/result-fallback-classifier.js";
 export { resolveUserPath } from "../utils.js";
 export { callGatewayTool, readGatewayToolOperatorScopes } from "../agents/tools/gateway.js";
 export { hasGatewayToolRoutingContext } from "../agents/tools/in-process-gateway.js";
@@ -370,13 +370,13 @@ export { buildAgentHarnessBasePrompt } from "../agents/system-prompt-harness-bas
 export { compactCatalogForSkillRead } from "../agents/system-prompt-skills.js";
 export { buildUiPresentationPrompt } from "../agents/ui-presentation-prompt.js";
 export { normalizeQuestionTimeoutSeconds } from "../agents/tools/ask-user-tool-normalization.js";
-export { resolveAttemptFsWorkspaceOnly } from "../agents/embedded-agent-runner/run/attempt-prompt-helpers.js";
-export { resolveAttemptSpawnWorkspaceDir } from "../agents/embedded-agent-runner/run/attempt-thread-helpers.js";
-export { buildEmbeddedAttemptToolRunContext } from "../agents/embedded-agent-runner/run/attempt-tool-run-context.js";
+export { resolveAttemptFsWorkspaceOnly } from "../agents/run-shared/run/attempt-prompt-helpers.js";
+export { resolveAttemptSpawnWorkspaceDir } from "../agents/run-shared/run/attempt-thread-helpers.js";
+export { buildEmbeddedAttemptToolRunContext } from "../agents/run-shared/run/attempt-tool-run-context.js";
 export {
   applyEmbeddedAttemptToolsAllow,
   resolveEmbeddedAttemptToolConstructionPlan,
-} from "../agents/embedded-agent-runner/run/attempt-tool-construction-plan.js";
+} from "../agents/run-shared/run/attempt-tool-construction-plan.js";
 export { getPluginToolMeta, getPluginToolSideEffectOwnerKey } from "../plugins/tool-metadata.js";
 export {
   attachModelProviderRequestTransport,
@@ -478,7 +478,7 @@ export type {
   CodexBundleMcpThreadConfig,
   LoadCodexBundleMcpThreadConfigParams,
 } from "../agents/codex-mcp-config.types.js";
-export { normalizeProviderToolSchemas } from "../agents/embedded-agent-runner/tool-schema-runtime.js";
+export { normalizeProviderToolSchemas } from "../agents/run-shared/tool-schema-runtime.js";
 
 export { detectAndLoadAgentHarnessPromptImages } from "./agent-harness-prompt-images.js";
 
@@ -659,7 +659,7 @@ export {
   compactWithSafetyTimeout,
   compactContextEngineWithSafetyTimeout,
   resolveCompactionTimeoutMs,
-} from "../agents/embedded-agent-runner/compaction-safety-timeout.js";
+} from "../agents/run-shared/compaction-safety-timeout.js";
 export {
   estimateRenderedLlmBoundaryTokenPressure,
   formatPrePromptPrecheckLog,
@@ -667,7 +667,7 @@ export {
   shouldPreemptivelyCompactBeforePrompt,
   type LlmBoundaryTokenPressure,
   type PreemptiveCompactionDecision,
-} from "../agents/embedded-agent-runner/run/preemptive-compaction.js";
+} from "../agents/run-shared/run/preemptive-compaction.js";
 export { resolveContextEngineOwnerPluginId } from "../context-engine/registry.js";
 export {
   runAgentHarnessAfterToolCallHook,
@@ -678,8 +678,8 @@ export {
   runAgentEndSideEffects,
   runAgentEndSideEffectsAsync,
 } from "../agents/harness/agent-end-side-effects.js";
-export { buildEmbeddedForegroundPromptContext } from "../agents/embedded-agent-runner/run/agent-end-context.js";
-export type { EmbeddedForegroundPromptContext } from "../agents/embedded-agent-runner/run/params.js";
+export { buildEmbeddedForegroundPromptContext } from "../agents/run-shared/run/agent-end-context.js";
+export type { EmbeddedForegroundPromptContext } from "../agents/run-shared/run/params.js";
 export {
   awaitAgentHarnessAgentEndHook,
   getAgentHarnessHookRunner,

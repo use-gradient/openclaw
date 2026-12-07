@@ -16,17 +16,17 @@ import { prepareTtsPreferences } from "../../tts/tts-preferences.js";
 import type { AdmittedRunOperatorAuthority } from "../admitted-run-context.js";
 import { buildCliSessionDriftNote } from "../cli-session-drift.js";
 import { buildTemporalContextText } from "../date-time.js";
-import type { ResolvedPromptBuildHookResult } from "../embedded-agent-runner/run/attempt-prompt-helpers.js";
-import { composeSystemPromptWithHookContext } from "../embedded-agent-runner/run/attempt-thread-helpers.js";
-import {
-  buildCurrentInboundPrompt,
-  buildRuntimeContextCustomMessage,
-} from "../embedded-agent-runner/run/runtime-context-prompt.js";
 import { resolveSessionGitCoauthorPrompt } from "../git-coauthor-prompt.js";
 import { projectRuntimeContextFragments } from "../internal-runtime-context.js";
 import { buildMediaTaskRuntimeContext } from "../media-generation-task-status.js";
 import { applyPluginTextReplacements } from "../plugin-text-transforms.js";
 import { prepareAgentPromptRepoRoot } from "../prompt-projects.js";
+import type { ResolvedPromptBuildHookResult } from "../run-shared/run/attempt-prompt-helpers.js";
+import { composeSystemPromptWithHookContext } from "../run-shared/run/attempt-thread-helpers.js";
+import {
+  buildCurrentInboundPrompt,
+  buildRuntimeContextCustomMessage,
+} from "../run-shared/run/runtime-context-prompt.js";
 import {
   resolveRuntimeChannelPromptContext,
   resolveSessionPromptRoute,

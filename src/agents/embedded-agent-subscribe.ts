@@ -6,10 +6,6 @@ import { parseInlineDirectives } from "../utils/directive-tags.js";
 import { isDeliverableMessageChannel, normalizeMessageChannel } from "../utils/message-channel.js";
 import { EmbeddedBlockChunker } from "./embedded-agent-block-chunker.js";
 import { MAX_MESSAGING_HISTORY_ENTRIES } from "./embedded-agent-messaging-history.js";
-import { hasCommittedMessagingToolDeliveryEvidence } from "./embedded-agent-runner/delivery-evidence.js";
-import { mergeEmbeddedRunReplayState } from "./embedded-agent-runner/replay-state.js";
-import { installToolAuthoredSourceReplyTerminalHook } from "./embedded-agent-runner/run/message-tool-terminal.js";
-import { consumeEmbeddedToolReceipt } from "./embedded-agent-runner/tool-send-receipts.js";
 import { runBestEffortCallback } from "./embedded-agent-subscribe.callback.js";
 import { createEmbeddedAgentSessionEventHandler } from "./embedded-agent-subscribe.handlers.js";
 import { readPendingToolMediaReply } from "./embedded-agent-subscribe.handlers.messages.replies.js";
@@ -29,6 +25,10 @@ import {
   createAssistantStreamBlockState,
   stripDowngradedToolCallText,
 } from "./embedded-agent-utils.js";
+import { hasCommittedMessagingToolDeliveryEvidence } from "./run-shared/delivery-evidence.js";
+import { mergeEmbeddedRunReplayState } from "./run-shared/replay-state.js";
+import { installToolAuthoredSourceReplyTerminalHook } from "./run-shared/run/message-tool-terminal.js";
+import { consumeEmbeddedToolReceipt } from "./run-shared/tool-send-receipts.js";
 import { sessionManagerReadTranscriptStart } from "./sessions/session-manager-current-turn.js";
 import { setSessionModelUsageSink } from "./sessions/session-model-usage.js";
 import { ToolActivityPresentation } from "./tool-activity-presentation.js";

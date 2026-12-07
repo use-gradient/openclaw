@@ -7,14 +7,12 @@ import {
   type PreparedAgentRunAdmission,
 } from "../agents/admitted-run-context.js";
 import { buildBtwCliPrompt } from "../agents/btw-prompts.js";
+import { createCliOnlyRuntimeError } from "../agents/cli-only-runtime.js";
 import type { PreparedCliRunContext } from "../agents/cli-runner/types.js";
 import type { ModelRef } from "../agents/model-ref-shared.js";
-import { withSessionManagerWrite } from "../agents/sessions/session-manager-write-admission.js";
 import { makeZeroUsageSnapshot } from "../agents/usage.js";
 import { resolveSessionStorePathCore } from "../config/sessions.js";
 import type { SessionEntryCreateWithTranscriptOptions } from "../config/sessions/session-accessor.js";
-import { withSessionTranscriptHydrationCaller } from "../config/sessions/session-transcript-hydration-caller.js";
-import { withSessionTranscriptWriteAssertion } from "../config/sessions/transcript-write-context.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { Message, ImageContent } from "../llm/types.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
@@ -23,8 +21,6 @@ import {
   resolveSessionCompanionModel,
   type SessionCompanionRunControls,
   resolveSessionCompanionCliRuntime,
-  assertSessionCompanionImageInput,
-  SESSION_COMPANION_TOOLS,
 } from "./session-companion-policy.js";
 import type { SessionCompanionPromptMessage } from "./session-companion-prompt.js";
 
@@ -185,94 +181,7 @@ export async function runSessionCompanionModel(params: SessionCompanionRunParams
       modelExecution?.assertCurrent();
       return answer;
     }
-    const [{ SessionManager }, { runEmbeddedAgent }] = await Promise.all([
-      import("../agents/sessions/index.js"),
-      import("../agents/embedded-agent.js"),
-    ]);
-    const sessionManager = await withSessionTranscriptHydrationCaller("companion", () =>
-      SessionManager.openAsync(target, undefined, undefined, params.signal),
-    );
-    params.signal.throwIfAborted();
-    params.assertSourceCurrent?.();
-    const assertSeedCurrent = () => {
-      abortSignal.throwIfAborted();
-      params.assertSourceCurrent?.();
-    };
-    await withSessionTranscriptWriteAssertion(
-      { ...target, expectedOwner: expectedSeedOwner },
-      assertSeedCurrent,
-      () =>
-        withSessionManagerWrite(sessionManager, async () => {
-          assertSeedCurrent();
-          for (const message of params.messages.slice(0, -1)) {
-            assertSeedCurrent();
-            await sessionManager.appendMessageAsync(toRunnerHistoryMessage(message, selectedModel));
-          }
-        }),
-    );
-    abortSignal.throwIfAborted();
-    params.assertInputCurrent?.();
-    executionStarted = true;
-    const result = await runEmbeddedAgent({
-      preparedRunAdmission,
-      sessionId: target.sessionId,
-      sessionKey: target.sessionKey,
-      sessionTarget: target,
-      sandboxSessionKey: params.sessionKey,
-      agentId: params.agentId,
-      trigger: "manual",
-      workspaceDir: params.workspaceDir,
-      cwd: params.workspaceDir,
-      config: params.cfg,
-      // Invocation restrictions survive configured-runtime admission and reload.
-      // The internal execution session must not become the session-read target.
-      disableToolSearch: true,
-      requireWorkspaceOnly: true,
-      sessionReadScopeKey: params.sessionKey,
-      codeModeOverride: false,
-      prompt: current.content,
-      images: params.images,
-      assertModelInput: params.images?.length ? assertSessionCompanionImageInput : undefined,
-      provider: selectedModel.runtimeProvider ?? selectedModel.provider,
-      model: selectedModel.modelId,
-      ...params.controls,
-      modelFallbacksOverride: [],
-      requestedRouteResolution: "resolved",
-      agentHarnessRuntimeOverride: "openclaw",
-      authProfileId: selectedModel.profileId,
-      authProfileIdSource: selectedModel.profileId ? "user" : undefined,
-      onExecutionStarted: params.onExecutionStarted,
-      timeoutMs: SESSION_COMPANION_MAX_MS,
-      runTimeoutOverrideMs: SESSION_COMPANION_MAX_MS,
-      runId,
-      abortSignal,
-      extraSystemPrompt: params.systemPrompt,
-      promptMode: "minimal",
-      bootstrapContextMode: "lightweight",
-      toolsAllow: [...SESSION_COMPANION_TOOLS],
-      disableMessageTool: true,
-      disableTrajectory: true,
-      suppressLiveStreamOutput: true,
-      cleanupBundleMcpOnRunEnd: true,
-      oneShotCliRun: true,
-      inputProvenance: { kind: "internal_system", sourceTool: "session-companion" },
-    });
-    modelExecution?.assertCurrent();
-    if (
-      result.meta.timeoutPhase ||
-      result.meta.modelFallbackStopReason === "idle_timeout_circuit_breaker" ||
-      result.meta.modelFallbackStopReason === "agent_run_terminal_timeout"
-    ) {
-      throw new SessionCompanionAskError("timeout", "Side chat timed out. Try again.");
-    }
-    return (
-      result.meta.finalAssistantVisibleText ??
-      result.payloads
-        ?.filter((payload) => payload.isReasoning !== true && typeof payload.text === "string")
-        .map((payload) => payload.text)
-        .join("") ??
-      ""
-    );
+    throw createCliOnlyRuntimeError();
   } finally {
     try {
       preparedRunAdmission?.close();

@@ -24,8 +24,8 @@ import {
   consumeAdjustedParamsForToolCall,
   recordAdjustedParamsForToolCall,
 } from "./agent-tools.before-tool-call.js";
-import { buildEmbeddedExtensionFactories } from "./embedded-agent-runner/extensions.js";
-import { consumeEmbeddedToolReceipt } from "./embedded-agent-runner/tool-send-receipts.js";
+import { buildEmbeddedExtensionFactories } from "./run-shared/extensions.js";
+import { consumeEmbeddedToolReceipt } from "./run-shared/tool-send-receipts.js";
 import { cleanupTempPluginTestEnvironment } from "./test-helpers/temp-plugin-extension-fixtures.js";
 import { jsonResult } from "./tools/common.js";
 

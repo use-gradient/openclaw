@@ -5,11 +5,11 @@ import { resolveSessionStorePathCore } from "../../../config/sessions/paths.js";
 import { parseAgentSessionKey } from "../../../routing/session-key.js";
 import { captureSessionTarget } from "../../../sessions/session-controller.lifecycle.js";
 import { createReplyOperation } from "../../../sessions/session-controller.operation.js";
-import type { EmbeddedAgentQueueHandle } from "../../embedded-agent-runner/run-state.js";
+import type { EmbeddedAgentQueueHandle } from "../../run-shared/run-state.js";
 import {
   attachActiveEmbeddedRun as registerNative,
   detachActiveEmbeddedRun as clearNative,
-} from "../../embedded-agent-runner/runs.js";
+} from "../../run-shared/runs.js";
 
 const producers = new Map<EmbeddedAgentQueueHandle, { finish(): Promise<void> }>();
 

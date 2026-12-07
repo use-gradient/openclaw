@@ -21,9 +21,9 @@ import {
   withModelTransportContext,
 } from "../llm/model-transport-context.js";
 import { reserveTestPortListener } from "../test-utils/port-claims.js";
-import { streamWithIdleTimeout } from "./embedded-agent-runner/run/llm-idle-timeout.js";
 import { closeProviderTransportDispatcherPool } from "./provider-transport-dispatcher-pool.js";
 import { buildGuardedModelFetch } from "./provider-transport-fetch.js";
+import { streamWithIdleTimeout } from "./run-shared/run/llm-idle-timeout.js";
 import { makeProviderModelFixture } from "./test-helpers/provider-model-fixture.js";
 
 const sseEvent = (data: unknown, event?: string) =>

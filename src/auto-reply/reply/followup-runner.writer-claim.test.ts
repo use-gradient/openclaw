@@ -15,7 +15,7 @@ import { createMockFollowupRun, createMockTypingController } from "./test-helper
 
 const startup = vi.hoisted(() => vi.fn());
 // mock-isolation: Fail at harness startup; queue admission, writer claim, settlement and delivery stay real.
-vi.mock("../../agents/embedded-agent-runner/run/attempt-session-runtime-prepare.js", () => ({
+vi.mock("../../agents/run-shared/run/attempt-session-runtime-prepare.js", () => ({
   prepareEmbeddedAttemptSessionRuntime: startup,
 }));
 

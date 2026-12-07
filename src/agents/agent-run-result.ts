@@ -5,7 +5,7 @@ import {
   type ReplyPayload,
 } from "../auto-reply/reply-payload.js";
 import { buildAgentRunTerminalOutcomeFromLifecycleEvent } from "./agent-run-terminal-outcome.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 
 /** Only the transcript owner's receipt makes a final CLI reply durable. */
 export function hasCommittedCliFinalReply(result: EmbeddedAgentRunResult): boolean {

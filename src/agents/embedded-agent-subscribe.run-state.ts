@@ -13,9 +13,6 @@ import type {
   MessagingToolSourceReplyPayload,
 } from "./embedded-agent-messaging.types.js";
 import type { BlockReplyPayload } from "./embedded-agent-payloads.js";
-import { createEmbeddedRunReplayState } from "./embedded-agent-runner/replay-state.js";
-import type { EmbeddedRunAttemptResult } from "./embedded-agent-runner/run/types.js";
-import type { EmbeddedRunLivenessState } from "./embedded-agent-runner/types.js";
 import type { SubscribeEmbeddedAgentSessionParams } from "./embedded-agent-subscribe.types.js";
 import {
   createAssistantStreamBlockState,
@@ -26,6 +23,9 @@ import { collectAgentInternalEventMedia } from "./internal-events.js";
 import type { McpConnectAction } from "./mcp-connect-action.js";
 import type { McpAppChannelView } from "./mcp-ui-resource.js";
 import type { ReplyDeliveryState } from "./reply-completion.js";
+import { createEmbeddedRunReplayState } from "./run-shared/replay-state.js";
+import type { EmbeddedRunAttemptResult } from "./run-shared/run/types.js";
+import type { EmbeddedRunLivenessState } from "./run-shared/types.js";
 import { ToolActivityPresentation } from "./tool-activity-presentation.js";
 import type { ToolErrorSummary } from "./tool-error-summary.js";
 

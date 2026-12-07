@@ -16,8 +16,8 @@ import { loadBundledPluginFacade } from "../test-utils/bundled-plugin-public-sur
 import { createOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import { registerSingleProviderPlugin } from "../test-utils/plugin-registration.js";
 import { reserveTestPortListener } from "../test-utils/port-claims.js";
-import { applyExtraParamsToAgent } from "./embedded-agent-runner/extra-params.js";
 import { createModelSpeedPolicyResolver } from "./model-fast-mode.js";
+import { applyExtraParamsToAgent } from "./run-shared/extra-params.js";
 import type { StreamFn } from "./runtime/index.js";
 
 const sse = (value: unknown) => "data: " + JSON.stringify(value) + "\n\n";

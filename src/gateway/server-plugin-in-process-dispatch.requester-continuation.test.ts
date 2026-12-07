@@ -2,11 +2,11 @@ import { expectDefined } from "@openclaw/normalization-core";
 import { describe, expect, it, vi } from "vitest";
 import { createOperationalRunInstanceRef } from "../agents/admitted-run-context.js";
 import { createTestAdmittedRunContext } from "../agents/admitted-run-context.test-support.js";
+import { captureRequesterOrigin } from "../agents/requester-origin.js";
 import {
   clearTestEmbeddedRun,
   registerTestEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.test-support.js";
-import { captureRequesterOrigin } from "../agents/requester-origin.js";
+} from "../agents/run-shared/runs.test-support.js";
 import {
   getGatewayToolCallerIdentity,
   resolveGatewayToolOperatorSelection,

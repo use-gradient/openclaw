@@ -32,9 +32,6 @@ import {
 } from "./auth-profiles/usage-state.js";
 import { testing as cliBackendsTesting } from "./cli-backends.test-support.js";
 import { createCliTimeoutError } from "./cli-runner/no-output-timeout-policy.js";
-import { classifyEmbeddedAgentRunResultForModelFallback } from "./embedded-agent-runner/result-fallback-classifier.js";
-import { abortable } from "./embedded-agent-runner/run/abortable.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
 import { FailoverError } from "./failover-error.js";
 import { resetFallbackSkipCacheForTest } from "./fallback-skip-cache.test-support.js";
 import {
@@ -51,6 +48,9 @@ import { resolveModelCandidateChain } from "./model-fallback-candidates.js";
 import { runWithImageModelFallback } from "./model-fallback-image.js";
 import { runWithModelFallback as runWithModelFallbackBase } from "./model-fallback-runner.js";
 import { resolveEffectiveModelFallbacks } from "./model-selection-config.js";
+import { classifyEmbeddedAgentRunResultForModelFallback } from "./run-shared/result-fallback-classifier.js";
+import { abortable } from "./run-shared/run/abortable.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 import {
   createAgentRunRestartAbortError,
   resolveAgentRunErrorLifecycleFields,

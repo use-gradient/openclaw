@@ -22,11 +22,11 @@ import { registerSingleProviderPlugin } from "../test-utils/plugin-registration.
 import { reserveTestPortListener } from "../test-utils/port-claims.js";
 import { applyModelProviderToolPolicy } from "./agent-tools.model-provider-policy.js";
 import type { AnyAgentTool } from "./agent-tools.types.js";
-import { applyExtraParamsToAgent } from "./embedded-agent-runner/extra-params.js";
-import { createEmptyPreparedModelRuntimeFixture } from "./embedded-agent-runner/model.fixture.test-support.js";
-import { createEmptyAgentDiscoveryStores } from "./embedded-agent-runner/model.js";
-import { prepareEmbeddedRunTransport } from "./embedded-agent-runner/run/runtime-preparation.js";
 import { resolveNativeWebSearchRoute } from "./native-web-search.js";
+import { applyExtraParamsToAgent } from "./run-shared/extra-params.js";
+import { createEmptyPreparedModelRuntimeFixture } from "./run-shared/model.fixture.test-support.js";
+import { createEmptyAgentDiscoveryStores } from "./run-shared/model.js";
+import { prepareEmbeddedRunTransport } from "./run-shared/run/runtime-preparation.js";
 import type { StreamFn } from "./runtime/index.js";
 
 const sse = (value: unknown) => "data: " + JSON.stringify(value) + "\n\n";

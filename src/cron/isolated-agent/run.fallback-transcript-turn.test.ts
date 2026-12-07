@@ -1,8 +1,8 @@
 import { expectDefined } from "@openclaw/normalization-core";
 import { expect, it, vi } from "vitest";
-import type { RunEmbeddedAgentParams } from "../../agents/embedded-agent-runner/run/params.js";
-import { createEmbeddedRunSessionPromptState } from "../../agents/embedded-agent-runner/run/session-prompt-state.js";
 import { FailoverError } from "../../agents/failover-error.js";
+import type { RunEmbeddedAgentParams } from "../../agents/run-shared/run/params.js";
+import { createEmbeddedRunSessionPromptState } from "../../agents/run-shared/run/session-prompt-state.js";
 import { makeIsolatedAgentJobFixture, makeIsolatedAgentParamsFixture } from "./job-fixtures.js";
 import { setupRunCronIsolatedAgentTurnSuite } from "./run.suite-helpers.js";
 import {

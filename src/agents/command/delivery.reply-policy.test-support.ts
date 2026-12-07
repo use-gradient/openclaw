@@ -5,7 +5,7 @@ import {
   type ReplyPayload,
 } from "../../auto-reply/reply-payload.js";
 import type { deliverOutboundPayloads } from "../../infra/outbound/deliver.js";
-import { hasVisibleAgentPayload } from "../embedded-agent-runner/message-visibility.js";
+import { hasVisibleAgentPayload } from "../run-shared/message-visibility.js";
 import type { AgentCommandDeliveryResult } from "./delivery-result.js";
 import type { AgentCommandOpts } from "./types.js";
 

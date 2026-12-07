@@ -13,7 +13,7 @@ import {
   validateQuestionResolveParams,
   validateQuestionWaitAnswerParams,
 } from "../../packages/gateway-protocol/src/index.js";
-import { registerActiveEmbeddedRunHumanInputWait } from "../agents/embedded-agent-runner/run-state.js";
+import { registerActiveEmbeddedRunHumanInputWait } from "../agents/run-shared/run-state.js";
 import { getGatewayToolCallerIdentity } from "../agents/tools/gateway-caller-context.js";
 import {
   QuestionManager,

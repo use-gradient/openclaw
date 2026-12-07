@@ -11,7 +11,6 @@ import { bindSessionMcpRuntimeTestScheduler } from "./agent-bundle-mcp-manager.t
 import { ensureAuthProfileStoreAsync } from "./auth-profiles/store-runtime.js";
 import { catalogProvider } from "./clawrouter-catalog.test-support.js";
 import { providerResponse } from "./embedded-agent-runner.wire.test-support.js";
-import { runEmbeddedAgent } from "./embedded-agent-runner/run.js";
 import { resolveInlineProviderApiKeyCooldownUntil } from "./model-auth-provider-config.js";
 import { runWithModelFallback } from "./model-fallback-runner.js";
 import {
@@ -19,6 +18,7 @@ import {
   resolveModelFallbackAvailability,
 } from "./model-selection-config.js";
 import { resetPreparedModelRuntimeSnapshotsForTest } from "./prepared-model-runtime.test-support.js";
+import { runEmbeddedAgent } from "./run-shared/run.js";
 
 beforeEach(bindSessionMcpRuntimeTestScheduler);
 afterEach(async () => {

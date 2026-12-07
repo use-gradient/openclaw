@@ -1,9 +1,5 @@
 import { expect, it, vi } from "vitest";
 import type { QuestionWaitAnswerResult } from "../../../packages/gateway-protocol/src/index.js";
-import {
-  claimEmbeddedPendingUserInputAnswer,
-  steerActiveSessionWithOptionalDeliveryWait,
-} from "../../agents/embedded-agent-runner/run/attempt-queue-message.js";
 import { expectPendingQuestionAnswerClaimable } from "../../agents/harness/gateway-question-claim.test-support.js";
 import type { AgentQuestionDispatcher } from "../../agents/harness/gateway-question-dispatch.js";
 import { registerPendingAgentQuestion } from "../../agents/harness/gateway-question.js";
@@ -11,6 +7,10 @@ import {
   callGatewayTool,
   withQuestionGateway,
 } from "../../agents/harness/gateway-question.test-support.js";
+import {
+  claimEmbeddedPendingUserInputAnswer,
+  steerActiveSessionWithOptionalDeliveryWait,
+} from "../../agents/run-shared/run/attempt-queue-message.js";
 import type { GatewayQuestionCall } from "../../agents/tools/gateway-question-lifecycle.js";
 import { clearAgentRunContext, registerAgentRunContext } from "../../infra/agent-run-registry.js";
 import { getSessionControllerOperation } from "../../sessions/session-controller.js";

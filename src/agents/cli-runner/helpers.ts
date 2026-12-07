@@ -24,13 +24,10 @@ import { listRegisteredPluginAgentPromptGuidance } from "../../plugins/command-r
 import type { BootstrapMode } from "../bootstrap-mode.js";
 import { formatCliImageTurnContext } from "../cli-image-turn-correlation.js";
 import type { EmbeddedContextFile } from "../embedded-agent-helpers/context-file.js";
-import {
-  detectAndLoadPromptImages,
-  detectImageReferences,
-} from "../embedded-agent-runner/run/images.js";
-import type { MediaImageLayout } from "../embedded-agent-runner/run/prompt-image-metadata.js";
 import { resolveImageSanitizationLimits } from "../image-sanitization.js";
 import { resolveDefaultModelForAgent } from "../model-selection.js";
+import { detectAndLoadPromptImages, detectImageReferences } from "../run-shared/run/images.js";
+import type { MediaImageLayout } from "../run-shared/run/prompt-image-metadata.js";
 import type { AgentTool } from "../runtime/index.js";
 import { detectRuntimeShell } from "../shell-utils.js";
 import { buildConfiguredAgentSystemPrompt } from "../system-prompt-config.js";

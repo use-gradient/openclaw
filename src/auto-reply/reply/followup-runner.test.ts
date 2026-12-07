@@ -30,7 +30,7 @@ const state = vi.hoisted(() => ({
   resolveDecision: vi.fn(),
 }));
 
-vi.mock("../../agents/embedded-agent-runner/delivery-evidence.js", () => ({
+vi.mock("../../agents/run-shared/delivery-evidence.js", () => ({
   hasCompletedSourceReplyDeliveryEvidence: () => state.completedSourceDelivery,
 }));
 

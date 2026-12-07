@@ -1,8 +1,8 @@
 import { GATEWAY_CLIENT_CAPS } from "../../../packages/gateway-protocol/src/client-info.js";
 import type { AdmittedRunOperatorAuthority } from "../../agents/admitted-run-context.js";
 import { resolveAgentConfig } from "../../agents/agent-scope-config.js";
-import type { RunEmbeddedAgentParams } from "../../agents/embedded-agent-runner/run/params.js";
-import { resolveEmbeddedFullAccessState } from "../../agents/embedded-agent-runner/sandbox-info.js";
+import type { RunEmbeddedAgentParams } from "../../agents/run-shared/run/params.js";
+import { resolveEmbeddedFullAccessState } from "../../agents/run-shared/sandbox-info.js";
 import { resolveCommandAuthorization } from "../../auto-reply/command-auth.js";
 import { resolveReplyExecOverrides } from "../../auto-reply/reply/get-reply-exec-overrides.js";
 import { resolveElevatedPermissions } from "../../auto-reply/reply/reply-elevated.js";

@@ -15,12 +15,12 @@ import { captureSessionTarget } from "../../sessions/session-controller.target.j
 import { createDeferredCore } from "../../shared/deferred.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { normalizeSessionDeliveryState } from "../../utils/delivery-context.shared.js";
-import { resolveEmbeddedRunTerminal } from "../embedded-agent-runner/run/terminal-resolution.js";
+import { resolveEmbeddedRunTerminal } from "../run-shared/run/terminal-resolution.js";
 import {
   expectComplete,
   makeTerminalInput,
   textAssistant,
-} from "../embedded-agent-runner/run/terminal-resolution.test-support.js";
+} from "../run-shared/run/terminal-resolution.test-support.js";
 import { withGatewayToolCallerIdentity } from "./gateway-caller-context.js";
 import { createPluginsTool } from "./plugins-tool.js";
 import { handoffSessionTool } from "./session-tool-handoff.js";

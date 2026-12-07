@@ -11,21 +11,21 @@ import {
   withAgentTerminalPayloadSnapshot,
 } from "./agent-terminal-snapshot.js";
 import type { AgentTerminalSnapshot } from "./agent-terminal-snapshot.js";
+import { runWithModelFallback } from "./model-fallback-runner.js";
 import {
   classifyEmbeddedAgentRunResultForModelFallback as classifyResult,
   mergeEmbeddedAgentRunResultForModelFallbackExhaustion as mergeExhaustedResult,
-} from "./embedded-agent-runner/result-fallback-classifier.js";
+} from "./run-shared/result-fallback-classifier.js";
 import {
   buildRunEntryTerminal,
   resolveRunEntryTerminalOutcome,
-} from "./embedded-agent-runner/run-entry-terminal.js";
-import { captureAgentTerminalSnapshot } from "./embedded-agent-runner/run/attempt-terminal-snapshot.js";
-import { resolveEmbeddedRunTerminal } from "./embedded-agent-runner/run/terminal-resolution.js";
+} from "./run-shared/run-entry-terminal.js";
+import { captureAgentTerminalSnapshot } from "./run-shared/run/attempt-terminal-snapshot.js";
+import { resolveEmbeddedRunTerminal } from "./run-shared/run/terminal-resolution.js";
 import {
   emptyAssistant,
   makeTerminalInput,
-} from "./embedded-agent-runner/run/terminal-resolution.test-support.js";
-import { runWithModelFallback } from "./model-fallback-runner.js";
+} from "./run-shared/run/terminal-resolution.test-support.js";
 import {
   createMockUsage,
   makeEmbeddedRunnerAttempt,

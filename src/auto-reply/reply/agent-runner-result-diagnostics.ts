@@ -5,11 +5,11 @@ import {
   asPositiveFiniteNumber,
 } from "@openclaw/normalization-core/number-coercion";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
+import { resolveModelAuthModeAsync } from "../../agents/model-auth.js";
 import type {
   EmbeddedAgentRunMeta,
   EmbeddedAgentRunResult,
-} from "../../agents/embedded-agent-runner/types.js";
-import { resolveModelAuthModeAsync } from "../../agents/model-auth.js";
+} from "../../agents/run-shared/types.js";
 import { deriveContextPromptTokens, type NormalizedUsage } from "../../agents/usage.js";
 import {
   resolveSessionPluginStatusLines,

@@ -4,7 +4,7 @@ import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js"
 import {
   prepareRuntimeSkillEntries,
   resolveRuntimeSkillsPrompt,
-} from "../../agents/embedded-agent-runner/skills-prompt.js";
+} from "../../agents/run-shared/skills-prompt.js";
 import type { OpenClawConfig } from "../../config/config.js";
 import { writeSkill } from "../test-support/e2e-test-helpers.js";
 import { writePluginWithSkill } from "../test-support/skill-plugin-fixtures.test-support.js";

@@ -1,4 +1,4 @@
-import type { BundledStaticCatalogState } from "../agents/embedded-agent-runner/model.static-catalog.types.js";
+import type { BundledStaticCatalogState } from "../agents/run-shared/model.static-catalog.types.js";
 import type { BundledChannelCatalogEntry } from "../channels/bundled-channel-catalog.types.js";
 import type { ManifestChannelPlugin } from "../channels/plugins/manifest-channel-plugin.types.js";
 import type { PluginAutoEnableConfigCache } from "../config/plugin-auto-enable.types.js";

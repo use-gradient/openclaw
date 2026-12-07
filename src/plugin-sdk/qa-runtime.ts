@@ -17,7 +17,7 @@ export function selectQaActiveSessionTranscriptEvents(events: readonly unknown[]
   });
 }
 
-export { mergeAttemptToolMediaPayloads } from "../agents/embedded-agent-runner/run/tool-media-payloads.js";
+export { mergeAttemptToolMediaPayloads } from "../agents/run-shared/run/tool-media-payloads.js";
 export { wrapPromptDataBlock } from "../agents/sanitize-for-prompt.js";
 export { stripInboundMetadata } from "../auto-reply/reply/strip-inbound-meta.js";
 export { writeGatewayRestartIntentSync } from "../infra/restart-intent.js";

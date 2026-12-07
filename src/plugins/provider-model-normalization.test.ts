@@ -48,7 +48,7 @@ vi.mock("./provider-hook-runtime.js", async (importOriginal) => {
   };
 });
 const { normalizeConfiguredProviderModel } =
-  await import("../agents/embedded-agent-runner/model.registry-resolution.js");
+  await import("../agents/run-shared/model.registry-resolution.js");
 const { createProviderModelNormalizer } = await import("./provider-model-normalization.js");
 const resolvePluginProvidersMock = fixture.select;
 function createDemoProvider(overrides: Partial<ProviderPlugin> = {}): ProviderPlugin {

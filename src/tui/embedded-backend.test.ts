@@ -142,7 +142,7 @@ vi.mock("../agents/agent-command.js", () => ({
 }));
 
 // mock-isolation: Question-answer receipts are scripted independently of the process-wide native run registry.
-vi.mock("../agents/embedded-agent-runner/runs.js", () => ({
+vi.mock("../agents/run-shared/runs.js", () => ({
   claimPendingEmbeddedAgentQuestionAnswer: (...args: unknown[]) =>
     claimPendingEmbeddedAgentQuestionAnswerMock(...args),
 }));

@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { setPluginToolMeta } from "../plugins/tool-metadata.js";
 import { markCodeModeControlTool } from "./code-mode-control-tools.js";
-import { createSubscribedToolSearchExecutor } from "./embedded-agent-runner/run/attempt-tool-search-executor.js";
 import { createSubscribedSessionHarness } from "./embedded-agent-subscribe.e2e-harness.js";
 import { handleToolExecutionStart } from "./embedded-agent-subscribe.handlers.tools.start.js";
 import {
   createTestContext,
   endTool,
 } from "./embedded-agent-subscribe.handlers.tools.test-support.js";
+import { createSubscribedToolSearchExecutor } from "./run-shared/run/attempt-tool-search-executor.js";
 import { SessionManager } from "./sessions/session-manager.js";
 import { createStubTool } from "./test-helpers/agent-tool-stubs.js";
 import { markToolExecutionNotStarted } from "./tool-effect-receipt.js";

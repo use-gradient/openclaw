@@ -1,7 +1,7 @@
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { readPersistedMediaFacts } from "../../media/media-facts.js";
-import { resolveAttemptFsWorkspaceOnly } from "../embedded-agent-runner/run/attempt-prompt-helpers.js";
-import type { EmbeddedRunAttemptParams } from "../embedded-agent-runner/run/types.js";
+import { resolveAttemptFsWorkspaceOnly } from "../run-shared/run/attempt-prompt-helpers.js";
+import type { EmbeddedRunAttemptParams } from "../run-shared/run/types.js";
 import { resolveEffectiveToolFsWorkspaceOnly } from "../tool-fs-policy.js";
 import type { AgentHarnessHostCapabilities } from "./host-capability-types.js";
 import { bindHarnessReplyMedia } from "./reply-media.js";

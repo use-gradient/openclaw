@@ -11,11 +11,11 @@ import {
   detachActiveEmbeddedRun,
   isEmbeddedAgentRunHandleActive,
   attachActiveEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.js";
+} from "../agents/run-shared/runs.js";
 import {
   createEmbeddedRunHandle,
   testing as embeddedRunsTesting,
-} from "../agents/embedded-agent-runner/runs.test-support.js";
+} from "../agents/run-shared/runs.test-support.js";
 import type { CliDeps } from "../cli/deps.js";
 import {
   clearRuntimeConfigSnapshot,

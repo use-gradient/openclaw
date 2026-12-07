@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AssistantMessage } from "../../llm/types.js";
-import type { EmbeddedRunAttemptResult } from "../embedded-agent-runner/run/types.js";
+import type { EmbeddedRunAttemptResult } from "../run-shared/run/types.js";
 import { createAttemptResult, createFinalAssistant } from "./lifecycle.test-support.js";
 import { EmptySettledTurnFinalizationError } from "./settled-turn-finalization-outcome.js";
 import {

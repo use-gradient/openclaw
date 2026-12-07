@@ -1,5 +1,6 @@
 import { normalizeStructuredPromptSection } from "@openclaw/ai/internal/shared";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
+import { CLI_ONLY_RUNTIME_MESSAGE } from "../agents/cli-only-runtime.js";
 import {
   buildMemoryPromptSection,
   getActivePreparedMemoryPromptSection,
@@ -8,18 +9,12 @@ import {
   type PreparedMemoryPromptSection,
 } from "../plugins/memory-state.js";
 import { parseAgentSessionKey } from "../routing/session-key.js";
-import { createLazyRuntimeModule } from "../shared/lazy-runtime.js";
-import { compactionWatchdogs } from "./compaction-watchdog.js";
 import type {
   ContextEngine,
   CompactResult,
   ContextEngineRuntimeContext,
   ContextEngineSessionTarget,
 } from "./types.js";
-
-const loadCompactRuntime = createLazyRuntimeModule(
-  () => import("../agents/embedded-agent-runner/compact.runtime.js"),
-);
 
 function assertCompactionSessionIdentity(params: {
   agentId?: string;
@@ -52,88 +47,24 @@ function assertCompactionSessionIdentity(params: {
 /**
  * Delegate a context-engine compaction request to OpenClaw's built-in runtime compaction path.
  *
- * This is the same bridge used by the legacy context engine. Third-party
- * engines can call it from their own `compact()` implementations when they do
- * not own the compaction algorithm but still need `/compact` and overflow
- * recovery to use the stock runtime behavior.
- *
- * Note: `compactionTarget` is part of the public `compact()` contract, but the
- * built-in runtime compaction path does not expose that knob. This helper
- * ignores it to preserve legacy behavior; engines that need target-specific
- * compaction should implement their own `compact()` algorithm.
+ * The built-in (API-model) compactor was removed with the embedded runner: claude-cli owns its
+ * native compaction, so this bridge only validates the caller identity and reports that runtime
+ * compaction is unavailable.
  */
 export async function delegateCompactionToRuntime(
   params: Parameters<ContextEngine["compact"]>[0],
 ): Promise<CompactResult> {
-  type RuntimeCompactionParams = Parameters<
-    Awaited<ReturnType<typeof loadCompactRuntime>>["compactEmbeddedAgentSessionOnDemand"]
-  >[0];
-
-  // runtimeContext carries host-resolved runtime fields set by internal
-  // callers. Keep the public delegate keyed by session identity, not by the
-  // active transcript artifact that the runtime may resolve internally.
-  const runtimeContext = (params.runtimeContext ?? {}) as ContextEngineRuntimeContext &
-    Partial<RuntimeCompactionParams>;
-  const { sessionFile: _legacySessionFile, ...runtimeContextParams } = runtimeContext;
-  const sessionTarget = params.sessionTarget ?? runtimeContext.sessionTarget;
-  const agentId = params.agentId ?? runtimeContext.agentId;
-  const sessionKey = params.sessionKey ?? runtimeContext.sessionKey;
-  // Reject contradictory caller identity before loading or invoking the compactor:
-  // target precedence inside the runtime must not hide an invalid request.
-  assertCompactionSessionIdentity({
-    agentId,
-    sessionId: params.sessionId,
-    sessionKey,
-    sessionTarget,
-  });
-  const { compactEmbeddedAgentSessionOnDemand } = await loadCompactRuntime();
-  const watchdog = params.abortSignal && compactionWatchdogs.get(params.abortSignal);
-  const currentTokenCount =
-    params.currentTokenCount ??
-    (typeof runtimeContext.currentTokenCount === "number" &&
-    Number.isFinite(runtimeContext.currentTokenCount) &&
-    runtimeContext.currentTokenCount > 0
-      ? Math.floor(runtimeContext.currentTokenCount)
-      : undefined);
-
-  const result = await compactEmbeddedAgentSessionOnDemand({
-    ...runtimeContextParams,
-    // Preserve identity for the private recovery-accounting bridge.
-    contextEngineRuntimeContext: runtimeContext,
-    agentId,
-    sessionId: params.sessionId,
-    sessionKey,
-    sessionTarget,
-    tokenBudget: params.tokenBudget,
-    ...(currentTokenCount !== undefined ? { currentTokenCount } : {}),
-    force: params.force,
-    customInstructions: params.customInstructions,
-    abortSignal: params.abortSignal,
-    compactionTimeoutReset: watchdog?.reset,
-    compactionDeadlineAt: watchdog?.deadlineAt,
-    workspaceDir:
-      typeof runtimeContext.workspaceDir === "string" ? runtimeContext.workspaceDir : process.cwd(),
-  });
-
-  return {
-    ok: result.ok,
-    compacted: result.compacted,
-    reason: result.reason,
-    result: result.result
-      ? {
-          summary: result.result.summary,
-          firstKeptEntryId: result.result.firstKeptEntryId,
-          tokensBefore: result.result.tokensBefore,
-          tokensAfter: result.result.tokensAfter,
-          details: result.result.details,
-          ...(result.result.sessionId ? { sessionId: result.result.sessionId } : {}),
-          // Core reports successors only through the typed sessionTarget; the
-          // deprecated raw sessionFile field is reserved for shipped engines
-          // reporting rotation to core, and post-flip core has no file path.
-          ...(result.result.sessionTarget ? { sessionTarget: result.result.sessionTarget } : {}),
-        }
-      : undefined,
+  const runtimeContext = (params.runtimeContext ?? {}) as ContextEngineRuntimeContext & {
+    agentId?: string;
+    sessionKey?: string;
   };
+  assertCompactionSessionIdentity({
+    agentId: params.agentId ?? runtimeContext.agentId,
+    sessionId: params.sessionId,
+    sessionKey: params.sessionKey ?? runtimeContext.sessionKey,
+    sessionTarget: params.sessionTarget ?? runtimeContext.sessionTarget,
+  });
+  return { ok: false, compacted: false, reason: CLI_ONLY_RUNTIME_MESSAGE };
 }
 
 /**

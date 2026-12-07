@@ -1,8 +1,8 @@
-/** Resolves model fallback chains for isolated cron runs and preflight. */
-import type { RunEntryModelResolve } from "../../agents/embedded-agent-runner/run-entry.types.js";
 import { resolveModelCandidateChain } from "../../agents/model-fallback-candidates.js";
 import type { ModelCandidate } from "../../agents/model-fallback.types.js";
 import type { ModelRef } from "../../agents/model-ref-shared.js";
+/** Resolves model fallback chains for isolated cron runs and preflight. */
+import type { RunEntryModelResolve } from "../../agents/run-shared/run-entry.types.js";
 import { resolveAgentModelFallbackValues } from "../../config/model-input.js";
 import type { SessionEntry } from "../../config/sessions/types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";

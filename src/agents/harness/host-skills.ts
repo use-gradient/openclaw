@@ -8,9 +8,9 @@ import {
 import { prepareSkillLibrarySelection } from "../../skills/library/selection.js";
 import type { SkillSnapshot } from "../../skills/types.js";
 import { captureOpenClawStateReadWorkerContext } from "../../state/openclaw-state-worker-context.js";
-import { resolveSandboxSkillRuntimeInputs } from "../embedded-agent-runner/sandbox-skills.js";
 import { MAX_SKILL_INSTRUCTION_BYTES, type InstalledSkill } from "../installed-skill-catalog.js";
 import { prepareInstalledSkillCatalog } from "../installed-skill-runtime.js";
+import { resolveSandboxSkillRuntimeInputs } from "../run-shared/sandbox-skills.js";
 import type { SandboxContext } from "../sandbox/types.js";
 import { cloneHostSnapshot } from "./host-snapshot.js";
 

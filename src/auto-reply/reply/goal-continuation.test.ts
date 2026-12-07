@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
 import { createTestOperatorAuthority } from "../../agents/admitted-run-context.test-support.js";
 import { runWithCliTurn } from "../../agents/cli-runner/turn-admission.js";
-import { runEmbeddedAttempt } from "../../agents/embedded-agent-runner/run/attempt.js";
 import { createOpenClawAgentHarness } from "../../agents/harness/builtin-openclaw.js";
 import { runAgentHarnessLifecycleAttempt } from "../../agents/harness/lifecycle.js";
 import {
@@ -12,6 +11,7 @@ import {
   createLifecycleHarness,
 } from "../../agents/harness/lifecycle.test-support.js";
 import type { AgentHarness } from "../../agents/harness/types.js";
+import { runEmbeddedAttempt } from "../../agents/run-shared/run/attempt.js";
 import type { SubagentRunRecord } from "../../agents/subagents/registry/subagent-registry.types.js";
 import { readSessionEntryReadOnlyInWorker } from "../../config/sessions/session-entry-read-runtime.js";
 import { SESSION_TOTAL_TOKENS_VERSION, type SessionEntry } from "../../config/sessions/types.js";
@@ -67,7 +67,7 @@ import { enqueueFollowupRun } from "./queue/enqueue.js";
 import { replyCallbackCustody } from "./reply-callback-custody.js";
 
 // mock-isolation: This unit contract observes the actual built-in context consumer without a provider call.
-vi.mock("../../agents/embedded-agent-runner/run/attempt.js", () => ({
+vi.mock("../../agents/run-shared/run/attempt.js", () => ({
   runEmbeddedAttempt: vi.fn(async () => createAttemptResult()),
 }));
 

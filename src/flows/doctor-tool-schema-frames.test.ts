@@ -9,15 +9,13 @@ import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.
 import { withPluginRuntimeGenerationScope } from "../plugins/runtime/generation-scope.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 
-type ResolveModel = typeof import("../agents/embedded-agent-runner/model.js").resolveModelAsync;
+type ResolveModel = typeof import("../agents/run-shared/model.js").resolveModelAsync;
 
 const resolveModelAsync = vi.hoisted(() => vi.fn());
-vi.mock("../agents/embedded-agent-runner/model.js", () => ({ resolveModelAsync }));
+vi.mock("../agents/run-shared/model.js", () => ({ resolveModelAsync }));
 const { prepareDoctorToolSchemaFrames } = await import("./doctor-tool-schema-frames.js");
 const realModel = () =>
-  vi.importActual<typeof import("../agents/embedded-agent-runner/model.js")>(
-    "../agents/embedded-agent-runner/model.js",
-  );
+  vi.importActual<typeof import("../agents/run-shared/model.js")>("../agents/run-shared/model.js");
 function model(id: string, contextWindow = 32000) {
   return {
     id,

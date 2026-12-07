@@ -42,7 +42,7 @@ const mocks = vi.hoisted(() => ({
 }));
 const instances: NonNullable<ReturnType<typeof getPluginInstance>>[] = [];
 
-vi.mock("../embedded-agent-runner/tool-schema-runtime.js", () => ({
+vi.mock("../run-shared/tool-schema-runtime.js", () => ({
   logProviderToolSchemaDiagnostics: mocks.logProviderToolSchemaDiagnostics,
   normalizeProviderToolSchemas: mocks.normalizeProviderToolSchemas,
 }));

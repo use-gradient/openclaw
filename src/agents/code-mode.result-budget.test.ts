@@ -18,15 +18,15 @@ import {
   resultDetails,
   resultText as text,
 } from "./code-mode.test-support.js";
-import { submitEmbeddedAttemptPrompt } from "./embedded-agent-runner/run/attempt-prompt-submit.js";
+import { createAgentHarnessToolSurfaceRuntimeCore } from "./harness/tool-surface-bridge.js";
+import { projectMcpCallToolResult } from "./mcp-content.js";
+import { submitEmbeddedAttemptPrompt } from "./run-shared/run/attempt-prompt-submit.js";
 import {
   clearEmbeddedSessionPromptStates,
   retainEmbeddedSessionPromptState,
-} from "./embedded-agent-runner/session-prompt-state.js";
-import { installToolResultContextGuard } from "./embedded-agent-runner/tool-result-context-guard.js";
-import { estimateToolResultTextChars } from "./embedded-agent-runner/tool-result-text-budget.js";
-import { createAgentHarnessToolSurfaceRuntimeCore } from "./harness/tool-surface-bridge.js";
-import { projectMcpCallToolResult } from "./mcp-content.js";
+} from "./run-shared/session-prompt-state.js";
+import { installToolResultContextGuard } from "./run-shared/tool-result-context-guard.js";
+import { estimateToolResultTextChars } from "./run-shared/tool-result-text-budget.js";
 import { Agent, type AgentMessage, type AgentToolResult } from "./runtime/index.js";
 import { installSessionToolResultGuard } from "./session-tool-result-guard.js";
 import { agentSessionQueuePromptContext } from "./sessions/agent-session-prompting.js";

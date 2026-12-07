@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
-import { resolveConfiguredProviderDefaultApi } from "../agents/embedded-agent-runner/model.configured-overrides.js";
 import { resolveUsableCustomProviderApiKey } from "../agents/model-auth-provider-config.js";
 import { resolveManagedSecretRefRuntimeProviderAuth } from "../agents/model-auth-runtime-config.js";
+import { resolveConfiguredProviderDefaultApi } from "../agents/run-shared/model.configured-overrides.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { NODE_WORKER_INFERENCE_SETUP_ERROR } from "../infra/node-runner-inventory.js";
 import type { WorkerLaunchDescriptor } from "../worker/launch-descriptor.js";

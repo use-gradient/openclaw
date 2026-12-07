@@ -1,4 +1,4 @@
-import { readPersistedMediaImageLayout } from "../agents/embedded-agent-runner/run/prompt-image-metadata.js";
+import { readPersistedMediaImageLayout } from "../agents/run-shared/run/prompt-image-metadata.js";
 import type { UserTurnTranscriptRecorder } from "../sessions/user-turn-transcript.types.js";
 import {
   applyRunHydrationSuppression,

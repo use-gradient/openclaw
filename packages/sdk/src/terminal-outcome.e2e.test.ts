@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { claimAgentSessionWriter } from "../../../src/agents/embedded-agent-runner/run/session-bootstrap.js";
-import * as embeddedRuns from "../../../src/agents/embedded-agent-runner/runs.test-support.js";
+import { claimAgentSessionWriter } from "../../../src/agents/run-shared/run/session-bootstrap.js";
+import * as embeddedRuns from "../../../src/agents/run-shared/runs.test-support.js";
 import { resolveDefaultSessionStorePath } from "../../../src/config/sessions/paths.js";
 import * as sessions from "../../../src/config/sessions/session-accessor.js";
 import type { InternalSessionEntry } from "../../../src/config/sessions/types.js";

@@ -14,13 +14,10 @@ import {
   createDeferred,
   withinTest,
 } from "../../test/helpers/promise.js";
-import { wrapStreamFnWithDiagnosticModelCallEvents } from "../agents/embedded-agent-runner/run/attempt.model-diagnostic-events.js";
-import {
-  detachActiveEmbeddedRun,
-  attachActiveEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.js";
-import { testing as embeddedRunTesting } from "../agents/embedded-agent-runner/runs.test-support.js";
 import { runWithModelFallback } from "../agents/model-fallback-runner.js";
+import { wrapStreamFnWithDiagnosticModelCallEvents } from "../agents/run-shared/run/attempt.model-diagnostic-events.js";
+import { detachActiveEmbeddedRun, attachActiveEmbeddedRun } from "../agents/run-shared/runs.js";
+import { testing as embeddedRunTesting } from "../agents/run-shared/runs.test-support.js";
 import {
   resetDiagnosticEventsForTest,
   setDiagnosticsEnabledForProcess,

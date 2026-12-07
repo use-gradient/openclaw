@@ -15,7 +15,7 @@ import { captureOpenClawStateWorkerContext } from "../state/openclaw-state-worke
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 
 // mock-isolation: Only inference is synthetic; recovery, admission, and the model budget stay real.
-vi.mock("../agents/embedded-agent-runner/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
+vi.mock("../agents/run-shared/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
 const model = vi.mocked(runEmbeddedAgent);
 await Promise.all([
   import("../auto-reply/dispatch.js"),

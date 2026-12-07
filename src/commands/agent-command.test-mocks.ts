@@ -46,12 +46,6 @@ vi.mock("../acp/control-plane/manager.js", () => ({
   getAcpSessionManager: vi.fn(() => acpManagerMock.current),
 }));
 
-vi.mock("../agents/embedded-agent.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../agents/embedded-agent.js")>()),
-  abortEmbeddedAgentRun: vi.fn().mockReturnValue(false),
-  runEmbeddedAgent: vi.fn(),
-}));
-
 vi.mock("../agents/model-catalog.js", () => ({
   loadManifestModelCatalog: vi.fn(() => []),
 }));

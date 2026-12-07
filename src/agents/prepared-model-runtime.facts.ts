@@ -28,11 +28,6 @@ import { discoverModelsFromCapturedSources } from "./agent-model-discovery.js";
 import { withAgentRosterFactsBatch } from "./agent-scope-config.js";
 import { isFailedOAuthRefreshFence } from "./auth-profiles/oauth-refresh-marker.js";
 import { getPreparedRuntimeAuthProfileStoreSnapshotCore } from "./auth-profiles/runtime-snapshots.js";
-import {
-  createBundledStaticCatalogModelResolver,
-  loadBundledProviderStaticCatalogContextModels,
-} from "./embedded-agent-runner/model.static-catalog.js";
-import { createStaticModelIdMatcher } from "./embedded-agent-runner/model.static-id.js";
 import { modelCatalogRowToEntry } from "./model-catalog-entry.js";
 import { loadManifestModelProviderConfigs } from "./model-catalog-manifest.js";
 import { parseConfiguredModelVisibilityEntries } from "./model-selection-shared.js";
@@ -79,6 +74,11 @@ import type {
   PreparedModelRuntimeInput,
   PreparedModelRuntimePluginGeneration,
 } from "./prepared-model-runtime.types.js";
+import {
+  createBundledStaticCatalogModelResolver,
+  loadBundledProviderStaticCatalogContextModels,
+} from "./run-shared/model.static-catalog.js";
+import { createStaticModelIdMatcher } from "./run-shared/model.static-id.js";
 import type { AuthStorage } from "./sessions/auth-storage.core.js";
 
 type PreparedConfiguredModelRegistry = {

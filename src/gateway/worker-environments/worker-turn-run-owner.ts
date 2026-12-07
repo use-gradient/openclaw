@@ -3,8 +3,8 @@ import {
   detachActiveEmbeddedRun,
   attachActiveEmbeddedRun,
   type EmbeddedAgentQueueHandle,
-} from "../../agents/embedded-agent-runner/runs.js";
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
+} from "../../agents/run-shared/runs.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import {
   createAgentRunRestartAbortError,
   createAgentRunSupersededAbortError,

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AssistantMessage } from "openclaw/plugin-sdk/llm";
 import { assert, beforeEach, expect, it, vi } from "vitest";
-import { buildPayloads } from "../../agents/embedded-agent-runner/run/payloads.test-helpers.js";
+import { buildPayloads } from "../../agents/run-shared/run/payloads.test-helpers.js";
 import {
   getReplyPayloadMetadata,
   setReplyPayloadMetadata,

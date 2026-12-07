@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import * as modelRuntime from "../agents/embedded-agent-runner/model.js";
-import { prepareEmbeddedRunAuthPlan } from "../agents/embedded-agent-runner/run/auth-plan.js";
 import type { AgentHarness } from "../agents/harness/types.js";
+import * as modelRuntime from "../agents/run-shared/model.js";
+import { prepareEmbeddedRunAuthPlan } from "../agents/run-shared/run/auth-plan.js";
 import { makeProviderModelFixture } from "../agents/test-helpers/provider-model-fixture.js";
 import type { Model } from "../llm/types.js";
 import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";

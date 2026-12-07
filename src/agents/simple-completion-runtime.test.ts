@@ -9,12 +9,12 @@ import { looksLikeSecretSentinel, resolveSecretSentinel } from "../secrets/senti
 import { OAuthRefreshFailureError } from "./auth-profiles/oauth-refresh-failure.js";
 import * as authProfileRecords from "./auth-profiles/profiles.js";
 import type { AuthProfileStore } from "./auth-profiles/types.js";
-import { createEmptyPreparedModelRuntimeFixture } from "./embedded-agent-runner/model.fixture.test-support.js";
 import {
   fingerprintAuthProfileCredential,
   fingerprintResolvedProviderAuth,
 } from "./execution-auth-binding.js";
 import type { PreparedModelRuntimeSnapshot } from "./prepared-model-runtime.js";
+import { createEmptyPreparedModelRuntimeFixture } from "./run-shared/model.fixture.test-support.js";
 import { AuthStorage, ModelRegistry } from "./sessions/index.js";
 import { completeWithAuthProfileFailover } from "./simple-completion-profile-failover.js";
 import type { SimpleCompletionModelResolver } from "./simple-completion-scope.js";
@@ -68,7 +68,7 @@ vi.mock("./sessions/model-registry-runtime.js", () => ({
   },
 }));
 
-vi.mock("./embedded-agent-runner/model.js", () => ({
+vi.mock("./run-shared/model.js", () => ({
   resolveModel: hoisted.resolveModelMock,
   resolveModelAsync: hoisted.resolveModelAsyncMock,
 }));

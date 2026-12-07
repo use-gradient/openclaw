@@ -8,8 +8,8 @@ import type { ReplyToolAuthorityOverlay } from "../../sessions/session-controlle
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.types.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { resolveGlobalMap } from "../../shared/global-singleton.js";
-import { log } from "../embedded-agent-runner/logger.js";
 import { reserveMcpFormQuestion } from "../mcp-form-resource-context.js";
+import { log } from "../run-shared/logger.js";
 import { getGatewayToolCallerIdentity } from "../tools/gateway-caller-context.js";
 import {
   createQuestionPromptLifetime,

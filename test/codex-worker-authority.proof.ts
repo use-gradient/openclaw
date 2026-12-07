@@ -8,8 +8,8 @@ import { createCodexAppServerBindingStore } from "../extensions/codex/src/app-se
 import { createCodexSqliteTestBindingStateStore } from "../extensions/codex/src/app-server/session-binding.sqlite.test-helpers.js";
 import { createCodexRuntimePlanFixture } from "../extensions/codex/src/app-server/test-support.js";
 import { runNativeTurn } from "../extensions/codex/src/app-server/thread-native.test-support.js";
-import { createEmptyAgentDiscoveryStores } from "../src/agents/embedded-agent-runner/model.js";
 import { prepareNativeCommandAuth } from "../src/agents/model-native-command-auth.js";
+import { createEmptyAgentDiscoveryStores } from "../src/agents/run-shared/model.js";
 import { makeProviderModelFixture } from "../src/agents/test-helpers/provider-model-fixture.js";
 import { setRuntimeConfigSnapshot } from "../src/config/runtime-snapshot.js";
 import type { OpenClawConfig } from "../src/config/types.openclaw.js";

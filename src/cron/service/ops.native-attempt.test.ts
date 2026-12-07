@@ -3,7 +3,7 @@ import { createDueIsolatedJob } from "../../../test/helpers/cron/service-regress
 import { wrapToolWithAbortSignal } from "../../agents/agent-tools.abort.js";
 import type { OpenClawCodingToolsOptions } from "../../agents/agent-tools.options.js";
 import type { AnyAgentTool } from "../../agents/agent-tools.types.js";
-import { prepareEmbeddedRunPermissionChange } from "../../agents/embedded-agent-runner/run-permissions.js";
+import { prepareEmbeddedRunPermissionChange } from "../../agents/run-shared/run-permissions.js";
 import {
   cleanupTempPaths,
   createContextEngineAttemptRunner,
@@ -12,7 +12,7 @@ import {
   getHoisted,
   preloadRunEmbeddedAttemptForTests,
   resetEmbeddedAttemptHarness,
-} from "../../agents/embedded-agent-runner/run/attempt-spawn-workspace.test-support.js";
+} from "../../agents/run-shared/run/attempt-spawn-workspace.test-support.js";
 import { createCronTool } from "../../agents/tools/cron-tool.js";
 import { wrapToolWithGatewayCallerIdentity } from "../../agents/tools/gateway-caller-context.js";
 import * as gatewayModule from "../../agents/tools/gateway.js";

@@ -3,12 +3,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createDeferred } from "../../test/helpers/promise.js";
 import { getReplyPayloadMetadata } from "../auto-reply/reply-payload.js";
 import type { AssistantMessage } from "../llm/types.js";
-import { buildEmbeddedRunPayloads } from "./embedded-agent-runner/run/payloads.js";
 import {
   createSubscribedSessionHarness,
   emitAssistantTextDelta,
   emitToolRun,
 } from "./embedded-agent-subscribe.e2e-harness.js";
+import { buildEmbeddedRunPayloads } from "./run-shared/run/payloads.js";
 import { taskCompletionEvents } from "./subagent-test-fixtures.test-helpers.js";
 import { makeAgentAssistantMessage } from "./test-helpers/agent-message-fixtures.js";
 import { textAssistant, textToolResult } from "./test-helpers/sparse-transcript.test-support.js";

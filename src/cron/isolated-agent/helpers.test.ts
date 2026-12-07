@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withAgentTerminalPayloadSnapshot } from "../../agents/agent-terminal-snapshot.js";
-import { captureAgentTerminalSnapshot } from "../../agents/embedded-agent-runner/run/attempt-terminal-snapshot.js";
+import { captureAgentTerminalSnapshot } from "../../agents/run-shared/run/attempt-terminal-snapshot.js";
 import { resolveCronPayloadOutcome } from "./helpers.js";
 
 describe("cron delivery outcomes", () => {

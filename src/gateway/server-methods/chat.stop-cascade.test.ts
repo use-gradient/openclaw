@@ -7,7 +7,7 @@ import path from "node:path";
 import { expectDefined } from "@openclaw/normalization-core";
 import { expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
-import { createEmbeddedRunHandle } from "../../agents/embedded-agent-runner/runs.test-support.js";
+import { createEmbeddedRunHandle } from "../../agents/run-shared/runs.test-support.js";
 import {
   detachActiveEmbeddedRun,
   attachActiveEmbeddedRun,

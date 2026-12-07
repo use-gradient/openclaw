@@ -9,7 +9,7 @@ import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import { createOperationalRunInstanceRef } from "./admitted-run-context.js";
 import { createTestOperatorAuthority } from "./admitted-run-context.test-support.js";
 import { createOpenClawCodingToolsInternalAsync } from "./agent-tools.js";
-import { createAgentTurnTaintState } from "./embedded-agent-runner/run/turn-taint-state.js";
+import { createAgentTurnTaintState } from "./run-shared/run/turn-taint-state.js";
 import {
   withGatewayToolCallerIdentity,
   getGatewayToolCallerIdentity,

@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { assert, expect, it, onTestFinished, vi, type Mock } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
 import { prepareAgentRunTerminalReply } from "../../agents/agent-run-terminal-reply.js";
-import type { RunEmbeddedAgentInternalParams } from "../../agents/embedded-agent-runner/run/internal-params.js";
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
 import { hasPendingGeneratedMediaTaskForSessionKey } from "../../agents/media-generation-activity.js";
 import {
   admitMediaHandle,
   resetGeneratedMediaTaskActivityForTests,
 } from "../../agents/media-generation-activity.test-support.js";
+import type { RunEmbeddedAgentInternalParams } from "../../agents/run-shared/run/internal-params.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import { createSubagentRunParams } from "../../agents/subagent-test-fixtures.test-helpers.js";
 import {
   markRequesterTurnYielded,

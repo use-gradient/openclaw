@@ -1,7 +1,7 @@
 import { createServer, type RequestListener } from "node:http";
 import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { streamWithIdleTimeout } from "../../../../src/agents/embedded-agent-runner/run/llm-idle-timeout.js";
+import { streamWithIdleTimeout } from "../../../../src/agents/run-shared/run/llm-idle-timeout.js";
 import { listenLoopback } from "../../../../test/helpers/gateway-integration-fixtures.js";
 import { configureAiTransportHost } from "../host.js";
 import { collectEventTypes } from "../transports/openai-stream-cases.test-support.js";

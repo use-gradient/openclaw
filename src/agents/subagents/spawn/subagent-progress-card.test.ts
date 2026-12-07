@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { replaceSessionEntry } from "../../../config/sessions/session-accessor.js";
 import type { OpenClawConfig } from "../../../config/types.openclaw.js";
 import { closeOpenClawAgentDatabasesAsync } from "../../../state/openclaw-agent-db.js";
-import { prepareAttemptSystemPromptAdditions } from "../../embedded-agent-runner/run/attempt-system-prompt-additions.js";
+import { prepareAttemptSystemPromptAdditions } from "../../run-shared/run/attempt-system-prompt-additions.js";
 import { resolveEffectiveToolInventory } from "../../tools-effective-inventory.js";
 
 vi.mock("../../../infra/device-pairing.js", () => ({

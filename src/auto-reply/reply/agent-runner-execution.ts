@@ -7,13 +7,13 @@ import {
   type PreparedAgentRunAdmission,
 } from "../../agents/admitted-run-context.js";
 import { resolveBootstrapWarningSignaturesSeen } from "../../agents/bootstrap-budget.js";
-import { resolveRunStartupPhase } from "../../agents/embedded-agent-runner/execution-phase.js";
-import type { DeferredEmbeddedRunLifecycleManager } from "../../agents/embedded-agent-runner/run/deferred-lifecycle-owner.js";
-import type { RunEmbeddedAgentParams } from "../../agents/embedded-agent-runner/run/params.js";
 import { classifyFailoverReason } from "../../agents/failover/classify.js";
 import { renderRateLimitOrOverloadedCopy } from "../../agents/failover/user-copy.js";
 import { LiveSessionModelSwitchError } from "../../agents/live-model-switch-error.js";
 import { leaseMcpAppModelContextForSessionTurn } from "../../agents/mcp-ui-resource.js";
+import { resolveRunStartupPhase } from "../../agents/run-shared/execution-phase.js";
+import type { DeferredEmbeddedRunLifecycleManager } from "../../agents/run-shared/run/deferred-lifecycle-owner.js";
+import type { RunEmbeddedAgentParams } from "../../agents/run-shared/run/params.js";
 import { createAgentPatchedSessionModelRunGuard } from "../../agents/session-model-auto-revert.js";
 import { captureAgentWorkspaceReadiness } from "../../agents/workspace-readiness.js";
 import { prepareChildSessionPublication } from "../../channels/message-access/child-session-publication.js";

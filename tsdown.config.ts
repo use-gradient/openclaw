@@ -649,10 +649,9 @@ function buildDockerE2eHarnessEntries(): Record<string, string> {
     "agents/agent-bundle-mcp-materialize": "src/agents/agent-bundle-mcp-materialize.ts",
     "agents/agent-tool-definition-adapter": "src/agents/agent-tool-definition-adapter.ts",
     "agents/conversation-capability-profile": "src/agents/conversation-capability-profile.ts",
-    "agents/embedded-agent-runner/effective-tool-policy":
-      "src/agents/embedded-agent-runner/effective-tool-policy.ts",
-    "agents/embedded-agent-runner/run/runtime-context-prompt":
-      "src/agents/embedded-agent-runner/run/runtime-context-prompt.ts",
+    "agents/run-shared/effective-tool-policy": "src/agents/run-shared/effective-tool-policy.ts",
+    "agents/run-shared/run/runtime-context-prompt":
+      "src/agents/run-shared/run/runtime-context-prompt.ts",
     "auto-reply/reply/commands-system-agent": "src/auto-reply/reply/commands-system-agent.ts",
     "cli/run-main": "src/cli/run-main.ts",
     "commands/onboard-guided": "src/commands/onboard-guided.ts",

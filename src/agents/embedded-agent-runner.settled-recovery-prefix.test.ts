@@ -17,7 +17,7 @@ import {
   providerResponse,
   type WireApi,
 } from "./embedded-agent-runner.wire.test-support.js";
-import { clearEmbeddedSessionPromptStates } from "./embedded-agent-runner/session-prompt-state.js";
+import { clearEmbeddedSessionPromptStates } from "./run-shared/session-prompt-state.js";
 
 type Payload = Record<string, unknown> & { messages?: unknown[]; input?: unknown[] };
 type Reply = "tool" | "silent" | "answer";

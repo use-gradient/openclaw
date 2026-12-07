@@ -6,10 +6,10 @@ import type { Context, Model } from "openclaw/plugin-sdk/llm";
 import { afterEach, expect, it, vi } from "vitest";
 import bedrockPlugin from "../../extensions/amazon-bedrock/index.js";
 import { makeCall, makeTool } from "../../packages/agent-core/src/agent-loop.test-support.js";
-import { submitEmbeddedAttemptPrompt } from "../../src/agents/embedded-agent-runner/run/attempt-prompt-submit.js";
-import { createBaseInput } from "../../src/agents/embedded-agent-runner/run/attempt-prompt-submit.test-support.js";
-import { buildRuntimeContextCustomMessage } from "../../src/agents/embedded-agent-runner/run/runtime-context-prompt.js";
 import { createSubscribedSessionHarness } from "../../src/agents/embedded-agent-subscribe.e2e-harness.js";
+import { submitEmbeddedAttemptPrompt } from "../../src/agents/run-shared/run/attempt-prompt-submit.js";
+import { createBaseInput } from "../../src/agents/run-shared/run/attempt-prompt-submit.test-support.js";
+import { buildRuntimeContextCustomMessage } from "../../src/agents/run-shared/run/runtime-context-prompt.js";
 import {
   createAssistant,
   createAssistantResultStream,

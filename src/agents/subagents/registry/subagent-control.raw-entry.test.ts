@@ -35,12 +35,12 @@ import {
   recordOperationBackendRunId,
 } from "../../../sessions/session-controller.state.js";
 import { AgentSelectionRequiredError, resolveSessionAgentId } from "../../agent-scope.js";
-import { createEmbeddedRunHandle } from "../../embedded-agent-runner/runs.test-support.js";
 import {
   createDurableSessionsSendTestRun,
   createSessionsSendTestCaller,
   setSessionsSendTestActiveRun,
 } from "../../openclaw-tools.sessions-steering.test-support.js";
+import { createEmbeddedRunHandle } from "../../run-shared/runs.test-support.js";
 import { isSubagentRegistryWriteCommand } from "../../subagent-test-fixtures.test-helpers.js";
 import {
   withGatewayToolCallerIdentity,

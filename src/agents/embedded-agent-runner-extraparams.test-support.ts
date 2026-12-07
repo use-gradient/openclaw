@@ -1,6 +1,6 @@
 // Shared fixtures for asserting payload mutations from extra-params wrappers.
 import type { Context, Model } from "../llm/types.js";
-import { applyExtraParamsToAgent } from "./embedded-agent-runner/extra-params.js";
+import { applyExtraParamsToAgent } from "./run-shared/extra-params.js";
 import type { StreamFn } from "./runtime/index.js";
 
 export function runExtraParamsPayloadCase(params: {

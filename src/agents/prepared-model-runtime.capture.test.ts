@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createPluginMetadataSnapshot } from "../config/plugin-auto-enable.test-helpers.js";
 import type { Model } from "../llm/types.js";
-import { createEmptyPreparedModelRuntimeFixture } from "./embedded-agent-runner/model.fixture.test-support.js";
-import { resolveModelAsync } from "./embedded-agent-runner/model.js";
 import type { ModelCatalogEntry, ModelCatalogSnapshot } from "./model-catalog.types.js";
 import {
   bindPreparedModelRuntimeAuth,
@@ -13,6 +11,8 @@ import {
   readCapturedPreparedModelRuntimeCatalog,
 } from "./prepared-model-runtime.capture.js";
 import type { PreparedModelRuntimeSnapshot } from "./prepared-model-runtime.types.js";
+import { createEmptyPreparedModelRuntimeFixture } from "./run-shared/model.fixture.test-support.js";
+import { resolveModelAsync } from "./run-shared/model.js";
 import { AuthStorage } from "./sessions/auth-storage.js";
 import { ModelRegistry } from "./sessions/model-registry.js";
 

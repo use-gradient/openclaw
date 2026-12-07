@@ -8,13 +8,13 @@ import {
   normalizeAgentRunAttemptTerminal,
   projectAgentRunAttemptTerminal,
 } from "../src/agents/agent-run-terminal-outcome.js";
-import { resolveReplayInvalidFlag } from "../src/agents/embedded-agent-runner/run/incomplete-turn-resolution.js";
-import { prepareTerminalWithSettledTurnFinalization } from "../src/agents/embedded-agent-runner/run/settled-turn-finalization.js";
-import { createSettledFinalizationTestInput } from "../src/agents/embedded-agent-runner/run/settled-turn-finalization.test-support.js";
-import { isEmbeddedRunTerminalTimeout } from "../src/agents/embedded-agent-runner/run/terminal-outcome.js";
-import { resolveEmbeddedRunTerminal } from "../src/agents/embedded-agent-runner/run/terminal-resolution.js";
-import { makeTerminalInput } from "../src/agents/embedded-agent-runner/run/terminal-resolution.test-support.js";
-import { resolveEmbeddedRunTerminalTimeout } from "../src/agents/embedded-agent-runner/run/terminal-timeout.js";
+import { resolveReplayInvalidFlag } from "../src/agents/run-shared/run/incomplete-turn-resolution.js";
+import { prepareTerminalWithSettledTurnFinalization } from "../src/agents/run-shared/run/settled-turn-finalization.js";
+import { createSettledFinalizationTestInput } from "../src/agents/run-shared/run/settled-turn-finalization.test-support.js";
+import { isEmbeddedRunTerminalTimeout } from "../src/agents/run-shared/run/terminal-outcome.js";
+import { resolveEmbeddedRunTerminal } from "../src/agents/run-shared/run/terminal-resolution.js";
+import { makeTerminalInput } from "../src/agents/run-shared/run/terminal-resolution.test-support.js";
+import { resolveEmbeddedRunTerminalTimeout } from "../src/agents/run-shared/run/terminal-timeout.js";
 
 const { createCodexSettledFinalizerTestFixture, registerCodexEventProjectorTestLifecycle } =
   await loadCodexSettledFinalizerTestFixture();

@@ -14,7 +14,7 @@ import {
   chatgptModel,
   createJwt,
 } from "../packages/ai/src/providers/openai-chatgpt-responses.test-helpers.js";
-import { wrapStreamFnWithModelRequestGate } from "../src/agents/embedded-agent-runner/model-request-hook.js";
+import { wrapStreamFnWithModelRequestGate } from "../src/agents/run-shared/model-request-hook.js";
 import type { StreamFn } from "../src/agents/runtime/index.js";
 import { makeProviderModelFixture } from "../src/agents/test-helpers/provider-model-fixture.js";
 import type { ModelRequestHooks } from "../src/plugins/hook-model.types.js";

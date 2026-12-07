@@ -1,4 +1,4 @@
-import { getActiveNativeAttempt } from "../agents/embedded-agent-runner/run-state.js";
+import { getActiveNativeAttempt } from "../agents/run-shared/run-state.js";
 import { reconcileSessionControllerDiagnosticState } from "../sessions/session-controller.state.js";
 import { isIncognitoSessionKey } from "../shared/incognito-session-key.js";
 import { diagnosticLogger as diag } from "./diagnostic-runtime.js";

@@ -6,7 +6,7 @@ import {
   buildBootstrapPromptWarningNotice,
 } from "../../../src/agents/bootstrap-budget.js";
 import { resolveBootstrapContextForRun } from "../../../src/agents/bootstrap-files.js";
-import { buildCurrentInboundPrompt } from "../../../src/agents/embedded-agent-runner/run/runtime-context-prompt.js";
+import { buildCurrentInboundPrompt } from "../../../src/agents/run-shared/run/runtime-context-prompt.js";
 import { buildAgentSystemPrompt } from "../../../src/agents/system-prompt.js";
 import { buildSourceConversationContext } from "../../../src/auto-reply/reply/groups.js";
 import { buildInboundMetaSystemPrompt } from "../../../src/auto-reply/reply/inbound-meta.js";

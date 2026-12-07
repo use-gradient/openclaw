@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { prepareEmbeddedRunSession } from "../../agents/embedded-agent-runner/run/session-bootstrap.js";
+import { prepareEmbeddedRunSession } from "../../agents/run-shared/run/session-bootstrap.js";
 import {
   clearRuntimeConfigSnapshot,
   setRuntimeConfigSnapshot,

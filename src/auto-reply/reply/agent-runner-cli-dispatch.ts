@@ -6,15 +6,15 @@ import { AgentActivityItemSchema } from "../../../packages/gateway-protocol/src/
 import { runCliAgent } from "../../agents/cli-runner.js";
 import { cliAssistantItemId } from "../../agents/cli-runner/assistant-identity.js";
 import type { RunCliAgentParams } from "../../agents/cli-runner/types.js";
-import type { MediaImageLayout } from "../../agents/embedded-agent-runner/run/prompt-image-metadata.js";
 import { extractToolResultText } from "../../agents/embedded-agent-tool-results.js";
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent.js";
 import {
   DEFAULT_FAST_MODE_AUTO_ON_SECONDS,
   formatFastModeAutoProgressText,
   resolveFastModeForElapsed,
   type FastModeAutoProgressState,
 } from "../../agents/fast-mode.js";
+import type { MediaImageLayout } from "../../agents/run-shared/run/prompt-image-metadata.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import { isAgentRunRestartAbortReason } from "../../agents/run-termination.js";
 import { stripOpenClawMcpToolPrefix } from "../../agents/tool-display-call.js";
 import { inferToolMetaFromArgsCore, isCommandBearingToolCall } from "../../agents/tool-display.js";

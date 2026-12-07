@@ -68,7 +68,7 @@ const { cfg, prepareRegistry, ingress } = vi.hoisted(() => ({
 // mock-isolation: Node ingress and model I/O are synthetic; wake admission and actor storage stay real.
 vi.mock("../../commands/agent.js", () => ({ agentCommandFromGatewayIngress: ingress }));
 // mock-isolation: Keep model I/O synthetic while the real dispatcher owns wake admission and settlement.
-vi.mock("../../agents/embedded-agent-runner/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
+vi.mock("../../agents/run-shared/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
 vi.mock("../../config/io.js", async (original) => ({
   ...(await original<typeof import("../../config/io.js")>()),
   getRuntimeConfig: () => cfg,

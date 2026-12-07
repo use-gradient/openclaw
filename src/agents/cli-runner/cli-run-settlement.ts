@@ -19,13 +19,6 @@ import {
   shouldClearFailedCliSessionBinding,
   shouldClearInterruptedCliSessionBinding,
 } from "../cli-session.js";
-import type { EmbeddedAgentRunResult } from "../embedded-agent-runner.js";
-import {
-  hasCompletedSourceReplyDeliveryEvidence,
-  resolveExplicitFinalSourceReplyDeliveryEvidence,
-} from "../embedded-agent-runner/delivery-evidence.js";
-import { resolveAuthProfileFailureReason } from "../embedded-agent-runner/run/auth-profile-failure-policy.js";
-import { mergeAttemptToolMediaPayloads } from "../embedded-agent-runner/run/tool-media-payloads.js";
 import { isFailoverError } from "../failover-error.js";
 import { resolveRetryAfterMs } from "../failover/retry-evidence.js";
 import {
@@ -36,6 +29,13 @@ import {
   shouldDeliverMissingReplyNotice,
 } from "../reply-completion.js";
 import { recordAgentCleanupFailure } from "../run-cleanup-timeout.js";
+import {
+  hasCompletedSourceReplyDeliveryEvidence,
+  resolveExplicitFinalSourceReplyDeliveryEvidence,
+} from "../run-shared/delivery-evidence.js";
+import { resolveAuthProfileFailureReason } from "../run-shared/run/auth-profile-failure-policy.js";
+import { mergeAttemptToolMediaPayloads } from "../run-shared/run/tool-media-payloads.js";
+import type { EmbeddedAgentRunResult } from "../run-shared/types.js";
 import { CliAuthProfilePreparationError } from "./auth-profile-preparation-error.js";
 import { preserveCliRequiredCleanupStop, runCliCleanup } from "./cleanup.js";
 import { resolveCliSessionId } from "./cli-run-recovery.js";

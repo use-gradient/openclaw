@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanupEmbeddedAttemptSessionPhase } from "../agents/embedded-agent-runner/run/attempt-session-settle.js";
-import { createEmbeddedAttemptDeferredLifecycleOwner } from "../agents/embedded-agent-runner/run/deferred-lifecycle-owner.js";
+import { cleanupEmbeddedAttemptSessionPhase } from "../agents/run-shared/run/attempt-session-settle.js";
+import { createEmbeddedAttemptDeferredLifecycleOwner } from "../agents/run-shared/run/deferred-lifecycle-owner.js";
 import {
   deleteSessionEntryLifecycle,
   loadSessionEntry,

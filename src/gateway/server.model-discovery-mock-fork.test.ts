@@ -36,7 +36,7 @@ test("gateway model discovery resolves and preserves published provider rows", a
   agentDiscoveryMock.enabled = true;
   agentDiscoveryMock.models = [model];
   try {
-    const { resolveModelAsync } = await import("../agents/embedded-agent-runner/model.js");
+    const { resolveModelAsync } = await import("../agents/run-shared/model.js");
     const resolved = await resolveModelAsync("forked-provider", "forked-only", agentDir, {});
     expect(resolved.error).toBeUndefined();
     expect(resolved.model).toMatchObject({ provider: "forked-provider", id: "forked-only" });

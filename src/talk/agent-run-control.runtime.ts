@@ -2,8 +2,8 @@ import {
   ACTIVE_EMBEDDED_RUNS_BY_RUN_ID,
   getActiveNativeAttempt,
   getControllerEmbeddedAttachment,
-} from "../agents/embedded-agent-runner/run-state.js";
-import { resolveActiveEmbeddedRunOwnerByRunId } from "../agents/embedded-agent-runner/runs.js";
+} from "../agents/run-shared/run-state.js";
+import { resolveActiveEmbeddedRunOwnerByRunId } from "../agents/run-shared/runs.js";
 import { getRuntimeConfig } from "../config/config.js";
 import { abortControlledSubagents } from "../gateway/server-methods/chat-abort-descendants.js";
 import { getDiagnosticSessionActivitySnapshot } from "../logging/diagnostic-run-activity.js";

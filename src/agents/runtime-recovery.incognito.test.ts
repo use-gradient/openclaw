@@ -15,19 +15,19 @@ import type { InternalSessionEntry as SessionEntry } from "../config/sessions/ty
 import { waitForCapturedSessionNativeAttemptEnd } from "../sessions/session-controller.native-runtime.js";
 import { readSessionControllerOperationState } from "../sessions/session-controller.state.js";
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../state/openclaw-agent-db.paths.js";
-import { getEmbeddedRunAttachment } from "./embedded-agent-runner/run-state.js";
-import { claimAgentSessionWriter } from "./embedded-agent-runner/run/session-bootstrap.js";
+import { resolveAgentRunSessionTarget } from "./run-session-target.js";
+import { getEmbeddedRunAttachment } from "./run-shared/run-state.js";
+import { claimAgentSessionWriter } from "./run-shared/run/session-bootstrap.js";
 import {
   abortAndDrainEmbeddedAgentRun,
   detachActiveEmbeddedRun,
   isEmbeddedAgentRunHandleActive,
-} from "./embedded-agent-runner/runs.js";
+} from "./run-shared/runs.js";
 import {
   createEmbeddedRunHandle,
   registerTestEmbeddedRun,
   testing,
-} from "./embedded-agent-runner/runs.test-support.js";
-import { resolveAgentRunSessionTarget } from "./run-session-target.js";
+} from "./run-shared/runs.test-support.js";
 
 const tempDirs = useAutoCleanupTempDirTracker(afterAll);
 const authority = { assertCurrent() {}, authorize() {} };

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
-import { evaluateAttemptDecisionToolPrefilter } from "../agents/embedded-agent-runner/run/attempt-decision-prefilter.js";
+import { evaluateAttemptDecisionToolPrefilter } from "../agents/run-shared/run/attempt-decision-prefilter.js";
 import { createDecisionTool } from "../agents/tools/decision-tool.js";
 import {
   clearRuntimeConfigSnapshot,

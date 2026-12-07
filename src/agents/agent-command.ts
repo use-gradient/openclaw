@@ -57,10 +57,6 @@ import type {
 import { createInternalSessionEffectsCleanup } from "./internal-session-effects.js";
 import { withAgentPluginRegistry } from "./runtime-plugins.js";
 import { beginForegroundSessionMaintenance } from "./session-maintenance/coordinator.js";
-import {
-  scheduleSessionMaintenance,
-  type SessionMaintenanceRequest,
-} from "./session-maintenance/run.js";
 import { clearRotatedSessionMetadata } from "./session-reset-metadata.js";
 import { measureAgentStartup } from "./startup-timing.js";
 
@@ -73,7 +69,6 @@ async function agentCommandInternal(
   deps?: CliDeps,
   watchSkills = false,
 ) {
-  let maintenanceRequest: SessionMaintenanceRequest | undefined;
   return await withSessionTurn(
     {
       sessionKey: prepared.sessionKey,
@@ -91,16 +86,9 @@ async function agentCommandInternal(
         runtime,
         deps,
         watchSkills,
-        (request) => {
-          maintenanceRequest = request;
-        },
       );
     },
-  ).finally(() => {
-    if (maintenanceRequest) {
-      scheduleSessionMaintenance(maintenanceRequest);
-    }
-  });
+  );
 }
 
 async function agentCommandInternalOwned(
@@ -109,7 +97,6 @@ async function agentCommandInternalOwned(
   runtime: RuntimeEnv = defaultRuntime,
   deps?: CliDeps,
   watchSkills = false,
-  retainMaintenanceRequest?: (request: SessionMaintenanceRequest) => void,
 ) {
   const resolvedDeps = await resolveAgentCommandDeps(deps);
   const isRawModelRun = prepared.opts.modelRun === true || prepared.opts.promptMode === "none";
@@ -196,7 +183,6 @@ async function agentCommandInternalOwned(
 
   let sessionWorkAdmission: Awaited<ReturnType<typeof beginAgentCommandSessionEffect>> | undefined;
   let releaseForeground: (() => void) | undefined;
-  let maintenanceRequest: SessionMaintenanceRequest | undefined;
   let preparedRunAdmission: ReturnType<typeof prepareAgentCommandExecutionIdentity> | undefined;
   let commandError: unknown;
   try {
@@ -551,16 +537,12 @@ async function agentCommandInternalOwned(
       sessionEntry = finalized.sessionEntry;
       runOwnedSessionId = finalized.runOwnedSessionId;
       sessionReboundDuringRun = finalized.sessionReboundDuringRun;
-      maintenanceRequest = finalized.maintenance;
       return finalized.deliveryResult;
     });
   } catch (error) {
     commandError = error;
     throw error;
   } finally {
-    if (maintenanceRequest) {
-      retainMaintenanceRequest?.(maintenanceRequest);
-    }
     await finishAgentCommandCleanup({
       prepared,
       terminalError: commandError,

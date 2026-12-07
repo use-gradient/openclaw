@@ -29,8 +29,6 @@ import { executePreparedCliRun } from "./cli-runner/execute.runtime.js";
 import { createCliModelRequestGate } from "./cli-runner/model-request-hook.js";
 import { prepareCliRunContext } from "./cli-runner/prepare.runtime.js";
 import { createNativeModelOwnedRuntimeModel } from "./defaults.js";
-import { resolveModelAsync } from "./embedded-agent-runner/model.js";
-import { getActiveEmbeddedRunSnapshot } from "./embedded-agent-runner/runs.js";
 import {
   preparePluginHarnessToolPolicies,
   resolvePluginHarnessPolicyToolsAllow,
@@ -55,6 +53,8 @@ import {
   type PreparedModelRuntimeSnapshot,
   type PreparedModelRuntimeStores,
 } from "./prepared-model-runtime.js";
+import { resolveModelAsync } from "./run-shared/model.js";
+import { getActiveEmbeddedRunSnapshot } from "./run-shared/runs.js";
 import { buildAgentRuntimeAuthPlan } from "./runtime-plan/auth.js";
 import { materializePreparedRuntimeModel } from "./runtime-plan/materialize-model.js";
 import { prepareAgentRuntimeAuth } from "./runtime-plan/prepare-auth.js";

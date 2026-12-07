@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { prepareSystemAgentRunAdmission } from "../agents/admitted-run-context.js";
-import { withPreparedEmbeddedGatewayTools } from "../agents/embedded-agent-runner/run/attempt-gateway-tools.js";
 import { createOpenClawTools } from "../agents/openclaw-tools.js";
+import { withPreparedEmbeddedGatewayTools } from "../agents/run-shared/run/attempt-gateway-tools.js";
 import {
   clearRuntimeConfigSnapshot,
   setRuntimeConfigSnapshot,

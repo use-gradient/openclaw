@@ -14,10 +14,7 @@ import {
 } from "../media/staged-inputs.js";
 import { getMediaDir } from "../media/store.js";
 import { buildPersistedUserTurnMessage } from "../sessions/user-turn-transcript.js";
-import {
-  detectAndLoadPromptImages,
-  materializeProviderContext,
-} from "./embedded-agent-runner/run/images.js";
+import { detectAndLoadPromptImages, materializeProviderContext } from "./run-shared/run/images.js";
 import { createRemoteShellSandboxFsBridge } from "./sandbox/remote-fs-bridge.js";
 import { createLocalRemoteShellScriptRunner } from "./sandbox/remote-fs-bridge.test-helpers.js";
 import { buildRemoteCommand } from "./sandbox/remote-shell-command.js";

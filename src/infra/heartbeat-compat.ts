@@ -63,7 +63,7 @@ export async function applyLegacyHeartbeatPromptContribution(params: {
   );
   params.assertCurrent();
   const { sliceToolResultTextToBudget } =
-    await import("../agents/embedded-agent-runner/tool-result-text-budget.js");
+    await import("../agents/run-shared/tool-result-text-budget.js");
   params.assertCurrent();
   return [
     contribution?.prependContext && sliceToolResultTextToBudget(contribution.prependContext, 1000),

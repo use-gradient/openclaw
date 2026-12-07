@@ -286,4 +286,4 @@ export {
 export {
   getOpenRouterModelCapabilities,
   loadOpenRouterModelCapabilities,
-} from "../agents/embedded-agent-runner/openrouter-model-capabilities.js";
+} from "../agents/run-shared/openrouter-model-capabilities.js";

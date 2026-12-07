@@ -9,7 +9,7 @@ import { resolveRunProjectRequester } from "../../../gateway/project-access.js";
 import { isIncognitoSessionKey } from "../../../routing/session-key.js";
 import { resolveUserPath } from "../../../utils.js";
 import { resolveAgentDir } from "../../agent-scope-config.js";
-import { resolveRunEntryCliRuntime } from "../../embedded-agent-runner/run-entry-runtime.js";
+import { resolveRunEntryCliRuntime } from "../../run-shared/run-entry-runtime.js";
 import { resolveSpawnSandboxError, mintSpawnSessionKey } from "../../spawn-plan.js";
 import {
   resolveRequesterOriginForChild,

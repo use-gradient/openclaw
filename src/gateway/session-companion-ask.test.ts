@@ -3,10 +3,10 @@ import { createTestOperatorAuthority } from "../agents/admitted-run-context.test
 import { testing as cliBackendsTesting } from "../agents/cli-backends.test-support.js";
 import { prepareCliRunModelAuthority } from "../agents/cli-runner/run-admission.js";
 import type { RunCliAgentParams } from "../agents/cli-runner/types.js";
-import { resolveBundledStaticCatalogModel } from "../agents/embedded-agent-runner/model.static-catalog.js";
-import type { RunEmbeddedAgentInternalParams } from "../agents/embedded-agent-runner/run/internal-params.js";
 import { ProviderAuthError } from "../agents/model-auth-runtime-shared.js";
 import { prepareOperatorModelPolicy } from "../agents/operator-model-policy.js";
+import { resolveBundledStaticCatalogModel } from "../agents/run-shared/model.static-catalog.js";
+import type { RunEmbeddedAgentInternalParams } from "../agents/run-shared/run/internal-params.js";
 import "../agents/model-fallback-runner.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import * as attachmentProcessor from "../media/attachment-processor.js";
@@ -60,7 +60,7 @@ const preparedTarget = {
 };
 
 vi.mock("../agents/embedded-agent.js", () => ({ runEmbeddedAgent }));
-vi.mock("../agents/embedded-agent-runner/model.js", () => ({ resolveModelAsync }));
+vi.mock("../agents/run-shared/model.js", () => ({ resolveModelAsync }));
 vi.mock("../agents/sessions/session-manager-write-admission.js", () => ({
   withSessionManagerWrite: admitWrite,
 }));

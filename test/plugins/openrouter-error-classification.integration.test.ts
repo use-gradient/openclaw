@@ -4,11 +4,11 @@ import { streamOpenAICompletions } from "@openclaw/ai/internal/openai";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { classifyAssistantFailoverReason } from "../../src/agents/embedded-agent-helpers/assistant-message-failures.js";
 import { formatAssistantErrorText } from "../../src/agents/embedded-agent-helpers/error-text.js";
-import { recoverAfterTransportDrop } from "../../src/agents/embedded-agent-runner/run/attempt-recovery.test-support.js";
 import {
   resolveFailoverStatus,
   resolveModelFallbackError,
 } from "../../src/agents/failover-error.js";
+import { recoverAfterTransportDrop } from "../../src/agents/run-shared/run/attempt-recovery.test-support.js";
 import { makeProviderModelFixture } from "../../src/agents/test-helpers/provider-model-fixture.js";
 import { sleepWithAbort } from "../../src/infra/backoff.js";
 import { registerSingleProviderPlugin } from "../../src/test-utils/plugin-registration.js";

@@ -1,5 +1,4 @@
 import { resolveAgentWorkspaceDir } from "../agents/agent-scope.js";
-import { resolveModelAsync } from "../agents/embedded-agent-runner/model.js";
 import { isMinimaxVlmModel } from "../agents/minimax-vlm.js";
 import { requireApiKey } from "../agents/model-auth.js";
 import { normalizeModelRef } from "../agents/model-selection.js";
@@ -8,6 +7,7 @@ import {
   type PreparedModelRuntimeSnapshot,
 } from "../agents/prepared-model-runtime.js";
 import { acquirePreparedModelRuntimeSnapshotInvocation } from "../agents/prepared-model-runtime.resources.js";
+import { resolveModelAsync } from "../agents/run-shared/model.js";
 import { prepareModelWithCredentials } from "../agents/simple-completion-runtime.js";
 import type { Model } from "../llm/types.js";
 import { withPluginRuntimeGenerationScope } from "../plugins/runtime/generation-scope.js";

@@ -19,12 +19,12 @@ import {
   closeGatewayTestWebSocket,
 } from "../../../test/helpers/gateway-websocket.js";
 import { writeOpenAiResponsesText } from "../../../test/helpers/openai-responses-sse.js";
-import { prepareDirectCompactionAttempt } from "../../agents/embedded-agent-runner/direct-compaction-preparation.js";
+import { prepareModelRuntimeSnapshot } from "../../agents/prepared-model-runtime.js";
+import { prepareDirectCompactionAttempt } from "../../agents/run-shared/direct-compaction-preparation.js";
 import {
   buildPreparedCompactionRuntime,
   type PreparedCompactionCleanup,
-} from "../../agents/embedded-agent-runner/prepared-compaction-runtime.js";
-import { prepareModelRuntimeSnapshot } from "../../agents/prepared-model-runtime.js";
+} from "../../agents/run-shared/prepared-compaction-runtime.js";
 import { getTextContent } from "../../agents/test-helpers/agent-tools-fs-helpers.js";
 import {
   loadSessionEntry,

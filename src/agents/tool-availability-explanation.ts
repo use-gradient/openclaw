@@ -21,8 +21,8 @@ import {
   prepareConversationCapabilityProfile,
   type ResolvedConversationCapabilityProfile,
 } from "./conversation-capability-profile.js";
-import { applyFinalEffectiveToolPolicy } from "./embedded-agent-runner/effective-tool-policy.js";
 import { resolveProviderToolPolicyEntry } from "./provider-tool-policy.js";
+import { applyFinalEffectiveToolPolicy } from "./run-shared/effective-tool-policy.js";
 import { resolveSandboxConfigForAgent } from "./sandbox/config.js";
 import { resolveSessionModelRef } from "./session-model-ref.js";
 import { createToolPolicyMatcher } from "./tool-policy-match.js";

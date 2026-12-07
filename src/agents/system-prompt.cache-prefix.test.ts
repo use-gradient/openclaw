@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { formatSkillsForPromptCore } from "../skills/loading/skill-contract.js";
 import { prepareSkillsForPrompt } from "../skills/loading/skill-prompt-limits.js";
 import { createFixtureSkillEntry } from "../skills/test-support/test-helpers.js";
-import { composeSystemPromptWithHookContext } from "./embedded-agent-runner/run/attempt-thread-helpers.js";
+import { composeSystemPromptWithHookContext } from "./run-shared/run/attempt-thread-helpers.js";
 import { buildAgentSystemPrompt } from "./system-prompt.js";
 import { makeProviderModelFixture } from "./test-helpers/provider-model-fixture.js";
 

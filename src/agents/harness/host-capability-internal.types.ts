@@ -1,4 +1,4 @@
-import type { EmbeddedRunAttemptInternalParams } from "../embedded-agent-runner/run/internal-params.js";
+import type { EmbeddedRunAttemptInternalParams } from "../run-shared/run/internal-params.js";
 
 export type AgentHarnessHostAttempt = Partial<EmbeddedRunAttemptInternalParams> &
   Pick<EmbeddedRunAttemptInternalParams, "admittedRunContext" | "runId">;

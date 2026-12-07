@@ -7,12 +7,12 @@ import {
   clearPreparedEmbeddedAgentSettings,
   createPreparedEmbeddedAgentSettingsManager,
 } from "../../agents/agent-project-settings.js";
-import { completePromptCacheObservation } from "../../agents/embedded-agent-runner/prompt-cache-observability.js";
-import { beginOpenAIObservation } from "../../agents/embedded-agent-runner/prompt-cache-observability.test-support.js";
+import { completePromptCacheObservation } from "../../agents/run-shared/prompt-cache-observability.js";
+import { beginOpenAIObservation } from "../../agents/run-shared/prompt-cache-observability.test-support.js";
 import {
   clearEmbeddedSessionPromptStates,
   retainEmbeddedSessionPromptState,
-} from "../../agents/embedded-agent-runner/session-prompt-state.js";
+} from "../../agents/run-shared/session-prompt-state.js";
 import { replaceSessionEntry } from "../../config/sessions/session-accessor.sqlite-entry.js";
 import { withSystemEventOwner } from "../../infra/system-event-ownership.js";
 import {

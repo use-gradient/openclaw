@@ -30,9 +30,9 @@ import {
   attachProviderAuthAuthority,
   getProviderAuthAuthority,
 } from "../plugins/provider-auth-authority.js";
-import { createModelLifecycle } from "./embedded-agent-runner/run/attempt.model-diagnostic-lifecycle.js";
-import { createModelObserver } from "./embedded-agent-runner/run/attempt.model-diagnostic-observation.js";
 import type { ResolvedProviderAuth } from "./model-auth.js";
+import { createModelLifecycle } from "./run-shared/run/attempt.model-diagnostic-lifecycle.js";
+import { createModelObserver } from "./run-shared/run/attempt.model-diagnostic-observation.js";
 
 /** Keep explicit one-shot off ahead of configured local-server thinking switches.
  * Native transports still own scalar effort mappings and mandatory reasoning floors.

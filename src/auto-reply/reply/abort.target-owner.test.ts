@@ -10,12 +10,9 @@ import {
   waitForExecSession,
   type ProcessSession,
 } from "../../agents/bash-process-registry.js";
-import {
-  detachActiveEmbeddedRun,
-  attachActiveEmbeddedRun,
-} from "../../agents/embedded-agent-runner/runs.js";
-import { createEmbeddedRunHandle } from "../../agents/embedded-agent-runner/runs.test-support.js";
 import { createLazyExecTool } from "../../agents/lazy-exec-tool.js";
+import { detachActiveEmbeddedRun, attachActiveEmbeddedRun } from "../../agents/run-shared/runs.js";
+import { createEmbeddedRunHandle } from "../../agents/run-shared/runs.test-support.js";
 import {
   addSubagentRunForTests,
   getSubagentRunByChildSessionKey,

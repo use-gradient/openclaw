@@ -6,11 +6,8 @@ import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { OpenClawSchema } from "../../config/zod-schema.js";
 import { applyModelOverrideWithAuthProfileCompatibility } from "../../sessions/auth-profile-preservation.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
-import {
-  createEmptyAgentDiscoveryStores,
-  resolveModelAsync,
-} from "../embedded-agent-runner/model.js";
-import { makeModel } from "../embedded-agent-runner/model.test-harness.js";
+import { createEmptyAgentDiscoveryStores, resolveModelAsync } from "../run-shared/model.js";
+import { makeModel } from "../run-shared/model.test-harness.js";
 import { createApiKeyCredential } from "./credential-fixtures.test-support.js";
 import { resolveSessionAuthSelection } from "./session-override.js";
 

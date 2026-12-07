@@ -7,7 +7,7 @@ import {
   type createManagedRun,
 } from "./cli-runner.test-support.js";
 import type { PreparedCliRunContext } from "./cli-runner/types.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 
 /** Runs watchdog notice checks inside the reliability suite's admitted process fixture. */
 export function registerCliWatchdogNoticeTests(fixture: {

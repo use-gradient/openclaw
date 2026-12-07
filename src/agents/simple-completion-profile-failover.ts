@@ -10,7 +10,7 @@ import {
   buildAssistantFailoverSignal,
   classifyAssistantFailoverReason,
 } from "./embedded-agent-helpers/assistant-message-failures.js";
-import { resolveAuthProfileFailureReason } from "./embedded-agent-runner/run/auth-profile-failure-policy.js";
+import { resolveAuthProfileFailureReason } from "./run-shared/run/auth-profile-failure-policy.js";
 import type { PreparedSimpleCompletionModel } from "./simple-completion.types.js";
 
 type PreparedModel = Extract<PreparedSimpleCompletionModel, { model: Model }>;

@@ -3,14 +3,15 @@ import {
   resolveAgentWorkspaceDir,
   resolveSessionAgentIds,
 } from "../../agents/agent-scope.js";
+import { createCliOnlyRuntimeError } from "../../agents/cli-only-runtime.js";
 import { DEFAULT_PROVIDER } from "../../agents/defaults.js";
-import {
-  resolveEmbeddedCliBackendDispatchEligibility,
-  resolveEmbeddedCliBackendDispatchEligibilityAsync,
-} from "../../agents/embedded-agent-runner/cli-backend-dispatch-eligibility.js";
 import { resolveAgentIdentity } from "../../agents/identity.js";
 import { resolveThinkingDefault } from "../../agents/model-selection.js";
 import { buildThinkingCatalog } from "../../agents/model-thinking-default-core.js";
+import {
+  resolveEmbeddedCliBackendDispatchEligibility,
+  resolveEmbeddedCliBackendDispatchEligibilityAsync,
+} from "../../agents/run-shared/cli-backend-dispatch-eligibility.js";
 import {
   concretizeAgentRuntime,
   resolveEffectiveAgentRuntime,
@@ -59,9 +60,6 @@ import type { PluginRuntime } from "./types.js";
 type RuntimeSession = PluginRuntime["agent"]["session"];
 type RuntimeSessionStoreReadParams = Parameters<RuntimeSession["getSessionEntry"]>[0];
 
-const loadEmbeddedAgentRuntime = createLazyRuntimeModule(
-  () => import("./runtime-embedded-agent.runtime.js"),
-);
 const loadToolAvailabilityRuntime = createLazyRuntimeModule(
   () => import("../../agents/tool-availability-explanation.js"),
 );
@@ -303,8 +301,13 @@ export function createRuntimeAgent(
           ),
     ),
   );
-  defineCachedValue(agentRuntime, "runEmbeddedAgent", () =>
-    createLazyRuntimeMethod(loadEmbeddedAgentRuntime, (runtime) => runtime.runPluginEmbeddedAgent),
+  defineCachedValue(
+    agentRuntime,
+    "runEmbeddedAgent",
+    () =>
+      (async () => {
+        throw createCliOnlyRuntimeError();
+      }) as PluginRuntime["agent"]["runEmbeddedAgent"],
   );
   defineCachedValue(agentRuntime, "explainToolAvailability", () =>
     createLazyRuntimeMethod(

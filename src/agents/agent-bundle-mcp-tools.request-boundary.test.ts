@@ -11,8 +11,8 @@ import {
 import type { SessionMcpRuntime } from "./agent-bundle-mcp-types.js";
 import { toToolDefinitions } from "./agent-tool-definition-adapter.js";
 import { resolveConversationCapabilityProfile } from "./conversation-capability-profile.js";
-import { applyFinalEffectiveToolPolicy } from "./embedded-agent-runner/effective-tool-policy.js";
 import { consumeMcpCodeModeGuestResult } from "./mcp-content.js";
+import { applyFinalEffectiveToolPolicy } from "./run-shared/effective-tool-policy.js";
 
 afterEach(() => vi.restoreAllMocks());
 

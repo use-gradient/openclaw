@@ -1,6 +1,6 @@
 import path from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
-import { prepareRuntimeSkillEntries } from "../../agents/embedded-agent-runner/skills-prompt.js";
+import { prepareRuntimeSkillEntries } from "../../agents/run-shared/skills-prompt.js";
 import {
   clearRuntimeConfigSnapshot,
   setRuntimeConfigSnapshot,

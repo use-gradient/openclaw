@@ -1922,7 +1922,7 @@ describe("resolvePluginTools optional tools", () => {
       await Promise.all([
         import("../agents/code-mode.js"),
         import("../agents/tool-search.js"),
-        import("../agents/embedded-agent-runner/run/turn-taint-state.js"),
+        import("../agents/run-shared/run/turn-taint-state.js"),
       ]);
     const turnTaint = taint.createAgentTurnTaintState();
     const config = { tools: { codeMode: true } } as never;

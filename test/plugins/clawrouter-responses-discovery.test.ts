@@ -7,8 +7,8 @@ import { completedResponse } from "../../packages/ai/src/transports/openai-strea
 import {
   createEmptyAgentDiscoveryStores,
   resolveModelAsync,
-} from "../../src/agents/embedded-agent-runner/model.js";
-import type { ProviderRuntimeHooks } from "../../src/agents/embedded-agent-runner/model.provider-hooks.js";
+} from "../../src/agents/run-shared/model.js";
+import type { ProviderRuntimeHooks } from "../../src/agents/run-shared/model.provider-hooks.js";
 import type { OpenClawConfig } from "../../src/config/types.openclaw.js";
 import { createOpenClawTestState } from "../../src/test-utils/openclaw-test-state.js";
 import { registerSingleProviderPlugin } from "../../src/test-utils/plugin-registration.js";

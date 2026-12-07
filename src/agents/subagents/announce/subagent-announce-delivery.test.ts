@@ -25,12 +25,12 @@ import {
   createChannelTestPluginBase,
   createTestRegistry,
 } from "../../../test-utils/channel-plugins.js";
-import { detectAndLoadPromptImages } from "../../embedded-agent-runner/run/images.js";
 import type { AgentInternalEvent } from "../../internal-events.js";
 import {
   INTERNAL_RUNTIME_CONTEXT_BEGIN,
   INTERNAL_RUNTIME_CONTEXT_END,
 } from "../../internal-runtime-context.js";
+import { detectAndLoadPromptImages } from "../../run-shared/run/images.js";
 import {
   expectDeliveryPath,
   expectRecordFields,

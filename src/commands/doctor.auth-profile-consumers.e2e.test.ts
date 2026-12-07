@@ -9,7 +9,7 @@ import {
   runAuthProfileWriteTransaction,
   writePersistedAuthProfileStoreRaw,
 } from "../agents/auth-profiles/sqlite.js";
-import { makeModel } from "../agents/embedded-agent-runner/model.test-harness.js";
+import { makeModel } from "../agents/run-shared/model.test-harness.js";
 import { readConfigFileSnapshot } from "../config/config.js";
 import { setRuntimeConfigSnapshot } from "../config/runtime-snapshot.js";
 import { loadSessionEntry, replaceSessionEntry } from "../config/sessions/session-accessor.js";

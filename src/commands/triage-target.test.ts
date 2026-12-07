@@ -9,8 +9,8 @@ import {
   resolveExecPreparedRunEnvironment,
   resolvePreparedExecEnvironment,
 } from "../agents/bash-tools.exec-request-preparation.js";
-import type { RunEmbeddedAgentParams } from "../agents/embedded-agent-runner/run/params.js";
 import { resolveExecToolConfig } from "../agents/lazy-exec-tool.js";
+import type { RunEmbeddedAgentParams } from "../agents/run-shared/run/params.js";
 import {
   getRuntimeConfig,
   getRuntimeConfigSnapshot,
@@ -50,7 +50,7 @@ const mocks = vi.hoisted(() => ({
 // Exec, config, env filtering and child processes stay real.
 vi.mock("./agent.js", () => ({ agentCommand: mocks.agentCommand }));
 vi.mock("../agents/embedded-agent.js", () => ({ runEmbeddedAgent: mocks.runEmbeddedAgent }));
-vi.mock("../agents/embedded-agent-runner/run-entry.js", () => ({
+vi.mock("../agents/run-shared/run-entry.js", () => ({
   runEmbeddedAgentEntry: mocks.runEmbeddedAgentEntry,
 }));
 

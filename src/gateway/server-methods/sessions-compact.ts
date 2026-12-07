@@ -5,7 +5,7 @@ import {
   errorShape,
   validateSessionsCompactParams,
 } from "../../../packages/gateway-protocol/src/index.js";
-import type { PreparedCompactionSession } from "../../agents/embedded-agent-runner/run/compaction-accounting-bridge.js";
+import type { PreparedCompactionSession } from "../../agents/run-shared/run/compaction-accounting-bridge.js";
 import {
   resolveSessionWorkStartError,
   isSessionWorkStartInvalidatedError,

@@ -11,7 +11,7 @@ import {
   getSessionMutationCount,
   getSessionControllerWorkCount,
 } from "../../../sessions/session-controller.lifecycle.js";
-import { createEmbeddedRunHandle } from "../../embedded-agent-runner/runs.test-support.js";
+import { createEmbeddedRunHandle } from "../../run-shared/runs.test-support.js";
 import {
   attachActiveEmbeddedRun,
   detachActiveEmbeddedRun,

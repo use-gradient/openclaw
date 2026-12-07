@@ -7,7 +7,7 @@ import { clearLiveCatalogCacheForTests } from "../plugin-sdk/provider-catalog-li
 import * as ssrfRuntime from "../plugin-sdk/ssrf-runtime.js";
 import { resolveToolCallArgumentsEncoding } from "../plugins/provider-model-compat.js";
 import { loadBundledPluginFacade } from "../test-utils/bundled-plugin-public-surface.js";
-import { createHtmlEntityToolCallArgumentDecodingWrapper } from "./embedded-agent-runner/tool-call-argument-decoding.js";
+import { createHtmlEntityToolCallArgumentDecodingWrapper } from "./run-shared/tool-call-argument-decoding.js";
 
 async function routerProvider() {
   const entry = await loadBundledPluginFacade<{

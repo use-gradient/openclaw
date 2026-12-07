@@ -1,7 +1,7 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { vi } from "vitest";
-import type { CompactionAccountingFact } from "../../agents/embedded-agent-runner/run/internal-params.js";
-import type { EmbeddedAgentMeta } from "../../agents/embedded-agent-runner/types.js";
+import type { CompactionAccountingFact } from "../../agents/run-shared/run/internal-params.js";
+import type { EmbeddedAgentMeta } from "../../agents/run-shared/types.js";
 import type { SessionEntry } from "../../config/sessions.js";
 import { loadSessionEntry, replaceSessionEntry } from "../../config/sessions/session-accessor.js";
 import type { InternalSessionEntry } from "../../config/sessions/types.js";

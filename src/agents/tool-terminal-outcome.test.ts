@@ -14,8 +14,8 @@ import {
   recordToolExecutionTracked,
   resetAdjustedParamsByToolCallIdForTests,
 } from "./agent-tools.before-tool-call.state.js";
-import { buildPayloads } from "./embedded-agent-runner/run/payloads.test-helpers.js";
 import { createSubscribedSessionHarness } from "./embedded-agent-subscribe.e2e-harness.js";
+import { buildPayloads } from "./run-shared/run/payloads.test-helpers.js";
 import { makeAgentAssistantMessage } from "./test-helpers/agent-message-fixtures.js";
 import { inferToolMetaFromArgsCore } from "./tool-display.js";
 import { registerHeadlessToolSearchCatalog } from "./tool-search-catalog.js";

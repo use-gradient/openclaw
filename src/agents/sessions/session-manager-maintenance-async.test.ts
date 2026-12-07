@@ -24,8 +24,8 @@ import {
   runOpenClawAgentWriteTransaction,
 } from "../../state/openclaw-agent-db.js";
 import { withRestoredMocks } from "../../test-utils/vitest-spies.js";
-import { attemptServerEndpointCompaction } from "../embedded-agent-runner/server-endpoint-compaction.js";
 import { isRecordedModelFallbackStop } from "../model-fallback-stop.js";
+import { attemptServerEndpointCompaction } from "../run-shared/server-endpoint-compaction.js";
 import { makeAgentAssistantMessage } from "../test-helpers/agent-message-fixtures.js";
 import { makeProviderModelFixture } from "../test-helpers/provider-model-fixture.js";
 import { sessionManagerReadInitialContext } from "./session-manager-current-turn.js";

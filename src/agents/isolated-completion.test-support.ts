@@ -64,13 +64,13 @@ vi.mock("./cli-execution-auth.js", () => ({
   resolveCliExecutionAuthProfileId: isolatedCompletionMocks.resolveCliExecutionAuthProfileId,
 }));
 // mock-isolation: Fixture dispatch decisions must not discover host subscription credentials.
-vi.mock("./embedded-agent-runner/cli-backend-dispatch-eligibility.js", () => ({
+vi.mock("./run-shared/cli-backend-dispatch-eligibility.js", () => ({
   resolveEmbeddedCliBackendDispatchEligibility:
     isolatedCompletionMocks.resolveEmbeddedCliBackendDispatchEligibility,
   resolveEmbeddedCliBackendDispatchEligibilityAsync:
     isolatedCompletionMocks.resolveEmbeddedCliBackendDispatchEligibility,
 }));
-vi.mock("./embedded-agent-runner/model.js", () => ({
+vi.mock("./run-shared/model.js", () => ({
   resolveModelAsync: isolatedCompletionMocks.resolveModelAsync,
 }));
 vi.mock("./harness/selection-decision.js", () => ({

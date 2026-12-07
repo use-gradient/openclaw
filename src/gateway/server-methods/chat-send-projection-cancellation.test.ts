@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { createDeferred, withinTest } from "../../../test/helpers/promise.js";
-import { createEmbeddedAttemptTranscriptLifecycle } from "../../agents/embedded-agent-runner/run/attempt-transcript-lifecycle.js";
 import { observeReplyDelivery } from "../../agents/reply-completion.js";
+import { createEmbeddedAttemptTranscriptLifecycle } from "../../agents/run-shared/run/attempt-transcript-lifecycle.js";
 import {
   loadTranscriptEventsSync,
   resolveSessionTranscriptDatabasePath,

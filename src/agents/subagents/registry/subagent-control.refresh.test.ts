@@ -9,7 +9,7 @@ import * as sessions from "../../../config/sessions/session-accessor.js";
 import * as generations from "../../../config/sessions/session-delivery-generation.js";
 import { SqliteWorkerError } from "../../../infra/sqlite-worker-contract.js";
 import { runSessionMutation } from "../../../sessions/session-controller.lifecycle.js";
-import { createEmbeddedRunHandle } from "../../embedded-agent-runner/runs.test-support.js";
+import { createEmbeddedRunHandle } from "../../run-shared/runs.test-support.js";
 import { releaseSwarmRun } from "../swarm/swarm-scheduler.js";
 import * as killScope from "./subagent-control-kill-scope.js";
 import {

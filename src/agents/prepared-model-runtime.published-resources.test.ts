@@ -30,7 +30,6 @@ import { createDeferredCore } from "../shared/deferred.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import { getSessionMcpRequestSignal } from "./agent-bundle-mcp-request-context.js";
 import { runBtwSideQuestion } from "./btw.js";
-import { makeModel } from "./embedded-agent-runner/model.test-harness.js";
 import { createContextEngineLogicalTurnLease } from "./harness/context-engine-logical-turn.js";
 import {
   createPreparedInboundRegistryLoader,
@@ -49,6 +48,7 @@ import { PreparedModelRuntimeBuildResources } from "./prepared-model-runtime.res
 import { resetPreparedModelRuntimeSnapshotsForTest } from "./prepared-model-runtime.test-support.js";
 import type { PreparedModelRuntimeInput } from "./prepared-model-runtime.types.js";
 import { observeSettlement } from "./promise-settlement.test-support.js";
+import { makeModel } from "./run-shared/model.test-harness.js";
 
 function fixtureProvider(name = "model", apiKey = "synthetic-test-key") {
   return {

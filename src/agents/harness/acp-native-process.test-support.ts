@@ -26,8 +26,8 @@ import { createUserTurnTranscriptRecorder } from "../../sessions/user-turn-trans
 import { loadBundledPluginFacade } from "../../test-utils/bundled-plugin-public-surface.js";
 import type { OpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { prepareSystemAgentRunAdmission } from "../admitted-run-context.js";
-import { createEmptyAgentDiscoveryStores } from "../embedded-agent-runner/model.js";
-import type { EmbeddedRunAttemptParams } from "../embedded-agent-runner/run/types.js";
+import { createEmptyAgentDiscoveryStores } from "../run-shared/model.js";
+import type { EmbeddedRunAttemptParams } from "../run-shared/run/types.js";
 import { makeProviderModelFixture } from "../test-helpers/provider-model-fixture.js";
 import { registerAgentHarness } from "./registry.js";
 

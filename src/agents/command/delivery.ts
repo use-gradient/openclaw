@@ -68,7 +68,7 @@ import {
 } from "./delivery-result.js";
 import type { AgentCommandOpts } from "./types.js";
 
-type RunResult = Awaited<ReturnType<(typeof import("../embedded-agent.js"))["runEmbeddedAgent"]>>;
+type RunResult = import("../run-shared/types.js").EmbeddedAgentRunResult;
 type DurableSendResult = Awaited<ReturnType<typeof sendDurableMessageBatchCore>>;
 
 type FreshSessionEntryForDeliveryResolver = () => Promise<SessionEntry | undefined>;

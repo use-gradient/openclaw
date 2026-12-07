@@ -2,7 +2,7 @@ import { AsyncContext } from "../../shared/async-context.js";
 import type {
   EmbeddedRunAttemptParams,
   EmbeddedRunAttemptResult,
-} from "../embedded-agent-runner/run/types.js";
+} from "../run-shared/run/types.js";
 import type { ContextEngineTurnRuntimeContext } from "./context-engine-turn-outbox.js";
 
 type AssemblyTarget = {

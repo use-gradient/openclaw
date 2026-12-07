@@ -7,9 +7,9 @@ import {
   persistAuthProfileBatch,
   upsertAuthProfileWithLockOrThrow,
 } from "../../../agents/auth-profiles/upsert-with-lock.js";
-import * as modelRuntime from "../../../agents/embedded-agent-runner/model.js";
-import { prepareEmbeddedRunAuthPlan } from "../../../agents/embedded-agent-runner/run/auth-plan.js";
 import type { AgentHarness } from "../../../agents/harness/types.js";
+import * as modelRuntime from "../../../agents/run-shared/model.js";
+import { prepareEmbeddedRunAuthPlan } from "../../../agents/run-shared/run/auth-plan.js";
 import { makeProviderModelFixture } from "../../../agents/test-helpers/provider-model-fixture.js";
 import { setRuntimeConfigSnapshot } from "../../../config/runtime-snapshot.js";
 import {

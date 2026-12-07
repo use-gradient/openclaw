@@ -1,5 +1,5 @@
 import { expect, it, vi, type Mock } from "vitest";
-import type { EmbeddedAgentRunResult } from "../../agents/embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import type { ReplyPayload } from "../types.js";
 import type { InternalGetReplyOptions } from "./get-reply.types.js";
 import { createReplyDispatcher } from "./reply-dispatcher.js";

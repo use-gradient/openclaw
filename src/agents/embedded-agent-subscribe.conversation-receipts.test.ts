@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { recordEmbeddedToolReceipt } from "./embedded-agent-runner/tool-send-receipts.js";
 import { createStubSessionHarness } from "./embedded-agent-subscribe.e2e-harness.js";
 import { subscribeEmbeddedAgentSession } from "./embedded-agent-subscribe.js";
 import { createAgentToolResultMiddlewareRunner } from "./harness/tool-result-middleware.js";
+import { recordEmbeddedToolReceipt } from "./run-shared/tool-send-receipts.js";
 
 describe("embedded conversation delivery evidence", () => {
   it.each(["conversations_send", "conversations_turn"])(

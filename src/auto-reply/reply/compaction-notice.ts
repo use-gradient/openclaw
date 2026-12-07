@@ -1,7 +1,7 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import { parseCompactionDetails } from "../../../packages/agent-core/src/harness/compaction/compaction-details.js";
 import { sanitizeForLog } from "../../../packages/terminal-core/src/ansi.js";
-import type { EmbeddedAgentCompactResult } from "../../agents/embedded-agent-runner/types.js";
+import type { EmbeddedAgentCompactResult } from "../../agents/run-shared/types.js";
 import type { SessionEntry } from "../../config/sessions/types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { BOUNDED_CONTEXT_NOTICE } from "../../context-engine/transcript-byte-limit.js";

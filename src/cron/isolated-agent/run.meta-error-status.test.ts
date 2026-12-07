@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { mergeAcceptedSessionSpawnsForRun } from "../../agents/accepted-session-spawn.js";
-import { captureAgentTerminalSnapshot } from "../../agents/embedded-agent-runner/run/attempt-terminal-snapshot.js";
-import { resolveEmbeddedRunTerminal } from "../../agents/embedded-agent-runner/run/terminal-resolution.js";
+import { createOperationalRunInstanceRef } from "../../agents/operational-run-instance.js";
+import { captureAgentTerminalSnapshot } from "../../agents/run-shared/run/attempt-terminal-snapshot.js";
+import { resolveEmbeddedRunTerminal } from "../../agents/run-shared/run/terminal-resolution.js";
 import {
   makeTerminalInput,
   emptyAssistant,
   expectComplete,
-} from "../../agents/embedded-agent-runner/run/terminal-resolution.test-support.js";
-import { createOperationalRunInstanceRef } from "../../agents/operational-run-instance.js";
+} from "../../agents/run-shared/run/terminal-resolution.test-support.js";
 import { persistRegistryFixture } from "../../agents/subagents/registry/subagent-registry-state.fixture.test-support.js";
 import { createAgentsWaitTool } from "../../agents/tools/agents-wait-tool.js";
 import { collectorRun } from "../../agents/tools/agents-wait-tool.test-support.js";
@@ -310,8 +310,7 @@ describe("runCronIsolatedAgentTurn - meta.error status propagation", () => {
   });
 
   it("records a silently completed report as successful after a final read is rate-limited", async () => {
-    const { buildEmbeddedRunPayloads } =
-      await import("../../agents/embedded-agent-runner/run/payloads.js");
+    const { buildEmbeddedRunPayloads } = await import("../../agents/run-shared/run/payloads.js");
     await useRealOutcome();
     harness.mockRunCronFallbackPassthrough();
     const delivery = { mode: "none" as const, channel: "topicchat", to: "room#42", threadId: 42 };

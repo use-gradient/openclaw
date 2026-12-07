@@ -64,7 +64,7 @@ export async function prepareCurrentSessionEntry(params: {
   );
 }
 
-export { compactEmbeddedAgentSession } from "../../agents/embedded-agent.js";
+export { compactQueuedEmbeddedAgentSession as compactEmbeddedAgentSession } from "../../agents/run-shared/compact.queued.js";
 export {
   captureSessionTarget,
   runSessionMutation,

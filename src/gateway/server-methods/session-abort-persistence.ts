@@ -1,4 +1,4 @@
-import type { ActiveEmbeddedRunOwner } from "../../agents/embedded-agent-runner/runs.js";
+import type { ActiveEmbeddedRunOwner } from "../../agents/run-shared/runs.js";
 import { assertAgentRunLifecycleGenerationCurrent } from "../../infra/agent-events.js";
 import { persistGatewaySessionLifecycleEvent } from "../session-lifecycle-state.js";
 

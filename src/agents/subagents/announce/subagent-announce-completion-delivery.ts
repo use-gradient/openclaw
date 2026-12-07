@@ -23,17 +23,17 @@ import { isNonTerminalAgentRunStatus } from "../../../shared/agent-run-status.js
 import type { SubagentCompletion } from "../../../shared/subagent-completion.js";
 import type { DeliveryContext } from "../../../utils/delivery-context.types.js";
 import { buildAgentRunTerminalOutcomeFromWaitResult } from "../../agent-run-terminal-outcome.js";
+import { hasVisibleCompletionResult } from "../../internal-event-contract.js";
+import { collectAgentInternalEventMedia, type AgentInternalEvent } from "../../internal-events.js";
+import type { ReplyExpectation } from "../../reply-completion.js";
 import {
   getGatewayAgentResult,
   hasCommittedSourceReplyDeliveryEvidence,
   hasMessagingToolDeliveryEvidence,
   hasUnaccountedMessagingToolAggregateEvidence,
   resolveExplicitFinalSourceReplyDeliveryEvidence,
-} from "../../embedded-agent-runner/delivery-evidence.js";
-import { hasVisibleAgentPayload } from "../../embedded-agent-runner/message-visibility.js";
-import { hasVisibleCompletionResult } from "../../internal-event-contract.js";
-import { collectAgentInternalEventMedia, type AgentInternalEvent } from "../../internal-events.js";
-import type { ReplyExpectation } from "../../reply-completion.js";
+} from "../../run-shared/delivery-evidence.js";
+import { hasVisibleAgentPayload } from "../../run-shared/message-visibility.js";
 import { createAgentRunDirectAbortError } from "../../run-termination.js";
 import {
   SourceOwnerChangedError,

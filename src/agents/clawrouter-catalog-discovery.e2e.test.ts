@@ -19,7 +19,6 @@ import {
 } from "./auth-profiles/credential-fixtures.test-support.js";
 import { catalogProvider } from "./clawrouter-catalog.test-support.js";
 import { isCodeModeEngagedForModel, resolveCodeModeConfig } from "./code-mode-runtime.js";
-import { resolveBundledStaticCatalogModel } from "./embedded-agent-runner/model.static-catalog.js";
 import { createModelCatalogDecisions } from "./model-catalog-decisions.js";
 import { prepareModelCatalogWorkerContext } from "./prepared-model-catalog-fingerprints.js";
 import { createPreparedModelCatalogWorkerInput } from "./prepared-model-catalog-worker.js";
@@ -28,6 +27,7 @@ import type {
   PreparedModelWorkerResult,
 } from "./prepared-model-catalog-worker.types.js";
 import { prepareWorkspaceBuildGroup } from "./prepared-model-runtime.facts.js";
+import { resolveBundledStaticCatalogModel } from "./run-shared/model.static-catalog.js";
 
 describe("ClawRouter cold prepared catalog", () => {
   let state: OpenClawTestState;

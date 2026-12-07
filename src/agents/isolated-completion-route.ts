@@ -8,7 +8,6 @@ import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { resolveAgentDir, resolveAgentWorkspaceDir, resolveDefaultAgentId } from "./agent-scope.js";
 import type { AuthProfileStore } from "./auth-profiles/types.js";
 import { resolveCliRuntimeCanonicalProvider } from "./cli-backends.js";
-import { resolveEmbeddedCliBackendDispatchEligibilityAsync } from "./embedded-agent-runner/cli-backend-dispatch-eligibility.js";
 import {
   resolveAgentHarnessSelectionDecision,
   type AgentHarnessSelectionDecision,
@@ -22,6 +21,7 @@ import {
   isCliRuntimeAliasForProvider,
   resolveCliRuntimeExecutionProvider,
 } from "./model-runtime-aliases.js";
+import { resolveEmbeddedCliBackendDispatchEligibilityAsync } from "./run-shared/cli-backend-dispatch-eligibility.js";
 import {
   canRunPreparedAgentRuntimeAuthAttempt,
   prepareAgentRuntimeAuth,

@@ -6,8 +6,8 @@ import {
   type HookContext,
 } from "../agents/agent-tools.before-tool-call.js";
 import type { ResolvedConversationCapabilityProfile } from "../agents/conversation-capability-profile.js";
-import { applyFinalEffectiveToolPolicy } from "../agents/embedded-agent-runner/effective-tool-policy.js";
-import { applyEmbeddedAttemptToolsAllow } from "../agents/embedded-agent-runner/run/attempt-tool-construction-plan.js";
+import { applyFinalEffectiveToolPolicy } from "../agents/run-shared/effective-tool-policy.js";
+import { applyEmbeddedAttemptToolsAllow } from "../agents/run-shared/run/attempt-tool-construction-plan.js";
 import { normalizeToolPolicyName } from "../agents/tool-policy.js";
 import type { AnyAgentTool } from "../agents/tools/common.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";

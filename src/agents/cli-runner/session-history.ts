@@ -31,10 +31,10 @@ import {
   resolveAdmittedRunActiveAssertion,
   type AdmittedRunContext,
 } from "../admitted-run-context.js";
-import { projectPersistedSenderContext } from "../embedded-agent-runner/run/attempt-history.js";
-import { estimateToolResultTextChars } from "../embedded-agent-runner/tool-result-text-budget.js";
 import { MAX_AGENT_HOOK_HISTORY_MESSAGES } from "../harness/hook-history.js";
 import { isOpenClawRuntimeContextCustomMessage } from "../internal-runtime-context.js";
+import { projectPersistedSenderContext } from "../run-shared/run/attempt-history.js";
+import { estimateToolResultTextChars } from "../run-shared/tool-result-text-budget.js";
 import { wrapUntrustedPromptDataBlock } from "../sanitize-for-prompt.js";
 import {
   SessionManager,

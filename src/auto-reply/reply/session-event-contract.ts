@@ -5,12 +5,12 @@ import type {
 } from "../../agents/admitted-run-context.js";
 import type { AgentRunTerminalOutcome } from "../../agents/agent-run-terminal-outcome.js";
 import type { MessagingToolSend } from "../../agents/embedded-agent-messaging.types.js";
+import type { FailoverReason } from "../../agents/failover/signal.js";
+import type { ResolvedToolPromptFinalizer } from "../../agents/resolved-tool-prompt.types.js";
 import type {
   EmbeddedAgentRunMeta,
   EmbeddedAgentRunPayload,
-} from "../../agents/embedded-agent-runner/result.types.js";
-import type { FailoverReason } from "../../agents/failover/signal.js";
-import type { ResolvedToolPromptFinalizer } from "../../agents/resolved-tool-prompt.types.js";
+} from "../../agents/run-shared/result.types.js";
 import type { SessionEntryCreationOperation } from "../../config/sessions/session-accessor.sqlite-entry-cache.types.js";
 import type { SessionEntry } from "../../config/sessions/types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";

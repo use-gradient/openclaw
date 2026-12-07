@@ -1,4 +1,4 @@
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 
 /**
  * Resolves the model's own final message text for diagnostic capture. Only the

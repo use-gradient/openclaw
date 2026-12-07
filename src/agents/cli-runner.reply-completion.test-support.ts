@@ -15,8 +15,8 @@ import { loadBundledPluginFacade } from "../test-utils/bundled-plugin-public-sur
 import { supervisorSpawnMock, type createManagedRun } from "./cli-runner.test-support.js";
 import type { PreparedCliRunContext, RunCliAgentParams } from "./cli-runner/types.js";
 import { applyCliSessionBindingResult, getCliSessionBinding } from "./cli-session.js";
-import type { EmbeddedAgentRunResult } from "./embedded-agent-runner/types.js";
 import { FailoverError, hasModelFallbackStop } from "./failover-error.js";
+import type { EmbeddedAgentRunResult } from "./run-shared/types.js";
 import { extractStoredAssistantText } from "./tools/chat-history-text.js";
 import { createMessageTool } from "./tools/message-tool-execution.js";
 

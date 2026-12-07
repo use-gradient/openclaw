@@ -3,11 +3,11 @@ import type {
   WorkerExecApprovalBinding,
   WorkerExecApprovalParams,
 } from "../../packages/gateway-protocol/src/schema/worker-exec-approval.js";
-import { abortable } from "../agents/embedded-agent-runner/run/abortable.js";
 import type {
   ExecApprovalExecution,
   ExecApprovalTransport,
 } from "../agents/exec-approval-transport.js";
+import { abortable } from "../agents/run-shared/run/abortable.js";
 import type { WorkerConnection } from "./worker-connection.js";
 import { workerExecApprovalDigest } from "./worker-exec-approval-binding.js";
 

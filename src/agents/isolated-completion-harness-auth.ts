@@ -2,7 +2,6 @@
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { Model } from "../llm/types.js";
 import { reconcileAuthProfileQuotaBlocks } from "./auth-profiles/usage.js";
-import type { resolveModelAsync } from "./embedded-agent-runner/model.js";
 import type { AgentHarness } from "./harness/types.js";
 import { IsolatedCompletionError } from "./isolated-completion-output.js";
 import { ensureAuthProfileStoreAsync } from "./model-auth.js";
@@ -12,6 +11,7 @@ import {
 } from "./model-catalog-view.js";
 import { readAdmittedPublishedModelCatalog } from "./prepared-model-runtime.capture.js";
 import type { PreparedModelRuntimeSnapshot } from "./prepared-model-runtime.types.js";
+import type { resolveModelAsync } from "./run-shared/model.js";
 import { prepareAgentRuntimeAuth } from "./runtime-plan/prepare-auth.js";
 import type { PreparedAgentRuntimeAuthAttempt } from "./runtime-plan/types.js";
 

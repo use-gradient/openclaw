@@ -1,10 +1,7 @@
 import { expectDefined } from "@openclaw/normalization-core/expect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  attachActiveEmbeddedRun,
-  detachActiveEmbeddedRun,
-} from "../agents/embedded-agent-runner/runs.js";
 import { QuestionAnswerUnconfirmedError } from "../agents/harness/gateway-question-dispatch.js";
+import { attachActiveEmbeddedRun, detachActiveEmbeddedRun } from "../agents/run-shared/runs.js";
 import { isAgentRunRestartAbortReason } from "../agents/run-termination.js";
 import { MessageInjectionWithdrawnError } from "../auto-reply/reply/message-injection-authority.js";
 import { GatewayOperatorAccessUnavailableError } from "../infra/operator-authority-error.js";

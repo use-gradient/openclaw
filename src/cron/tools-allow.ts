@@ -1,4 +1,4 @@
-import { resolveEmbeddedAttemptToolConstructionPlan } from "../agents/embedded-agent-runner/run/attempt-tool-construction-plan.js";
+import { resolveEmbeddedAttemptToolConstructionPlan } from "../agents/run-shared/run/attempt-tool-construction-plan.js";
 import { DEFAULT_ACCOUNT_ID, normalizeAccountId } from "../routing/account-id.js";
 import { parseRawSessionConversationRef } from "../sessions/session-key-utils.js";
 import {

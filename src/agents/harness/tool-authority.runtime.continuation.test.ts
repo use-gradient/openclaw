@@ -16,8 +16,8 @@ import { captureCurrentReplyMessageInjectionTarget } from "../../sessions/sessio
 import { captureReplyMessageJoinObservation } from "../../sessions/session-controller.message-join-observation.js";
 import { prepareReplyMessageContinuation } from "../../sessions/session-controller.message-join.js";
 import { testing as replyTesting } from "../../sessions/session-controller.test-support.js";
-import { testing } from "../embedded-agent-runner/runs.test-support.js";
 import { agentProcessTestEntrypoints } from "../process-runtime.test-support.js";
+import { testing } from "../run-shared/runs.test-support.js";
 import { bindWorkerToolPreparation } from "./host-private-capabilities.js";
 import { bindPreparedToolAuthority } from "./tool-authority-preparation.js";
 import { withPreparedEmbeddedRunToolAuthority } from "./tool-authority.runtime.js";

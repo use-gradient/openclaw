@@ -7,7 +7,7 @@ import * as outboundMessage from "../../../infra/outbound/message.js";
 import { withSessionTurn } from "../../../sessions/session-controller.admission.js";
 import { adoptSessionControllerSource } from "../../../sessions/session-controller.mailbox.js";
 import * as sessionQueries from "../../../sessions/session-controller.queries.js";
-import * as embeddedRuns from "../../embedded-agent-runner/runs.js";
+import * as embeddedRuns from "../../run-shared/runs.js";
 import * as deliveryRuntime from "./subagent-announce-delivery.runtime.js";
 import * as announceRuntime from "./subagent-announce.runtime.js";
 

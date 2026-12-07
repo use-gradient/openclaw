@@ -12,8 +12,8 @@ import * as replacementWorker from "../../config/sessions/session-accessor.sqlit
 import { resetGlobalHookRunner } from "../../plugins/hook-runner-global.js";
 import { resetPluginRuntimeStateForTest, setActivePluginRegistry } from "../../plugins/runtime.js";
 import { createTestRegistry } from "../../test-utils/channel-plugins.js";
-import { resolveSourceReplyDelivery } from "../embedded-agent-runner/delivery-evidence.js";
-import type { EmbeddedAgentRunResult } from "../embedded-agent-runner/types.js";
+import { resolveSourceReplyDelivery } from "../run-shared/delivery-evidence.js";
+import type { EmbeddedAgentRunResult } from "../run-shared/types.js";
 import { deliverAgentCommandResult } from "./delivery.js";
 import { persistMarker, runtime } from "./delivery.test-support.js";
 

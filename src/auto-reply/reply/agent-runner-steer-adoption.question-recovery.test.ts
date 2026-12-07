@@ -6,10 +6,6 @@ import {
   withinTest,
   withTestTimeout,
 } from "../../../test/helpers/promise.js";
-import {
-  claimEmbeddedPendingUserInputAnswer,
-  steerActiveSessionWithOptionalDeliveryWait,
-} from "../../agents/embedded-agent-runner/run/attempt-queue-message.js";
 import { expectPendingQuestionAnswerClaimable } from "../../agents/harness/gateway-question-claim.test-support.js";
 import {
   QuestionAnswerUnconfirmedError,
@@ -20,6 +16,10 @@ import {
   callGatewayTool,
   withQuestionGateway,
 } from "../../agents/harness/gateway-question.test-support.js";
+import {
+  claimEmbeddedPendingUserInputAnswer,
+  steerActiveSessionWithOptionalDeliveryWait,
+} from "../../agents/run-shared/run/attempt-queue-message.js";
 import { clearAgentRunContext, registerAgentRunContext } from "../../infra/agent-run-registry.js";
 import type { ReplyBackendQueueMessageResult } from "../../sessions/session-controller.contracts.js";
 import { getSessionControllerOperation } from "../../sessions/session-controller.js";

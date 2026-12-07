@@ -31,7 +31,6 @@ import { persistUserTurnTranscript } from "../../sessions/user-turn-transcript.p
 import { loadBundledPluginFacade } from "../../test-utils/bundled-plugin-public-surface.js";
 import { createChannelTestPluginBase } from "../../test-utils/channel-plugins.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
-import { buildEmbeddedAttemptToolRunContext } from "../embedded-agent-runner/run/attempt-tool-run-context.js";
 import {
   drainPendingContextEngineTurnsBeforeRun,
   finalizeAcceptedContextEngineTurn,
@@ -41,6 +40,7 @@ import {
   createTurnEngine,
   createTurnLease,
 } from "../harness/context-engine-turn.test-support.js";
+import { buildEmbeddedAttemptToolRunContext } from "../run-shared/run/attempt-tool-run-context.js";
 import { jsonResult } from "./common.js";
 import { createMessageTool } from "./message-tool-execution.js";
 import {

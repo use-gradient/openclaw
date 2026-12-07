@@ -1,5 +1,5 @@
 import { ErrorCodes, errorShape } from "../../packages/gateway-protocol/src/index.js";
-import { captureActiveEmbeddedRunPersonalToolParticipants } from "../agents/embedded-agent-runner/run-state.js";
+import { captureActiveEmbeddedRunPersonalToolParticipants } from "../agents/run-shared/run-state.js";
 import { getGatewayToolCallerIdentity } from "../agents/tools/gateway-caller-context.js";
 import { formatErrorMessage } from "../infra/errors.js";
 import type { GatewayRequestOptions } from "./server-methods/types.js";

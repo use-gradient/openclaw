@@ -22,7 +22,7 @@ import {
   wireMessage,
 } from "../../../packages/ai/src/transports/openai-stream-cases.test-support.js";
 import { createDeferred } from "../../../test/helpers/promise.js";
-import { createPromptCacheRequestObserver } from "../embedded-agent-runner/prompt-cache-request-observer.js";
+import { createPromptCacheRequestObserver } from "../run-shared/prompt-cache-request-observer.js";
 import { guardSessionManager } from "../session-tool-result-guard-wrapper.js";
 import { persistAgentSessionMessage } from "./agent-session-transcript.js";
 import { SessionManager } from "./session-manager.js";

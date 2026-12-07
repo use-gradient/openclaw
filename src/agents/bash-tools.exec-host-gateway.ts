@@ -84,7 +84,7 @@ import {
 } from "./bash-tools.exec-host-shared.js";
 import { inlineEvalFact, opaqueProgramAsk } from "./bash-tools.exec-interpreter-approval.js";
 import { createApprovalSlug, runExecProcess } from "./bash-tools.exec-runtime.js";
-import { abortable } from "./embedded-agent-runner/run/abortable.js";
+import { abortable } from "./run-shared/run/abortable.js";
 
 const ONE_SHOT_ALLOW_ALWAYS: AllowAlwaysPersistenceDecision = {
   kind: "one-shot",

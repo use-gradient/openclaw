@@ -4,7 +4,7 @@ import {
   createDeferred,
   withinTest,
 } from "../../../test/helpers/promise.js";
-import type { runEmbeddedAgentEntry } from "../../agents/embedded-agent-runner/run-entry.js";
+import type { runEmbeddedAgentEntry } from "../../agents/run-shared/run-entry.js";
 import { createSubagentRunRecord } from "../../agents/subagent-test-fixtures.test-helpers.js";
 import { subagentRuns } from "../../agents/subagents/registry/subagent-registry-memory.js";
 import { mutateSubagentRuns } from "../../agents/subagents/registry/subagent-registry-persistence.js";
@@ -26,7 +26,7 @@ import { useBrowserFollowupFixture } from "./chat-send-pending-inputs.test-suppo
 
 const runtime = vi.hoisted(() => ({ run: vi.fn<typeof runEmbeddedAgentEntry>() }));
 // mock-isolation: Fix backend I/O while exercising real chat admission and native custody.
-vi.mock("../../agents/embedded-agent-runner/run-entry.js", () => ({
+vi.mock("../../agents/run-shared/run-entry.js", () => ({
   runEmbeddedAgentEntry: runtime.run,
 }));
 // mock-isolation: Retained native task waits must never connect to a running Gateway.

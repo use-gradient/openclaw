@@ -16,7 +16,7 @@ import { createAuthProfileStoreFixture } from "../auth-profiles/credential-fixtu
 import { saveAuthProfileStore } from "../auth-profiles/store-runtime.js";
 import { buildCliMcpGrantContext } from "../cli-runner/mcp-grant-context.js";
 import type { RunCliAgentParams } from "../cli-runner/types.js";
-import type { EmbeddedAgentRunResult } from "../embedded-agent.js";
+import type { EmbeddedAgentRunResult } from "../run-shared/types.js";
 import { createAgentAttemptLifecycleCallbacks } from "./attempt-callbacks.js";
 import { createCompletionHandoff } from "./attempt-execution.announce.test-support.js";
 import type { runAgentAttempt } from "./attempt-execution.js";

@@ -5,9 +5,9 @@ import {
   readAgentTerminalSnapshot,
   withAgentTerminalSnapshot,
 } from "./agent-terminal-snapshot.js";
-import { captureAgentTerminalSnapshot } from "./embedded-agent-runner/run/attempt-terminal-snapshot.js";
 import { coerceToFailoverError } from "./failover-error.js";
 import { throwFallbackFailureSummary } from "./model-fallback-attempt.js";
+import { captureAgentTerminalSnapshot } from "./run-shared/run/attempt-terminal-snapshot.js";
 import {
   castAgentMessage,
   makeAgentAssistantMessage,

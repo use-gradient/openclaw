@@ -2,8 +2,8 @@ import { expect, it, vi, type Mock } from "vitest";
 import type { SessionEntry } from "../../config/sessions.js";
 import { buildPreparedCliRunContext } from "../cli-runner.test-helpers.js";
 import type { RunCliAgentParams } from "../cli-runner/types.js";
-import { classifyEmbeddedAgentRunResultForModelFallback as classifyFallback } from "../embedded-agent-runner/result-fallback-classifier.js";
 import { FailoverError } from "../failover-error.js";
+import { classifyEmbeddedAgentRunResultForModelFallback as classifyFallback } from "../run-shared/result-fallback-classifier.js";
 import { INTER_SESSION_REPLY_POLICY_CASES } from "./attempt-execution.announce.test-support.js";
 import {
   makeSessionEntry,

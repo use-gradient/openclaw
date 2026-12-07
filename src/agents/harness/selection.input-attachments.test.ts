@@ -29,8 +29,8 @@ import {
   prepareAgentRunAdmission,
   type PreparedAgentRunAdmission,
 } from "../admitted-run-context.js";
-import { runEmbeddedAttemptWithBackend } from "../embedded-agent-runner/run/backend.js";
-import { prepareEmbeddedAttemptPromptExecution } from "../embedded-agent-runner/run/prompt-image-preparation.js";
+import { runEmbeddedAttemptWithBackend } from "../run-shared/run/backend.js";
+import { prepareEmbeddedAttemptPromptExecution } from "../run-shared/run/prompt-image-preparation.js";
 import { makeEmbeddedRunnerAttempt } from "../test-helpers/embedded-agent-runner-e2e-fixtures.js";
 import { attachToolAllowlistIntersection } from "../tool-policy.js";
 import { registerAgentWorkspaceAccess } from "../workspace-access.js";

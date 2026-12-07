@@ -9,7 +9,7 @@ import {
 } from "./agent-run-control.js";
 import type { TalkEvent } from "./talk-events.js";
 
-vi.mock("../agents/embedded-agent-runner/runs.js", () => {
+vi.mock("../agents/run-shared/runs.js", () => {
   throw new Error("mutating run commands unavailable");
 });
 

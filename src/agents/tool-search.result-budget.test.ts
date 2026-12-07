@@ -3,7 +3,7 @@ import { expectDefined } from "@openclaw/normalization-core";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { SessionManager } from "openclaw/plugin-sdk/agent-sessions";
 import { afterEach, expect, it } from "vitest";
-import { boundToolResult } from "./embedded-agent-runner/tool-result-bound.js";
+import { boundToolResult } from "./run-shared/tool-result-bound.js";
 import type { AgentToolResult } from "./runtime/index.js";
 import { guardSessionManager } from "./session-tool-result-guard-wrapper.js";
 import { boundSessionToolResult } from "./sessions/session-tool-result-preparation.js";

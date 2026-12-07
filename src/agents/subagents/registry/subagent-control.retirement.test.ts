@@ -22,7 +22,7 @@ import {
 } from "../../../sessions/session-controller.lifecycle.js";
 import { createReplyOperation } from "../../../sessions/session-controller.operation.js";
 import { openOpenClawStateDatabase } from "../../../state/openclaw-state-db.js";
-import { createEmbeddedRunHandle } from "../../embedded-agent-runner/runs.test-support.js";
+import { createEmbeddedRunHandle } from "../../run-shared/runs.test-support.js";
 import {
   createSubagentRunRecord,
   isSubagentRegistryWriteCommand as isRegistryWrite,

@@ -3,9 +3,9 @@ import { applyModelDefaults } from "../config/defaults.js";
 import type { ModelDefinitionConfig } from "../config/types.models.js";
 import { validateConfigObjectRaw } from "../config/validation-core.js";
 import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";
-import { buildInlineProviderModels } from "./embedded-agent-runner/model.inline-provider.js";
-import { createStaticModelIdMatcher } from "./embedded-agent-runner/model.static-id.js";
 import { prepareConfiguredRuntimeModels } from "./prepared-model-runtime.configured.js";
+import { buildInlineProviderModels } from "./run-shared/model.inline-provider.js";
+import { createStaticModelIdMatcher } from "./run-shared/model.static-id.js";
 
 type AuthoredModelRow = Pick<ModelDefinitionConfig, "id" | "name"> &
   Partial<Omit<ModelDefinitionConfig, "id" | "name" | "cost">> & {

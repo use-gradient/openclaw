@@ -10,13 +10,13 @@ import {
   setSessionMcpRuntimeScheduler,
 } from "../src/agents/agent-bundle-mcp-manager-api.js";
 import { runBtwSideQuestion } from "../src/agents/btw.js";
-import {
-  createModelGenerationFixture,
-  publishCurrentModelGeneration,
-} from "../src/agents/embedded-agent-runner/model.generation-scope.test-support.js";
 import { preparePluginHarnessParams } from "../src/agents/harness/plugin-attempt-params.js";
 import { registerAgentHarness } from "../src/agents/harness/registry.js";
 import * as preparedRuntime from "../src/agents/prepared-model-runtime.js";
+import {
+  createModelGenerationFixture,
+  publishCurrentModelGeneration,
+} from "../src/agents/run-shared/model.generation-scope.test-support.js";
 import {
   createSubagentSessionStore,
   withPreparedSessionCapabilityRead,

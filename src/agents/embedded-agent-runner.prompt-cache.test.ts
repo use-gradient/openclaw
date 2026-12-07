@@ -40,10 +40,10 @@ import {
   providerResponse,
   type WireApi,
 } from "./embedded-agent-runner.wire.test-support.js";
-import * as promptCacheRequestObserver from "./embedded-agent-runner/prompt-cache-request-observer.js";
-import { clearEmbeddedSessionPromptStates } from "./embedded-agent-runner/session-prompt-state.js";
 import type { AgentInternalEvent } from "./internal-events.js";
 import { RUNTIME_EVENT_USER_PROMPT } from "./internal-runtime-context.js";
+import * as promptCacheRequestObserver from "./run-shared/prompt-cache-request-observer.js";
+import { clearEmbeddedSessionPromptStates } from "./run-shared/session-prompt-state.js";
 import { buildSubagentPrivateCompletionInstruction } from "./subagents/completion/subagent-completion-instructions.js";
 import { startPromptCacheMcpServer } from "./test-helpers/prompt-cache-mcp.test-support.js";
 

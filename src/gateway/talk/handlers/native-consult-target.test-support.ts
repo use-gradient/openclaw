@@ -2,7 +2,7 @@ import { onTestFinished, vi } from "vitest";
 import {
   createEmbeddedRunHandle,
   registerTestEmbeddedRun as setActiveEmbeddedRun,
-} from "../../../agents/embedded-agent-runner/runs.test-support.js";
+} from "../../../agents/run-shared/runs.test-support.js";
 import type { OpenClawConfig } from "../../../config/types.openclaw.js";
 import { captureSessionTarget } from "../../../sessions/session-controller.lifecycle.js";
 import { registerChatAbortController } from "../../chat-abort.js";

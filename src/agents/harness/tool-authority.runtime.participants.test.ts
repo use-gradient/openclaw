@@ -20,14 +20,14 @@ import {
   type AdmittedRunOperatorAuthority,
 } from "../admitted-run-context.js";
 import { createTestOperatorAuthority } from "../admitted-run-context.test-support.js";
-import { captureActiveEmbeddedRunPersonalToolParticipants as captureParticipants } from "../embedded-agent-runner/run-state.js";
+import { prepareOperatorModelPolicy } from "../operator-model-policy.js";
+import { captureActiveEmbeddedRunPersonalToolParticipants as captureParticipants } from "../run-shared/run-state.js";
 import {
   attachActiveEmbeddedRun,
   detachActiveEmbeddedRun,
   isActiveEmbeddedRunId,
-} from "../embedded-agent-runner/runs.js";
-import { createEmbeddedRunHandle, testing } from "../embedded-agent-runner/runs.test-support.js";
-import { prepareOperatorModelPolicy } from "../operator-model-policy.js";
+} from "../run-shared/runs.js";
+import { createEmbeddedRunHandle, testing } from "../run-shared/runs.test-support.js";
 import {
   getGatewayToolCallerIdentity,
   withGatewayToolCallerIdentity,

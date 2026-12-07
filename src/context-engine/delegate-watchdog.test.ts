@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createDeferred } from "../../test/helpers/promise.js";
-import { compactContextEngineWithSafetyTimeout } from "../agents/embedded-agent-runner/compaction-safety-timeout.js";
+import { compactContextEngineWithSafetyTimeout } from "../agents/run-shared/compaction-safety-timeout.js";
 import { sleep } from "../utils/sleep.js";
 import { createPassthroughEngineMethods } from "./context-engine.test-support.js";
 import { delegateCompactionToRuntime } from "./delegate.js";
@@ -14,7 +14,7 @@ const { compactEmbeddedAgentSessionOnDemandMock } = vi.hoisted(() => ({
   compactEmbeddedAgentSessionOnDemandMock: vi.fn(),
 }));
 
-vi.mock("../agents/embedded-agent-runner/compact.runtime.js", () => ({
+vi.mock("../agents/run-shared/compact.runtime.js", () => ({
   compactEmbeddedAgentSessionOnDemand: compactEmbeddedAgentSessionOnDemandMock,
 }));
 

@@ -4,8 +4,8 @@ import {
   resolveTurnPersonalProfiles,
 } from "../../sessions/session-participant-input.js";
 import { resolveAgentConfig } from "../agent-scope-config.js";
-import type { RunEmbeddedAgentInternalParams } from "../embedded-agent-runner/run/internal-params.js";
 import { resolveCommandReplyExpectation } from "../reply-completion.js";
+import type { RunEmbeddedAgentInternalParams } from "../run-shared/run/internal-params.js";
 import { emitAgentAttemptRuntimeStart } from "./attempt-callbacks.js";
 import type { AgentAttemptParams } from "./attempt-execution.types.js";
 

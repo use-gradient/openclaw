@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTestOperatorAuthority } from "../../agents/admitted-run-context.test-support.js";
 import type { SessionMcpRuntime } from "../../agents/agent-bundle-mcp-types.js";
-import { buildCurrentInboundPrompt } from "../../agents/embedded-agent-runner/run/runtime-context-prompt.js";
 import {
   getMcpAppModelContext,
   updateMcpAppModelContext,
 } from "../../agents/mcp-app-model-context.js";
 import { fetchMcpAppView, getMcpAppViewLease } from "../../agents/mcp-ui-resource.js";
 import { testing as viewTesting } from "../../agents/mcp-ui-resource.test-support.js";
+import { buildCurrentInboundPrompt } from "../../agents/run-shared/run/runtime-context-prompt.js";
 import {
   createFollowupRun,
   createMinimalRunAgentTurnParams,

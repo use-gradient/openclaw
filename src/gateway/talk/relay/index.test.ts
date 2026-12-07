@@ -8,7 +8,7 @@ import { createDeferred } from "../../../../test/helpers/promise.js";
 import {
   detachActiveEmbeddedRun,
   attachActiveEmbeddedRun,
-} from "../../../agents/embedded-agent-runner/runs.js";
+} from "../../../agents/run-shared/runs.js";
 import { setRuntimeConfigSnapshot } from "../../../config/runtime-snapshot.js";
 import {
   readSessionTranscriptMessageEvents,

@@ -10,7 +10,7 @@ import {
   createManagedOutgoingMediaBlocks,
 } from "../../gateway/managed-image-attachments.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
-import type { EmbeddedRunAttemptParams } from "../embedded-agent-runner/run/types.js";
+import type { EmbeddedRunAttemptParams } from "../run-shared/run/types.js";
 import { SessionManager } from "../sessions/session-manager.js";
 import { makeAssistantMessageFixture } from "../test-helpers/assistant-message-fixtures.js";
 import { makeProviderModelFixture } from "../test-helpers/provider-model-fixture.js";

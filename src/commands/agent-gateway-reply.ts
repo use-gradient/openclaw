@@ -9,7 +9,7 @@ import {
   hasCompletionMessageSessionSpawn,
   type AcceptedSessionSpawn,
 } from "../agents/accepted-session-spawn.js";
-import type { EmbeddedAgentRunMeta } from "../agents/embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunMeta } from "../agents/run-shared/types.js";
 import { formatCliJsonFailure, recordCliGatewayRunFailure } from "../cli/failure-output.js";
 import { createCliProgress, type ProgressReporter } from "../cli/progress.js";
 import { type RuntimeEnv, writeRuntimeJson } from "../runtime.js";

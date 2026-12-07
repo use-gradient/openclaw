@@ -3,7 +3,7 @@ import {
   getActiveNativeAttempt,
   getEmbeddedRunAttachment,
   type ActiveEmbeddedRunAttachment,
-} from "../agents/embedded-agent-runner/run-state.js";
+} from "../agents/run-shared/run-state.js";
 import { diagnosticLogger as diag } from "../logging/diagnostic.js";
 import {
   waitForReplyOperationOwnerSettlement,

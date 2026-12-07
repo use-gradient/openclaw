@@ -19,7 +19,7 @@ import { raceWithAbortSignal } from "./agent-tools.abort.js";
 import { finalizeToolTerminalPresentation } from "./agent-tools.before-tool-call.js";
 import { resetAdjustedParamsByToolCallIdForTests } from "./agent-tools.before-tool-call.state.js";
 import { finalizeAgentTools } from "./agent-tools.finalize.js";
-import { createPromptBuildToolPolicy } from "./embedded-agent-runner/run/attempt-prompt-support.js";
+import { createPromptBuildToolPolicy } from "./run-shared/run/attempt-prompt-support.js";
 import { normalizeAgentRuntimeTools } from "./runtime-plan/tools.js";
 import { fakeTool } from "./test-helpers/fake-tool.js";
 import { formatToolExecutionErrorMessage } from "./tool-execution-error.js";

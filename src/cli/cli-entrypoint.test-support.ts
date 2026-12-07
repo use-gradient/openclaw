@@ -179,7 +179,7 @@ export const gatewayDirectStopEntrypoints = {
   }),
   runs: worker({
     currentModuleUrl: import.meta.url,
-    sourceWorkerName: "../agents/embedded-agent-runner/runs",
+    sourceWorkerName: "../agents/run-shared/runs",
   }),
   sessionControllerAdmission: worker({
     currentModuleUrl: import.meta.url,

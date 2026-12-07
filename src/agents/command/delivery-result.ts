@@ -9,7 +9,7 @@ import { serializeDurableMessagePayloadOutcomes } from "../../channels/message/r
 import { formatErrorMessage } from "../../infra/errors.js";
 import type { projectOutboundPayloadPlanForJson } from "../../infra/outbound/payloads.js";
 import { hasAnyNonEmptyString as hasNonEmptyStringArray } from "../delivery-evidence-values.js";
-import type { EmbeddedAgentRunResult } from "../embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "../run-shared/types.js";
 
 export type AgentCommandDeliveryStatus = {
   requested: true;

@@ -15,12 +15,12 @@ import { createTypingController } from "../auto-reply/reply/typing.js";
 import { applyAssistantDeliveryDirectives } from "../config/sessions/transcript-assistant-delivery.js";
 import { runAgentLoop } from "../plugin-sdk/agent-core.js";
 import { createTestAdmittedRunContext } from "./admitted-run-context.test-support.js";
-import type { EmbeddedRunAttemptWithReceiptEvidence } from "./embedded-agent-runner/run/attempt-result.js";
-import { createEmbeddedRunContextRecoveryState } from "./embedded-agent-runner/run/context-recovery-state.js";
-import { resolveFinalAssistantVisibleText } from "./embedded-agent-runner/run/helpers.js";
-import { prepareEmbeddedRunTerminal } from "./embedded-agent-runner/run/terminal-preparation.js";
-import { createUsageAccumulator } from "./embedded-agent-runner/usage-accumulator.js";
 import { createSubscribedSessionHarness } from "./embedded-agent-subscribe.e2e-harness.js";
+import type { EmbeddedRunAttemptWithReceiptEvidence } from "./run-shared/run/attempt-result.js";
+import { createEmbeddedRunContextRecoveryState } from "./run-shared/run/context-recovery-state.js";
+import { resolveFinalAssistantVisibleText } from "./run-shared/run/helpers.js";
+import { prepareEmbeddedRunTerminal } from "./run-shared/run/terminal-preparation.js";
+import { createUsageAccumulator } from "./run-shared/usage-accumulator.js";
 import { makeEmbeddedRunnerAttempt } from "./test-helpers/embedded-agent-runner-e2e-fixtures.js";
 import { makeProviderModelFixture } from "./test-helpers/provider-model-fixture.js";
 

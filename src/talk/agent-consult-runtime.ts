@@ -7,8 +7,8 @@ import {
 } from "../agents/agent-run-terminal-outcome.js";
 import { resolveAgentRunCwd } from "../agents/agent-scope-config.js";
 import { resolveSessionAgentId } from "../agents/agent-scope.js";
-import type { RunEmbeddedAgentParams } from "../agents/embedded-agent-runner/run/params.js";
-import type { EmbeddedAgentRunMeta } from "../agents/embedded-agent-runner/types.js";
+import type { RunEmbeddedAgentParams } from "../agents/run-shared/run/params.js";
+import type { EmbeddedAgentRunMeta } from "../agents/run-shared/types.js";
 import { resolveIngressWorkspaceOverrideForSessionRun } from "../agents/spawned-context.js";
 import { getReplyPayloadMetadata } from "../auto-reply/reply-payload.js";
 import { resolveLoadedSessionThreadInfo } from "../channels/plugins/session-thread-info-loaded.js";

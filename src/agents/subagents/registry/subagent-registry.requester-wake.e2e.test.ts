@@ -13,7 +13,7 @@ import {
 } from "../../../test-utils/openclaw-test-state.js";
 import { prepareSystemAgentRunAdmission } from "../../admitted-run-context.js";
 import type { deliverAgentCommandResult } from "../../command/delivery.js";
-import type { EmbeddedAgentRunResult } from "../../embedded-agent-runner/types.js";
+import type { EmbeddedAgentRunResult } from "../../run-shared/types.js";
 import "../spawn/subagent-spawn-model.mocks.shared.js";
 import { loadAgentRuntimePluginRegistryHandle } from "../../runtime-plugins.js";
 import { createSubagentRunParams } from "../../subagent-test-fixtures.test-helpers.js";
@@ -495,14 +495,13 @@ describe("requester settle wake product flow", () => {
         });
         if (runtime === "native") {
           const harnessSelection = await import("../../harness/selection.js");
-          const { runEmbeddedAttemptWithBackend } =
-            await import("../../embedded-agent-runner/run/backend.js");
+          const { runEmbeddedAttemptWithBackend } = await import("../../run-shared/run/backend.js");
           const { makeEmbeddedRunnerAttempt } =
             await import("../../test-helpers/embedded-agent-runner-e2e-fixtures.js");
           const { makeTerminalInput } =
-            await import("../../embedded-agent-runner/run/terminal-resolution.test-support.js");
+            await import("../../run-shared/run/terminal-resolution.test-support.js");
           const { resolveEmbeddedRunTerminal } =
-            await import("../../embedded-agent-runner/run/terminal-resolution.js");
+            await import("../../run-shared/run/terminal-resolution.js");
           const { AuthStorage, ModelRegistry } = await import("../../sessions/index.js");
           const admission = prepareSystemAgentRunAdmission(
             {},

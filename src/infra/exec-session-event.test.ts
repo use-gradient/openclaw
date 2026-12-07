@@ -12,10 +12,10 @@ import { waitForExecScope } from "../agents/bash-process-registry.js";
 import { resetProcessRegistryForTests } from "../agents/bash-process-registry.test-support.js";
 import { createExecTool } from "../agents/bash-tools.exec-run.js";
 import { nodeCommand } from "../agents/bash-tools.lifecycle.test-support.js";
-import { TRUNCATED_REPLY_NOTICE_TEXT } from "../agents/embedded-agent-runner/run/incomplete-turn-resolution.js";
-import type { RunEmbeddedAgentParams } from "../agents/embedded-agent-runner/run/params.js";
-import { buildPayloads } from "../agents/embedded-agent-runner/run/payloads.test-helpers.js";
 import { runEmbeddedAgent } from "../agents/embedded-agent.js";
+import { TRUNCATED_REPLY_NOTICE_TEXT } from "../agents/run-shared/run/incomplete-turn-resolution.js";
+import type { RunEmbeddedAgentParams } from "../agents/run-shared/run/params.js";
+import { buildPayloads } from "../agents/run-shared/run/payloads.test-helpers.js";
 import * as runtimePlugins from "../agents/runtime-plugins.js";
 import {
   createAdmittedGatewayToolCallerIdentity,
@@ -39,7 +39,7 @@ import { resolveSystemEventQueueKey } from "./system-event-ownership.js";
 import { peekSystemEvents, resetSystemEventsForTest } from "./system-events.js";
 
 // mock-isolation: Replace model inference while retaining ordinary admission, tools, and delivery custody.
-vi.mock("../agents/embedded-agent-runner/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
+vi.mock("../agents/run-shared/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
 const model = vi.mocked(runEmbeddedAgent);
 await Promise.all([
   import("../auto-reply/dispatch.js"),

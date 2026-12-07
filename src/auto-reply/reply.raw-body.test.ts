@@ -1,6 +1,6 @@
 /** Tests raw body handling for command and reply prompt paths. */
 import { describe, expect, it } from "vitest";
-import { buildCurrentInboundPrompt } from "../agents/embedded-agent-runner/run/runtime-context-prompt.js";
+import { buildCurrentInboundPrompt } from "../agents/run-shared/run/runtime-context-prompt.js";
 import { parseInlineSessionDirectives } from "./reply/directive-handling.parse.js";
 import { prepareReadyReply } from "./reply/get-reply-run-context.test-support.js";
 import { finalizeInboundContext } from "./reply/inbound-context.js";

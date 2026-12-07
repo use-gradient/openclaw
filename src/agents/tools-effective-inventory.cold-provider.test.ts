@@ -48,7 +48,6 @@ import {
 } from "../test-utils/openclaw-test-state.js";
 import type { McpToolCatalog } from "./agent-bundle-mcp-catalog.types.js";
 import { catalogTool } from "./agent-bundle-mcp-fixture.test-support.js";
-import { resolveModelAsync } from "./embedded-agent-runner/model.js";
 import * as modelCatalog from "./model-catalog.js";
 import {
   encodePluginModelCatalogRelativePath,
@@ -61,6 +60,7 @@ import {
 } from "./prepared-model-runtime.js";
 import { closePreparedModelRuntimeSnapshots } from "./prepared-model-runtime.lifecycle.js";
 import { resetPreparedModelRuntimeSnapshotsForTest } from "./prepared-model-runtime.test-support.js";
+import { resolveModelAsync } from "./run-shared/model.js";
 import { loadAgentRuntimePluginRegistryHandle } from "./runtime-plugins.js";
 import { acquireEffectiveToolInventoryRuntimeModelContext } from "./tools-effective-inventory.js";
 import type { EffectiveToolInventoryResult } from "./tools-effective-inventory.types.js";

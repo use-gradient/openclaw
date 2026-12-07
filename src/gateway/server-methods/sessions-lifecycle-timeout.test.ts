@@ -3,7 +3,7 @@
 import { useChatAbortRegistryFixture } from "./chat.abort-registry.test-support.js";
 import { expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
-import * as runs from "../../agents/embedded-agent-runner/runs.test-support.js";
+import * as runs from "../../agents/run-shared/runs.test-support.js";
 import { getRuntimeConfig } from "../../config/config.js";
 import { resolveSessionStorePathCore } from "../../config/sessions/paths.js";
 import * as sessionStore from "../../config/sessions/session-accessor.js";

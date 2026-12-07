@@ -3,8 +3,8 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { clearRuntimeConfigSnapshot, setRuntimeConfigSnapshot } from "../config/io.js";
 import { createOpenClawCodingTools } from "./agent-tools.js";
-import { applyEmbeddedAttemptToolsAllow } from "./embedded-agent-runner/run/attempt-tool-construction-plan.js";
-import { buildEmbeddedAttemptToolRunContext as buildRunContext } from "./embedded-agent-runner/run/attempt-tool-run-context.js";
+import { applyEmbeddedAttemptToolsAllow } from "./run-shared/run/attempt-tool-construction-plan.js";
+import { buildEmbeddedAttemptToolRunContext as buildRunContext } from "./run-shared/run/attempt-tool-run-context.js";
 import { configureMockSubagentRegistryPersistence } from "./subagent-test-fixtures.test-helpers.js";
 import {
   addSubagentRunForTests as addRun,

@@ -42,11 +42,11 @@ import {
   nodeCommand,
   runningSession,
 } from "./bash-tools.lifecycle.test-support.js";
-import type { RunEmbeddedAgentParams } from "./embedded-agent-runner/run/params.js";
 import { runEmbeddedAgent } from "./embedded-agent.js";
+import type { RunEmbeddedAgentParams } from "./run-shared/run/params.js";
 
 // mock-isolation: Only model inference is synthetic; Stop, reply admission and processes are real.
-vi.mock("./embedded-agent-runner/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
+vi.mock("./run-shared/run.js", () => ({ runEmbeddedAgent: vi.fn() }));
 const model = vi.mocked(runEmbeddedAgent);
 await import("../auto-reply/reply/get-reply-from-config.runtime.js").then((runtime) =>
   runtime.prewarmConfigDrivenReplyRuntime(),

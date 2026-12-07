@@ -9,7 +9,6 @@ import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
 import { discoverAuthStorageFacts, discoverModelsAsync } from "./agent-model-discovery.js";
 import { resolveDefaultAgentDir } from "./agent-scope.js";
-import { sanitizeSessionHistory } from "./embedded-agent-runner/replay-history.js";
 import {
   extractLiveResponseText,
   completeSimpleWithTimeout,
@@ -21,6 +20,7 @@ import {
 } from "./live-test-helpers.js";
 import { getApiKeyForModelCore, requireApiKey } from "./model-auth.js";
 import { ensureOpenClawModelsJson } from "./models-config.js";
+import { sanitizeSessionHistory } from "./run-shared/replay-history.js";
 import { transformTransportMessages } from "./transport-message-transform.js";
 
 const LIVE = isLiveTestEnabled();

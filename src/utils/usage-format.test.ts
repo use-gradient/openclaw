@@ -3,7 +3,7 @@ import {
   createUsageAccumulator,
   mergeUsageIntoAccumulator,
   toNormalizedUsage,
-} from "../agents/embedded-agent-runner/usage-accumulator.js";
+} from "../agents/run-shared/usage-accumulator.js";
 import { normalizeUsage } from "../agents/usage.js";
 import {
   formatCostUsageCachePrefix,

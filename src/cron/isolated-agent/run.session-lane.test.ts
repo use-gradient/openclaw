@@ -5,7 +5,7 @@ import {
   createDeferred,
   withinTest,
 } from "../../../test/helpers/promise.js";
-import type { RunEmbeddedAgentParams } from "../../agents/embedded-agent-runner/run/params.js";
+import type { RunEmbeddedAgentParams } from "../../agents/run-shared/run/params.js";
 import { contextBudgetStatusFixture } from "../../config/sessions/context-budget.test-support.js";
 import { SESSION_TOTAL_TOKENS_VERSION, type SessionEntry } from "../../config/sessions/types.js";
 import { withSessionTurn } from "../../sessions/session-controller.admission.js";

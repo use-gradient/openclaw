@@ -23,8 +23,6 @@ import {
   type AdmittedRunOperatorAuthority,
 } from "../admitted-run-context.js";
 import type { AuthProfileStore } from "../auth-profiles/types.js";
-import { resolveModelAsync } from "../embedded-agent-runner/model.js";
-import { abortable } from "../embedded-agent-runner/run/abortable.js";
 import { requireApiKey } from "../model-auth.js";
 import {
   resolveAllowedImageFallbackCandidates,
@@ -38,6 +36,8 @@ import {
 } from "../prepared-model-runtime.js";
 import { acquirePreparedModelRuntimeSnapshotInvocation } from "../prepared-model-runtime.resources.js";
 import { getModelProviderRequestTransport } from "../provider-request-config.js";
+import { resolveModelAsync } from "../run-shared/model.js";
+import { abortable } from "../run-shared/run/abortable.js";
 import { createSandboxBridgeReadFile } from "../sandbox-media-paths.js";
 import { optionalFiniteNumberSchema } from "../schema/typebox.js";
 import { completeWithPreparedSimpleCompletionModel } from "../simple-completion-execution.js";

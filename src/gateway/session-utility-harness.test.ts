@@ -30,7 +30,7 @@ const runtimeMocks = vi.hoisted(() => ({
 vi.mock("../agents/prepared-model-runtime.js", () => ({
   acquireAgentRunPreparedModelRuntime: runtimeMocks.acquire,
 }));
-vi.mock("../agents/embedded-agent-runner/run/attempt.js", () => ({
+vi.mock("../agents/run-shared/run/attempt.js", () => ({
   runEmbeddedAttempt: runtimeMocks.runEmbeddedAttempt,
 }));
 

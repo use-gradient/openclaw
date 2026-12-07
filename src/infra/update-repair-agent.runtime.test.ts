@@ -5,8 +5,8 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { createManagedHandoffTestBinding } from "../../test/helpers/managed-handoff-isolation.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { captureAgentToolExecutionBudget } from "../agents/agent-tool-source-execution-guard.js";
-import type { RunEmbeddedAgentParams } from "../agents/embedded-agent-runner/run/params.js";
 import { createAgentCleanupScope } from "../agents/run-cleanup-timeout.js";
+import type { RunEmbeddedAgentParams } from "../agents/run-shared/run/params.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
   getBoundLegacyPluginSdkResourceHost,
@@ -46,7 +46,7 @@ afterEach(() => {
   mocks.handoff = undefined;
 });
 vi.mock("../agents/embedded-agent.js", () => ({ runEmbeddedAgent: mocks.run }));
-vi.mock("../agents/embedded-agent-runner/run-entry.js", () => ({
+vi.mock("../agents/run-shared/run-entry.js", () => ({
   runEmbeddedAgentEntry: mocks.entry,
 }));
 vi.mock("../process/supervisor/index.js", () => ({

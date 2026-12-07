@@ -7,11 +7,6 @@ import { resolveLoadedProviderRuntimePlugin } from "../plugins/provider-hook-run
 import { withPluginRuntimeGenerationScope } from "../plugins/runtime/generation-scope.js";
 import { indexFirstByKey } from "../shared/dedupe-by-key.js";
 import { DEFAULT_PROVIDER } from "./defaults.js";
-import {
-  normalizeConfiguredProviderModel,
-  resolveExplicitModelWithRegistry,
-} from "./embedded-agent-runner/model.registry-resolution.js";
-import { resolveManifestModelCatalogProviderAliasMetadata } from "./embedded-agent-runner/model.static-catalog.js";
 import { modelCatalogRowToEntry } from "./model-catalog-entry.js";
 import { modelKey } from "./model-ref-shared.js";
 import { resolveDefaultModelForAgent } from "./model-selection-config.js";
@@ -26,6 +21,11 @@ import type {
   PreparedModelRuntimePluginGeneration,
   PreparedModelRuntimeSnapshot,
 } from "./prepared-model-runtime.types.js";
+import {
+  normalizeConfiguredProviderModel,
+  resolveExplicitModelWithRegistry,
+} from "./run-shared/model.registry-resolution.js";
+import { resolveManifestModelCatalogProviderAliasMetadata } from "./run-shared/model.static-catalog.js";
 import type { ModelRegistry } from "./sessions/model-registry.js";
 
 const log = createSubsystemLogger("agents/prepared-model-runtime");
