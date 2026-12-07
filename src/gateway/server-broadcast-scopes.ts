@@ -34,12 +34,8 @@ const EVENT_SCOPE_GUARDS: Record<string, string[]> = {
   "board.command": [SESSION_READ_SCOPE],
   "progressCard.changed": [SESSION_READ_SCOPE],
   "ui.command": [READ_SCOPE],
-  "chat.send_timing": [READ_SCOPE],
-  "chat.side_result": [SESSION_READ_SCOPE],
   cron: [READ_SCOPE],
   "cron.inventory.changed": [READ_SCOPE],
-  "worktrees.branches.changed": [WRITE_SCOPE],
-  "projects.checkoutOptions.changed": [SESSION_READ_SCOPE],
   health: [],
   "exec.approval.requested": [APPROVALS_SCOPE],
   "exec.approval.resolved": [APPROVALS_SCOPE],
@@ -75,7 +71,6 @@ const EVENT_SCOPE_GUARDS: Record<string, string[]> = {
   "plugins.install.progress": [ADMIN_SCOPE],
   "templates.add.progress": [ADMIN_SCOPE],
   "voicewake.changed": [READ_SCOPE],
-  "voicewake.routing.changed": [READ_SCOPE],
   [GATEWAY_EVENT_DEVICE_PAIR_CHANGED]: [PAIRING_SCOPE],
   "device.pair.requested": [PAIRING_SCOPE],
   "device.pair.resolved": [PAIRING_SCOPE],
@@ -83,7 +78,6 @@ const EVENT_SCOPE_GUARDS: Record<string, string[]> = {
   "device.pair.setup.deliveryUncertain": [PAIRING_SCOPE],
   "node.pair.requested": [PAIRING_SCOPE],
   "node.pair.resolved": [PAIRING_SCOPE],
-  "node.presence": [READ_SCOPE],
   "node.hostStats": [READ_SCOPE],
   [GATEWAY_EVENT_NODE_RUNNER_INVENTORY_CHANGED]: [READ_SCOPE],
   "sessions.catalog.host": [READ_SCOPE],
@@ -98,8 +92,6 @@ const EVENT_SCOPE_GUARDS: Record<string, string[]> = {
   "session.narration": [SESSION_READ_SCOPE],
   "session.observer": [SESSION_READ_SCOPE],
   "session.operation": [READ_SCOPE],
-  "session.sharing": [READ_SCOPE],
-  "session.sharing.evidence": [READ_SCOPE],
   "session.suggestion": [SESSION_READ_SCOPE],
   "session.reaction": [SESSION_READ_SCOPE],
   "session.typing": [SESSION_READ_SCOPE],
@@ -183,18 +175,6 @@ export function isSessionReadInvalidation(
           "value" in field &&
           ((key === "gatewayInstanceId" && typeof field.value === "string") ||
             (key === "revision" && Number.isSafeInteger(field.value) && field.value >= 0)),
-      )
-    );
-  }
-  if (event === "projects.checkoutOptions.changed") {
-    return (
-      targeted &&
-      Object.hasOwn(payload, "projectId") &&
-      fields.every(
-        ([key, field]) =>
-          "value" in field &&
-          ((key === "projectId" && typeof field.value === "string") ||
-            (key === "agentId" && (field.value === undefined || typeof field.value === "string"))),
       )
     );
   }

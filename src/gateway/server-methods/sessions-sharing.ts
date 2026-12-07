@@ -8,8 +8,6 @@ import {
   type SessionPublicShare,
   type SessionMember,
   type SessionMemberEvidence,
-  type SessionSharingEvent,
-  type SessionSharingEvidenceEvent,
 } from "../../../packages/gateway-protocol/src/index.js";
 import { addSessionMember, removeSessionMember } from "../../config/sessions.js";
 import { patchSessionEntryCore } from "../../config/sessions/session-accessor.js";
@@ -152,27 +150,14 @@ function projectPublicSessionShare(params: {
 
 function publishSharingChange(params: {
   context: GatewayRequestContext;
-  actor: SharingActorFacts;
-  event: Omit<SessionSharingEvidenceEvent, "actorState">;
+  sessionKey: string;
+  agentId: string;
 }): void {
   bumpGatewayAccessRevision();
-  const eventOptions = {
-    sessionKeys: [params.event.sessionKey],
-  };
-  if (params.actor.state === "present") {
-    const event: SessionSharingEvent = { ...params.event, actor: params.actor.actor };
-    params.context.broadcast("session.sharing", event, eventOptions);
-  } else {
-    const event: SessionSharingEvidenceEvent = {
-      ...params.event,
-      ...(params.actor.state === "unknown" ? { actorState: "unknown" } : {}),
-    };
-    params.context.broadcast("session.sharing.evidence", event, eventOptions);
-  }
   emitSessionsChanged(params.context, {
     reason: "sharing",
-    sessionKey: params.event.sessionKey,
-    agentId: params.event.agentId,
+    sessionKey: params.sessionKey,
+    agentId: params.agentId,
   });
   // Draft recipients cannot receive the scoped row, but still need a redacted
   // catalog invalidation so their next canonical list drops a newly hidden session.
@@ -367,17 +352,13 @@ function createSessionMemberMutationHandler(
           sessionKey: current.storeKey,
           storePath: current.storePath,
         };
-        let now: number;
-        let actor: SharingActorFacts;
         if (addActor) {
-          now = Date.now();
-          actor = addActor;
           const added = await addSessionMember(
             scope,
             {
               identityId: params.identityId,
-              addedBy: sharingActorStorageRef(actor),
-              addedAt: now,
+              addedBy: sharingActorStorageRef(addActor),
+              addedAt: Date.now(),
               expectedSessionId: current.entry.sessionId,
               expectedEntry: sharingExpectedEntry(current),
             },
@@ -398,19 +379,11 @@ function createSessionMemberMutationHandler(
           if (!removed) {
             return;
           }
-          now = Date.now();
-          actor = actorIdentity(client);
         }
         publishSharingChange({
           context,
-          actor,
-          event: {
-            action: action === "add" ? "member-added" : "member-removed",
-            sessionKey: current.canonicalKey,
-            agentId: current.agentId,
-            identityId: params.identityId,
-            ts: now,
-          },
+          sessionKey: current.canonicalKey,
+          agentId: current.agentId,
         });
       });
       respond(
@@ -527,7 +500,7 @@ export const sessionSharingHandlers: GatewayRequestHandlers = {
   "session.visibility.set": defineManagedSessionHandler(
     "session.visibility.set",
     validateSessionVisibilitySetParams,
-    async ({ params, respond, client, context }, access) => {
+    async ({ params, respond, context }, access) => {
       const managed = access.target;
       const visibility = params.visibility;
       const assertVisibilityCurrent = () => {
@@ -587,19 +560,11 @@ export const sessionSharingHandlers: GatewayRequestHandlers = {
         if (!changed) {
           return;
         }
-        const now = Date.now();
-        const actor = actorIdentity(client);
         assertVisibilityCurrent();
         publishSharingChange({
           context,
-          actor,
-          event: {
-            action: "visibility",
-            sessionKey: current.canonicalKey,
-            agentId: current.agentId,
-            visibility,
-            ts: now,
-          },
+          sessionKey: current.canonicalKey,
+          agentId: current.agentId,
         });
       });
       assertVisibilityCurrent();

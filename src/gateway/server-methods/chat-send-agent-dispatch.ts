@@ -1,4 +1,3 @@
-import { performance } from "node:perf_hooks";
 import { ErrorCodes, errorShape } from "../../../packages/gateway-protocol/src/index.js";
 import { resolveProviderIdForAuth } from "../../agents/provider-auth-aliases.js";
 import { runWithAgentWorkspaceReadiness } from "../../agents/workspace-readiness.js";
@@ -62,10 +61,6 @@ import { finalizeChatSendSourceReplies } from "./chat-send-source-finalization.j
 import { registerChatSendToolEventRecipients } from "./chat-send-tool-event-recipients.js";
 import { createChatSendTurnAdoptionLifecycle } from "./chat-send-turn-adoption.js";
 import { applyChatSendManagedMedia } from "./chat-send-user-turn.js";
-import {
-  createOperatorChatSendServerTiming,
-  roundedChatSendTimingMs,
-} from "./chat-server-timing.js";
 import { emitSessionsChanged } from "./session-change-event.js";
 import { prepareSessionWorkspace } from "./session-create-project.js";
 
@@ -211,12 +206,6 @@ export function startChatDispatch(params: StartChatDispatchParams): Promise<void
       ),
   });
   bindReplySourcePreparationRetry(admission.sourceRef.input, retryDispatch);
-  const {
-    emit: emitServerTiming,
-    emitFirstAssistant: emitFirstAssistantServerTiming,
-    dispatchStartedAtMs,
-  } = createOperatorChatSendServerTiming(params);
-  emitServerTiming("dispatch-started");
   const dispatchAdmission = {
     run: async <T>(operation: () => Promise<T>) => {
       using admissionWait = diagnostics.scope("detail.dispatch.admission_wait");
@@ -352,11 +341,6 @@ export function startChatDispatch(params: StartChatDispatchParams): Promise<void
             // A bound runtime can start on a different transcript than the source chat.
             agentRunStarted = true;
             replyDispatch.captureAgentTranscriptStart(runId, transcriptStart);
-            emitServerTiming(
-              "agent-run-started",
-              runId !== clientRunId ? { agentRunId: runId } : undefined,
-              dispatchStartedAtMs,
-            );
             registerChatSendToolEventRecipients(
               { client, context, cfg, sessionKey, selectedAgent, storePath },
               runId,
@@ -450,14 +434,6 @@ export function startChatDispatch(params: StartChatDispatchParams): Promise<void
                       }),
                     });
                     replyDispatch.onModelSelected(modelSelection);
-                    emitServerTiming(
-                      "model-selected",
-                      {
-                        provider: modelSelection.provider,
-                        model: modelSelection.model,
-                      },
-                      dispatchStartedAtMs,
-                    );
                   },
                 },
                 admission.sourceRef.input,
@@ -541,8 +517,6 @@ export function startChatDispatch(params: StartChatDispatchParams): Promise<void
       if (acceptedMessageInjection || queuedFollowup.isEnqueued() || queuedFollowup.isTerminal()) {
         return;
       }
-      emitServerTiming("dispatch-completed", undefined, dispatchStartedAtMs);
-      const postDispatchStartedAtMs = performance.now();
       await measureDiagnosticsTimelineSpan(
         "gateway.chat_send.post_dispatch",
         async () => {
@@ -581,7 +555,6 @@ export function startChatDispatch(params: StartChatDispatchParams): Promise<void
             accountId,
             context,
             deliveredReplies: replyDispatch.deliveredReplies,
-            emitFirstAssistantServerTiming,
             session,
           };
           let finalizedSourceReply = false;
@@ -679,13 +652,6 @@ export function startChatDispatch(params: StartChatDispatchParams): Promise<void
           config: cfg,
           attributes: chatSendTraceAttributes,
         },
-      );
-      emitServerTiming(
-        "post-dispatch-completed",
-        {
-          postDispatchMs: roundedChatSendTimingMs(performance.now() - postDispatchStartedAtMs),
-        },
-        dispatchStartedAtMs,
       );
     })
     .catch((error: unknown) => {

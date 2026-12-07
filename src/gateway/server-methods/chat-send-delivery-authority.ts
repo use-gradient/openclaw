@@ -17,7 +17,6 @@ export type ChatSendReplyFinalizationParams = {
   accountId: string | undefined;
   context: GatewayRequestContext;
   terminalEntry: RpcSourceRef | undefined;
-  emitFirstAssistantServerTiming: () => void;
   session: Pick<
     PreparedChatSendSession,
     "agentId" | "backingSessionId" | "cfg" | "clientRunId" | "sessionKey" | "sessionLoadOptions"

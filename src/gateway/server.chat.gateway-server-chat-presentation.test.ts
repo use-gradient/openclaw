@@ -38,13 +38,13 @@ const gatewaySuite = installGatewayServerChatTestSuite((started) => {
 const { expectRecordFields, withMainSessionStore } = gatewaySuite;
 
 describe("gateway server chat", () => {
-  const waitForChatEvent = (runId: string, sideResult = false) =>
+  const waitForChatEvent = (runId: string) =>
     onceMessage(
       ws,
       (event) =>
         event.type === "event" &&
-        event.event === (sideResult ? "chat.side_result" : "chat") &&
-        (sideResult ? event.payload?.kind === "btw" : event.payload?.state === "final") &&
+        event.event === "chat" &&
+        event.payload?.state === "final" &&
         event.payload?.runId === runId,
       8_000,
     );
@@ -182,33 +182,21 @@ describe("gateway server chat", () => {
     expect(historyMessages.some(hasGatewayHistoryMessageToolMirror)).toBe(false);
   });
 
-  test.each([false, true])(
-    "preserves split fenced-code indentation (side result: %s)",
-    async (side) => {
-      await withMainSessionStore(async () => {
-        const expected = YAML_PARTS.join("");
-        const runId = `idem-fenced-code-${side}`;
-        mockDispatchedReplies(
-          side ? "block" : "final",
-          YAML_PARTS.map((text) => (side ? { text, btw: { question: "show YAML" } } : { text })),
-        );
-        const eventPromise = waitForChatEvent(runId, side);
-        await sendChat(runId, side ? "/btw show YAML" : "show the YAML");
-        const event = await eventPromise;
-        if (side) {
-          expectRecordFields(event.payload, {
-            kind: "btw",
-            runId,
-            question: "show YAML",
-            text: expected,
-          });
-        } else {
-          expect(extractFirstTextBlock(event.payload?.message)).toBe(expected);
-          expect(collectHistoryTextValues(await readHistory())).toContain(expected);
-        }
-      });
-    },
-  );
+  test("preserves split fenced-code indentation", async () => {
+    await withMainSessionStore(async () => {
+      const expected = YAML_PARTS.join("");
+      const runId = "idem-fenced-code";
+      mockDispatchedReplies(
+        "final",
+        YAML_PARTS.map((text) => ({ text })),
+      );
+      const eventPromise = waitForChatEvent(runId);
+      await sendChat(runId, "show the YAML");
+      const event = await eventPromise;
+      expect(extractFirstTextBlock(event.payload?.message)).toBe(expected);
+      expect(collectHistoryTextValues(await readHistory())).toContain(expected);
+    });
+  });
 
   test("routes slash commands without agent runs", () =>
     withMainSessionStore(async () => {
@@ -226,22 +214,13 @@ describe("gateway server chat", () => {
         createGatewayHistoryText("user", "main thread context", Date.now()),
       ]);
       mockDispatchedReplies("final", [{ text: "323", btw: { question: "what is 17 * 19?" } }]);
-      const sideResultPromise = waitForChatEvent("idem-btw-1", true);
       const finalPromise = waitForChatEvent("idem-btw-1");
 
       await sendChat("idem-btw-1", "/btw what is 17 * 19?");
       await vi.waitFor(() => expect(dispatchInboundMessageMock).toHaveBeenCalled(), {
         interval: 1,
       });
-      const sideResult = await sideResultPromise;
       const finalEvent = await finalPromise;
-      expectRecordFields(sideResult.payload, {
-        kind: "btw",
-        runId: "idem-btw-1",
-        sessionKey: "agent:main:main",
-        question: "what is 17 * 19?",
-        text: "323",
-      });
       expectRecordFields(finalEvent.payload, {
         runId: "idem-btw-1",
         sessionKey: "agent:main:main",

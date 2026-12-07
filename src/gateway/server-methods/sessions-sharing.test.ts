@@ -1,10 +1,6 @@
 import { Value } from "typebox/value";
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  SessionMembersListEvidenceResultSchema,
-  SessionSharingEvidenceEventSchema,
-  SessionSharingEventSchema,
-} from "../../../packages/gateway-protocol/src/index.js";
+import { SessionMembersListEvidenceResultSchema } from "../../../packages/gateway-protocol/src/index.js";
 import { captureRuntimeConfigAsyncReader } from "../../config/io.runtime.js";
 import {
   loadSessionEntry,
@@ -121,23 +117,9 @@ function sessionMembersListEvidenceResult(responses: Parameters<RespondFn>[]) {
   return Value.Decode(SessionMembersListEvidenceResultSchema, response[1]);
 }
 
-function sharingEvents(broadcast: ReturnType<typeof vi.fn>) {
-  return broadcast.mock.calls.flatMap(([name, event]) =>
-    name === "session.sharing" ? [Value.Decode(SessionSharingEventSchema, event)] : [],
-  );
-}
-
-function sharingEvidenceEvents(broadcast: ReturnType<typeof vi.fn>) {
-  return broadcast.mock.calls.flatMap(([name, event]) =>
-    name === "session.sharing.evidence"
-      ? [Value.Decode(SessionSharingEvidenceEventSchema, event)]
-      : [],
-  );
-}
-
 const withState = createSharingState(() => captureRuntimeConfigAsyncReader()());
 
-it("preserves profile actors and distinguishes unknown from absent profileless evidence", () =>
+it("records profile actors and distinguishes unknown from absent profileless member evidence", () =>
   withState(async () => {
     const member = ensureProfileForEmail("sharing-evidence-member@example.com");
     const profiled = identifiedClient("profile-ada", "Ada");
@@ -217,39 +199,10 @@ it("preserves profile actors and distinguishes unknown from absent profileless e
         new Set(["legacy-client"]),
         expect.objectContaining({ sessionKeys: [sessionKey] }),
       );
-      const publishedEvents = sharingEvents(broadcast);
-      expect(publishedEvents.map((event) => event.action)).toEqual(
-        item.name === "present" ? ["visibility", "member-added", "member-removed"] : [],
-      );
-      const publishedEvidenceEvents = sharingEvidenceEvents(broadcast);
-      expect(publishedEvidenceEvents.map((event) => event.action)).toEqual(
-        item.name === "present" ? [] : ["visibility", "member-added", "member-removed"],
-      );
-      const emitted = [...publishedEvents, ...publishedEvidenceEvents];
-      expect(emitted).toMatchObject([
-        { sessionKey, visibility: "draft" },
-        { sessionKey, identityId: member.id },
-        { sessionKey, identityId: member.id },
-      ]);
-      for (const publication of broadcast.mock.calls.filter(([name]) =>
-        name.startsWith("session.sharing"),
-      )) {
-        expect(publication[2]).toEqual({ sessionKeys: [sessionKey] });
-      }
-      for (const event of publishedEvents) {
-        expect(event.actor).toMatchObject({ type: "human", id: "profile-ada", label: "Ada" });
-      }
-      for (const event of publishedEvidenceEvents) {
-        expect(event).not.toHaveProperty("actor");
-        if (item.name === "unknown") {
-          expect(event).toMatchObject({ actorState: "unknown" });
-        } else {
-          expect(event).not.toHaveProperty("actorState");
-        }
-      }
-      expect(JSON.stringify([publishedEvidenceEvents, listing])).not.toMatch(
-        /local-operator|operator\.admin|actor-evidence:/,
-      );
+      expect(
+        broadcast.mock.calls.filter(([name]) => String(name).startsWith("session.sharing")),
+      ).toEqual([]);
+      expect(JSON.stringify(listing)).not.toMatch(/local-operator|operator\.admin|actor-evidence:/);
     }
   }));
 
@@ -399,11 +352,6 @@ it("rejects a visibility mutation when the queued session instance changed", () 
     const replacement = loadSessionEntry({ agentId: "main", sessionKey });
     expect(replacement?.sessionId).toBe("session-replaced");
     expect(replacement?.visibility ?? "shared").toBe("shared");
-    expect(broadcast).not.toHaveBeenCalledWith(
-      "session.sharing",
-      expect.anything(),
-      expect.anything(),
-    );
   }));
 
 it("hides drafts after asynchronous catalog preparation (search: direct)", async () => {

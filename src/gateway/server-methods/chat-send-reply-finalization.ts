@@ -1,4 +1,3 @@
-import { expectDefined } from "@openclaw/normalization-core";
 import { getReplyPayloadMetadata, type ReplyPayload } from "../../auto-reply/reply-payload.js";
 import { applyAssistantDeliveryDirectives } from "../../config/sessions/transcript-assistant-delivery.js";
 import { readAssistantDisplayContent } from "../../shared/assistant-display-content.js";
@@ -10,15 +9,9 @@ import {
   extractAssistantDisplayText,
   hasAssistantDisplayMediaContent,
   hasManagedOutgoingAssistantContent,
-  hasVisibleAssistantFinalMessage,
   stripManagedOutgoingAssistantContentBlocks,
 } from "./chat-assistant-content.js";
-import {
-  broadcastChatFinal,
-  broadcastChatTerminal,
-  broadcastSideResult,
-  isBtwReplyPayload,
-} from "./chat-broadcast.js";
+import { broadcastChatFinal, broadcastChatTerminal, isBtwReplyPayload } from "./chat-broadcast.js";
 import { prepareWebchatReplyMediaForDisplay } from "./chat-reply-media.js";
 import {
   buildTranscriptReplyTextFromInputs,
@@ -105,19 +98,12 @@ function resolveTranscriptMirrorOwner(
   };
 }
 
-function buildChatSendBtwSideResult(deliveredReplies: readonly DeliveredChatSendReply[]) {
+/** Side-question (/btw) replies settle the run without entering the transcript. */
+function hasChatSendBtwReplies(deliveredReplies: readonly DeliveredChatSendReply[]): boolean {
   const replies = deliveredReplies
     .map((entry) => readChatSendReplyPayload(entry.input))
     .filter(isBtwReplyPayload);
-  const text = combineNonStreamingReplyParts(replies.map((payload) => payload.text));
-  if (replies.length === 0 || !text) {
-    return undefined;
-  }
-  return {
-    question: expectDefined(replies[0], "btw replies entry at 0").btw.question.trim(),
-    text,
-    isError: replies.some((payload) => payload.isError),
-  };
+  return replies.length > 0 && Boolean(combineNonStreamingReplyParts(replies.map((p) => p.text)));
 }
 
 /** Finalize settled reply payloads, retaining the runtime's transcript ownership and outcome. */
@@ -135,7 +121,6 @@ export async function finalizeChatSendDispatchedReplies(
   const {
     context,
     deliveredReplies,
-    emitFirstAssistantServerTiming,
     foldCommandBlocks,
     persistUserTurnTranscript,
     session,
@@ -143,19 +128,7 @@ export async function finalizeChatSendDispatchedReplies(
   } = params;
   const { agentId, backingSessionId, cfg, clientRunId, sessionKey, sessionLoadOptions } = session;
   const stopReason = params.state === "aborted" ? "aborted" : "stop";
-  const btwResult = buildChatSendBtwSideResult(deliveredReplies);
-  if (btwResult) {
-    broadcastSideResult({
-      context,
-      payload: {
-        kind: "btw",
-        runId: clientRunId,
-        sessionKey,
-        ...(agentId ? { agentId } : {}),
-        ...btwResult,
-        ts: Date.now(),
-      },
-    });
+  if (hasChatSendBtwReplies(deliveredReplies)) {
     broadcastChatFinal({
       terminalEntry: params.terminalEntry,
       context,
@@ -372,9 +345,6 @@ export async function finalizeChatSendDispatchedReplies(
       // Only an authorized delivered message receives previews; an absent message
       // can be a deliberate post-hook suppression, not a tool-only reply.
       message = appendChatCanvasBlocksToMessage(message, run?.canvasBlocks ?? []);
-    }
-    if (hasVisibleAssistantFinalMessage(message)) {
-      emitFirstAssistantServerTiming();
     }
     broadcastChatTerminal({
       terminalEntry: params.terminalEntry,

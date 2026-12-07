@@ -151,9 +151,6 @@ export function createBranchReadCache(environment: () => unknown) {
           return selected.value!;
         }, "runtime:branch-discovery");
       }
-      if (entry.pending && options.onRefresh) {
-        void entry.pending.then(options.onRefresh).catch(() => {});
-      }
       const value = {
         ...(entry.value ?? { branches: [] }),
         ...(entry.pending ? { refreshing: true } : {}),
