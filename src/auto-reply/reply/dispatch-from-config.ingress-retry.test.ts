@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
+import { createDeferred } from "../../../test/helpers/promise.js";
 import {
   bindIngressLifecycleToReplyOptions,
   type ChannelIngressDispatchLifecycle,
@@ -10,34 +10,21 @@ import {
   observeChannelIngressQueueWrite,
   withTempState,
 } from "../../channels/message/ingress-drain.test-helpers.js";
-import type { PluginHookReplyDispatchContext } from "../../plugins/hook-types.js";
-import { createHookRunner } from "../../plugins/hooks.js";
-import { createTestPluginRegistry } from "../../plugins/registry-runtime.test-helpers.js";
-import { createPluginRecord } from "../../plugins/status.test-fixtures.js";
 import { testing as controllerTesting } from "../../sessions/session-controller.test-support.js";
 import type { MsgContext } from "../templating.js";
 import type { GetReplyOptions } from "../types.js";
-import {
-  acpManagerRuntimeMocks,
-  acpMocks,
-  createDispatcher,
-  hookMocks,
-  sessionStoreMocks,
-} from "./dispatch-from-config.shared.test-harness.js";
+import { createDispatcher, sessionStoreMocks } from "./dispatch-from-config.shared.test-harness.js";
 import {
   automaticDirectReplyConfig,
-  createAcpRuntime,
   describe0BeforeEach0,
   dispatchReplyFromConfig,
   globalBeforeAll0,
   setNoAbort,
-  tryDispatchAcpReplyHook,
 } from "./dispatch-from-config.test-support.js";
 import {
   withDispatchProcessedOutcomeSink,
   type DispatchProcessedNote,
 } from "./dispatch-processed-outcome.js";
-import { isFinalizedInboundContext } from "./inbound-context.js";
 import { resetInboundDedupe } from "./inbound-dedupe.js";
 import {
   completeFollowupRunLifecycle,
@@ -51,7 +38,6 @@ import { resetRecentQueuedMessageIdDedupe } from "./queue/recent-message-ids.tes
 import { getExistingFollowupQueue } from "./queue/state.js";
 import { resolveReplyOperationRunState } from "./reply-operation-run-state.js";
 import { buildTestCtx } from "./test-ctx.js";
-import { createAcpSessionMeta } from "./test-fixtures/acp-runtime.js";
 
 beforeAll(globalBeforeAll0);
 beforeEach(() => {

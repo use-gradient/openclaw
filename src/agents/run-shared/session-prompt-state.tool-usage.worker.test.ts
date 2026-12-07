@@ -14,7 +14,6 @@ import { registerHeadlessToolSearchCatalog } from "../tool-search-catalog.js";
 import { buildToolSchemaDirectoryPrompt } from "../tool-search-directory.js";
 import type { ToolSearchCatalogRef } from "../tool-search-types.js";
 import type { ToolUsageRankingSnapshot } from "../tool-usage-ranking.js";
-import { decayToolUsage } from "../tool-usage.js";
 import {
   buildSystemPromptRouteKey,
   persistSessionSystemPrompt,
@@ -120,10 +119,7 @@ it("imports stored transcript calls into both real listings and freezes bytes wh
       const readRankedIds = async () => {
         reads++;
         return (await readAgentToolUsage(options))
-          .toSorted(
-            (a, b) =>
-              decayToolUsage(b, now) - decayToolUsage(a, now) || a.toolId.localeCompare(b.toolId),
-          )
+          .toSorted((a, b) => b.score - a.score || a.toolId.localeCompare(b.toolId))
           .map((row) => row.toolId);
       };
       const lease = retainEmbeddedSessionPromptState("usage-worker-prefix");

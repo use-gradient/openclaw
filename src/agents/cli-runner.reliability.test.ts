@@ -1647,7 +1647,7 @@ describe("runCliAgent reliability", () => {
       runBeforeAgentRun: blockBeforeAgentRun(),
     };
     setHookRunnerForTest(hookRunner);
-    const { dir, sessionFile, sessionTarget, storePath } = createSessionFixture();
+    const { dir, sessionTarget, storePath } = createSessionFixture();
     const onUserMessagePersisted = vi.fn();
 
     const recorder = createUserTurnTranscriptRecorder({
@@ -1660,7 +1660,6 @@ describe("runCliAgent reliability", () => {
         sessionKey: "agent:main:main",
         sessionEntry: {
           sessionId: "s1",
-          sessionFile,
           updatedAt: 10,
         },
         storePath,

@@ -6,7 +6,7 @@ import {
 } from "../../config/sessions/session-accessor.js";
 import { useSessionStoreTempDirs } from "../../test-utils/session-state-cleanup.js";
 import { SessionManager } from "../sessions/session-manager.js";
-import { persistAcpTurnTranscript, persistCliTurnTranscript } from "./transcript-persistence.js";
+import { persistCliTurnTranscript } from "./transcript-persistence.js";
 
 const sessionDirs = useSessionStoreTempDirs(afterAll, "openclaw-coordination-fallback-");
 
@@ -35,29 +35,18 @@ function assistantMessage(text: string) {
 
 type TranscriptContext = Omit<Parameters<typeof persistCliTurnTranscript>[0], "result">;
 
-function persist(runtime: string, common: TranscriptContext, finalText: string, hidden = false) {
-  return runtime === "CLI"
-    ? persistCliTurnTranscript({
-        ...common,
-        result: { payloads: [{ text: finalText }], meta: { durationMs: 0 } },
-        skipUserTurn: hidden,
-      })
-    : persistAcpTurnTranscript({
-        ...common,
-        finalText,
-        terminalOutcome: { reason: "completed", status: "ok" },
-        prepareAssistantTranscriptMessage: hidden
-          ? (message) => ({ ...message, display: true })
-          : undefined,
-      });
+function persist(common: TranscriptContext, finalText: string, hidden = false) {
+  return persistCliTurnTranscript({
+    ...common,
+    result: { payloads: [{ text: finalText }], meta: { durationMs: 0 } },
+    skipUserTurn: hidden,
+  });
 }
 
 it.each([
-  { runtime: "CLI", sourceTool: "sessions_send" },
-  { runtime: "ACP", sourceTool: "sessions_send" },
-  { runtime: "CLI", sourceTool: "subagent_settle", privateCompletion: true as const },
-  { runtime: "ACP", sourceTool: "subagent_settle", privateCompletion: true as const },
-])("hides $runtime $sourceTool fallback", async ({ runtime, sourceTool, privateCompletion }) => {
+  { sourceTool: "sessions_send" },
+  { sourceTool: "subagent_settle", privateCompletion: true as const },
+])("hides CLI $sourceTool fallback", async ({ sourceTool, privateCompletion }) => {
   const common = {
     ...(await createSession("Review the worker result")),
     privateCompletion,
@@ -67,22 +56,22 @@ it.each([
       sourceRole: "subagent" as const,
     },
   };
-  await persist(runtime, common, "Report received", true);
+  await persist(common, "Report received", true);
   const messages = SessionManager.open(common).buildSessionContext().messages;
-  expect(messages).toHaveLength(runtime === "CLI" ? 1 : 2);
+  expect(messages).toHaveLength(1);
   expect(messages.at(-1)).toMatchObject(assistantMessage("Report received"));
   expect(messages.every((message) => Reflect.get(message, "display") === false)).toBe(true);
 });
 
-it.each(["CLI", "ACP"] as const)("recovers full %s answer after a later turn", async (runtime) => {
-  const runId = `run-${runtime.toLowerCase()}-final`;
+it("recovers full CLI answer after a later turn", async () => {
+  const runId = "run-cli-final";
   const common = await createSession(undefined, true);
   const finalText = `${"line of the child report\n".repeat(400)}END-MARKER`;
   for (const turn of [
     { runId, finalText },
     { runId: `${runId}-later`, finalText: "A different turn's answer" },
   ]) {
-    await persist(runtime, { ...common, runId: turn.runId }, turn.finalText);
+    await persist({ ...common, runId: turn.runId }, turn.finalText);
   }
   const found = await findTranscriptEvent(common, { kind: "visible-final", runId });
   expect(found?.event).toMatchObject({

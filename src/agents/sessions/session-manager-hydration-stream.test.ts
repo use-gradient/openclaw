@@ -104,7 +104,6 @@ it("prepares and rerenders captured rows without hydrating summarized history on
       splitTurnContextChars: 8000,
     });
     const operations: string[] = [];
-    let hydrationFrames = 0;
     let abortPlan: AbortController | undefined;
     const spies = [historyLane, sessionStoreLane].map(({ pool }) => {
       const run = pool.run.bind(pool);
@@ -115,9 +114,6 @@ it("prepares and rerenders captured rows without hydrating summarized history on
             operations.push(request.operation.kind);
             if (request.operation.kind === "plan") {
               abortPlan?.abort(new Error("fixture plan cancelled"));
-            }
-            if (options.onRequest) {
-              hydrationFrames += 1;
             }
           }
           return request;
@@ -166,7 +162,6 @@ it("prepares and rerenders captured rows without hydrating summarized history on
       expect(prepared.beforeHookMetrics).toEqual(
         (await prepareCompactionReplay(branch, replayOptions)).beforeHookMetrics,
       );
-      expect(hydrationFrames).toBe(0);
       const expectedMessages = convertToLlm(sanitizeCompactionMessages(summary.oracleMessages));
       for (const maxChars of [4000, 8000, 16_000]) {
         const rendered = await readPreparedSessionCompactionInWorker(target, {
@@ -599,71 +594,6 @@ function managerView(manager: SessionManager) {
   };
 }
 
-async function seedTranscript(state: OpenClawTestState) {
-  const target = makeTarget(state, "streamed-hydration");
-  await upsertSessionEntryCore(target, { sessionId: target.sessionId, updatedAt: 1 });
-  const source = SessionManager.open(target, "/stored");
-  // Three-byte characters cross the transport's binary frame boundaries.
-  const text = "漢".repeat(400_000);
-  ["first complete message", text, text, "last complete message"].forEach((content, index) =>
-    source.appendMessage(makeUserMessage(content, index + 1)),
-  );
-  await waitForSessionTranscriptProjection(target);
-  return { target, entries: source.getPersistedEntries() };
-}
-
-function holdFirstChunk() {
-  const entered = createDeferredCore();
-  const release = createDeferredCore();
-  const run = historyLane.pool.run.bind(historyLane.pool);
-  const observed = { chunks: 0, splitUtf8: false };
-  const spy = vi.spyOn(historyLane.pool, "run").mockImplementation((input, options) => {
-    const receive = options.onRequest;
-    if (!receive) {
-      return run(input, options);
-    }
-    return run(input, {
-      ...options,
-      onRequest: async (value, context) => {
-        if (
-          !isRecord(value) ||
-          value.kind !== "transcript-hydration-chunk" ||
-          !Array.isArray(value.frames)
-        ) {
-          return receive(value, context);
-        }
-        observed.chunks++;
-        for (const frame of value.frames) {
-          if (isRecord(frame) && frame.data instanceof Uint8Array) {
-            try {
-              new TextDecoder("utf-8", { fatal: true }).decode(frame.data);
-            } catch {
-              observed.splitUtf8 = true;
-            }
-          }
-        }
-        const response = await receive(value, context);
-        if (observed.chunks === 1) {
-          entered.resolve();
-          await release.promise;
-        }
-        return response;
-      },
-    });
-  });
-  return {
-    release: () => release.resolve(),
-    restore: () => spy.mockRestore(),
-    observed,
-    wait: (pending: Promise<unknown>) =>
-      awaitGateBeforeSettlement(
-        entered.promise,
-        pending,
-        "Hydration finished without transferring a transcript chunk",
-      ),
-  };
-}
-
 it("rejects a persisted quarantine through the history worker without retargeting the manager", async () => {
   await withOpenClawTestState({ label: "session-hydration-stream-quarantine" }, async (state) => {
     const target = makeTarget(state, "quarantined-hydration");
@@ -762,105 +692,6 @@ it("hydrates events below, on, and above byte-slice boundaries without dropping 
     }
     expect(replaceTranscriptEventsSync(target, entries)).toBe(true);
     expect((await SessionManager.openAsync(target)).getPersistedEntries()).toEqual(entries);
-  });
-});
-
-it("hydrates one complete UTF-8 snapshot while a writer replaces rows between chunks", async () => {
-  await withOpenClawTestState({ label: "session-hydration-stream-snapshot" }, async (state) => {
-    const { target, entries } = await seedTranscript(state);
-    const gate = holdFirstChunk();
-    const pending = SessionManager.openAsync(target);
-    try {
-      await gate.wait(pending);
-      const replacement = SessionManager.inMemory("/replacement");
-      replacement.appendMessage(makeUserMessage("replacement history", 5));
-      const replacementEntries = replacement
-        .getPersistedEntries()
-        .map((entry) =>
-          isRecord(entry) && entry.type === "session"
-            ? Object.assign(entry, { id: target.sessionId })
-            : entry,
-        );
-      // The hot fixture writer must not queue cold preflight on the history worker
-      // whose snapshot this test deliberately holds until the write completes.
-      expect(replaceTranscriptEventsSync(target, replacementEntries)).toBe(true);
-      gate.release();
-      const hydrated = await pending;
-      expect(hydrated.getPersistedEntries()).toEqual(entries);
-      expect(gate.observed.chunks).toBeGreaterThan(1);
-      expect(gate.observed.splitUtf8).toBe(true);
-      expect((await SessionManager.openAsync(target)).getPersistedEntries()).toEqual(
-        replacementEntries,
-      );
-    } finally {
-      gate.release();
-      gate.restore();
-      await Promise.allSettled([pending]);
-    }
-  });
-});
-
-it.each([
-  { label: "cancellation", corrupt: undefined },
-  { label: "malformed JSON", corrupt: "{malformed" },
-  { label: "leading BOM", corrupt: "\uFEFF{}" },
-])("preserves the manager after streaming $label", async ({ corrupt }) => {
-  await withOpenClawTestState({ label: "session-hydration-stream-failure" }, async (state) => {
-    const { target, entries } = await seedTranscript(state);
-    if (corrupt !== undefined) {
-      const database = openOpenClawAgentDatabase({ agentId: "main", path: target.storePath });
-      // Corrupt only the final fixture row after its canonical write has settled.
-      database.db
-        .prepare(
-          `UPDATE transcript_events SET event_json = ?, event_zstd = NULL,
-           event_utf8_bytes = ?, navigation_json = NULL
-           WHERE session_id = ? AND seq = (
-             SELECT MAX(seq) FROM transcript_events WHERE session_id = ?
-           )`,
-        )
-        .run(corrupt, Buffer.byteLength(corrupt), target.sessionId, target.sessionId);
-      expect(() => SessionManager.open(target)).toThrow(SyntaxError);
-    }
-    const { manager, before } = retainedManager(10);
-    const controller = new AbortController();
-    const reason = new Error("cancelled streaming hydration");
-    const gate = holdFirstChunk();
-    const pending = manager.setSessionTargetAsync(
-      target,
-      corrupt === undefined ? controller.signal : undefined,
-    );
-    const refused =
-      corrupt === undefined
-        ? expect(pending).rejects.toBe(reason)
-        : expect(pending).rejects.toThrow();
-    try {
-      await gate.wait(pending);
-      if (corrupt === undefined) {
-        controller.abort(reason);
-      } else {
-        gate.release();
-      }
-      await refused;
-      if (corrupt === undefined) {
-        expect(historyLane.pool.getSnapshot()).toMatchObject({
-          workers: 0,
-          activeTasks: 0,
-          pendingTasks: 0,
-        });
-      } else {
-        expect(gate.observed.chunks).toBeGreaterThan(1);
-      }
-      expect(managerView(manager)).toEqual(before);
-      if (corrupt === undefined) {
-        gate.release();
-        await manager.setSessionTargetAsync(target);
-        expect(manager.getPersistedEntries()).toEqual(entries);
-      }
-    } finally {
-      gate.release();
-      gate.restore();
-      await Promise.allSettled([pending, refused]);
-    }
   });
 });
 

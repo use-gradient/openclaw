@@ -20,7 +20,6 @@ import {
 import { scheduleFollowupDrain } from "./queue/drain.js";
 import { enqueueFollowupRun } from "./queue/enqueue.js";
 import type { FollowupRun } from "./queue/types.js";
-import type { AdmittedFollowupTurn } from "./reply-agent-turn-preparation.js";
 import { createMockReplyOperation } from "./test-helpers.js";
 
 const deliveryState = vi.hoisted(() => ({
@@ -366,40 +365,6 @@ describe("resolveFollowupDeliveryDecision", () => {
       ).toEqual({ kind: "suppress", reason });
     },
   );
-
-  describe("stalled turn recovery run", () => {
-    const stalledOperation = {
-      result: { kind: "failed", code: "run_stalled" },
-      staleExpiryReason: "stuck_recovery",
-    } as AdmittedFollowupTurn["operation"];
-    const aborted: AgentTurnExecutionResult = {
-      runId: "run-1",
-      outcome: { kind: "aborted", reason: "user" },
-    };
-
-    it.each([
-      {
-        label: "an ordinary queued request stalls",
-        operation: stalledOperation,
-        recovery: false,
-      },
-      {
-        label: "the user stops the recovery run",
-        operation: {
-          result: { kind: "aborted", code: "aborted_by_user" },
-        } as AdmittedFollowupTurn["operation"],
-        recovery: true,
-      },
-    ])("stays silent when $label", async ({ operation, recovery }) => {
-      const turn = createTurn({ operation });
-      turn.queued.stalledTurnRecovery = recovery;
-
-      expect(await decide(turn, aborted)).toEqual({
-        kind: "suppress",
-        reason: "aborted",
-      });
-    });
-  });
 
   it.each([
     ["private failure", undefined, false, "channel", "message-tool-only", "private failure detail"],

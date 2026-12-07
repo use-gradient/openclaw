@@ -57,7 +57,7 @@ it("BTW live context ownership keeps same-ID conversations separate through nati
     await btw.runSideQuestion({
       sessionKey,
       storePath: owner.storePath,
-      sessionEntry: btw.createSessionEntry({ sessionId, sessionFile: owner.sessionFile }),
+      sessionEntry: btw.createSessionEntry({ sessionId }),
     });
     const context = JSON.stringify(btw.streamContext(index).messages);
     expect(context).toContain(`${expected} private history`);

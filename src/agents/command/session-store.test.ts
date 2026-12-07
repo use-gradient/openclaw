@@ -348,7 +348,7 @@ describe("updateSessionStoreAfterAgentRun", () => {
   });
 
   it("rejects public compaction metadata as rebind authority", async ({ s }) => {
-    await s.seed({ sessionFile: "old-session.jsonl" });
+    await s.seed();
     await s.update({
       sessionId: "rotated-session",
       result: runResult({

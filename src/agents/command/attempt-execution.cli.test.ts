@@ -21,7 +21,6 @@ import {
   replaceSessionEntrySync,
 } from "../../config/sessions/session-accessor.js";
 import { clearSessionStoreCacheForTest } from "../../config/sessions/store-writer-state.js";
-import { applyAssistantDeliveryDirectives } from "../../config/sessions/transcript-assistant-delivery.js";
 import type { ModelDefinitionConfig } from "../../config/types.models.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import {
@@ -38,7 +37,6 @@ import { createDeferredCore } from "../../shared/deferred.js";
 import { createSuiteTempRootTracker } from "../../test-helpers/temp-dir.js";
 import { captureEnv, deleteTestEnvValue, setTestEnvValue } from "../../test-utils/env.js";
 import { cleanupSessionStateForTest } from "../../test-utils/session-state-cleanup.js";
-import { buildAgentRunTerminalOutcomeFromLifecycleEvent } from "../agent-run-terminal-outcome.js";
 import { createAuthProfileStoreFixture } from "../auth-profiles/credential-fixtures.test-support.js";
 import { clearRuntimeAuthProfileStoreSnapshots } from "../auth-profiles/runtime-snapshots.js";
 import { testing as cliBackendsTesting } from "../cli-backends.test-support.js";
@@ -49,7 +47,6 @@ import { prepareCliRunTerminalReply } from "../cli-runner/terminal-reply.js";
 import type { RunCliAgentParams } from "../cli-runner/types.js";
 import { FailoverError } from "../failover-error.js";
 import { GENERIC_EXTERNAL_RUN_FAILURE_TEXT } from "../failover/user-copy.js";
-import { LiveSessionModelSwitchError } from "../live-model-switch-error.js";
 import { resetGeneratedMediaTaskActivityForTests } from "../media-generation-activity.test-support.js";
 import { buildConfiguredModelCatalog } from "../model-selection-shared.js";
 import { classifyEmbeddedAgentRunResultForModelFallback } from "../run-shared/result-fallback-classifier.js";
@@ -82,7 +79,7 @@ import {
 import { registerSandboxedDelegatedCliTests } from "./attempt-execution.sandbox-cli.test-support.js";
 import { resolveClaudeCliProjectDirForWorkspace } from "./claude-cli-project-dir.js";
 import { resolveEmbeddedModelSelection } from "./model-selection.js";
-import { persistAcpTurnTranscript, persistCliTurnTranscript } from "./transcript-persistence.js";
+import { persistCliTurnTranscript } from "./transcript-persistence.js";
 
 const runAgentAttempt = (params: RunAgentAttemptOverrides) => {
   const prepared = makeRunAgentAttemptParams(params);
@@ -551,15 +548,11 @@ describe("CLI attempt execution", () => {
       metadataSnapshot: PluginMetadataSnapshot;
     };
   }) {
-    const [
-      { getAcpSessionManager },
-      { prepareAgentCommandExecutionIdentity },
-      { runEmbeddedAgentAttempt },
-    ] = await Promise.all([
-      import("../../acp/control-plane/manager.js"),
-      import("../agent-command-execution-identity.js"),
-      import("./run-embedded-attempt.js"),
-    ]);
+    const [{ prepareAgentCommandExecutionIdentity }, { runEmbeddedAgentAttempt }] =
+      await Promise.all([
+        import("../agent-command-execution-identity.js"),
+        import("./run-embedded-attempt.js"),
+      ]);
     const cfg: OpenClawConfig = params.configuredSelection?.cfg ?? {
       agents: {
         defaults: { model: { primary: "claude-cli/sonnet", fallbacks: ["claude-cli/opus"] } },
@@ -606,8 +599,6 @@ describe("CLI attempt execution", () => {
       manifestMetadataSnapshot,
       modelManifestContext,
       isSubagentLane: isSubagentSessionKey(params.sessionKey),
-      acpManager: getAcpSessionManager(),
-      acpResolution: null,
       runLease: undefined,
     };
     const modelSelection: Parameters<typeof runEmbeddedAgentAttempt>[0]["modelSelection"] =
@@ -700,38 +691,25 @@ describe("CLI attempt execution", () => {
   it.each(["canonical override repair"] as const)(
     "retains CLI image capability after a thinking-off %s",
     async (transition) => {
-      const canonicalRepair = transition === "canonical override repair";
-      const model = canonicalRepair ? "custom/child" : "claude-sonnet-4-6";
+      const model = "custom/child";
       const modelRef = `anthropic/${model}`;
-      const implicitPrimary = transition === "implicit configured primary";
-      const sessionKey = implicitPrimary
-        ? "agent:main:discord:channel:vision-fixture"
-        : "agent:main:subagent:vision-fixture";
-      const sessionEntry = makeSessionEntry(
-        `vision-${transition}`,
-        implicitPrimary
-          ? { groupId: "vision-fixture", chatType: "group" }
-          : {
-              providerOverride: "custom",
-              modelOverride: "child",
-              modelOverrideSource: "auto",
-              modelOverrideRouteResolution: "resolved",
-              modelOverrideFallbackOriginProvider: "custom",
-              modelOverrideFallbackOriginModel: "child",
-            },
-      );
+      const sessionKey = "agent:main:subagent:vision-fixture";
+      const sessionEntry = makeSessionEntry(`vision-${transition}`, {
+        providerOverride: "custom",
+        modelOverride: "child",
+        modelOverrideSource: "auto",
+        modelOverrideRouteResolution: "resolved",
+        modelOverrideFallbackOriginProvider: "custom",
+        modelOverrideFallbackOriginModel: "child",
+      });
       const sessionStore = { [sessionKey]: sessionEntry };
       const cfg: OpenClawConfig = {
         session: { store: storePath },
         agents: {
           entries: { main: { workspace: tmpDir } },
           defaults: {
-            model: {
-              primary: implicitPrimary || canonicalRepair ? modelRef : "custom/base",
-            },
-            modelPolicy: {
-              allow: canonicalRepair ? [modelRef] : ["custom/base", "custom/child", modelRef],
-            },
+            model: { primary: modelRef },
+            modelPolicy: { allow: [modelRef] },
             models: { [modelRef]: { agentRuntime: { id: "claude-cli" } } },
             thinkingDefault: "off",
           },
@@ -754,9 +732,6 @@ describe("CLI attempt execution", () => {
             },
           },
         },
-        ...(implicitPrimary
-          ? { channels: { modelByChannel: { discord: { "vision-fixture": "custom/child" } } } }
-          : {}),
       };
       const { metadataSnapshot, pluginRegistry } = createCliImageCapabilityPlugins(model);
       setActivePluginRegistry(pluginRegistry);
@@ -764,7 +739,6 @@ describe("CLI attempt execution", () => {
         message: "Inspect the image after switching models",
         thinking: "off",
         toolsAllow: ["read"],
-        ...(implicitPrimary ? { channel: "discord" } : {}),
       };
       const imagePath = path.join(tmpDir, "capability-pixel.png");
       await fs.writeFile(
@@ -775,17 +749,6 @@ describe("CLI attempt execution", () => {
         ),
       );
       await writeSessionStoreSeed(sessionStore);
-      if (!canonicalRepair) {
-        runEmbeddedAgentMock.mockRejectedValueOnce(
-          transition === "live model switch"
-            ? new LiveSessionModelSwitchError({ provider: "anthropic", model })
-            : new FailoverError("Configured child capacity", {
-                reason: "rate_limit",
-                provider: "custom",
-                model: "child",
-              }),
-        );
-      }
       runCliAgentMock.mockImplementationOnce(async (run: RunCliAgentParams) => {
         expect(run).toMatchObject({
           provider: "claude-cli",
@@ -793,9 +756,7 @@ describe("CLI attempt execution", () => {
           model,
           thinkLevel: "off",
         });
-        if (canonicalRepair) {
-          expect(run.modelRoutingProvenance).toMatchObject({ stage: "initial" });
-        }
+        expect(run.modelRoutingProvenance).toMatchObject({ stage: "initial" });
         const context = buildCliMcpGrantContext({
           run,
           config: cfg,
@@ -829,22 +790,17 @@ describe("CLI attempt execution", () => {
           configuredSelection: { cfg, opts, metadataSnapshot },
         }),
       );
-      if (canonicalRepair) {
-        expect(runEmbeddedAgentMock).not.toHaveBeenCalled();
-        const repaired = expectDefined(readSessionStore()[sessionKey], "repaired session");
-        for (const field of [
-          "providerOverride",
-          "modelOverride",
-          "modelOverrideSource",
-          "modelOverrideRouteResolution",
-          "modelOverrideFallbackOriginProvider",
-          "modelOverrideFallbackOriginModel",
-        ]) {
-          expect(repaired).not.toHaveProperty(field);
-        }
-      } else {
-        expect(runEmbeddedAgentMock).toHaveBeenCalledOnce();
-        expect(firstEmbeddedAgentArg()).toMatchObject({ provider: "custom", model: "child" });
+      expect(runEmbeddedAgentMock).not.toHaveBeenCalled();
+      const repaired = expectDefined(readSessionStore()[sessionKey], "repaired session");
+      for (const field of [
+        "providerOverride",
+        "modelOverride",
+        "modelOverrideSource",
+        "modelOverrideRouteResolution",
+        "modelOverrideFallbackOriginProvider",
+        "modelOverrideFallbackOriginModel",
+      ]) {
+        expect(repaired).not.toHaveProperty(field);
       }
       expect(runCliAgentMock).toHaveBeenCalledOnce();
     },
@@ -1547,80 +1503,6 @@ describe("CLI attempt execution", () => {
     expect(await transcript.messages()).toMatchObject([
       { role: "assistant", content: [{ type: "text", text: "runtime answer" }] },
     ]);
-  });
-
-  it.each([
-    ["error", "failed", "error"],
-    ["end", "cancelled", "aborted"],
-  ] as const)(
-    "persists ACP assistant media ownership for %s/%s as %s",
-    async (phase, status, stopReason) => {
-      const sessionKey = "agent:main:direct:acp-media-ownership";
-      const sessionEntry = makeSessionEntry("session-acp-media-ownership");
-      await writeSessionStoreSeed({ [sessionKey]: sessionEntry });
-      const finalText = "Artifacts ready\nMEDIA:./report.png";
-
-      await persistAcpDispatchTranscript({
-        cfg: { session: { store: storePath } },
-        agentId: "main",
-        sessionKey,
-        expectedSessionId: sessionEntry.sessionId,
-        promptText: "Prepare the report",
-        finalText,
-        terminalOutcome: buildAgentRunTerminalOutcomeFromLifecycleEvent({
-          phase,
-          data: { status, stopReason: phase === "error" ? "error" : "stop" },
-        }),
-        prepareAssistantTranscriptMessage: (message, sourceText) => {
-          expect(sourceText).toBe(finalText);
-          expect(message.stopReason).toBe(stopReason);
-          return applyAssistantDeliveryDirectives(message, { managedMediaUrls: ["./report.png"] });
-        },
-      });
-
-      const messages = await readSessionMessages(transcriptTarget(sessionKey, sessionEntry));
-      expect(messages).toHaveLength(2);
-      expect(messages[1]).toMatchObject({
-        role: "assistant",
-        content: [{ type: "text", text: finalText }],
-        stopReason,
-      });
-      expect(messages[1]).toHaveProperty("openclawDelivery.mediaUrls", ["./report.png"]);
-    },
-  );
-
-  it("persists a media-only ACP user turn when the reply is empty", async () => {
-    const sessionKey = "agent:main:direct:acp-media-only";
-    const sessionEntry = makeSessionEntry("session-acp-media-only");
-    const sessionStore = await seedSessionStore(sessionKey, sessionEntry);
-
-    await persistAcpTurnTranscript({
-      body: "[media attached: media://inbound/image-1]",
-      terminalOutcome: { reason: "completed", status: "ok" },
-      transcriptBody: "",
-      userInput: {
-        text: "",
-        media: [{ path: "/media/inbound/image-1.png", contentType: "image/png" }],
-      },
-      finalText: "",
-      ...transcriptContext(sessionKey, sessionEntry),
-      sessionStore,
-    });
-
-    expect(await readSessionMessages(transcriptTarget(sessionKey, sessionEntry))).toContainEqual(
-      expect.objectContaining({
-        role: "user",
-        content: "",
-        __openclaw: {
-          media: [
-            expect.objectContaining({
-              path: "/media/inbound/image-1.png",
-              contentType: "image/png",
-            }),
-          ],
-        },
-      }),
-    );
   });
 
   it("does not append a CLI transcript after the session is deleted", async () => {

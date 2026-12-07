@@ -27,15 +27,6 @@ vi.mock("./get-reply-run-helpers.js", async (importOriginal) => {
   };
 });
 
-// Provider execution is external I/O; cancellation must prevent reaching it.
-vi.mock("../../agents/embedded-agent.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../agents/embedded-agent.js")>()),
-  runEmbeddedAgent: vi.fn(async () => ({
-    payloads: [{ text: "Synthetic provider result" }],
-    meta: { durationMs: 1 },
-  })),
-}));
-
 it("preserves a queued successor when interrupt input is canceled during runtime preparation", async () => {
   const state = await createOpenClawTestState({
     label: "cancelled-interrupt",

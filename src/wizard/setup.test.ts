@@ -60,9 +60,7 @@ const promptDefaultModel = vi.hoisted(() => vi.fn<PromptDefaultModel>());
 
 const configureGatewayForSetup = vi.hoisted(() => vi.fn<ConfigureGatewayForSetup>());
 const finalizeSetupWizard = vi.hoisted(() =>
-  vi.fn<typeof import("./setup.finalize.js").finalizeSetupWizard>(async () => ({
-    launchedTui: false,
-  })),
+  vi.fn<typeof import("./setup.finalize.js").finalizeSetupWizard>(async () => {}),
 );
 
 const detectSetupMigrationSources = vi.hoisted(() =>
@@ -507,7 +505,6 @@ describe("runSetupWizard", () => {
     finalizeSetupWizard,
     runSearchSetupFlow,
     runWizard,
-    createRuntime,
     readInitialConfig,
   });
 

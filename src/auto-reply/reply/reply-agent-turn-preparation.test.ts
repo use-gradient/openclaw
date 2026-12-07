@@ -27,7 +27,6 @@ const state = vi.hoisted(() => ({
   buildPreflightFailureText: vi.fn(),
   loadEntry: vi.fn(),
   queueDepth: vi.fn(() => 0),
-  preflight: vi.fn(),
   recheckFallbackProbe: vi.fn(),
   refreshGoal: vi.fn(),
   resolveConfig: vi.fn(),
@@ -47,11 +46,6 @@ vi.mock("../../sessions/session-controller.mailbox.js", () => ({
 vi.mock("./agent-runner-auto-fallback.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./agent-runner-auto-fallback.js")>()),
   resolveRunAfterAutoFallbackPrimaryProbeRecheck: state.recheckFallbackProbe,
-}));
-
-vi.mock("./agent-runner-memory.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./agent-runner-memory.js")>()),
-  runSessionCompactionIfNeeded: state.preflight,
 }));
 
 vi.mock("./agent-runner-utils.js", async (importOriginal) => ({
@@ -108,7 +102,6 @@ beforeEach(() => {
   state.resolveSendPolicy.mockImplementation(() => state.sendPolicy);
   state.resolveConfig.mockImplementation(async (config) => config);
   state.buildPreflightFailureText.mockReturnValue("preflight failed");
-  state.preflight.mockImplementation(async ({ sessionEntry }) => sessionEntry);
   state.recheckFallbackProbe.mockImplementation(({ run }) => run);
   state.refreshGoal.mockImplementation((context) => context);
 });
@@ -211,7 +204,6 @@ it("reports a queued event's admission refusal to its source before consuming it
     reason: "lifecycle-invalidated",
   });
   expect(onFailed).toHaveBeenCalledExactlyOnceWith(error);
-  expect(state.preflight).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -387,7 +379,6 @@ it("stops when reply admission aborts the queued source", async () => {
     reason: "aborted",
     operation,
   });
-  expect(state.preflight).not.toHaveBeenCalled();
 });
 
 it("keeps ingress retryable when queued preparation fails before input acceptance", async () => {

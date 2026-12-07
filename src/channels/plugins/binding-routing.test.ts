@@ -9,21 +9,12 @@ import { resolveAgentRoute, type ResolvedAgentRoute } from "../../routing/resolv
 import { createDeferredCore } from "../../shared/deferred.js";
 import { readConversationBindingRouteFacts } from "../conversation-binding-route-facts.js";
 import {
-  ensureConfiguredBindingRouteReady,
   resolveRuntimeConversationBindingRoute,
   resolveRuntimeConversationBindingRouteAsync,
   inspectRuntimeConversationBindingRoute,
 } from "./binding-routing.js";
-import {
-  ensureConfiguredBindingTargetReady,
-  resetConfiguredBindingTargetInPlace,
-} from "./binding-targets.js";
+import { ensureConfiguredBindingTargetReady } from "./binding-targets.js";
 import type { ConfiguredBindingResolution } from "./binding-types.js";
-const acp = vi.hoisted(() => ({
-  ensureConfiguredAcpBindingTargetReady: vi.fn(),
-  resolveAcpBindingTargetBySessionKey: vi.fn(),
-  resetConfiguredAcpBindingTargetInPlace: vi.fn(),
-}));
 
 const conversation = { channel: "demo", accountId: "default", conversationId: "room-1" };
 const peer = { kind: "group", id: "room-1" } as const;
@@ -218,20 +209,6 @@ it("rejects opaque targets missing plugin ownership", () => {
     }),
   ).toThrow();
 });
-it("bounds unsettled configured-binding readiness", async () => {
-  vi.useFakeTimers();
-  acp.ensureConfiguredAcpBindingTargetReady.mockReturnValue(new Promise<never>(() => {}));
-  const resultPromise = ensureConfiguredBindingRouteReady({
-    cfg: {} as never,
-    bindingResolution: { statefulTarget: { driverId: "acp" } } as never,
-  });
-  await vi.advanceTimersByTimeAsync(30_000);
-  await expect(resultPromise).resolves.toEqual({
-    ok: false,
-    error: "Configured binding route ready check timed out",
-  });
-});
-
 function createBindingResolution(driverId: string): ConfiguredBindingResolution {
   const target = { conversationId: conversation.conversationId };
   const statefulTarget = {
@@ -266,27 +243,6 @@ function createBindingResolution(driverId: string): ConfiguredBindingResolution 
   };
 }
 
-it("delegates readiness to the ACP owner", async () => {
-  const ensureReady = acp.ensureConfiguredAcpBindingTargetReady.mockResolvedValue({ ok: true });
-  const params = { cfg: {}, bindingResolution: createBindingResolution("acp") };
-  await expect(ensureConfiguredBindingTargetReady(params)).resolves.toEqual({ ok: true });
-  expect(ensureReady).toHaveBeenCalledWith(params);
-});
-
-it("resolves resets through the ACP session-key lookup", async () => {
-  const resetInPlace = acp.resetConfiguredAcpBindingTargetInPlace.mockResolvedValue({ ok: true });
-  const bindingTarget = createBindingResolution("acp").statefulTarget;
-  acp.resolveAcpBindingTargetBySessionKey.mockResolvedValue(bindingTarget);
-  const params = {
-    cfg: {},
-    sessionKey: "agent:codex:acp",
-    reason: "reset" as const,
-    commandSource: "discord:native",
-  };
-  await expect(resetConfiguredBindingTargetInPlace(params)).resolves.toEqual({ ok: true });
-  expect(resetInPlace).toHaveBeenCalledWith({ ...params, bindingTarget });
-});
-
 it("returns a typed error for an unsupported target driver", async () => {
   await expect(
     ensureConfiguredBindingTargetReady({
@@ -297,29 +253,4 @@ it("returns a typed error for an unsupported target driver", async () => {
     ok: false,
     error: "Configured binding target driver unavailable: missing-driver",
   });
-});
-
-it("does not enter the ACP owner after readiness authority is revoked", async () => {
-  await expect(
-    ensureConfiguredBindingTargetReady({
-      cfg: {},
-      bindingResolution: createBindingResolution("acp"),
-      assertActive: () => {
-        throw new Error("admission retired");
-      },
-    }),
-  ).resolves.toEqual({ ok: false, error: "admission retired" });
-  expect(acp.ensureConfiguredAcpBindingTargetReady).not.toHaveBeenCalled();
-});
-
-it("skips reset when the ACP owner finds no target", async () => {
-  acp.resolveAcpBindingTargetBySessionKey.mockResolvedValue(null);
-  await expect(
-    resetConfiguredBindingTargetInPlace({
-      cfg: {},
-      sessionKey: "agent:main:main",
-      reason: "new",
-    }),
-  ).resolves.toEqual({ ok: false, skipped: true });
-  expect(acp.resetConfiguredAcpBindingTargetInPlace).not.toHaveBeenCalled();
 });

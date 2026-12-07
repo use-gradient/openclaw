@@ -35,7 +35,6 @@ const subagentRequesterKey = "agent:main:subagent:requester";
 const workerKey = "agent:worker:main";
 const workerSessionId = "91ee481c-f60c-42bc-a238-2fb0306e4f55";
 const nativeChildKey = "agent:worker:subagent:owned-child";
-const acpChildKey = "agent:worker:acp:owned-child";
 const otherChildKey = "agent:worker:subagent:other-child";
 const replyText = "Result from the dispatched run only";
 const runId = "send-policy-run";
@@ -57,13 +56,6 @@ const sessions = [
     agentId: "worker",
     sessionId: "other-child-session",
     spawnedBy: "agent:other:main",
-  },
-  {
-    key: acpChildKey,
-    agentId: "worker",
-    sessionId: "acp-child-session",
-    label: "acp-child",
-    spawnedBy: requesterKey,
   },
 ];
 
@@ -175,19 +167,6 @@ describe("sessions_send directed policy at the tool boundary", () => {
         },
       );
     }
-    await upsertAcpSessionMeta({
-      cfg: configFor(),
-      agentId: "worker",
-      sessionKey: acpChildKey,
-      mutate: () => ({
-        backend: "acpx",
-        agent: "worker",
-        runtimeSessionName: "synthetic-acp-child",
-        mode: "oneshot",
-        state: "idle",
-        lastActivityAt: 1,
-      }),
-    });
   });
 
   beforeEach(() => {
@@ -503,7 +482,6 @@ describe("sessions_send directed policy at the tool boundary", () => {
     ["owned native child", nativeChildKey, "automatic", true],
     ["another parent's native child", otherChildKey, "automatic", false],
     ["ordinary peer", workerKey, "message_tool_only", true],
-    ["ACP child", acpChildKey, "message_tool_only", true],
   ] as const)(
     "retains the result path for a fresh input to %s",
     async (_name, sessionKey, mode, allowed) => {

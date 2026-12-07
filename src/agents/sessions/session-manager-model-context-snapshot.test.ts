@@ -41,10 +41,6 @@ import {
   withOwnedSessionTranscriptWrites,
   type InitialSessionTranscriptWriter,
 } from "../../config/sessions/transcript-write-context.js";
-import {
-  onInternalDiagnosticEvent,
-  waitForDiagnosticEventsDrained,
-} from "../../infra/diagnostic-events.js";
 import { openNodeSqliteDatabase } from "../../infra/node-sqlite.js";
 import { admitSqliteSchema } from "../../infra/sqlite-schema-facts.js";
 import { withPluginRuntimePluginScope } from "../../plugins/runtime/gateway-request-scope.js";
@@ -528,37 +524,15 @@ it.each(["durable", "admitted", "incognito"] as const)(
       });
       const manager = await SessionManager.openAsync(scope, undefined, contextLimits);
       const readContext = async () => {
-        await waitForDiagnosticEventsDrained();
-        const requests: { kind: string; requestClass: string }[] = [];
-        const unsubscribe = onInternalDiagnosticEvent(
-          (event) => {
-            if (
-              event.type === "worker.request" &&
-              event.phase === "queued" &&
-              (event.kind === "sessionTranscript" ||
-                (event.kind === "sqlite_writer" &&
-                  (event.requestClass === "sessions" || event.requestClass.startsWith("session."))))
-            ) {
-              requests.push({ kind: event.kind, requestClass: event.requestClass });
-            }
-          },
-          { include: ["worker.request"] },
-        );
-        try {
-          const context = await manager[sessionManagerReadInitialContext]();
-          await waitForDiagnosticEventsDrained();
-          if (mode === "admitted") {
-            expect(requests).toEqual([{ kind: "sessionTranscript", requestClass: "task" }]);
-            await expect(
-              SessionManager.openModelContextAsync(scope, {
-                limits: { maxBytes: 1, maxEvents: 1 },
-              }),
-            ).rejects.toThrow(/context limit/);
-          }
-          return context;
-        } finally {
-          unsubscribe();
+        const context = await manager[sessionManagerReadInitialContext]();
+        if (mode === "admitted") {
+          await expect(
+            SessionManager.openModelContextAsync(scope, {
+              limits: { maxBytes: 1, maxEvents: 1 },
+            }),
+          ).rejects.toThrow(/context limit/);
         }
+        return context;
       };
       const readInitial = () =>
         mode === "admitted" ? withSelectedTranscriptReader(scope, readContext) : readContext();

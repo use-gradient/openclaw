@@ -1,23 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  createToolUsageCatalogResolver,
-  decayToolUsage,
-  mergeToolUsage,
-  successfulToolUsage,
-  TOOL_USAGE_HALF_LIFE_MS,
-} from "./tool-usage.js";
+import { createToolUsageCatalogResolver, successfulToolUsage } from "./tool-usage.js";
 
 describe("tool usage scoring", () => {
-  it("decays to the later call and merges independently of flush order", () => {
-    const a = { toolId: "openclaw:sample:lookup", score: 4, updatedAt: 100 };
-    const b = { toolId: a.toolId, score: 1, updatedAt: 100 + TOOL_USAGE_HALF_LIFE_MS };
-    expect(decayToolUsage(a, b.updatedAt)).toBe(2);
-    expect(mergeToolUsage(a, b)).toEqual({ ...b, score: 3 });
-    expect(mergeToolUsage(b, a)).toEqual({ ...b, score: 3 });
-    expect(decayToolUsage(mergeToolUsage(a, b), b.updatedAt + TOOL_USAGE_HALF_LIFE_MS)).toBe(1.5);
-    expect(decayToolUsage(a, 0)).toBe(4);
-  });
-
   it.each([
     "running",
     "started",

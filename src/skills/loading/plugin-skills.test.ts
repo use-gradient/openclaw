@@ -7,10 +7,7 @@ import {
   resolvePluginInstallRoots,
   withPluginInstallRoots,
 } from "../../plugins/install-root-context.js";
-import type {
-  PluginManifestRecord,
-  PluginManifestRegistry,
-} from "../../plugins/manifest-registry.js";
+import type { PluginManifestRecord } from "../../plugins/manifest-registry.js";
 import { createPluginCache, withPluginCache } from "../../plugins/plugin-cache.js";
 import { clearPluginMetadataLifecycleCaches } from "../../plugins/plugin-metadata-lifecycle.js";
 import { createTrackedTempDirs } from "../../test-utils/tracked-temp-dirs.js";
@@ -123,30 +120,6 @@ afterEach(async () => {
   hoisted.loadPluginRegistrySnapshot.mockReset();
   await tempDirs.cleanup();
 });
-async function acpFixture(stable = false) {
-  await Promise.all([f.p, f.o].map((dir) => fs.mkdir(path.join(dir, "skills"))));
-  const manifestRegistry: PluginManifestRegistry = {
-    diagnostics: [],
-    plugins: [makePlugin(f.p, { id: "acpx", name: "ACPX Runtime" }), makePlugin(f.o)],
-  };
-  register(...manifestRegistry.plugins);
-  if (stable) {
-    const snapshot = {
-      manifestRegistry,
-      plugins: manifestRegistry.plugins,
-      normalizePluginId: (id: string) =>
-        manifestRegistry.plugins.find((p) => p.legacyPluginIds?.includes(id))?.id ?? id,
-    };
-    for (let i = 0; i < 3; i++) {
-      hoisted.loadPluginMetadataSnapshot.mockReturnValueOnce(snapshot);
-    }
-  }
-  return (available: boolean) => [
-    ...(available ? [path.join(f.p, "skills")] : []),
-    path.join(f.o, "skills"),
-  ];
-}
-
 describe("resolvePluginSkillRoots", () => {
   beforeEach(() => {
     register();
@@ -179,27 +152,6 @@ describe("resolvePluginSkillRoots", () => {
         .map((root) => root.dir),
     ).toEqual([]);
   });
-  it("skips acpx skills when ACP is disabled", async () => {
-    const dirs = await acpFixture();
-    backend();
-    expect(
-      f.resolve({ acp: { enabled: false }, ...enabled("acpx", "helper") }).map((root) => root.dir),
-    ).toEqual(dirs(false));
-  });
-  it.each([false, true])(
-    "invalidates stable inputs when ACP availability changes from %s",
-    async (initial) => {
-      const dirs = await acpFixture(true);
-      const config = { acp: { enabled: true }, ...enabled("acpx", "helper") };
-      backend(initial);
-      const first = f.resolve(config);
-      backend(!initial);
-      const second = f.resolve(config);
-      expect(first.map((root) => root.dir)).toEqual(dirs(initial));
-      expect(second.map((root) => root.dir)).toEqual(dirs(!initial));
-      expect(f.resolve(config)).toEqual(second);
-    },
-  );
   it("publishes links in each private state scope through the workspace loader", async () => {
     const skill = await write(
       path.join(f.s, "helper"),

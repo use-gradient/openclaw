@@ -749,7 +749,6 @@ describe("runCliTurnCompactionLifecycle", () => {
     const calls: string[] = [];
     const registry = createEmptyPluginRegistry();
     const scenario = await prepareScenario("cli-init", {
-      sessionEntry: { sessionFile: undefined },
       deps: {
         ensureContextEnginesInitialized: async () => {
           calls.push("ensure");
@@ -897,7 +896,7 @@ describe("runCliTurnCompactionLifecycle", () => {
     manager.appendMessage({ role: "user", content: "new turn after reset", timestamp: 4 });
     const record = vi.fn(async (): Promise<SessionEntry> => scenario.sessionEntry);
     const scenario = await prepareScenario("reset-lifecycle-proof", {
-      sessionEntry: { sessionFile: undefined, contextTokens: 4_096, totalTokens: 400 },
+      sessionEntry: { contextTokens: 4_096, totalTokens: 400 },
       recordCliCompactionInStore: record,
       deps: {
         shouldPreemptivelyCompactBeforePrompt,

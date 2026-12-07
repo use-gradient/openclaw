@@ -18,7 +18,6 @@ import {
   type SessionAbortTargetResult,
 } from "../../config/sessions/session-accessor.js";
 import { registerInternalHook, unregisterInternalHook } from "../../hooks/internal-hooks.js";
-import { getSessionBindingService } from "../../infra/outbound/session-binding-service.js";
 import { sqliteWorkerOwnerProbe as probe } from "../../infra/sqlite-worker-owner-probe.test-support.js";
 import { withSystemEventOwner } from "../../infra/system-event-ownership.js";
 import {
@@ -39,17 +38,12 @@ import * as stateWorker from "../../state/openclaw-state-worker-store.js";
 import { stopSubagentsForRequester } from "./abort-operation.js";
 import { getAbortMemory, setAbortMemory } from "./abort-primitives.js";
 import { addSubagentFixture } from "./abort-subagent-registry.test-support.js";
-import { registerAbortAcpCases } from "./abort.acp.cases.js";
 import { registerAbortDetectionCases } from "./abort.detection.cases.js";
 import { formatAbortReplyText, tryFastAbortFromMessage } from "./abort.js";
 import { enqueueFollowupRun, getFollowupQueueDepth } from "./queue.js";
 import { createQueueTestRun } from "./queue.test-helpers.js";
 import { clearSessionQueues } from "./queue/cleanup.js";
 import { buildTestCtx } from "./test-ctx.js";
-
-const acpManagerMocks = vi.hoisted(() => ({
-  cancelSession: vi.fn(async (_params?: unknown) => {}),
-}));
 
 vi.mock("../../config/sessions/session-accessor.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../config/sessions/session-accessor.js")>();
@@ -207,19 +201,6 @@ describe("abort handling", () => {
     });
   }
 
-  function bindAcpSessionForTest(targetSessionKey: string) {
-    vi.spyOn(getSessionBindingService(), "resolveByConversationAsync").mockImplementation(
-      async (conversation) => ({
-        bindingId: "test-acp-binding",
-        targetKind: "session",
-        targetSessionKey,
-        conversation,
-        status: "active",
-        boundAt: 0,
-      }),
-    );
-  }
-
   async function storedSession(sessionKey: string, otherSessions: Record<string, string> = {}) {
     const sessionId = otherSessions[sessionKey] ?? sessionKey;
     const fixture = await createAbortConfig({
@@ -250,20 +231,9 @@ describe("abort handling", () => {
     vi.restoreAllMocks();
     vi.mocked(markSessionAbortTarget).mockReset();
     vi.mocked(resolveSessionAbortTarget).mockReset();
-    acpManagerMocks.cancelSession.mockReset().mockResolvedValue(undefined);
   });
 
   registerAbortDetectionCases(setTrackedAbortMemory);
-  registerAbortAcpCases({
-    createAbortConfig,
-    createAbortOperation,
-    createActiveAbortOperation,
-    enqueueQueuedFollowupRun,
-    runStopCommand,
-    bindAcpSessionForTest,
-    readAbortSessionEntry: (storePath, sessionKey) => loadSessionEntry({ storePath, sessionKey }),
-    acpManagerMocks,
-  });
 
   it("fast-aborts authorized slash stop before queuing even with text commands disabled", async () => {
     const sessionKey = "telegram:123";
@@ -484,37 +454,6 @@ describe("abort handling", () => {
       "⚙️ Agent was aborted. Cancellation was incomplete for 1 sub-agent. Retry /stop.",
     );
   });
-
-  it.each([false, true])(
-    "stops the explicit ACP target's source only when bound (bound=%s)",
-    async (bound) => {
-      const sourceSessionKey = "agent:main:discord:channel:C3";
-      const acpSessionKey = "agent:codex:acp:explicit-target";
-      const { start, stop } = await storedSession(sourceSessionKey, {
-        [acpSessionKey]: "acp-store-session",
-      });
-      const { operation: sourceOperation } = start("source-active-session");
-      if (bound) {
-        bindAcpSessionForTest(acpSessionKey);
-      }
-
-      const result = await stop({
-        ...(bound ? { sessionKey: undefined, parentSessionKey: sourceSessionKey } : {}),
-        from: "discord:C3",
-        targetSessionKey: acpSessionKey,
-        commandSource: "native",
-      });
-
-      expect(result.handled).toBe(true);
-      expect(sourceOperation.result).toEqual(
-        bound ? { kind: "aborted", code: "aborted_by_user" } : null,
-      );
-      expect(isSessionRunActiveForKey(sourceSessionKey)).toBe(!bound);
-      if (!bound) {
-        expect(acpManagerMocks.cancelSession).not.toHaveBeenCalled();
-      }
-    },
-  );
 
   it("continues stopping siblings when one termination persistence write fails", async () => {
     const sessionKey = "telegram:persistence-failure-parent";

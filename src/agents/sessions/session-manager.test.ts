@@ -242,7 +242,6 @@ describe("SessionManager.open", () => {
     const { dir, scope } = createScope("sqlite-reset-stale-appender");
     const marker = formatSqliteSessionFileMarker(scope);
     await upsertSessionEntryCore(scope, {
-      sessionFile: marker,
       sessionId: scope.sessionId,
       updatedAt: 1,
     });
@@ -284,7 +283,7 @@ describe("SessionManager.open", () => {
     scope.sessionKey = sessionKey;
     const { sessionId, storePath } = scope;
     const marker = formatSqliteSessionFileMarker(scope);
-    await upsertSessionEntryCore(scope, { sessionFile: marker, sessionId, updatedAt: 10 });
+    await upsertSessionEntryCore(scope, { sessionId, updatedAt: 10 });
     const user = await appendTranscriptMessage(scope, {
       cwd: dir,
       eventId: "rebound-user",

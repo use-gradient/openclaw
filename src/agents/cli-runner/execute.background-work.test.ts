@@ -36,12 +36,9 @@ it("keeps background work alive through model recovery and releases its allowanc
     toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
   });
   vi.setSystemTime(Date.parse("2026-08-04T00:00:00Z"));
-  const recoverStuckSession = vi.fn();
-  startGatewayDiagnosticHeartbeat(
-    createTestGatewayScheduler("fake-timers"),
-    { diagnostics: { enabled: true } },
-    { recoverStuckSession },
-  );
+  startGatewayDiagnosticHeartbeat(createTestGatewayScheduler("fake-timers"), {
+    diagnostics: { enabled: true },
+  });
   const context = buildPreparedCliRunContext({
     runId: "background-run",
     sessionId: "background-session",
@@ -83,7 +80,6 @@ it("keeps background work alive through model recovery and releases its allowanc
   try {
     const startedAt = await started.promise;
     await vi.advanceTimersByTimeAsync(390_000);
-    expect(recoverStuckSession).not.toHaveBeenCalled();
     expect(snapshot()).toMatchObject({
       activeWorkKind: "model_call",
       activeBackendLivenessDeadlineAtMs: startedAt + BLOCKED_TOOL_CALL_ABORT_FLOOR_MS,

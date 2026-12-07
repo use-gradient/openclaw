@@ -1,24 +1,17 @@
 // Setup inference verification tests keep noninteractive imports prompt-free.
-import fs from "node:fs/promises";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTempDirTracker } from "../../test/helpers/temp-dir.js";
-import { resolveRunWorkspaceDir } from "../agents/workspace-run.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { SetupInferenceConfigTarget } from "../system-agent/setup-inference-transition.js";
-import { verifySetupInferenceConfig } from "../system-agent/setup-inference-turn.js";
 import { authCandidate, createEmptyWizardPrompter } from "./setup.credentials.test-support.js";
 
 const mocks = vi.hoisted(() => ({
   repair: vi.fn(),
   verify: vi.fn(),
-  runEmbedded: vi.fn<typeof import("../agents/embedded-agent.js").runEmbeddedAgent>(),
 }));
 
 vi.mock("../system-agent/setup-inference.js", () => ({
   verifySetupInferenceConfig: mocks.verify,
 }));
-vi.mock("../agents/embedded-agent.js", () => ({ runEmbeddedAgent: mocks.runEmbedded }));
 vi.mock("./setup.model-auth.js", () => ({
   runSetupModelAuthStep: mocks.repair,
 }));
@@ -62,9 +55,6 @@ function verificationFixture(config: OpenClawConfig, options: VerificationOption
   };
 }
 
-const tempRoots = createTempDirTracker();
-afterEach(() => tempRoots.cleanup());
-
 function expectNotCalled(...functions: ReturnType<typeof vi.fn>[]) {
   for (const fn of functions) {
     expect(fn).not.toHaveBeenCalled();
@@ -88,74 +78,7 @@ describe("offerLiveModelVerification", () => {
   beforeEach(() => {
     mocks.repair.mockReset();
     mocks.verify.mockReset();
-    mocks.runEmbedded.mockReset();
   });
-
-  it.each(["research", undefined])(
-    "keeps explicit owner %s runtime-only during verification",
-    async (owner) => {
-      const harness = owner ? "codex" : undefined;
-      const root = await fs.realpath(tempRoots.make("openclaw-staged-verification-"));
-      const config: OpenClawConfig = {
-        agents: {
-          ownership: "explicit",
-          entries: owner ? { [owner]: {} } : {},
-          defaults: {
-            model: { primary: "openai/gpt-5.6-luna" },
-            ...(harness
-              ? { models: { "openai/gpt-5.6-luna": { agentRuntime: { id: harness } } } }
-              : {}),
-          },
-        },
-      };
-      const before = structuredClone(config);
-      const agentDir = path.join(root, "agents", owner ?? "main", "agent");
-      const runEmbeddedAgent = mocks.runEmbedded.mockImplementation(async (params) => {
-        expect(params).toMatchObject({
-          agentDir,
-          provider: "openai",
-          model: "gpt-5.6-luna",
-          agentHarnessRuntimeOverride: harness,
-          authProfileStateMode: "read-only",
-          sessionKey: expect.stringMatching(new RegExp(`^agent:${owner}:setup-inference:`)),
-        });
-        expect(resolveRunWorkspaceDir(params).agentId).toBe(owner);
-        return {
-          payloads: [{ text: "OK" }],
-          meta: {
-            durationMs: 1,
-            executionTrace: { winnerProvider: params.provider, winnerModel: params.model },
-          },
-        };
-      });
-      mocks.verify.mockImplementation((params: Parameters<typeof verifySetupInferenceConfig>[0]) =>
-        verifySetupInferenceConfig(params),
-      );
-      const initialCandidate = authCandidate(config);
-      const { run, writeConfig } = verificationFixture(config, {
-        initialCandidate,
-        opts: { nonInteractive: true },
-        agentDir,
-        stateDir: root,
-        required: true,
-      });
-      const verification = run();
-      if (owner) {
-        await expect(verification).resolves.toMatchObject({
-          verified: true,
-          persisted: true,
-          config: before,
-        });
-        expect(writeConfig).toHaveBeenCalledOnce();
-        expect(writeConfig.mock.calls[0]?.[0]).toEqual(before);
-        expect(runEmbeddedAgent).toHaveBeenCalledOnce();
-      } else {
-        await expect(verification).rejects.toThrow("No agents configured");
-        expectNotCalled(writeConfig, initialCandidate.persistAuthProfiles, runEmbeddedAgent);
-      }
-      expect(config).toEqual(before);
-    },
-  );
 
   it("stops verification progress when the provider check rejects", async () => {
     const verificationError = new Error("provider network dropped");

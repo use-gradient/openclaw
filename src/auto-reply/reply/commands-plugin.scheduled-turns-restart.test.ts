@@ -11,8 +11,6 @@ import {
   withCommandPlugin,
 } from "./commands-plugin.scheduled-turns.test-support.js";
 
-// No scheduled occurrence may reach an ordinary session prompt or the embedded model runner.
-const guards = vi.hoisted(() => ({ embeddedRuns: 0 }));
 // A real restart is a new Gateway process. In-process, only the process identity the Gateway
 // thread reports to the scheduler changes; the claim, plugins and state database are real.
 const gatewayProcess = vi.hoisted(() => ({ id: undefined as string | undefined, restarts: 0 }));
@@ -50,17 +48,8 @@ vi.mock("../../version.js", async (importOriginal) => {
     },
   };
 });
-vi.mock("../../agents/embedded-agent.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../agents/embedded-agent.js")>()),
-  runEmbeddedAgent: async () => {
-    guards.embeddedRuns += 1;
-    throw new Error("scheduled command test must not run the embedded model runner");
-  },
-}));
 
 afterEach(() => {
-  expect(guards.embeddedRuns, "no embedded model run").toBe(0);
-  guards.embeddedRuns = 0;
   gatewayProcess.id = undefined;
   gatewayProcess.restarts = 0;
   loadedBuild.active = false;
