@@ -1,15 +1,24 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { DatabaseSync } from "node:sqlite";
-import type { MessagePort, Transferable } from "node:worker_threads";
+import {
+  MessagePort as MessagePortClass,
+  type MessagePort,
+  type Transferable,
+} from "node:worker_threads";
+import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
+import { StateDatabaseAdmissionPendingError } from "./gateway-state-owner-errors.js";
 import { sqlPublicationAnchor } from "./sql-connection.js";
 import { stageSqliteTransactionState } from "./sqlite-post-commit.js";
 import {
+  readSqliteWorkerAdmissionDecision,
+  readSqliteWorkerMonotonicNs,
+  SqliteWorkerAdmissionTimeoutError,
   SqliteWorkerError,
   type SqliteWorkerAdmissionRequest,
-  type SqliteWorkerAdmissionTimeoutError,
   type SqliteWorkerRequest,
 } from "./sqlite-worker-contract.js";
+import { SQLITE_COLD_ADMISSION_PENDING } from "./sqlite-worker-database-admission-relay.js";
 
 /** The in-process host side of one operation's admission. */
 export type SqliteWorkerAdmissionHost = {
@@ -97,19 +106,59 @@ export function captureSqliteWorkerCommitReceipt(
 
 const DECISION_PENDING = 0;
 const DECISION_GRANTED = 1;
+const DECISION_REFUSED = 2;
+const DECISION_TIMED_OUT = 3;
 
-/** A task worker reaches its host admission through the operation's private port. */
+/**
+ * A task worker reaches its host admission through the operation's private port. Requests use
+ * the one decision wire (`readSqliteWorkerAdmissionDecision`), so database-admission relays and
+ * bridged operation ports answer the same message.
+ */
 function bridgeHost(port: MessagePort): SqliteWorkerAdmissionHost {
   return {
     decide(request, transferList = []) {
       const decision = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
-      port.postMessage({ kind: "admission-request", request, decision: decision.buffer }, [
-        ...transferList,
-      ]);
+      const deadlineNs =
+        request.deadlineMs === undefined
+          ? undefined
+          : readSqliteWorkerMonotonicNs() + BigInt(request.deadlineMs) * 1_000_000n;
+      port.postMessage(
+        {
+          ...request,
+          decision: decision.buffer,
+          ports: transferList.filter((value) => value instanceof MessagePortClass),
+        },
+        [...transferList],
+      );
       while (Atomics.load(decision, 0) === DECISION_PENDING) {
-        Atomics.wait(decision, 0, DECISION_PENDING);
+        const remainingMs =
+          deadlineNs === undefined
+            ? undefined
+            : Number(deadlineNs - readSqliteWorkerMonotonicNs()) / 1e6;
+        if (remainingMs !== undefined && remainingMs <= 0) {
+          Atomics.compareExchange(decision, 0, DECISION_PENDING, DECISION_TIMED_OUT);
+        } else {
+          Atomics.wait(decision, 0, DECISION_PENDING, remainingMs);
+        }
       }
-      return Atomics.load(decision, 0) === DECISION_GRANTED;
+      const outcome = Atomics.load(decision, 0);
+      if (
+        outcome === SQLITE_COLD_ADMISSION_PENDING &&
+        request.stage === "prepare" &&
+        isRecord(request.facts) &&
+        request.facts.kind === "schema-maintenance" &&
+        typeof request.facts.databasePath === "string"
+      ) {
+        const databasePath = request.facts.databasePath;
+        throw new StateDatabaseAdmissionPendingError(
+          databasePath,
+          `OpenClaw state at ${databasePath} is undergoing schema admission; retry when it finishes.`,
+        );
+      }
+      if (outcome === DECISION_TIMED_OUT) {
+        throw new SqliteWorkerAdmissionTimeoutError();
+      }
+      return outcome === DECISION_GRANTED;
     },
     publishCommitted(facts) {
       // Same receipt shape the store worker posted, so port observers read `committed.facts`.
@@ -142,18 +191,28 @@ export function receiveSqliteWorkerAdmissionMessage(
   host: SqliteWorkerAdmissionHost,
   message: unknown,
 ): boolean {
-  if (typeof message !== "object" || message === null || !("kind" in message)) {
+  if (typeof message !== "object" || message === null) {
     return false;
   }
   const record = message as Record<string, unknown>;
-  if (record.kind === "admission-request" && record.decision instanceof SharedArrayBuffer) {
-    const decision = new Int32Array(record.decision);
+  const received = readSqliteWorkerAdmissionDecision(message);
+  if (received) {
+    const { decision, expired, request } = received;
+    // An abandoned request must not start late domain work.
+    if (expired()) {
+      return true;
+    }
+    const ports = Array.isArray(record.ports)
+      ? record.ports.filter((value): value is MessagePort => value instanceof MessagePortClass)
+      : [];
     let granted = false;
     try {
-      granted = host.decide(record.request as SqliteWorkerAdmissionRequest);
+      granted = host.decide(request, ports);
     } finally {
-      Atomics.store(decision, 0, granted ? DECISION_GRANTED : 2);
-      Atomics.notify(decision, 0);
+      const answer = granted ? DECISION_GRANTED : DECISION_REFUSED;
+      if (Atomics.compareExchange(decision, 0, DECISION_PENDING, answer) === DECISION_PENDING) {
+        Atomics.notify(decision, 0);
+      }
     }
     return true;
   }
