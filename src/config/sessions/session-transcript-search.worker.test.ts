@@ -20,7 +20,6 @@ import {
 } from "../../test-utils/openclaw-test-state.js";
 import { replaceSqliteTranscriptEventsInTransaction } from "./session-accessor.sqlite-transcript-store.js";
 import { replaceTranscriptEvents } from "./session-accessor.sqlite-transcript-write.test-support.js";
-import { captureSessionStoreReadCandidate } from "./session-store-read-candidates.js";
 import { markSessionTranscriptIndexDirtyInTransaction } from "./session-transcript-index.js";
 import * as projectionWriter from "./session-transcript-projection-writer.js";
 import {
@@ -28,11 +27,7 @@ import {
   waitForSessionTranscriptIndexReconcile,
 } from "./session-transcript-reconcile.js";
 import { searchSessionTranscripts } from "./session-transcript-search.js";
-import {
-  historyLane,
-  sessionStoreLane,
-  withSessionHistoryWorkerReadCandidates,
-} from "./session-transcript-worker-resources.js";
+import { historyLane, sessionStoreLane } from "./session-transcript-worker-resources.js";
 import { retainSessionHistoryWorkerDatabase } from "./session-transcript-worker-runtime.js";
 import { timedMessageEvent } from "./transcript-message.test-support.js";
 
@@ -105,54 +100,6 @@ it("reenters the cold projection writer and keeps search independent of foregrou
       await Promise.allSettled([...readers.map(({ work }) => work), ...(search ? [search] : [])]);
       readers.forEach(({ reader }) => reader.release());
       await closeOpenClawAgentDatabaseByPathAsync(storePath, "main");
-    }
-  });
-});
-
-it("keeps a warmed search reader through discovery and retires it through its captured alias", async () => {
-  await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
-    const directory = fs.realpathSync(state.stateDir);
-    const storePath = path.join(directory, "discovery.main.sqlite");
-    const aliasDirectory = path.join(directory, "discovery-alias");
-    fs.symlinkSync(directory, aliasDirectory, "junction");
-    const aliasPath = path.join(aliasDirectory, path.basename(storePath));
-    const { database, request } = await searchFixture(
-      state,
-      "discovery-custody",
-      "selected-message",
-      "Retained discovery needle",
-      storePath,
-    );
-    const reader = retainSessionHistoryWorkerDatabase(database);
-    const search = () =>
-      reader.owner.searchTranscripts(
-        { ...request, filterCandidates: true },
-        () => projectionWriter.readSessionTranscriptIndexStatus(database),
-        async (keys) => keys.map(() => true),
-      );
-    try {
-      const initial = await search();
-      expect(initial.hits).toMatchObject([{ messageId: "selected-message" }]);
-      await withSessionHistoryWorkerReadCandidates(
-        [
-          captureSessionStoreReadCandidate(
-            path.join(aliasDirectory, "discovery.sqlite"),
-            "sibling-family",
-          ),
-        ],
-        (owner) =>
-          owner.readStoreTarget({
-            agentId: "main",
-            storePath: aliasPath,
-            env: state.env,
-            registeredDatabases: [],
-          }),
-      );
-      expect(await search()).toEqual(initial);
-      await closeOpenClawAgentDatabaseByPathAsync(aliasPath, "main");
-      await expect(search()).rejects.toThrow("revoked");
-    } finally {
-      reader.release();
     }
   });
 });

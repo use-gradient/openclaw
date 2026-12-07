@@ -2,7 +2,6 @@ import "../../test-utils/prepare-compiled-subprocesses.js";
 import fs from "node:fs";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { createTempDirTracker } from "../../../test/helpers/temp-dir.js";
@@ -32,6 +31,7 @@ import {
 } from "./session-accessor.sqlite-entry.js";
 import { deleteSessionEntryLifecycle } from "./session-accessor.sqlite-lifecycle.js";
 import { captureSessionEntryCurrentCheckAsyncInternal } from "./session-entry-current-check.js";
+import * as entryReads from "./session-entry-read-runtime.js";
 import type { PreparedSessionSourceAuthority } from "./session-source-authority.js";
 import type { InternalSessionEntry } from "./types.js";
 
@@ -87,29 +87,25 @@ it.each<{ change: string; patch: Partial<InternalSessionEntry>; current: boolean
     replaceSessionEntrySync(scope, initial);
     await closeOpenClawAgentDatabaseByPathAsync(scope.storePath, scope.agentId);
     let changed = false;
-    // Delay delivery, not the read: the writer commits after the worker selected its snapshot.
-    // oxlint-disable-next-line typescript/unbound-method -- forwarding preserves the worker receiver.
-    const emit = Worker.prototype.emit;
-    const spy = vi.spyOn(Worker.prototype, "emit").mockImplementation(function (
-      this: Worker,
-      event,
-      ...args
-    ) {
-      const message: unknown = args[0];
-      if (
-        !changed &&
-        event === "message" &&
-        isRecord(message) &&
-        isRecord(message.value) &&
-        isRecord(message.value.value) &&
-        message.value.value.kind === "session-entry-read"
-      ) {
-        changed = true;
-        beginOtherAgentDeletion(env);
-        replaceSessionEntrySync(scope, { ...initial, ...patch });
-      }
-      return emit.call(this, event, ...args);
-    });
+    // Delay delivery, not the read: the writer commits after the read selected its snapshot.
+    const read = entryReads.withSessionEntryReadOnlyInWorker;
+    const spy = vi
+      .spyOn(entryReads, "withSessionEntryReadOnlyInWorker")
+      .mockImplementation((input, assertCallerCurrent, consume, ...rest) =>
+        read(
+          input,
+          assertCallerCurrent,
+          async (result, owner) => {
+            if (!changed) {
+              changed = true;
+              beginOtherAgentDeletion(env);
+              replaceSessionEntrySync(scope, { ...initial, ...patch });
+            }
+            return await consume(result, owner);
+          },
+          ...rest,
+        ),
+      );
     try {
       const pending = captureSessionEntryCurrentCheckAsyncInternal({
         ...scope,
