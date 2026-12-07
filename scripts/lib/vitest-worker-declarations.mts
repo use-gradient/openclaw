@@ -18,10 +18,6 @@ export const runtimeProcessDeclarationEntries = {
   "plugin-metadata-readers.runtime": "src/plugins/plugin-metadata-readers.runtime.ts",
 };
 export const vitestWorkerDeclarationEntries = {
-  "talk/client-voice-session-runtime.test-support":
-    "src/talk/client-voice-session-runtime.test-support.ts",
-  "worker/native-worker-entrypoints.test-support":
-    "src/worker/native-worker-entrypoints.test-support.ts",
   ...runtimeProcessDeclarationEntries,
   "logging/diagnostic-profile-runtime.test-support":
     "src/logging/diagnostic-profile-runtime.test-support.ts",
@@ -41,14 +37,10 @@ export const vitestWorkerDeclarationEntries = {
     "src/infra/outbound/delivery-queue-process-runtime.test-support.ts",
   "infra/net/proxy/external-proxy-runtime.test-support":
     "src/infra/net/proxy/external-proxy-runtime.test-support.ts",
-  "gateway/worker-environments/workspace-process-runtime.test-support":
-    "src/gateway/worker-environments/workspace-process-runtime.test-support.ts",
   "wizard/clack-prompter-process-runtime.test-support":
     "src/wizard/clack-prompter-process-runtime.test-support.ts",
   "extensions/memory-core/manager-search-knn-runtime.test-support":
     "extensions/memory-core/src/memory/manager-search-knn-runtime.test-support.ts",
-  "test-support/qa-otel-smoke-entrypoint.test-support":
-    "test/e2e/qa-lab/runtime/qa-otel-smoke-entrypoint.test-support.ts",
   "process/spawn-broker/context-runtime.test-support":
     "src/process/spawn-broker/context-runtime.test-support.ts",
   "commands/sessions-cleanup-runtime.test-support":
@@ -69,7 +61,6 @@ export const vitestWorkerDeclarationEntries = {
   "plugins/process-runtime.test-support": "src/plugins/process-runtime.test-support.ts",
   "plugins/retention-runtime.test-support": "src/plugins/retention-runtime.test-support.ts",
   "process/retention-runtime.test-support": "src/process/retention-runtime.test-support.ts",
-  "worker/worker-import-runtime.test-support": "src/worker/worker-import-runtime.test-support.ts",
   "packages/sdk/retention-runtime.test-support":
     "packages/sdk/src/retention-runtime.test-support.ts",
   "packages/llm-core/retention-runtime.test-support":
@@ -92,10 +83,6 @@ export const vitestWorkerDeclarationEntries = {
     "extensions/memory-core/src/memory-forget-planning-observer-entrypoint.test-support.ts",
   "state/openclaw-agent-worker-store.runtime.test-support":
     "src/state/openclaw-agent-worker-store.runtime.test-support.ts",
-  "cli/update-cli/update-command-legacy-finalize-entrypoint.test-support":
-    "src/cli/update-cli/update-command-legacy-finalize-entrypoint.test-support.ts",
-  "cli/update-cli/update-command-migrated-fixture-entrypoint.test-support":
-    "src/cli/update-cli/update-command-migrated-fixture-entrypoint.test-support.ts",
   "infra/triage-runtime.test-support": "src/infra/triage-runtime.test-support.ts",
   "infra/sqlite-readonly-worker.compile-cache-runtime.test-support":
     "src/infra/sqlite-readonly-worker.compile-cache-runtime.test-support.ts",
@@ -108,8 +95,6 @@ export const vitestWorkerDeclarationEntries = {
           "src/daemon/schtasks-native-entrypoints.test-support.ts",
       }
     : {}),
-  "cli/update-cli/update-command-executor-native-runtime.test-support":
-    "src/cli/update-cli/update-command-executor-native-runtime.test-support.ts",
   "commands/doctor-config-runtime.test-support":
     "src/commands/doctor-config-runtime.test-support.ts",
   "test-support/channel-ingress-gateway-restart-entrypoint":
@@ -138,8 +123,6 @@ export const vitestWorkerDeclarationEntries = {
   "gateway/dashboard-session-title-runtime.test-support":
     "src/gateway/dashboard-session-title-runtime.test-support.ts",
   "node-host/config-runtime.test-support": "src/node-host/config-runtime.test-support.ts",
-  "worker/worker-runtime-background-exec-entrypoints.test-support":
-    "src/worker/worker-runtime-background-exec-entrypoints.test-support.ts",
   "skills/library/persistence-runtime.test-support":
     "src/skills/library/persistence-runtime.test-support.ts",
   "snapshot/git-backup-command-runtime.test-support":
@@ -150,5 +133,4 @@ export const vitestWorkerDeclarationEntries = {
     "src/transcripts/library-timezone-runtime.test-support.ts",
   "state/openclaw-agent-db-module-identity-runtime.test-support":
     "src/state/openclaw-agent-db-module-identity-runtime.test-support.ts",
-  "tui/tui-pty-runtime-test-support": "src/tui/tui-pty-runtime-test-support.ts",
 };

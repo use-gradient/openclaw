@@ -1,10 +1,5 @@
 // Prepare native process probes before their liveness, readiness, and retention deadlines.
 export const agentProcessTestEntrypoints = {
-  inlineAuthFailure: {
-    currentModuleUrl: import.meta.url,
-    sourceWorkerName: "auth-profiles/inline-usage.postgres.test-support",
-    distWorkerPath: "agents/auth-profiles/inline-usage.postgres.test-support.js",
-  },
   durableProcesses: {
     currentModuleUrl: import.meta.url,
     sourceWorkerName: "bash-process-durable.test-support",
@@ -69,12 +64,5 @@ export const agentProcessTestEntrypoints = {
     currentModuleUrl: import.meta.url,
     sourceWorkerName: "../config/sessions/session-accessor.sqlite-transcript-write.test-support",
     distWorkerPath: "config/sessions/session-accessor.sqlite-transcript-write.test-support.js",
-  },
-  transcriptLifecycleRetention: {
-    currentModuleUrl: import.meta.url,
-    sourceWorkerName:
-      "embedded-agent-runner/run/attempt-transcript-lifecycle.retention.test-support",
-    distWorkerPath:
-      "agents/embedded-agent-runner/run/attempt-transcript-lifecycle.retention.test-support.js",
   },
 } as const;
