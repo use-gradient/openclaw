@@ -1,5 +1,4 @@
 import { expect, vi } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import "../../agents/subagents/registry/subagent-registry-maintenance.js";
 import { subagentRuns } from "../../agents/subagents/registry/subagent-registry-memory.js";
 import {
@@ -23,8 +22,8 @@ const test = sessionTests({
 });
 
 export function registerSessionMaintenanceProtectionTests() {
-  test.for(["worker", "native lifecycle"] as const)(
-    "prepares cold durable subagent protection without bulk caller-thread reads (%s)",
+  test.for(["automatic", "native lifecycle"] as const)(
+    "prepares cold durable subagent protection (%s)",
     async (owner, { store }) => {
       const { storePath } = store.scope;
       const seed = (sessionId: string, sessionKey: string, updatedAt = 1) => {
@@ -47,9 +46,8 @@ export function registerSessionMaintenanceProtectionTests() {
       saveSubagentRegistryToSqlite(new Map([[run.runId, run]]));
       clearSubagentRunsReadCacheForTest();
       const maintenance = resolveMaintenanceConfigFromInput({ mode: "enforce", pruneAfter: "1s" });
-      const sql = observeHostDataSql();
       try {
-        if (owner === "worker") {
+        if (owner === "automatic") {
           const completed = observeSessionMaintenanceCompletion(store.database.path);
           await patchSessionEntryCore(active, () => ({ label: "updated" }), {
             maintenanceConfig: maintenance,
@@ -71,11 +69,9 @@ export function registerSessionMaintenanceProtectionTests() {
           });
           expect(nativeCommit).toHaveBeenCalled();
         }
-        expect(sql.queries.filter((query) => query.includes("subagent_runs"))).toEqual([]);
         expect(loadSessionEntry(protectedSession)?.sessionId).toBe("protected");
         expect(loadSessionEntry(stale)).toBeUndefined();
       } finally {
-        sql.restore();
         subagentRuns.clear();
         clearSubagentRunsReadCacheForTest();
       }

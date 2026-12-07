@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { statSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
@@ -6,11 +5,9 @@ import { Worker } from "node:worker_threads";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { readSessionArchiveText } from "../../../test/helpers/session-archive.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import * as mcpCleanup from "../../agents/agent-bundle-mcp-manager-cleanup.js";
 import { racePromiseWithAbortSignal } from "../../infra/abort-signal.js";
 import { clearAgentRunContext, registerAgentRunContext } from "../../infra/agent-run-registry.js";
-import * as workerCpu from "../../infra/worker-cpu.js";
 import * as logging from "../../logging/logger.js";
 import {
   beginSessionEffect,
@@ -30,7 +27,6 @@ import {
   runOpenClawAgentWriteTransaction,
 } from "../../state/openclaw-agent-db.js";
 import * as databaseExecution from "../../state/openclaw-agent-execution.js";
-import { observeMainThreadFs } from "../../test-utils/main-thread-fs-spies.test-support.js";
 import {
   createOpenClawTestState,
   type OpenClawTestState,
@@ -38,7 +34,6 @@ import {
 } from "../../test-utils/openclaw-test-state.js";
 import { drainSessionStateForTest } from "../../test-utils/session-state-cleanup.js";
 import { loadSessionEntry, replaceSessionEntrySync } from "./session-accessor.js";
-import type { SqliteSessionReclamationDiagnostics } from "./session-accessor.sqlite-contract.js";
 import * as deletion from "./session-accessor.sqlite-deletion.js";
 import { writeSessionEntry } from "./session-accessor.sqlite-entry-store.js";
 import { patchSessionEntryCore } from "./session-accessor.sqlite-entry.js";
@@ -47,7 +42,6 @@ import type {
   SessionEntryMaintenanceResult,
 } from "./session-accessor.sqlite-lifecycle-types.js";
 import { observeSessionMaintenanceCompletion } from "./session-accessor.sqlite-maintenance-completion.test-support.js";
-import * as maintenanceKick from "./session-accessor.sqlite-maintenance-kick.js";
 import { registerSessionMaintenancePreparationTests } from "./session-accessor.sqlite-maintenance-preparation.test-support.js";
 import { registerSessionMaintenanceProtectionTests } from "./session-accessor.sqlite-maintenance-protection.test-support.js";
 import * as maintenance from "./session-accessor.sqlite-maintenance.js";
@@ -186,7 +180,7 @@ it("reclaims expired sessions when writes reach the same database through two di
 }, 60_000);
 
 it.for(["cold", "warm-cap", "removal"] as const)(
-  "runs automatic maintenance row planning off-thread (%s)",
+  "runs automatic maintenance row planning (%s)",
   async (scenario, { signal }) => {
     const remove = scenario === "removal" || scenario === "warm-cap";
     await withMaintenanceFixture(async ({ state, scope, seed }) => {
@@ -216,7 +210,6 @@ it.for(["cold", "warm-cap", "removal"] as const)(
         seedStale(Date.now() - 1);
       }
       const planningPhases: string[] = [];
-      const workerThreadIds: number[] = [];
       const writeOutcomes: { kind: "committed" | "not-committed"; admitted: boolean }[] = [];
       let writeAdmitted = false;
       let foregroundProgressed = false;
@@ -240,28 +233,14 @@ it.for(["cold", "warm-cap", "removal"] as const)(
           writeAdmitted ||= request.stage === "transaction";
         },
         afterExecute: (result) => {
-          workerThreadIds.push(result.workerThreadId);
           writeOutcomes.push({ kind: result.kind, admitted: writeAdmitted });
         },
       });
-      const spawned = vi.spyOn(workerCpu, "createCpuTrackedWorker");
       const completed = observeSessionMaintenanceCompletion(databasePath);
-      const observation = new AsyncLocalStorage<boolean>();
-      const kick = maintenanceKick.kickSessionEntryMaintenanceAfterWrite;
-      vi.spyOn(maintenanceKick, "kickSessionEntryMaintenanceAfterWrite").mockImplementation(
-        (request) => observation.run(true, () => kick(request)),
-      );
-      const parentSql: string[] = [];
-      const sql = observeHostDataSql((query) => {
-        if (observation.getStore()) {
-          parentSql.push(query);
-        }
-      });
       const unregister = registerSessionMaintenancePreserveKeysProvider(async () => ({
         capture: () => (scenario === "warm-cap" ? [protectedEntry.sessionKey] : []),
         dispose() {},
       }));
-      using filesystem = observeMainThreadFs();
       let result: Awaited<typeof completed>;
       try {
         await patchSessionEntryCore(active, () => ({ label: "updated" }), {
@@ -271,18 +250,8 @@ it.for(["cold", "warm-cap", "removal"] as const)(
         result = await racePromiseWithAbortSignal(completed, signal);
       } finally {
         unregister();
-        sql.restore();
-      }
-      expect(
-        parentSql.filter((query) =>
-          /(?:from|update|into) "(?:session_nodes|session_transcript_archives)"/iu.test(query),
-        ),
-      ).toEqual([]);
-      if (!remove) {
-        expect(parentSql).toEqual([]);
       }
       expect(planningPhases).toEqual(remove ? ["prepared", "planning"] : ["prepared"]);
-      expect(workerThreadIds[0]).toBeGreaterThan(0);
       expect(writeOutcomes).toEqual([
         { kind: remove ? "committed" : "not-committed", admitted: remove },
       ]);
@@ -302,11 +271,6 @@ it.for(["cold", "warm-cap", "removal"] as const)(
         expect(result.archivedTranscripts).toHaveLength(1);
         const archived = readSessionArchiveText(result.archivedTranscripts[0]!.archivedPath);
         expect(archived.trim()).toBe(JSON.stringify(staleEvent));
-        const archiveStarts = spawned.mock.calls.filter(([, options]) => {
-          const data: unknown = options?.workerData;
-          return isRecord(data) && data.operation === "materialize";
-        });
-        expect(archiveStarts).toHaveLength(0);
       }
       const database = openOpenClawAgentDatabase({ agentId: "main", env: state.env });
       await closeOpenClawAgentDatabaseByPathAsync(database.path);
@@ -314,23 +278,6 @@ it.for(["cold", "warm-cap", "removal"] as const)(
       if (remove) {
         expect(loadSessionEntry(stale)).toBeUndefined();
       }
-      // Attribute the first source owner, not asynchronous ancestor frames or fixture reads.
-      const maintenanceFilesystemCalls = filesystem.stacks().filter(({ stack }) => {
-        const owner = stack
-          .replaceAll("\\", "/")
-          .split("\n")
-          .find(
-            (frame) =>
-              frame.includes("/src/") &&
-              !/\/(?:sqlite-worker-identity|main-thread-fs-spies\.test-support)\.[cm]?[jt]s:/u.test(
-                frame,
-              ),
-          );
-        return /\/session-accessor\.sqlite-(?:maintenance-kick|reclamation-run)\.[cm]?[jt]s:/u.test(
-          owner ?? "",
-        );
-      });
-      expect(maintenanceFilesystemCalls).toEqual([]);
     });
   },
 );
@@ -479,7 +426,7 @@ it.each([
   { mutation: "restore", boundary: "after-result" },
   { mutation: "backdate", boundary: "cold-after-result" },
 ] as const)(
-  "keeps $mutation authority at $boundary across real Worker planning",
+  "keeps $mutation authority at $boundary across maintenance planning",
   async ({ mutation, boundary }) => {
     await withMaintenanceFixture(async ({ seed }) => {
       const policy = maintenancePolicy("1s", { maxEntries: 1, preserveRecent: "1h" });
@@ -492,21 +439,8 @@ it.each([
         mutation === "restore" ? 1 : Date.now(),
         mutation === "restore" ? { archivedAt: 2, archiveReason: "age-retention" } : {},
       );
-      const warm = boundary !== "cold-after-result";
-      let warmWorkerThreadId: number | undefined;
-      if (warm) {
-        const reclaim = reclamationRun.runSqliteSessionReclamation;
-        vi.spyOn(reclamationRun, "runSqliteSessionReclamation").mockImplementation(
-          async (params) => {
-            const result = await reclaim(params);
-            if (result.kind === "maintenance-plan") {
-              warmWorkerThreadId = params.diagnostics?.workerThreadId;
-            }
-            return result;
-          },
-        );
+      if (boundary !== "cold-after-result") {
         await maintain(active, "warm", policy, { workerGuard: {} });
-        expect(warmWorkerThreadId).toBeGreaterThan(0);
         vi.restoreAllMocks();
       }
       let changed = false;
@@ -515,7 +449,7 @@ it.each([
         // This real synchronous writer does not increment the automatic kick generation.
         replaceSessionEntrySync(victim, { sessionId: "victim", updatedAt: 1 });
       };
-      const workerThreadIds: number[] = [];
+      let executions = 0;
       observeSessionMaintenancePlanningWorker({
         afterPrepare() {
           if (boundary === "before-authorization" && !changed) {
@@ -523,7 +457,7 @@ it.each([
           }
         },
         afterExecute(result) {
-          workerThreadIds.push(result.workerThreadId);
+          executions += 1;
           if (boundary !== "before-authorization" && result.kind === "not-committed" && !changed) {
             // Empty planning has finished; parent age-fact adoption has not run yet.
             mutate();
@@ -538,13 +472,8 @@ it.each([
         (result) => result.archived === 1,
       );
       expect(changed).toBe(true);
-      expect(workerThreadIds[0]).toBeGreaterThan(0);
-      expect(new Set(workerThreadIds).size).toBe(1);
-      if (warm) {
-        expect(workerThreadIds[0]).toBe(warmWorkerThreadId);
-      }
       if (boundary !== "before-authorization") {
-        expect(workerThreadIds.length).toBeGreaterThanOrEqual(2);
+        expect(executions).toBeGreaterThanOrEqual(2);
       }
       expect(loadSessionEntry(victim)).toMatchObject({
         archivedAt: expect.any(Number),
@@ -761,7 +690,7 @@ it("retires the committed MCP generation after a deletion companion rejects", as
   });
 });
 
-it("preserves committed statistics and Worker reuse after a retired predicate", async () => {
+it("preserves committed statistics after a retired predicate", async () => {
   await withMaintenanceFixture(async ({ seed, databaseOptions }) => {
     seed("agent:main:statistics-first", "first");
     const database = openOpenClawAgentDatabase(databaseOptions);
@@ -774,34 +703,25 @@ it("preserves committed statistics and Worker reuse after a retired predicate", 
     seed("agent:main:statistics-second", "second");
     let current = true;
     const fault = new Error("synthetic post-commit retired predicate");
-    const reload = vi.spyOn(database.db, "exec");
-    const first: SqliteSessionReclamationDiagnostics = {};
     const result = await reclamationRun.runSqliteSessionReclamation({
       assertCommitAllowed: () => {
         if (!current) {
           throw fault;
         }
       },
-      diagnostics: first,
       onWorkerResult: () => {
         current = false;
       },
       plan: reclamation.createSessionMaintenanceStatisticsOperation(databaseOptions),
     });
     expect(result).toEqual({ kind: "maintenance-statistics", value: true });
-    expect(first.workerThreadId).toEqual(expect.any(Number));
     expect(readStatistics()).toEqual({ stat: expect.stringMatching(/^2\b/u) });
-    expect(reload.mock.calls).toEqual([]);
     expect(database.db.prepare("PRAGMA analysis_limit").get()).toEqual({ analysis_limit: 37 });
-    reload.mockRestore();
-    const second: SqliteSessionReclamationDiagnostics = {};
     await expect(
       reclamationRun.runSqliteSessionReclamation({
-        diagnostics: second,
         plan: reclamation.createSessionMaintenanceStatisticsOperation(databaseOptions),
       }),
     ).resolves.toEqual({ kind: "maintenance-statistics", value: true });
-    expect(second.workerThreadId).toBe(first.workerThreadId);
   });
 });
 

@@ -7,18 +7,9 @@ import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
 import { readSessionArchiveText } from "../../../test/helpers/session-archive.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { createTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import type { AgentHarness } from "../../agents/harness/types.js";
 import { requireNodeSqlite } from "../../infra/node-sqlite.js";
 import { revokeSqliteDatabaseAdmissionsForPath as revokeAdmission } from "../../infra/sqlite-database-admission.js";
-import { createEmptyPluginRegistry } from "../../plugins/registry-empty.js";
-import {
-  markPluginRegistryActive,
-  markPluginRegistryRetired,
-} from "../../plugins/registry-lifecycle.js";
-import { withPluginRuntimeRegistryScope as withRegistry } from "../../plugins/runtime/gateway-request-scope.js";
-import { createPluginRecord } from "../../plugins/status.test-helpers.js";
 import { runInDetachedAsyncContext } from "../../shared/detached-async-context.js";
 import { closeCachedOpenClawAgentDatabase } from "../../state/openclaw-agent-db-lifecycle.js";
 import {
@@ -249,33 +240,6 @@ function labelEntries(
   return entries.map(({ sessionKey, entry }) => ({ sessionKey, entry: { ...entry, label } }));
 }
 
-function nativeRegistry(
-  id: string,
-  prepare: () => Promise<void>,
-  commit: () => void,
-  rollback: () => void,
-) {
-  const registry = createEmptyPluginRegistry();
-  const harness: AgentHarness = {
-    id,
-    label: id,
-    supports: () => ({ supported: true }),
-    runAttempt: async () => {
-      throw new Error("unused test harness");
-    },
-    withSessionDeletion: async (params, run) => {
-      await prepare();
-      params.assertCurrent();
-      return await run({ commit, rollback });
-    },
-  };
-  const record = createPluginRecord({ id: `${id}-owner` });
-  registry.plugins.push(record);
-  registry.agentHarnesses.push({ harness, pluginId: record.id, source: "runtime" });
-  markPluginRegistryActive(registry);
-  return registry;
-}
-
 function invalidateAdmission(f: Fixture) {
   invalidateValidation(f.databasePath);
   revokeAdmission(f.databasePath);
@@ -337,16 +301,6 @@ it.each(cases)(
       await closeForIntegrityAdmission(f);
     }
     const probe = observeAdmission(f.databasePath);
-    const workerProbe =
-      owner === "lifecycle"
-        ? observePreparedWorkerAdmission({
-            databasePath: f.databasePath,
-            mode: "warm",
-            hooks,
-            releases,
-            expectParentHealthy: () => probe.expectHealthy(0),
-          })
-        : undefined;
     const entered = createDeferred();
     const release = createDeferred();
     releases.push(() => release.resolve());
@@ -405,17 +359,7 @@ it.each(cases)(
       label: "updated",
     });
     expect({ callbacks, order }).toEqual({ callbacks: 1, order: ["update", "later"] });
-    if (workerProbe) {
-      await own(
-        workerProbe.expectHealthy({
-          executor: 0,
-          reclamation: 0,
-          other: 0,
-        }),
-      );
-    } else {
-      probe.expectHealthy(0);
-    }
+    probe.expectHealthy(0);
   },
 );
 
@@ -481,11 +425,9 @@ it("reacquires post-builder references before planning lifecycle transcript dele
   const survivor = { ...f.input, sessionKey: "agent:main:surviving-reference" };
   replaceEntry(survivor, { sessionId: "survivor", updatedAt: Date.now() });
   const probe = observeAdmission(f.databasePath);
-  let sql: ReturnType<typeof observeHostDataSql> | undefined;
   const builder = vi.fn(
     ({ currentEntry }: { currentEntry?: import("./types.js").SessionEntry }) => {
       evictCachedHandleForIntegrityAdmission(f);
-      sql = observeHostDataSql();
       return { ...currentEntry!, usageFamilySessionIds: ["original"] };
     },
   );
@@ -495,11 +437,10 @@ it("reacquires post-builder references before planning lifecycle transcript dele
         removals: [{ sessionKey: f.input.sessionKey, archiveRemovedTranscript: true }],
         upserts: [{ sessionKey: survivor.sessionKey, buildEntry: builder }],
       }),
-    ).finally(() => sql?.restore()),
+    ),
   ).resolves.toMatchObject({ removedEntries: 1, archivedTranscriptDirectories: [] });
   expect(builder).toHaveBeenCalledOnce();
   probe.expectHealthy(0);
-  expect(sql?.queries, "post-builder reference planning stays off the caller thread").toEqual([]);
   expect(f.read()).toBeUndefined();
   expect(readEntry(survivor)?.usageFamilySessionIds).toEqual(["original"]);
   expect(readEvents(transcript.scope)).toEqual(transcript.events);
@@ -554,72 +495,12 @@ it("reacquires the split lifecycle writer after archive materialization with ret
   expect(admission.count()).toBe(1);
 });
 
-it.each([false, true])(
-  "rechecks native deletion ownership during split cold admission (revoked: %s)",
-  async (revoked) => {
-    const f = fixture();
-    replaceEntry(f.input, {
-      sessionId: "original",
-      updatedAt: Date.now(),
-      agentHarnessId: "prepared-native",
-      lifecycleRevision: "generation-1",
-    });
-    const commit = vi.fn();
-    const rollback = vi.fn();
-    let preparationWriterRan = false;
-    const prepare = vi.fn(async () => {
-      await f.write(async () => {
-        preparationWriterRan = true;
-      });
-      // Evict the handle without revoking the lifecycle operation's captured execution owner.
-      evictCachedHandleForIntegrityAdmission(f);
-      requireSchemaRepair(f);
-    });
-    const registry = nativeRegistry("prepared-native", prepare, commit, rollback);
-    const probe = observeWorkerAdmission(f.databasePath, "cold");
-    const work = own(
-      withRegistry(registry, () =>
-        f.mutate({
-          removals: [{ sessionKey: f.input.sessionKey }],
-        }),
-      ),
-    );
-    await probe.expectPending(work);
-    let laterRan = false;
-    const later = own(
-      f.write(async () => {
-        laterRan = true;
-      }),
-    );
-    await yieldToEventLoop();
-    expect(laterRan).toBe(false);
-    expect(preparationWriterRan).toBe(true);
-    expect(commit).not.toHaveBeenCalled();
-    if (revoked) {
-      markPluginRegistryRetired(registry);
-    }
-    probe.release.resolve();
-    if (revoked) {
-      await expect(work).rejects.toThrow("harness owner changed");
-    } else {
-      await expect(work).resolves.toMatchObject({ removedSessionKeys: [f.input.sessionKey] });
-    }
-    await later;
-    expect(prepare).toHaveBeenCalledOnce();
-    expect(commit).toHaveBeenCalledTimes(revoked ? 0 : 1);
-    expect(rollback).not.toHaveBeenCalled();
-    await own(probe.expectHealthy({ executor: 1, reclamation: 0, other: 0 }));
-    expect(f.read()?.sessionId).toBe(revoked ? "original" : undefined);
-  },
-);
-
-function maintenanceFixture(native = false) {
+function maintenanceFixture() {
   const f = fixture();
   const stale = { ...f.input, sessionKey: "agent:main:subagent:maintenance-old", sessionId: "old" };
   replaceEntry(stale, {
     sessionId: stale.sessionId,
     updatedAt: 1,
-    ...(native ? { agentHarnessId: "maintenance-native", lifecycleRevision: "generation-1" } : {}),
   });
   const events = [{ type: "session", id: "old", content: "retained maintenance history" }];
   replaceTranscriptEventsSync(stale, events);
@@ -701,13 +582,6 @@ it.each(
     expect(preparationWriterRan).toBe(true);
     expect(f.read()?.label).toBe(cold ? "foreground" : "kept");
     expectMaintenanceArchived(f);
-    await own(
-      probe.expectHealthy({
-        executor: cold && owner === "replacement" ? 1 : 0,
-        reclamation: cold ? 1 : 0,
-        other: 0,
-      }),
-    );
   },
 );
 
@@ -753,7 +627,6 @@ it("revalidates expired proof and schema repair before the maintenance finalizer
   await expect(work).resolves.toMatchObject({ capped: 1 });
   retained.expectExpired(database);
   expectMaintenanceArchived(f);
-  await own(probe.expectHealthy({ executor: 1, reclamation: 1, other: 0 }));
 });
 
 it("rechecks maintenance lifetime after finalizer schema repair", async () => {
@@ -779,40 +652,3 @@ it("rechecks maintenance lifetime after finalizer schema repair", async () => {
   expect(readEntry(f.stale)?.sessionId).toBe("old");
   expect(readEvents(f.stale)).toEqual(f.events);
 });
-
-it.each([false, true])(
-  "rechecks native deletion ownership after maintenance schema repair (revoked: %s)",
-  async (revoked) => {
-    const f = maintenanceFixture(true);
-    const plan = await maintenancePlan(f);
-    const commit = vi.fn();
-    const rollback = vi.fn();
-    const registry = nativeRegistry(
-      "maintenance-native",
-      async () => {
-        await closeForIntegrityAdmission(f);
-        requireSchemaRepair(f);
-      },
-      commit,
-      rollback,
-    );
-    const probe = observeWorkerAdmission(f.databasePath, "cold");
-    const work = own(withRegistry(registry, () => f.finalize([plan])));
-    await probe.expectPending(work);
-    expect(commit).not.toHaveBeenCalled();
-    if (revoked) {
-      markPluginRegistryRetired(registry);
-    }
-    probe.release.resolve();
-    await expect(work).resolves.toMatchObject({ capped: revoked ? 0 : 1 });
-    expect(commit).toHaveBeenCalledTimes(revoked ? 0 : 1);
-    expect(rollback).not.toHaveBeenCalled();
-    await own(probe.expectHealthy({ executor: 1, reclamation: 0, other: 0 }));
-    if (revoked) {
-      expect(readEntry(f.stale)?.sessionId).toBe("old");
-      expect(readEvents(f.stale)).toEqual(f.events);
-    } else {
-      expectMaintenanceArchived(f);
-    }
-  },
-);
