@@ -7,7 +7,7 @@ import { executeSqliteQuerySync } from "../../infra/kysely-sync.js";
 import * as sqlite from "../../infra/node-sqlite.js";
 import { revokeSqliteDatabaseAdmissionsForPath } from "../../infra/sqlite-database-admission.js";
 import { isSessionMutationActive } from "../../sessions/session-controller.lifecycle.js";
-import { closeCachedOpenClawAgentDatabase } from "../../state/openclaw-agent-db-lifecycle.js";
+import { evictIdleAgentDatabaseHandle } from "../../state/openclaw-agent-db-lifecycle.test-support.js";
 import { invalidateOpenClawAgentDatabaseValidation } from "../../state/openclaw-agent-db-validation-cache.js";
 import {
   closeOpenClawAgentDatabaseByPath,
@@ -177,7 +177,7 @@ it.each([
       hook.beforePlan = undefined;
       hook.afterMaterialize = undefined;
       if (cold) {
-        closeCachedOpenClawAgentDatabase(database);
+        evictIdleAgentDatabaseHandle(database);
         {
           // Revocation is bounded; missing uniqueness still requires physical verification.
           using schemaRepair = realOpen(database.path);
@@ -265,7 +265,7 @@ it.each([
     }
     integrityGate.release();
     if (outcome === "revoked") {
-      await expect(work).rejects.toThrow(/revoked|admission is closed/);
+      await expect(work).rejects.toThrow(/revoked|admission is closed|no longer current/);
       expect(getOpenClawAgentDatabaseIfOpen(options)).toBeUndefined();
     } else {
       await expect(work).resolves.toMatchObject({

@@ -1,6 +1,9 @@
 import { afterEach } from "vitest";
 import { createTempDirTracker } from "../../test/helpers/temp-dir.js";
+import { agentDatabaseBorrowers } from "./openclaw-agent-db-borrower.js";
+import type { OpenClawAgentDatabase } from "./openclaw-agent-db-contract.js";
 import {
+  closeCachedOpenClawAgentDatabase,
   closeOpenClawAgentDatabasesAsync,
   closeOpenClawAgentDatabasesForTest,
 } from "./openclaw-agent-db-lifecycle.js";
@@ -21,4 +24,16 @@ export function useAgentDatabaseDirectories(beforeClose: () => void | Promise<vo
     directories.cleanup();
   });
   return directories;
+}
+
+/**
+ * Evict a cached handle as the cache's idle retirement would. The cache is the one owner of a
+ * physical handle: one a store backend still borrows stays open until the borrow is released.
+ */
+export function evictIdleAgentDatabaseHandle(database: OpenClawAgentDatabase): boolean {
+  if (agentDatabaseBorrowers.borrowers.get(database.db)?.size) {
+    return false;
+  }
+  closeCachedOpenClawAgentDatabase(database);
+  return true;
 }

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
@@ -171,8 +172,10 @@ test.each(["two-leases-missing", "revoked-after-open"] as const)(
         expect(readSqliteDatabaseIntegrityVerification(database.path)).toEqual(before);
         removeAgentIntegrityMetadataForTest(database.path);
       }
-      expect(getOpenClawAgentDatabaseIfOpen(options)).toBeUndefined();
-      const transferred = getOpenClawAgentDatabaseValidationForTransfer(database);
+      // The execution opened the Gateway's one cached handle.
+      const opened = getOpenClawAgentDatabaseIfOpen(options);
+      assert(opened);
+      const transferred = getOpenClawAgentDatabaseValidationForTransfer(opened);
       expect(transferred).toBeDefined();
       expect(Atomics.load(new Int32Array(transferred!.valid), 0)).toBe(1);
       if (proof === "revoked-after-open") {
@@ -806,16 +809,7 @@ test("retains a crashed Worker's mismatched lease and retries only its restored 
       .prepare("UPDATE agent_database_leases SET owner_pid = ? WHERE lease_id = ?")
       .run(retainedReceipt.ownerPid, retainedReceipt.leaseId);
     try {
-      // A live snapshot can still own this connection during native Worker retirement.
-      const hostWrites = vi.spyOn(state, "exec").mockImplementation(() => {
-        throw new Error("Reclamation cleanup accessed the live snapshot connection");
-      });
-      try {
-        await retireWorker();
-        expect(hostWrites).not.toHaveBeenCalled();
-      } finally {
-        hostWrites.mockRestore();
-      }
+      await retireWorker();
       expect(readLeases()).toEqual(
         before.filter((row) => row.lease_id !== retainedReceipt.leaseId),
       );

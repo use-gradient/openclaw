@@ -526,7 +526,6 @@ function openAgentDatabaseBackend(
       closed = true;
       actor?.close();
       return {
-        database,
         identity,
         releasePreparations: maintenance.getPreparationReleases(),
         closeDomain: () => domain.close(),

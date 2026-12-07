@@ -7,12 +7,9 @@ import { readSessionArchiveText } from "../../../test/helpers/session-archive.js
 import { listDirectoryTreeStrictSync } from "../../infra/directory-walk.js";
 import { openNodeSqliteDatabase } from "../../infra/node-sqlite.js";
 import * as queue from "../../shared/store-writer-queue.js";
-import { closeCachedOpenClawAgentDatabase } from "../../state/openclaw-agent-db-lifecycle.js";
-import { clearOpenClawAgentDatabaseValidationCache } from "../../state/openclaw-agent-db-validation-cache.js";
 import {
   closeOpenClawAgentDatabasesAsync,
   closeOpenClawAgentDatabasesForTest,
-  getOpenClawAgentDatabaseIfOpen,
   openOpenClawAgentDatabase,
   resolveIncognitoOpenClawAgentSqlitePath,
 } from "../../state/openclaw-agent-db.js";
@@ -194,22 +191,6 @@ it.each([
     const databasePath = target.path;
     assertHistory(databasePath, originalId);
     assertCurrent(databasePath, protectedKey, currentId);
-    // Forget cached reads without revoking the active sweep's database workers.
-    const databaseOptions = {
-      agentId: target.agentId ?? "main",
-      path: databasePath,
-      env: state.env,
-    };
-    const forgetCachedDatabase = () => {
-      const cached = getOpenClawAgentDatabaseIfOpen(databaseOptions);
-      if (cached) {
-        closeCachedOpenClawAgentDatabase(cached);
-      }
-      clearOpenClawAgentDatabaseValidationCache(state.root);
-      expect(getOpenClawAgentDatabaseIfOpen(databaseOptions)).toBeUndefined();
-    };
-    forgetCachedDatabase();
-
     let capEntryCalls = 0;
     const deleteEntry = entryEviction.deleteDiskBudgetSessionEntryLifecycle;
     vi.spyOn(entryEviction, "deleteDiskBudgetSessionEntryLifecycle").mockImplementation(
@@ -217,7 +198,6 @@ it.each([
         if (victim === "cap-entry" && args[0].target.canonicalKey === sessionKey) {
           capEntryCalls += 1;
           assertCurrent(databasePath, sessionKey, originalId);
-          forgetCachedDatabase();
         }
         return await deleteEntry(...args);
       },
@@ -349,8 +329,6 @@ it.each([
     await awaitGateBeforeSettlement(measured.promise, sweep, "Sweep ended before measurement");
     vi.stubEnv("OPENCLAW_STATE_DIR", successor);
     moveRelativeCwd?.();
-    // Drop A's reopened handle/validation before the real measurement returns.
-    forgetCachedDatabase();
     release.resolve();
     if (trigger === "inspect") {
       await expect(sweep).resolves.toMatchObject({

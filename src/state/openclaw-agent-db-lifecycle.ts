@@ -505,9 +505,6 @@ export async function closeOpenClawAgentDatabaseByPathAsync(
 ): Promise<boolean> {
   const selection = { path: path.resolve(pathname), agentId: expectedAgentId };
   revokePendingAgentDatabaseOpen(selection.path, expectedAgentId);
-  const open = cache.databases.get(selection.path);
-  const openMatches =
-    open !== undefined && (expectedAgentId === undefined || open.agentId === expectedAgentId);
   return drainAgentDatabaseResources(selection, async () => {
     // The close selection already refuses new matching opens at their producer.
     const pending = [...cache.activePending].filter((owner) =>
@@ -521,9 +518,7 @@ export async function closeOpenClawAgentDatabaseByPathAsync(
     if (database && (expectedAgentId === undefined || database.agentId === expectedAgentId)) {
       await stopAgentDatabaseWalMaintenance(database);
     }
-    // In-process backends borrow this cached handle; the last one drained above closes it.
-    const closed = closeOpenClawAgentDatabaseByPath(selection.path, expectedAgentId);
-    return closed || (openMatches && cache.databases.get(selection.path) !== open);
+    return closeOpenClawAgentDatabaseByPath(selection.path, expectedAgentId);
   });
 }
 

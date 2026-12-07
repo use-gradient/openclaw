@@ -61,16 +61,11 @@ describe("sqlite WAL checkpoint tick", () => {
       expect(requests).toEqual([512]);
       expect(clock.armedAtMs).toBe(121_000);
 
-      const prepare = vi.spyOn(db, "prepare");
-      const exec = vi.spyOn(db, "exec");
       await cancelSqliteWalWriteAdmission(db);
       expect(cancelled).toBe(1);
       await maintenance.stop();
-      expect(maintenance.close()).toBe(false);
-      expect(prepare).not.toHaveBeenCalled();
-      expect(exec).not.toHaveBeenCalled();
-      prepare.mockRestore();
-      exec.mockRestore();
+      // The handle's one owner runs the final checkpoint when it closes.
+      expect(maintenance.close()).toBe(true);
       expect(pragma("wal_autocheckpoint")).toBe(0);
       expect(clock.armedAtMs).toBeNull();
     },

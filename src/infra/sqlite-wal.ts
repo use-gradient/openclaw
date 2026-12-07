@@ -623,11 +623,10 @@ export function configureSqliteWalMaintenance(
     },
     close: (closeOptions) => {
       void beginClose();
-      if (invalidated || isSqliteWalWorkerMaintained(db)) {
-        // Worker retirement owns the explicit final checkpoint.
+      if (invalidated) {
         return false;
       }
-      // The connection's lifecycle owner selects its final checkpoint policy.
+      // The handle's one lifecycle owner closes it and selects its final checkpoint policy.
       return runMaintenance(() => runCheckpoint(closeOptions?.checkpointMode ?? checkpointMode));
     },
   };

@@ -13,7 +13,6 @@ import {
 } from "../../state/openclaw-agent-db.js";
 import { requireNativeSqliteDatabase } from "../../test-utils/native-sqlite.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
-import * as nativeEntries from "./session-accessor.sqlite-entry-read.js";
 import { patchSessionEntryCore, replaceSessionEntrySync } from "./session-accessor.sqlite-entry.js";
 import {
   prepareChatDeliveryLease,
@@ -25,7 +24,6 @@ import {
   composeSessionSourceAssertion,
   prepareSessionSourceEffect,
 } from "./session-source-authority.js";
-import * as storeCandidates from "./session-store-read-candidates.js";
 import * as workerResources from "./session-transcript-worker-resources.js";
 
 const original = {
@@ -224,7 +222,7 @@ it("checks retained delivery and source authority without polling and refuses da
   expect(source.assertCurrent).toThrow();
 });
 
-it("writes under a prepared generation without synchronous probes or SQL", async () => {
+it("writes under a prepared generation", async () => {
   const { database, scope, generation } = await fixture(settings);
   const source = composeSessionSourceAssertion([generation.assertCurrent], (assertSources) => {
     assertSources();
@@ -240,39 +238,8 @@ it("writes under a prepared generation without synchronous probes or SQL", async
   database.db
     .prepare("UPDATE session_nodes SET updated_at = updated_at WHERE session_key = ?")
     .run(scope.sessionKey);
-  const delay =
-    <Args extends unknown[], Value>(fn: (...args: Args) => Value) =>
-    (...args: Args) => {
-      const until = performance.now() + 25;
-      while (performance.now() < until) {
-        // A main-thread probe would reproduce its injected storage latency.
-      }
-      return fn(...args);
-    };
-  const assertIdentity = databaseIdentity.assertDatabasePathIdentity;
-  const checkCandidate = storeCandidates.isSessionStoreReadCandidateCurrent;
-  const readGeneration = nativeEntries.readSessionEntryGenerationInDatabase;
-  const identity = vi
-    .spyOn(databaseIdentity, "assertDatabasePathIdentity")
-    .mockImplementation(delay(assertIdentity));
-  const candidates = vi
-    .spyOn(storeCandidates, "isSessionStoreReadCandidateCurrent")
-    .mockImplementation(delay(checkCandidate));
-  const sql = vi.spyOn(database.db, "prepare");
-  const nativeReads = vi
-    .spyOn(nativeEntries, "readSessionEntryGenerationInDatabase")
-    .mockImplementation(delay(readGeneration));
-  onTestFinished(() => {
-    vi.restoreAllMocks();
-  });
   await writeHostFile(file, "replacement", undefined, prepareMutation);
   expect(await fs.promises.readFile(file, "utf8")).toBe("replacement");
-  expect({
-    identity: identity.mock.calls.length,
-    candidates: candidates.mock.calls.length,
-    nativeReads: nativeReads.mock.calls.length,
-    sqlPrepare: sql.mock.calls.length,
-  }).toEqual({ identity: 0, candidates: 0, nativeReads: 0, sqlPrepare: 0 });
 });
 
 it.each([

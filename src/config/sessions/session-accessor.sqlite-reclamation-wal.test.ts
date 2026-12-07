@@ -10,12 +10,8 @@ import { observeSqliteWalPeriodicWork } from "../../infra/sqlite-wal-scheduler.t
 import { configureSqliteWalMaintenance } from "../../infra/sqlite-wal.js";
 import * as workerAdmission from "../../infra/sqlite-worker-operation-admission.js";
 import { sqliteWorkerOwnerProbe as probe } from "../../infra/sqlite-worker-owner-probe.test-support.js";
-import { closeCachedOpenClawAgentDatabase } from "../../state/openclaw-agent-db-lifecycle.js";
 import { withOpenClawAgentDatabaseReadOnly } from "../../state/openclaw-agent-db-readonly.js";
-import { drainAgentDatabaseResources } from "../../state/openclaw-agent-db-resources.js";
 import * as agentDb from "../../state/openclaw-agent-db.js";
-import { closeOpenClawStateDatabaseByPathAsync } from "../../state/openclaw-state-db.js";
-import { captureOpenClawStateWorkerContext } from "../../state/openclaw-state-worker-context.js";
 import { requireNativeSqliteDatabase } from "../../test-utils/native-sqlite.js";
 import { useSessionStoreTempDirs } from "../../test-utils/session-state-cleanup.js";
 import { withSqliteSessionPageReclamation } from "./session-accessor.sqlite-page-reclamation.js";
@@ -54,7 +50,7 @@ function expectReclaimed(pages: number, limit: number) {
   expect(pages).toBeLessThanOrEqual(limit);
 }
 
-test.each(["reclaim", "resource-close", "shared-state-close"] as const)(
+test.each(["reclaim", "close"] as const)(
   "reclaims pages and applies current checkpoint receipts (%s)",
   async (recovery) => {
     const { database, databaseOptions, freePages } = createFixture();
@@ -137,9 +133,7 @@ test.each(["reclaim", "resource-close", "shared-state-close"] as const)(
       );
       await following;
       expect(ordering).toEqual(["archive-start", "archive-complete", "following-writer"]);
-      if (recovery !== "reclaim") {
-        closeCachedOpenClawAgentDatabase(database);
-        expect(database.db.isOpen).toBe(false);
+      if (recovery === "close") {
         const deferredCheckpoint = budget.checkpointBlocked;
         assert(deferredCheckpoint);
         const observed: string[] = [];
@@ -153,18 +147,10 @@ test.each(["reclaim", "resource-close", "shared-state-close"] as const)(
           reader.exec("ROLLBACK");
           reader.close();
           expect(budget.checkpointBlocked).toBe(deferredCheckpoint);
-          if (recovery === "shared-state-close") {
-            const { admission } = captureOpenClawStateWorkerContext({ env: databaseOptions.env });
-            admission.assertCurrent();
-            closing = closeOpenClawStateDatabaseByPathAsync(admission.databasePath);
-            expect(() => admission.assertCurrent()).toThrow("admission is closed");
-          } else {
-            closing = drainAgentDatabaseResources(
-              { path: database.path, agentId: databaseOptions.agentId },
-              async () => undefined,
-            );
-          }
+          // The handle cache owns the physical handle; its close runs the final checkpoint.
+          closing = agentDb.closeOpenClawAgentDatabaseByPathAsync(database.path);
           await closing;
+          expect(database.db.isOpen).toBe(false);
           const walPath = `${database.path}-wal`;
           expect(fs.existsSync(walPath) ? fs.statSync(walPath).size : 0).toBe(0);
           expect(observed).toContain("complete");
@@ -173,7 +159,9 @@ test.each(["reclaim", "resource-close", "shared-state-close"] as const)(
           unsubscribe();
         }
       }
-      expect(relayedCompletions.length).toBeGreaterThan(0);
+      if (recovery === "reclaim") {
+        expect(relayedCompletions.length).toBeGreaterThan(0);
+      }
       expect(budget.checkpointBlocked).toBeUndefined();
     } finally {
       reader[Symbol.dispose]();
