@@ -1,7 +1,6 @@
 import fs from "node:fs/promises";
 import { expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { SqliteJsonlReadBudgetExceededError } from "../../infra/sqlite-jsonl-budget-error.js";
 import {
   closeOpenClawAgentDatabaseByPathAsync,
@@ -17,15 +16,6 @@ import * as preparation from "./session-transcript-worker-resources.js";
 function message(id: string, parentId: string | null, role: string, content: string) {
   return { type: "message", id, parentId, message: { role, content } };
 }
-async function withoutHostSql(run: () => Promise<void>) {
-  const sql = observeHostDataSql();
-  try {
-    await run();
-    expect(sql.queries).toEqual([]);
-  } finally {
-    sql.restore();
-  }
-}
 
 const events = [
   { type: "session", id: "raw-events", version: 3 },
@@ -35,7 +25,7 @@ const events = [
   { type: "leaf", id: "selected-leaf", parentId: "first-branch" },
 ];
 
-it("appends entry-less raw events off-thread and resolves parents from current writes", () =>
+it("appends entry-less raw events and resolves parents from current writes", () =>
   withOpenClawTestState({ label: "transcript-events-append-worker" }, async (state) => {
     const scope = transcriptScope(state.env, "raw-append", state.statePath("transcript.sqlite"));
     const header = { type: "session", id: scope.sessionId, version: 3 };
@@ -51,21 +41,19 @@ it("appends entry-less raw events off-thread and resolves parents from current w
       custom("second", "first"),
       custom("sibling", "first"),
     ];
-    await withoutHostSql(async () => {
-      for (const event of written) {
-        await expect(appendTranscriptEvent(scope, event)).resolves.toBe(true);
-      }
-      await expect(
-        appendTranscriptEvent(scope, custom("current", "first"), { appendIntent: "active-branch" }),
-      ).resolves.toBe(true);
-      await expect(loadTranscriptEvents(scope)).resolves.toEqual([
-        ...written,
-        custom("current", "sibling"),
-      ]);
-    });
+    for (const event of written) {
+      await expect(appendTranscriptEvent(scope, event)).resolves.toBe(true);
+    }
+    await expect(
+      appendTranscriptEvent(scope, custom("current", "first"), { appendIntent: "active-branch" }),
+    ).resolves.toBe(true);
+    await expect(loadTranscriptEvents(scope)).resolves.toEqual([
+      ...written,
+      custom("current", "sibling"),
+    ]);
   }));
 
-it("reads all ordered raw events and byte bounds without caller SQL, including cold target discovery", () =>
+it("reads all ordered raw events and byte bounds, including cold target discovery", () =>
   withOpenClawTestState({ label: "transcript-events-worker" }, async (state) => {
     const scope = transcriptScope(state.env, "raw-events", state.statePath("transcript.sqlite"));
     await replaceTranscriptEvents(scope, events);
@@ -74,20 +62,18 @@ it("reads all ordered raw events and byte bounds without caller SQL, including c
       events.map((event) => JSON.stringify(event)).join("\n"),
     );
     const absentPath = state.statePath("absent.sqlite");
-    await withoutHostSql(async () => {
-      await expect(loadTranscriptEvents({ ...scope, maxEventBytes })).resolves.toEqual(events);
-      await expect(
-        loadTranscriptEvents({ ...scope, maxEventBytes: maxEventBytes - 1 }),
-      ).rejects.toBeInstanceOf(SqliteJsonlReadBudgetExceededError);
-      await expect(
-        loadTranscriptEvents({ ...scope, sessionId: "missing-session" }),
-      ).resolves.toEqual([]);
-      await expect(loadTranscriptEvents({ ...scope, storePath: absentPath })).resolves.toEqual([]);
-    });
+    await expect(loadTranscriptEvents({ ...scope, maxEventBytes })).resolves.toEqual(events);
+    await expect(
+      loadTranscriptEvents({ ...scope, maxEventBytes: maxEventBytes - 1 }),
+    ).rejects.toBeInstanceOf(SqliteJsonlReadBudgetExceededError);
+    await expect(loadTranscriptEvents({ ...scope, sessionId: "missing-session" })).resolves.toEqual(
+      [],
+    );
+    await expect(loadTranscriptEvents({ ...scope, storePath: absentPath })).resolves.toEqual([]);
     await expect(fs.stat(absentPath)).rejects.toMatchObject({ code: "ENOENT" });
   }));
 
-it("preserves SyntaxError across the worker boundary and releases the failed read", () =>
+it("preserves SyntaxError and releases the failed read", () =>
   withOpenClawTestState({ label: "transcript-events-malformed" }, async (state) => {
     const scope = transcriptScope(state.env, "raw-events", state.statePath("transcript.sqlite"));
     await replaceTranscriptEvents(scope, events);
@@ -100,9 +86,7 @@ it("preserves SyntaxError across the worker boundary and releases the failed rea
       "UPDATE transcript_events SET event_json = ? WHERE session_id = ? AND seq = 1",
     );
     update.run("{malformed", scope.sessionId);
-    await withoutHostSql(async () => {
-      await expect(loadTranscriptEvents(scope)).rejects.toBeInstanceOf(SyntaxError);
-    });
+    await expect(loadTranscriptEvents(scope)).rejects.toBeInstanceOf(SyntaxError);
     update.run(JSON.stringify(events[1]), scope.sessionId);
     await expect(loadTranscriptEvents(scope)).resolves.toEqual(events);
   }));

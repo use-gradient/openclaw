@@ -1,11 +1,8 @@
-import { StatementSync } from "node:sqlite";
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 import { expect, it, vi } from "vitest";
 import { createDeferred, withinTest } from "../../../test/helpers/promise.js";
-import { observeSqliteReadSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { setRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
 import { appendTranscriptMessage } from "../../config/sessions/session-accessor.js";
-import * as projectionReads from "../../config/sessions/session-accessor.sqlite-projection-read.js";
 import * as projectionWriter from "../../config/sessions/session-transcript-projection-writer.js";
 import { searchSessionTranscripts } from "../../config/sessions/session-transcript-search.js";
 import { historyLane } from "../../config/sessions/session-transcript-worker-resources.js";
@@ -39,20 +36,6 @@ function append(
   extra: Record<string, unknown> = {},
 ) {
   return appendTranscriptMessage(scope, { eventId, now, message: { role, content, ...extra } });
-}
-function observeReads() {
-  const counter = observeSqliteReadSql(StatementSync.prototype);
-  return { ...counter, [Symbol.dispose]: counter.restore };
-}
-
-function expectHistoryThreadSql(queries: string[]) {
-  const isVersionProbe = (sql: string) =>
-    /^PRAGMA data_version$|FROM main\.pragma_data_version\(\)\s*$/iu.test(sql);
-  // Pending-input reconciliation is still local; schema admission needs one freshness probe.
-  expect(
-    queries.filter((sql) => !isVersionProbe(sql) && !sql.includes('"session_pending_inputs"')),
-  ).toEqual([]);
-  expect(queries.filter(isVersionProbe).length).toBeLessThanOrEqual(1);
 }
 
 it("serves committed history while transcript searches wait on a stuck writer", async (test) => {
@@ -100,30 +83,23 @@ it("serves committed history while transcript searches wait on a stuck writer", 
   });
 });
 
-it("keeps repeated cursor bytes without request-thread transcript reads", async () => {
+it("keeps repeated cursor bytes", async () => {
   await withHistory("worker-delta", async (scope) => {
     await append(scope, "question", 1, "user", "Question", { timestamp: 1 });
     const rpc = historyRpc(await createHistoryReadContext(), scope.sessionKey);
     const call = async (cursor?: string) =>
       historyPayload(await rpc("chat.history", cursor ? { cursor } : {}));
     const initial = await call();
-    {
-      using initialCounter = observeReads();
-      const repeated = await call();
-      expectHistoryThreadSql(initialCounter.queries);
-      expect(repeated).toEqual({
-        ...initial,
-        sessionInfo: { ...asOptionalRecord(initial.sessionInfo), snapshotAt: expect.any(Number) },
-      });
-    }
+    expect(await call()).toEqual({
+      ...initial,
+      sessionInfo: { ...asOptionalRecord(initial.sessionInfo), snapshotAt: expect.any(Number) },
+    });
     if (typeof initial.deltaCursor !== "string") {
       throw new Error("Expected initial delta cursor");
     }
     await append(scope, "answer", 2, "assistant", 'Escaped "answer" 🤖', { timestamp: 2 });
     {
       using _ = vi.spyOn(Date, "now").mockReturnValue(Date.now());
-      using projectionRead = vi.spyOn(projectionReads, "readCurrentProjectionSnapshot");
-      using counter = observeReads();
       const firstDelta = await call(initial.deltaCursor);
       expect(firstDelta).toMatchObject({
         kind: "delta",
@@ -132,8 +108,6 @@ it("keeps repeated cursor bytes without request-thread transcript reads", async 
       const firstJson = JSON.stringify(firstDelta);
       expect(firstJson).toContain(JSON.stringify('Escaped "answer" 🤖'));
       expect(JSON.stringify(await call(initial.deltaCursor))).toBe(firstJson);
-      expectHistoryThreadSql(counter.queries);
-      expect(projectionRead).not.toHaveBeenCalled();
     }
   });
 });

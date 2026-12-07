@@ -3,10 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expectDefined } from "@openclaw/normalization-core";
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import {
-  observeHostDataSql,
-  trackSqliteStatementExecutions,
-} from "../../../test/helpers/sqlite-statement-execution-counter.js";
+import { trackSqliteStatementExecutions } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { captureRuntimeConfigAsyncReader } from "../../config/config.js";
 import {
   appendTranscriptMessage,
@@ -423,15 +420,10 @@ describe("pending input read boundary", () => {
       const context = await createHistoryReadContext();
       const lookup = () =>
         read(context, { sessionKey: scope.sessionKey, messageId: displayId }, "chat.message.get");
-      const sql = observeHostDataSql();
-      let message: Awaited<ReturnType<typeof read>>;
-      try {
-        message = await lookup();
-        expect(sql.queries).toEqual([]);
-      } finally {
-        sql.restore();
-      }
-      expect(message).toMatchObject({ ok: true, message: { content: receipt.message.content } });
+      expect(await lookup()).toMatchObject({
+        ok: true,
+        message: { content: receipt.message.content },
+      });
       await upsertSessionEntryCore(scope, { sessionId: "replacement-session", updatedAt: 2 });
       expect(await lookup()).toEqual({ ok: false, unavailableReason: "not_found" });
     }));

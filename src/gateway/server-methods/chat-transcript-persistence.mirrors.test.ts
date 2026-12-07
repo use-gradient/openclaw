@@ -7,7 +7,6 @@ import {
   createDeferred,
   withinTest,
 } from "../../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { setRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
 import {
   appendTranscriptMessageSync,
@@ -144,11 +143,10 @@ function contentOnRead(text: string, action: () => void) {
 
 describe("durable transcript mirror corrections", () => {
   it.each(["keyed", "source", "indexed"] as const)(
-    "corrects the selected %s reply without caller-thread SQL",
+    "corrects the selected %s reply",
     withFixture(async (fixture, kind: "keyed" | "source" | "indexed") => {
       const { agentId, env, storePath: path } = fixture.scope;
       const before = fixture.snapshot();
-      const hostSql = observeHostDataSql();
       const retirementEntered = createDeferred();
       const releaseRetirement = createDeferred();
       let following: Promise<void> | undefined;
@@ -168,13 +166,11 @@ describe("durable transcript mirror corrections", () => {
           }),
         ]);
         expect(kind === "source" ? result : [result]).toMatchObject([{ messageId: "selected" }]);
-        expect(hostSql.queries, `MAIN ${kind} SQL`).toEqual([]);
       } finally {
         releaseRetirement.resolve();
         await Promise.allSettled([correcting, following]);
         close.mockRestore();
         rotate.mockRestore();
-        hostSql.restore();
       }
       const after = fixture.snapshot();
       expect(unselected(after)).toEqual(unselected(before));

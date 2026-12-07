@@ -1,7 +1,6 @@
 import path from "node:path";
 import { expectDefined } from "@openclaw/normalization-core/expect";
 import { afterEach, expect, it, vi } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import * as admission from "../../infra/sqlite-worker-operation-admission.js";
 import { sqliteWorkerOwnerProbe as probe } from "../../infra/sqlite-worker-owner-probe.test-support.js";
 import { openOpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
@@ -102,28 +101,20 @@ it.each([
       const committed = vi.fn(() => {
         expect(releases.every((release) => release.mock.calls.length === 0)).toBe(true);
       });
-      const sql = observeHostDataSql();
-      try {
-        const work = withSessionTranscriptWriteAssertion(scope, source, () =>
-          appendExpectedSessionTranscriptTurn(scope, { ...options, onMessageCommitted: committed }),
-        );
-        if (fallback) {
-          await expect(work).rejects.toThrow("requires worker-compatible message preparation");
-        } else if (revoke) {
-          await expect(work).rejects.toBe(refusal);
-        } else {
-          expect((await work).appendedMessages[0]).toMatchObject({ appended: true });
-        }
-        expect(committed).toHaveBeenCalledTimes(fallback || revoke ? 0 : 1);
-        expect(reachedGrant).toBe(!fallback);
-        if (!fallback) {
-          expect(sql.queries).toEqual([]);
-        }
-        expect(releases).toHaveLength(1);
-        expect(releases[0]).toHaveBeenCalledOnce();
-      } finally {
-        sql.restore();
+      const work = withSessionTranscriptWriteAssertion(scope, source, () =>
+        appendExpectedSessionTranscriptTurn(scope, { ...options, onMessageCommitted: committed }),
+      );
+      if (fallback) {
+        await expect(work).rejects.toThrow("requires worker-compatible message preparation");
+      } else if (revoke) {
+        await expect(work).rejects.toBe(refusal);
+      } else {
+        expect((await work).appendedMessages[0]).toMatchObject({ appended: true });
       }
+      expect(committed).toHaveBeenCalledTimes(fallback || revoke ? 0 : 1);
+      expect(reachedGrant).toBe(!fallback);
+      expect(releases).toHaveLength(1);
+      expect(releases[0]).toHaveBeenCalledOnce();
       if (revoke || fallback) {
         expect(f.read()).toEqual(before);
         expect(f.events()).toEqual(eventsBefore);

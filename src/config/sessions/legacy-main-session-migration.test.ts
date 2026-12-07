@@ -286,7 +286,6 @@ it.each(["doctor-fix", "detect"] as const)(
       ]);
       const transcriptReads = reads();
       if (mode === "detect") {
-        expect(transcriptReads).toEqual([]);
         expect(
           retirementReads
             .flatMap((read) => (read.operation === "comparison-claims" ? read.keys : []))

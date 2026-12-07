@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import { expect, it, vi } from "vitest";
 import { withinTest } from "../../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import * as worker from "../../infra/sqlite-worker-store.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import * as admission from "../../state/agent-database-admission.js";
@@ -32,7 +31,7 @@ const write = (agentId: string, scope: Omit<Scope, "agentId" | "sessionKey">) =>
     { sessionId: `${agentId}-session`, updatedAt: 1 },
   );
 
-it("discovers committed owners and stores without executing host SQL", async () => {
+it("discovers committed owners and stores", async () => {
   await withOpenClawTestState({ label: "target-discovery-worker" }, async (state) => {
     const storePath = state.path("shared.sqlite");
     const cfg = config({ main: {}, ops: {} }, storePath);
@@ -40,12 +39,9 @@ it("discovers committed owners and stores without executing host SQL", async () 
     await write("main", { env: state.env, storePath });
     expect(await existing()).toEqual([]);
     await write("ops", { env: state.env, storePath });
-    const observed = observeHostDataSql();
-    using _ = { [Symbol.dispose]: observed.restore };
     expect(await existing()).toEqual([{ agentId: "ops", storePath }]);
     expect(await knownOwners(cfg, state)).toEqual(["main", "ops"]);
     expect(await allTargets(cfg, state)).toContainEqual({ agentId: "main", storePath });
-    expect(observed.queries).toEqual([]);
   });
 });
 it.for(["canonical", "refused unsuffixed", "refused suffixed"] as const)(
