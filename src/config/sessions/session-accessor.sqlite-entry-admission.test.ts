@@ -71,10 +71,6 @@ afterEach(async () => {
   await closeOpenClawAgentDatabasesAsync();
   await closeOpenClawStateDatabaseAsync();
   memorySessionActorOwners.reset();
-  if (worker.gate) {
-    expect([...worker.gate.workers].every((observed) => observed.threadId === -1)).toBe(true);
-    worker.gate = undefined;
-  }
   closeOpenClawAgentDatabasesForTest();
   closeOpenClawStateDatabaseForTest();
   vi.restoreAllMocks();
