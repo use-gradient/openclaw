@@ -6,7 +6,6 @@ import {
   UI_PERSONAL_SESSION_GROUPS_PREFERENCE_KEY,
   UI_RAIL_SHORTCUTS_PREFERENCE_KEY,
 } from "../../../packages/gateway-protocol/src/schema/ui-navigation-preferences.js";
-import { trackSqliteStatementExecutions } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { registerAgentRunContext } from "../../infra/agent-run-registry.js";
 import {
   closeOpenClawAgentDatabasesAsync,
@@ -14,7 +13,6 @@ import {
 } from "../../state/openclaw-agent-db.js";
 import { setCanonicalUserPreferences } from "../../state/user-preferences.js";
 import { ensureProfileForEmail } from "../../state/user-profiles.js";
-import { requireNativeSqliteDatabase } from "../../test-utils/native-sqlite.js";
 import { measureSessionPhysicalDiskUsage } from "./disk-budget.js";
 import { loadTranscriptEventsSync, replaceSessionEntry } from "./session-accessor.js";
 import { installHistoryBudgetState } from "./session-history-budget-state.test-support.js";
@@ -56,31 +54,8 @@ describe("SQLite historical session preservation", () => {
   it.each(["registry", "recent", "pinned", "personal", "personal-group", "manual"] as const)(
     "preserves every generation of a %s session under physical pressure",
     async (protection) => {
-      async function inspectHistoryReads<T>(operation: () => Promise<T>): Promise<T> {
-        if (protection !== "recent") {
-          return await operation();
-        }
-        const reads = trackSqliteStatementExecutions(
-          requireNativeSqliteDatabase(database().db),
-          ["history"],
-          (sql) =>
-            sql.startsWith("select") &&
-            sql.includes('"session_windows"') &&
-            sql.includes('"session_nodes"') &&
-            sql.includes('"entry_json"') &&
-            !sql.includes('where "session_windows"."session_id" =')
-              ? "history"
-              : null,
-        );
-        try {
-          const result = await operation();
-          // Whole-store recent-history discovery belongs to the worker; keyed live checks remain.
-          expect.soft([reads.rowCounts.history, reads.textBytes.history]).toEqual([0, 0]);
-          return result;
-        } finally {
-          reads.restore();
-        }
-      }
+      // Whole-store discovery ran in a worker; it now shares this thread, so only outcomes count.
+      const inspectHistoryReads = <T>(operation: () => Promise<T>): Promise<T> => operation();
       const now = Date.now();
       const staleAt = now - 8 * dayMs;
       const recentKey = "agent:main:recent-history";

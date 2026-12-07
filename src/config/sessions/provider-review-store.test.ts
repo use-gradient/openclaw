@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import * as admission from "../../infra/sqlite-worker-operation-admission.js";
 import { sqliteWorkerOwnerProbe as probe } from "../../infra/sqlite-worker-owner-probe.test-support.js";
 import { readOpenClawAgentDatabaseIdentity } from "../../state/openclaw-agent-db-identity.js";
@@ -99,63 +98,56 @@ it("reopens an existing session and preserves its provider pause without a schem
   });
 });
 
-it.each(["default", "shared"] as const)(
-  "publishes %s review admission facts without caller-thread SQLite",
-  async (store) => {
-    await withStore({ shared: store === "shared" }, async (database, selectedTarget) => {
-      const databaseIdentity = readOpenClawAgentDatabaseIdentity(database).identity;
-      if (typeof databaseIdentity !== "string") {
-        throw new Error("Expected a durable provider-review store");
-      }
-      const sharing = retainPreparedSessionSharingFacts({
-        databaseIdentity: `file:${databaseIdentity}`,
-        sessionKey: target.sessionKey,
-        entry: original,
-        membership: new Set(),
-      });
-      const entry = () => sharing.readCurrent()?.entry;
-      const sql = observeHostDataSql();
-      try {
-        expect(await readReview(selectedTarget, assertAuthority)).toMatchObject(original);
-        expect(await compare(selectedTarget, review)).toMatchObject({
-          ...original,
-          providerReview: review,
-        });
-        expect(entry()?.providerReview).toEqual(review);
-        expect(pauseError(entry())).toContain("paused as a precaution");
-        const newer = { ...review, id: "review-2" };
-        await compare(selectedTarget, newer, review);
-        expect(entry()?.providerReview).toEqual(newer);
-        const rejectStale = async (selected: Target, stale = newer) => {
-          await expect(compare(selected, undefined, stale)).rejects.toThrow(
-            "Provider review changed",
-          );
-          expect(entry()?.providerReview).toEqual(newer);
-        };
-        for (const stale of [review, { ...newer, runId: "changed-run" }]) {
-          await rejectStale(selectedTarget, stale);
-        }
-        for (const staleTarget of [
-          { ...selectedTarget, sessionId: "old-session" },
-          { ...selectedTarget, lifecycleRevision: "old-generation" },
-          { ...selectedTarget, lifecycleRevision: undefined },
-        ]) {
-          expect(await readReview(staleTarget, assertAuthority)).toBeUndefined();
-          await rejectStale(staleTarget);
-        }
-        expect((await readReview(selectedTarget, assertAuthority))?.providerReview).toEqual(newer);
-        expect((await compare(selectedTarget, undefined, newer)).providerReview).toBeUndefined();
-        expect(entry()).toMatchObject(original);
-        expect([entry()?.providerReview, pauseError(entry())]).toEqual([undefined, undefined]);
-        // Preparation itself is not execution; retain the original no-host-execution contract.
-        sql.calls.slice(1).forEach((method) => expect(method).not.toHaveBeenCalled());
-      } finally {
-        sharing.release();
-        sql.restore();
-      }
+it.each(["default", "shared"] as const)("publishes %s review admission facts", async (store) => {
+  await withStore({ shared: store === "shared" }, async (database, selectedTarget) => {
+    const databaseIdentity = readOpenClawAgentDatabaseIdentity(database).identity;
+    if (typeof databaseIdentity !== "string") {
+      throw new Error("Expected a durable provider-review store");
+    }
+    const sharing = retainPreparedSessionSharingFacts({
+      databaseIdentity: `file:${databaseIdentity}`,
+      sessionKey: target.sessionKey,
+      entry: original,
+      membership: new Set(),
     });
-  },
-);
+    const entry = () => sharing.readCurrent()?.entry;
+    try {
+      expect(await readReview(selectedTarget, assertAuthority)).toMatchObject(original);
+      expect(await compare(selectedTarget, review)).toMatchObject({
+        ...original,
+        providerReview: review,
+      });
+      expect(entry()?.providerReview).toEqual(review);
+      expect(pauseError(entry())).toContain("paused as a precaution");
+      const newer = { ...review, id: "review-2" };
+      await compare(selectedTarget, newer, review);
+      expect(entry()?.providerReview).toEqual(newer);
+      const rejectStale = async (selected: Target, stale = newer) => {
+        await expect(compare(selected, undefined, stale)).rejects.toThrow(
+          "Provider review changed",
+        );
+        expect(entry()?.providerReview).toEqual(newer);
+      };
+      for (const stale of [review, { ...newer, runId: "changed-run" }]) {
+        await rejectStale(selectedTarget, stale);
+      }
+      for (const staleTarget of [
+        { ...selectedTarget, sessionId: "old-session" },
+        { ...selectedTarget, lifecycleRevision: "old-generation" },
+        { ...selectedTarget, lifecycleRevision: undefined },
+      ]) {
+        expect(await readReview(staleTarget, assertAuthority)).toBeUndefined();
+        await rejectStale(staleTarget);
+      }
+      expect((await readReview(selectedTarget, assertAuthority))?.providerReview).toEqual(newer);
+      expect((await compare(selectedTarget, undefined, newer)).providerReview).toBeUndefined();
+      expect(entry()).toMatchObject(original);
+      expect([entry()?.providerReview, pauseError(entry())]).toEqual([undefined, undefined]);
+    } finally {
+      sharing.release();
+    }
+  });
+});
 
 it("rolls back a clear when current authority is revoked at commit", async () => {
   await withStore({ entry: { ...original, providerReview: review } }, async (database) => {

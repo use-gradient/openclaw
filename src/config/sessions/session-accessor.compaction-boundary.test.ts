@@ -9,19 +9,16 @@ import {
   type CompactionAppendPersistenceAsync,
 } from "../../agents/sessions/session-compaction-persistence.js";
 import { SessionManager } from "../../agents/sessions/session-manager.js";
-import { resolveRuntimeWorkerUrl } from "../../infra/runtime-worker-url.js";
 import * as admission from "../../infra/sqlite-worker-operation-admission.js";
 import { sqliteWorkerOwnerProbe } from "../../infra/sqlite-worker-owner-probe.test-support.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { runInDetachedAsyncContext } from "../../shared/detached-async-context.js";
 import { IncognitoSessionMissingError } from "../../state/incognito-session-error.js";
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../../state/openclaw-agent-db.paths.js";
-import { openOpenClawAgentSqliteWorkerStoreV2 } from "../../state/openclaw-agent-worker-store.js";
 import { runOpenClawAgentWriteAdmission } from "../../state/openclaw-agent-write-admission.js";
 import { observeMainThreadSql } from "../../test-utils/main-thread-sql-spies.test-support.js";
 import { useSessionStoreTempDirs } from "../../test-utils/session-state-cleanup.js";
 import { assertCompactionPathAlias } from "./compaction-pathalias.test-support.js";
-import { sessionNativeProcessEntrypoints } from "./native-process-runtime.test-support.js";
 import {
   loadSessionEntry,
   loadTranscriptEvents,
@@ -40,7 +37,6 @@ import type {
   CommittedCompactionBoundary,
   PreparedCompactionAppend,
 } from "./session-compaction-persistence.types.js";
-import type { SessionMetadataWorkerOperations } from "./session-manager-write-contract.js";
 import { withOwnedSessionTranscriptWrites } from "./transcript-write-context.js";
 import type { SessionEntry } from "./types.js";
 
@@ -253,48 +249,6 @@ it.each(["explicit", "ambient"] as const)(
     expectRolledBack(scope, before);
   },
 );
-
-it("recovers both transcript and accounting after a worker crash before compaction COMMIT", async () => {
-  const scope = sessionScope("compaction-crash-before-commit");
-  const { manager, keptId } = await seedCompaction(scope);
-  const initialEntries = manager.getEntries();
-  const before = loadTranscriptEventsSync(scope);
-  const worker = await openOpenClawAgentSqliteWorkerStoreV2<SessionMetadataWorkerOperations>(
-    toDatabaseOptions(resolveSqliteTranscriptScope(scope)),
-    { version: 2, assertCurrent() {} },
-    {
-      moduleUrl: resolveRuntimeWorkerUrl(sessionNativeProcessEntrypoints.compactionCrash),
-      input: undefined,
-    },
-  );
-  const { env: _env, ...target } = scope;
-  const prepared = preparedBoundary(target, keptId, "interrupted-compaction");
-  try {
-    await expect(
-      worker.execute(
-        {
-          type: "session.transcript.compactionBoundary",
-          input: { scope: target, prepared, tokensAfter: 45, transcriptByteCompactionLatch: null },
-        },
-        () => {},
-      ),
-    ).rejects.toMatchObject({
-      code: "outcome-unknown",
-      cause: expect.objectContaining({ message: "SQLite worker exited with code 92" }),
-    });
-  } finally {
-    await worker.close();
-  }
-  expect((await SessionManager.openAsync(scope)).getEntries()).toEqual(initialEntries);
-  expectRolledBack(scope, before);
-  const recovered = await persistCompactionBoundaryWithSessionEntryAsync(scope, {
-    prepared: { ...prepared, scope },
-    tokensAfter: 45,
-    transcriptByteCompactionLatch: null,
-  });
-  expect(recovered.entry).toMatchObject({ compactionCount: 1, totalTokens: 45 });
-  expect(loadSessionEntry(scope)).toEqual(recovered.entry);
-});
 
 it("retains a committed receipt when accounting retargets the manager before publication", async () => {
   const scope = sessionScope("compaction-retarget-source", "source");

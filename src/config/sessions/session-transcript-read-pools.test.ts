@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs/promises";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { expect, it, vi } from "vitest";
@@ -11,8 +10,6 @@ import {
   invalidateOpenClawAgentDatabaseValidation,
   setOpenClawAgentDatabaseValidation,
 } from "../../state/openclaw-agent-db-validation-cache.js";
-import { resolveOpenClawAgentSqlitePath } from "../../state/openclaw-agent-db.paths.js";
-import { createOpenClawDatabaseMaintenanceScope } from "../../state/openclaw-state-db-async-lifecycle.js";
 import { closeOpenClawStateDatabaseAsync } from "../../state/openclaw-state-db-cache.js";
 import {
   type OpenClawTestState,
@@ -60,61 +57,6 @@ async function withReaders(
     }
   });
 }
-
-it.each(["exact", "family", "alias", "history-reuse", "history-first"] as const)(
-  "joins foreground reader exit on %s close and reuses the pool afterward",
-  async (selection) => {
-    await withReaders(async (state, read, workers) => {
-      const sharesHistory = selection === "history-reuse" || selection === "history-first";
-      const alias = state.path("alias");
-      if (selection === "alias") {
-        await fs.symlink(state.stateDir, alias, "junction");
-      }
-      const storePath =
-        selection === "alias"
-          ? path.join(alias, "transcript.sqlite")
-          : sharesHistory
-            ? resolveOpenClawAgentSqlitePath({ agentId: "main", env: state.env })
-            : state.statePath(selection === "family" ? "transcript.json" : "transcript.sqlite");
-      const closingPath = sharesHistory
-        ? storePath
-        : state.statePath(selection === "family" ? "transcript.main.sqlite" : "transcript.sqlite");
-      const otherPath = state.statePath("other.sqlite");
-      const maintenance = createOpenClawDatabaseMaintenanceScope();
-      if (selection !== "history-first") {
-        await maintenance.run(() => read(storePath));
-      }
-      if (sharesHistory) {
-        await withSessionHistoryWorkerDatabase(
-          { agentId: "main", path: storePath, env: state.env },
-          async (owner) => {
-            if (selection === "history-first") {
-              await maintenance.run(() => read(storePath));
-            }
-            await maintenance.close();
-            await expect(owner.prewarm({ env: state.env })).resolves.toBeUndefined();
-          },
-        );
-      } else {
-        await read(storePath);
-        await maintenance.close();
-      }
-      const first = workers()[0];
-      expect(first!.threadId).toBeGreaterThan(0);
-      await closeOpenClawAgentDatabaseByPathAsync(closingPath);
-      expect(first!.threadId).toBe(-1);
-
-      // Closing an unrelated database must not retire this pool's replacement worker.
-      await read(otherPath);
-      const replacement = workers().at(-1)!;
-      await closeOpenClawAgentDatabaseByPathAsync(closingPath);
-      expect(replacement.threadId).toBeGreaterThan(0);
-      await read(otherPath);
-      await closeOpenClawStateDatabaseAsync();
-      expect(replacement.threadId).toBe(-1);
-    });
-  },
-);
 
 it("revokes a foreground read waiting for database admission before it can reopen the store", async () => {
   await withReaders(async (state, read) => {

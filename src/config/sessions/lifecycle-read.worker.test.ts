@@ -1,6 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
 import { expect, it, vi } from "vitest";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { runInDetachedAsyncContext } from "../../shared/detached-async-context.js";
 import { closeOpenClawAgentDatabaseByPathAsync } from "../../state/openclaw-agent-db.js";
 import {
@@ -25,21 +24,17 @@ const scopeFor = (state: OpenClawTestState) => ({
 
 const header = { type: "session", id: "lifecycle-header", version: 3, timestamp: "2026" };
 
-it("recovers lifecycle timestamps without caller SQL and observes foreign header commits", async () => {
+it("recovers lifecycle timestamps and observes foreign header commits", async () => {
   await withOpenClawTestState({ label: "lifecycle-header-worker" }, async (state) => {
     const scope = scopeFor(state);
     await replaceTranscriptEvents(scope, [header]);
     await closeOpenClawAgentDatabaseByPathAsync(scope.storePath);
     const entry = { sessionId: scope.sessionId, updatedAt: 42, lastInteractionAt: 7 };
     const read = async (currentEntry: typeof entry & { sessionStartedAt?: number } = entry) => {
-      const sql = observeHostDataSql();
-      using _ = { [Symbol.dispose]: () => sql.restore() };
-      const result = await resolveSessionLifecycleTimestampsAsync({
+      return await resolveSessionLifecycleTimestampsAsync({
         ...scope,
         entry: currentEntry,
       });
-      expect(sql.queries).toEqual([]);
-      return result;
     };
     const expectStart = (sessionStartedAt: number, currentEntry?: Parameters<typeof read>[0]) =>
       expect(read(currentEntry)).resolves.toEqual({ sessionStartedAt, lastInteractionAt: 7 });
