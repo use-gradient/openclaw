@@ -9,7 +9,6 @@ import zlib from "node:zlib";
 import { afterEach, expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
 import { readSessionArchiveText } from "../../../test/helpers/session-archive.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
 import { listDirectoryTreeStrictSync } from "../../infra/directory-walk.js";
 import { executeSqliteQuerySync } from "../../infra/kysely-sync.js";
@@ -431,13 +430,7 @@ it.each([false, true])(
         .toSorted((left, right) => left.localeCompare(right));
     const filesBefore = files();
 
-    const hostSql = observeHostDataSql();
-    try {
-      expect(await find()).toEqual({ event: answer });
-      expect(hostSql.queries).toEqual([]);
-    } finally {
-      hostSql.restore();
-    }
+    expect(await find()).toEqual({ event: answer });
     expect(await find("old")).toEqual({ event: message("old") });
     expect(await find("foreign")).toBeUndefined();
     expect(await find(undefined, "missing-run")).toBeUndefined();

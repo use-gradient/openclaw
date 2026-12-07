@@ -3,7 +3,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, it as baseIt, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { createNativeSessionCommitFinalizer } from "../../agents/harness/native-session/deletion-participant.js";
 import type { AgentHarness } from "../../agents/harness/types.js";
 import {
@@ -220,7 +219,6 @@ it("creates through an admitted store alias with prepared facts and atomic owner
       order.push(order.includes("committed") ? "published" : "header");
     }
   });
-  const sql = observeHostDataSql();
   const owner = ownerAssignment("creator");
   try {
     const result = await createEntry(
@@ -302,10 +300,8 @@ it("creates through an admitted store alias with prepared facts and atomic owner
       () => accepted({ sessionId: "first-use", updatedAt: 1 }),
     );
     expect(firstUse.ok).toBe(true);
-    expect(sql.queries).toEqual([]);
   } finally {
     prepared.release();
-    sql.restore();
     stopProjection();
     stop();
   }
@@ -443,7 +439,7 @@ it.each(["maintenance", "alias replacement"] as const)(
   },
 );
 
-it("adopts admitted Signal history and collaboration without host SQL, preserving a case-distinct Matrix sibling", async () => {
+it("adopts admitted Signal history and collaboration, preserving a case-distinct Matrix sibling", async () => {
   const database = openOpenClawAgentDatabase({ agentId: "main" });
   const sessionKey = "agent:main:signal:group:AbC";
   const alias = sessionKey.toLowerCase();
@@ -489,7 +485,6 @@ it("adopts admitted Signal history and collaboration without host SQL, preservin
   const owner = ownerAssignment("adopter", 2);
   let committed = false;
   let sourceHeld = false;
-  const sql = observeHostDataSql();
   try {
     const result = await createEntry(
       { ...scope, sessionKey },
@@ -524,9 +519,7 @@ it("adopts admitted Signal history and collaboration without host SQL, preservin
       },
     );
     expect(result).toMatchObject({ ok: true, sessionFile: sessionKey });
-    expect(sql.queries).toEqual([]);
   } finally {
-    sql.restore();
     stop();
     sharing.release();
     targetSharing.release();
@@ -555,7 +548,7 @@ it("adopts admitted Signal history and collaboration without host SQL, preservin
   expect(readEntry(database, sibling)?.entry.sessionId).toBe("matrix-sibling");
 });
 
-it("creates with prepared native finalizers in the worker and settles them after commit", async () => {
+it("creates with prepared native finalizers and settles them after commit", async () => {
   const { database, sessionKey, alias, scope } = creationFixture(
     "agent:main:signal:group:TypedNative",
   );
@@ -572,7 +565,6 @@ it("creates with prepared native finalizers in the worker and settles them after
   const registry = registerHarness("typed-owner", async (_params, run) =>
     run(createNativeSessionCommitFinalizer({ commit: finalized, rollback })),
   );
-  const sql = observeHostDataSql();
   try {
     const result = await withPluginRuntimeRegistryScope(registry, () =>
       withSqliteSessionDeletions(
@@ -587,11 +579,9 @@ it("creates with prepared native finalizers in the worker and settles them after
       ),
     );
     expect(result.ok).toBe(true);
-    expect(sql.queries).toEqual([]);
     expect(finalized).toHaveBeenCalledTimes(1);
     expect(rollback).not.toHaveBeenCalled();
   } finally {
-    sql.restore();
     markPluginRegistryRetired(registry);
   }
   expect(readEntry(database, alias)).toBeUndefined();

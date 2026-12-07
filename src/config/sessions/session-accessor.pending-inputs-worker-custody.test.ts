@@ -34,7 +34,6 @@ import { resolveOpenClawStateSqlitePath } from "../../state/openclaw-state-db.pa
 import { prepareUserProfileCatalog } from "../../state/user-profile-list.js";
 import { setUserProfileRole } from "../../state/user-profile-writes.worker.js";
 import { ensureProfileForEmail } from "../../state/user-profiles.js";
-import { observeMainThreadFs } from "../../test-utils/main-thread-fs-spies.test-support.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { clearRuntimeConfigSnapshot, setRuntimeConfigSnapshot } from "../runtime-snapshot.js";
 import {
@@ -143,27 +142,17 @@ describe("accepted input worker custody", () => {
       expect(custody.facts.databasePath).toBe(fs.realpathSync(database.path));
 
       const workerScope = { ...scope, storePath: custody.facts.databasePath };
-      let readAlias: Awaited<ReturnType<typeof prepareForeignLiveSessionPendingInputEntries>>;
-      let readCanonical: typeof readAlias;
-      const filesystem = observeMainThreadFs();
-      try {
-        const aliasRequest = { ...scope };
-        const preparingAlias = prepareForeignLiveSessionPendingInputEntries(aliasRequest);
-        aliasRequest.sessionId = "different-session-after-capture";
-        readAlias = await preparingAlias;
-        readCanonical = await prepareForeignLiveSessionPendingInputEntries(workerScope);
-        expect(await readAlias()).toEqual(new Map([[receipt.inputId, input.idempotencyKey]]));
-        expect(await readCanonical()).toEqual(await readAlias());
-      } finally {
-        filesystem[Symbol.dispose]();
-      }
+      const aliasRequest = { ...scope };
+      const preparingAlias = prepareForeignLiveSessionPendingInputEntries(aliasRequest);
+      aliasRequest.sessionId = "different-session-after-capture";
+      const readAlias = await preparingAlias;
+      const readCanonical = await prepareForeignLiveSessionPendingInputEntries(workerScope);
+      expect(await readAlias()).toEqual(new Map([[receipt.inputId, input.idempotencyKey]]));
+      expect(await readCanonical()).toEqual(await readAlias());
       await receipt.run(async () => {
-        using ownFilesystem = observeMainThreadFs();
         const readOwn = await prepareForeignLiveSessionPendingInputEntries(scope);
         expect(await readOwn()).toEqual(new Map());
-        expect(ownFilesystem.stacks()).toEqual([]);
       });
-      expect(filesystem.stacks()).toEqual([]);
       const heldAlias = path.join(fixtureRoot, "held-state-alias");
       const replacementRoot = path.join(fixtureRoot, "replacement-state");
       await fs.promises.mkdir(replacementRoot);

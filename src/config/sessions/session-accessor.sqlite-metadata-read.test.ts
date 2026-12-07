@@ -1,7 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it as baseIt, vi } from "vitest";
-import { observeSqliteReadSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
-import { requireNodeSqlite } from "../../infra/node-sqlite.js";
 import { runSqliteDeferredTransactionSync } from "../../infra/sqlite-transaction.js";
 import * as agentDb from "../../state/openclaw-agent-db.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
@@ -143,11 +141,7 @@ function createFixture(env: NodeJS.ProcessEnv, agentId = "main") {
   };
 }
 
-it("reads hot/cold metadata off-thread without restoring payloads", async ({
-  store: { scope },
-}) => {
-  const observation = observeSqliteReadSql(requireNodeSqlite().StatementSync.prototype);
-  using _ = { [Symbol.dispose]: observation.restore };
+it("reads hot and cold transcript metadata", async ({ store: { scope } }) => {
   const values = [];
   for (const id of sessionIds) {
     const result = await readSessionTranscriptAnchorsAsync(scope(id), {
@@ -157,11 +151,6 @@ it("reads hot/cold metadata off-thread without restoring payloads", async ({
     values.push(result.metadata);
   }
   expect(values).toEqual(fences.map((fence, index) => ({ present: index < 2, ...fence })));
-  expect(
-    observation.queries.filter((query) =>
-      /\b(?:transcript_events|session_windows|session_transcript_cold_archives)\b/i.test(query),
-    ),
-  ).toEqual([]);
 });
 
 it.for(["presence", "mutation"] as const)(

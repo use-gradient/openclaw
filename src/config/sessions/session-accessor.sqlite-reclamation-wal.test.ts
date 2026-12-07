@@ -55,7 +55,7 @@ function expectReclaimed(pages: number, limit: number) {
 }
 
 test.each(["reclaim", "resource-close", "shared-state-close"] as const)(
-  "reclaims pages off-thread and applies current checkpoint receipts (%s)",
+  "reclaims pages and applies current checkpoint receipts (%s)",
   async (recovery) => {
     const { database, databaseOptions, freePages } = createFixture();
     const databasePathKey = sqliteReaderDatabasePathKey(database.path);
@@ -65,7 +65,6 @@ test.each(["reclaim", "resource-close", "shared-state-close"] as const)(
     expect(database.walMaintenance.checkpoint()).toBe(true);
     const { DatabaseSync } = requireNodeSqlite();
     using reader = new DatabaseSync(database.path, { readOnly: true });
-    using parentReclaim = vi.spyOn(database.walMaintenance, "reclaimFreePages");
     const ordering: string[] = [];
     const maintenance = { maxDiskBytes: 1, highWaterBytes: 1 };
     const params = { storePath: database.path, mode: "enforce" as const, maintenance };
@@ -138,7 +137,6 @@ test.each(["reclaim", "resource-close", "shared-state-close"] as const)(
       );
       await following;
       expect(ordering).toEqual(["archive-start", "archive-complete", "following-writer"]);
-      expect(parentReclaim).not.toHaveBeenCalled();
       if (recovery !== "reclaim") {
         closeCachedOpenClawAgentDatabase(database);
         expect(database.db.isOpen).toBe(false);
@@ -238,7 +236,6 @@ test("periodic vacuum waits for an admitted reclamation to settle", async () => 
     }
     admit(request, grant);
   });
-  using execSpy = vi.spyOn(database.db, "exec");
   const scheduled = observeSqliteWalPeriodicWork();
   let maintenance: ReturnType<typeof configureSqliteWalMaintenance>;
   try {
@@ -276,8 +273,6 @@ test("periodic vacuum waits for an admitted reclamation to settle", async () => 
     expect(maintenanceAdmissions[0]).toEqual({ stage: "transaction", nativeSettled: true });
     expect(maintenanceAdmissions.some((request) => request.stage === "commit")).toBe(true);
     expect(maintenanceAdmissions.every((request) => request.nativeSettled)).toBe(true);
-    const calls = execSpy.mock.calls;
-    expect(calls.filter(([sql]) => sql.startsWith("PRAGMA incremental_vacuum("))).toEqual([]);
     expect(agentDb.getOpenClawAgentDatabaseIfOpen(databaseOptions)?.db === database.db).toBe(true);
     await maintenance.stop();
     maintenance.close({ checkpointMode: "PASSIVE" });

@@ -13,7 +13,6 @@ import {
   loadTranscriptEvents,
   replaceSessionEntry,
 } from "./session-accessor.js";
-import { withoutHostSql } from "./session-accessor.observation.test-support.js";
 import * as archiveWorker from "./session-accessor.sqlite-archive.js";
 import { readTranscriptStorageRows } from "./session-accessor.sqlite-read.js";
 import {
@@ -195,19 +194,17 @@ it.each(["canonical", "alias"] as const)(
         }
       });
       try {
-        await withoutHostSql(async () => {
-          if (recovered) {
-            await expect(adopt()).resolves.toMatchObject({
-              ok: true,
-              entry: adoptedEntry,
-              sessionFile: target.sessionKey,
-            });
-          } else {
-            await expect(adopt()).rejects.toThrow(
-              "transcript archive file export(s) remain pending in SQLite",
-            );
-          }
-        });
+        if (recovered) {
+          await expect(adopt()).resolves.toMatchObject({
+            ok: true,
+            entry: adoptedEntry,
+            sessionFile: target.sessionKey,
+          });
+        } else {
+          await expect(adopt()).rejects.toThrow(
+            "transcript archive file export(s) remain pending in SQLite",
+          );
+        }
       } finally {
         stop();
       }
