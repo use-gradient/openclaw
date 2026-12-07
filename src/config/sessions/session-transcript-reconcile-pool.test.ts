@@ -27,10 +27,7 @@ import {
   getSessionTranscriptReconcileWorkerPoolSnapshot as poolSnapshot,
   runSessionTranscriptReconcileOperation as runOperation,
 } from "./session-transcript-reconcile-pool.js";
-import {
-  observeCanonicalWriterLeases,
-  readAgentDatabaseLeaseIds,
-} from "./session-transcript-reconcile.fixtures.test-support.js";
+import { readAgentDatabaseLeaseIds } from "./session-transcript-reconcile.fixtures.test-support.js";
 import {
   isSessionTranscriptIndexReconcileRunning as isReconciling,
   reconcileSessionTranscriptIndexes as reconcile,
@@ -58,12 +55,6 @@ function expectFts(database: Database, messageId: string, text: string) {
   expect(database.db.prepare("SELECT message_id, text FROM session_transcript_fts").all()).toEqual([
     { message_id: messageId, text },
   ]);
-}
-
-function requiredLease(leases: ReadonlyMap<string, string>, pathname: string) {
-  const id = expectDefined(leases.get(pathname), "worker lease");
-  expect(id).toEqual(expect.any(String));
-  return id;
 }
 
 function fixture(name: string) {
@@ -250,7 +241,6 @@ it.each(["complete", "native-exit"] as const)(
     let gate: ReturnType<typeof planGate> | undefined;
     let operations: Promise<PromiseSettledResult<unknown>[]> | undefined;
     try {
-      using canonical = observeCanonicalWriterLeases();
       for (const options of targets) {
         await seed(
           options,
@@ -295,8 +285,8 @@ it.each(["complete", "native-exit"] as const)(
       for (const options of targets.slice(0, 2)) {
         const database = openDatabase(options);
         const actual = readAgentDatabaseLeaseIds(database.path, env);
-        const canonicalId = requiredLease(canonical.leases, database.path);
-        expect(actual).toEqual([...nativeLeases.get(database.path)!, canonicalId].toSorted());
+        // The canonical writer borrows the Gateway's one handle and its lease.
+        expect(actual).toEqual([...nativeLeases.get(database.path)!].toSorted());
         expectFts(database, options.agentId, options.agentId);
       }
       observer.onTask = ({ worker }) => {

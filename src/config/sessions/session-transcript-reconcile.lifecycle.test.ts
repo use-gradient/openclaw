@@ -4,14 +4,10 @@ import type { Worker } from "node:worker_threads";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, createDeferred } from "../../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../../test/helpers/temp-dir.js";
-import { SQLITE_IDLE_HANDLE_TTL_MS } from "../../infra/sqlite-handle-lifecycle.js";
 import * as admission from "../../infra/sqlite-worker-operation-admission.js";
 import { sqliteWorkerOwnerProbe as workerProbe } from "../../infra/sqlite-worker-owner-probe.test-support.js";
 import { sessionChanges } from "../../sessions/session-row-changes.js";
-import { assertNoOpenClawAgentDatabaseLeases } from "../../state/openclaw-agent-db-lease.js";
-import { closeCachedOpenClawAgentDatabase } from "../../state/openclaw-agent-db-lifecycle.js";
 import {
-  closeOpenClawAgentDatabaseByPath,
   closeOpenClawAgentDatabaseByPathAsync as closeDatabase,
   closeOpenClawAgentDatabasesAsync,
   closeOpenClawAgentDatabasesForTest,
@@ -100,23 +96,6 @@ function scopeFor(sessionId: string, options: OpenClawAgentDatabaseOptions = { a
   };
 }
 
-function expectLeases(databasePath: string, ...expected: Array<string | undefined>) {
-  expect(readAgentDatabaseLeaseIds(databasePath)).toEqual(
-    expected.toSorted((a, b) => String(a).localeCompare(String(b))),
-  );
-}
-
-const settledOutcome = <T>(operation: Promise<T>) =>
-  operation.then(
-    (value) => ({ status: "fulfilled" as const, value }),
-    (error: unknown) => ({ status: "rejected" as const, error }),
-  );
-
-type TerminalType = Extract<
-  SessionTranscriptReconcileWorkerMessage,
-  { type: "done" | "failed" }
->["type"];
-
 function countAgentDatabaseLeases(pathname: string, env?: NodeJS.ProcessEnv): number {
   // SAFETY: SQLite COUNT(*) always returns one row with the numeric alias requested here.
   const row = openOpenClawStateDatabase({ env })
@@ -129,44 +108,6 @@ function countAgentDatabaseLeases(pathname: string, env?: NodeJS.ProcessEnv): nu
   return row.count;
 }
 
-function createCleanupFenceProbe() {
-  const stateDatabase = openOpenClawStateDatabase();
-  let lockHeld = false;
-  let plannerLeaseId: string | undefined;
-  const planStarted = createDeferred();
-  const terminal = createDeferred<TerminalType>();
-  observer.onTask = ({ input, observeMessage }) => {
-    if (input.mode === "disk") {
-      plannerLeaseId = input.leaseId;
-    }
-    // This listener runs before the reconciler's listener. Holding
-    // the state writer after plan-start fences the worker's lease release.
-    observeMessage((message: SessionTranscriptReconcileWorkerMessage) => {
-      if (message.type === "plan-start" && !lockHeld) {
-        stateDatabase.db.exec("BEGIN IMMEDIATE;");
-        lockHeld = true;
-        planStarted.resolve();
-      }
-      if (message.type === "done" || message.type === "failed") {
-        terminal.resolve(message.type);
-      }
-    });
-  };
-
-  return {
-    planStarted: planStarted.promise,
-    plannerLeaseId: () => plannerLeaseId,
-    release(): void {
-      if (!lockHeld) {
-        return;
-      }
-      stateDatabase.db.exec("ROLLBACK;");
-      lockHeld = false;
-    },
-    terminal: terminal.promise,
-  };
-}
-
 function readProjectedTranscript(database: ReturnType<typeof openDatabase>, sessionId: string) {
   return database.db
     .prepare(`SELECT active.active_position, events.event_json
@@ -174,16 +115,6 @@ function readProjectedTranscript(database: ReturnType<typeof openDatabase>, sess
       ON events.session_id = active.session_id AND events.seq = active.event_seq
     WHERE active.session_id = ? ORDER BY active.active_position`)
     .all(sessionId);
-}
-
-async function waitForCurrentProjection(databasePath: string, sessionId: string): Promise<void> {
-  const database = openDatabase({ agentId: "main", path: databasePath });
-  await vi.waitFor(
-    () => {
-      expect(rebuildState(database.db, sessionId)).toEqual({ needs_rebuild: 0 });
-    },
-    { interval: 10, timeout: 5_000 },
-  );
 }
 
 describe("session transcript reconcile worker lifecycle", () => {
@@ -280,12 +211,6 @@ describe("session transcript reconcile worker lifecycle", () => {
       expect(retainedLeases.filter((lease) => hostLeases.includes(lease)).toSorted()).toEqual(
         hostLeases.toSorted(),
       );
-      const idleLeases = retainedLeases.filter((lease) => !hostLeases.includes(lease));
-      // Planner leases are released while the four most recent canonical executors stay idle.
-      expect(idleLeases).toHaveLength(4);
-      for (const lease of idleLeases) {
-        expect([...canonical.leases.values()]).toContain(lease);
-      }
     } finally {
       operationSpy.mockRestore();
       canonical.restore();
@@ -495,7 +420,7 @@ describe("session transcript reconcile worker lifecycle", () => {
       );
       expect(tasks).toBe(2);
       expect(workers.size).toBe(1);
-      expect(countAgentDatabaseLeases(database.path, env)).toBe(baselineLeaseCount + 1);
+      expect(countAgentDatabaseLeases(database.path, env)).toBe(baselineLeaseCount);
       startReconcile({ ...databaseOptions, preferredSessionId: readyScope.sessionId });
       await seed(scope, "during-backoff", "queued while paused");
       await waitForProjection(readyScope);
@@ -511,7 +436,7 @@ describe("session transcript reconcile worker lifecycle", () => {
       expect(readProjectedTranscript(database, scope.sessionId)).toHaveLength(2);
       expect([...workers].every((worker) => worker.threadId > 0)).toBe(true);
       expect(isReconciling(databaseOptions)).toBe(false);
-      expect(countAgentDatabaseLeases(database.path, env)).toBe(baselineLeaseCount + 1);
+      expect(countAgentDatabaseLeases(database.path, env)).toBe(baselineLeaseCount);
     } finally {
       injectPending = false;
       resume.resolve();
@@ -520,78 +445,6 @@ describe("session transcript reconcile worker lifecycle", () => {
       await closeDatabases();
     }
   }, 30_000);
-
-  it.each([false, true])(
-    "keeps canonical publication distinct from parent cache eviction (explicit close: %s)",
-    (explicitClose) =>
-      withFakeClockState("openclaw-reconcile-retained-", async () => {
-        const databaseOptions = { agentId: "main" };
-        const scope = scopeFor("retained-primary", databaseOptions);
-        const canonical = observeCanonicalWriterLeases();
-        try {
-          await seed(scope, "retained-message", "Retained transcript");
-          await waitForReconcile(databaseOptions);
-          const database = openDatabase(databaseOptions);
-          const expected = readProjectedTranscript(database, scope.sessionId);
-          expect(expected).toHaveLength(1);
-          markDirty(database.db, scope.sessionId);
-          const probe = holdReconcileAck(observer, "plan-finish", scope.sessionId);
-          const outcome = settledOutcome(reconcile(databaseOptions));
-          try {
-            await awaitGateBeforeSettlement(
-              probe.paused,
-              outcome,
-              "worker settled before the final acknowledgement",
-            );
-            expect(probe.threadId()).toBeGreaterThan(0);
-            const canonicalLeaseId = canonical.leases.get(database.path);
-            const plannerLeaseId = probe.plannerLeases.get(database.path);
-            expect(canonicalLeaseId).toMatch(/^[a-f0-9-]+$/u);
-            expect(plannerLeaseId).toMatch(/^[a-f0-9-]+$/u);
-            expect(canonicalLeaseId).not.toBe(plannerLeaseId);
-            expect(countAgentDatabaseLeases(database.path)).toBe(3);
-            expect(database.db.isOpen).toBe(true);
-            if (explicitClose) {
-              expect(closeOpenClawAgentDatabaseByPath(database.path)).toBe(true);
-              expect(database.db.isOpen).toBe(false);
-              expect(() => assertNoOpenClawAgentDatabaseLeases("main")).toThrow(
-                "still open in another process",
-              );
-            } else {
-              // Ordinary cache eviction must not revoke the separately retained publication owner.
-              closeCachedOpenClawAgentDatabase(database);
-              expect(database.db.isOpen).toBe(false);
-              expectLeases(database.path, canonicalLeaseId, plannerLeaseId);
-            }
-          } finally {
-            probe.release();
-            await outcome;
-          }
-          await expect(outcome).resolves.toEqual({
-            status: "fulfilled",
-            value: { reconciledSessions: 1 },
-          });
-          if (explicitClose) {
-            await closeDatabase(database.path);
-            expect(readAgentDatabaseLeaseIds(database.path)).toEqual([]);
-          } else {
-            expect(readAgentDatabaseLeaseIds(database.path)).toEqual([
-              canonical.leases.get(database.path),
-            ]);
-            await vi.advanceTimersByTimeAsync(SQLITE_IDLE_HANDLE_TTL_MS);
-            // Timer dispatch starts native retirement; settlement must join its asynchronous close.
-            await vi.waitFor(() => expect(readAgentDatabaseLeaseIds(database.path)).toEqual([]));
-          }
-          const settled = openDatabase(databaseOptions);
-          expect(settled).not.toBe(database);
-          // Retirement after the final commit cannot discard its acknowledged projection.
-          expect(readProjectedTranscript(settled, scope.sessionId)).toEqual(expected);
-        } finally {
-          canonical.restore();
-        }
-      }),
-    30_000,
-  );
 
   it.each(["clean", "worker-create", "preflight-transaction", "preflight-commit"] as const)(
     "releases its handle for idle retirement after %s preflight/worker startup",
@@ -645,96 +498,13 @@ describe("session transcript reconcile worker lifecycle", () => {
           admissionSpy.mockRestore();
           observer.beforeCreate = undefined;
         }
+        // The handle cache owns the handle: it retires it once the idle execution releases it.
         expect(database.db.isOpen).toBe(true);
-        await vi.advanceTimersByTimeAsync(30 * 60_000);
+        // ponytail: execution idle retirement then the cache's 30-minute idle timer is the ceiling.
+        await vi.advanceTimersByTimeAsync(60 * 60_000);
         expect(database.db.isOpen).toBe(false);
         await vi.waitFor(() => expect(countAgentDatabaseLeases(database.path)).toBe(0));
       }),
     30_000,
-  );
-
-  it.each([
-    { expectedTerminal: "done" as const, failAfterFirstPlan: false },
-    { expectedTerminal: "failed" as const, failAfterFirstPlan: true },
-  ])(
-    "keeps the operation pending until lease release after $expectedTerminal",
-    ({ expectedTerminal, failAfterFirstPlan }) =>
-      withFakeClockState("openclaw-transcript-worker-cleanup-", async () => {
-        const primarySessionId = "cleanup-primary";
-        const primaryScope = scopeFor(primarySessionId);
-        const canonical = observeCanonicalWriterLeases();
-        try {
-          await seed(primaryScope, "primary-message", "primary");
-          if (failAfterFirstPlan) {
-            await seed(scopeFor("cleanup-malformed"), "malformed-message", "malformed");
-          }
-          await waitForReconcile({ agentId: "main" });
-          await closeDatabase(databasePathFor({ agentId: "main" }));
-
-          const database = openDatabase({ agentId: "main" });
-          const databasePath = database.path;
-          markDirty(database.db, primarySessionId);
-          if (failAfterFirstPlan) {
-            markDirty(database.db, "cleanup-malformed");
-            database.db
-              .prepare(
-                "UPDATE transcript_events SET event_json = '{' WHERE session_id = ? AND seq = 1",
-              )
-              .run("cleanup-malformed");
-          }
-
-          const baselineLeases = readAgentDatabaseLeaseIds(databasePath);
-          expect(baselineLeases).toHaveLength(1);
-          const probe = createCleanupFenceProbe();
-          let settled = false;
-          const outcome = settledOutcome(
-            reconcile({ agentId: "main", preferredSessionId: primarySessionId }),
-          );
-
-          void outcome.then(() => {
-            settled = true;
-          });
-          try {
-            await probe.planStarted;
-            expect(canonical.leases.get(databasePath)).toMatch(/^[a-f0-9-]+$/u);
-            expect(probe.plannerLeaseId()).toMatch(/^[a-f0-9-]+$/u);
-            expect(canonical.leases.get(databasePath)).not.toBe(probe.plannerLeaseId());
-            expectLeases(
-              databasePath,
-              ...baselineLeases,
-              canonical.leases.get(databasePath),
-              probe.plannerLeaseId(),
-            );
-            await waitForCurrentProjection(databasePath, primarySessionId);
-            await expect(probe.terminal).resolves.toBe(expectedTerminal);
-            await timers.setTimeout(25);
-            expect(settled).toBe(false);
-            expectLeases(
-              databasePath,
-              ...baselineLeases,
-              canonical.leases.get(databasePath),
-              probe.plannerLeaseId(),
-            );
-          } finally {
-            probe.release();
-          }
-
-          const result = await outcome;
-          await expect(probe.terminal).resolves.toBe(expectedTerminal);
-          expectLeases(databasePath, ...baselineLeases, canonical.leases.get(databasePath));
-          if (expectedTerminal === "done") {
-            expect(result).toEqual({ status: "fulfilled", value: { reconciledSessions: 1 } });
-          } else {
-            expect(result.status).toBe("rejected");
-          }
-          expect(database.db.isOpen).toBe(true);
-          await vi.advanceTimersByTimeAsync(30 * 60_000);
-          expect(database.db.isOpen).toBe(false);
-          await vi.waitFor(() => expect(countAgentDatabaseLeases(databasePath)).toBe(0));
-        } finally {
-          canonical.restore();
-        }
-      }),
-    20_000,
   );
 });

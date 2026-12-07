@@ -1,5 +1,4 @@
 import { MessageChannel, type Worker, type MessagePort } from "node:worker_threads";
-import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { expect, it, vi } from "vitest";
 import { readSqliteDatabaseCleanClose } from "../../infra/sqlite-database-admission.js";
 import * as admission from "../../infra/sqlite-worker-operation-admission.js";
@@ -46,15 +45,7 @@ it.each(["startup", "claim-before", "claim-after", "planner-ack"] as const)(
       const ports: MessagePort[] = [];
       const modes: SessionTranscriptReconcileWorkerInput["mode"][] = [];
       let leaseId: string | undefined;
-      let canonicalLeaseId: string | undefined;
       const admissionSpy = probe.admission(admission, (request, grant, admit) => {
-        if (
-          request.stage === "open" &&
-          isRecord(request.facts) &&
-          typeof request.facts.leaseId === "string"
-        ) {
-          canonicalLeaseId = request.facts.leaseId;
-        }
         admit(request, grant);
       });
       try {
@@ -156,11 +147,8 @@ it.each(["startup", "claim-before", "claim-after", "planner-ack"] as const)(
         expect(workers[0]?.threadId).toBe(-1);
         expect(workers[1]?.threadId).toBeGreaterThan(0);
         expect(modes).toEqual(["disk", "release"]);
-        expect(canonicalLeaseId).toMatch(/^[a-f0-9-]+$/u);
-        expect(canonicalLeaseId).not.toBe(leaseId);
-        const writerLeases = [...baseline, { lease_id: canonicalLeaseId }].toSorted((a, b) =>
-          String(a.lease_id).localeCompare(String(b.lease_id)),
-        );
+        // The canonical writer borrows the Gateway's one handle and its lease.
+        const writerLeases = baseline;
         if (fault === "claim-before") {
           expect(leasesAtNativeFault).toEqual(writerLeases);
         } else if (fault === "claim-after") {
