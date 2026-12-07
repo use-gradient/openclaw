@@ -49,10 +49,13 @@ export async function acquireLease(
     path: opened?.path ?? resolveLeaseDatabasePath(database),
   });
   const sourceIdentity = Object.freeze({ ...context.admission.identity });
-  const assertAdmission = () => {
+  const assertSourceCurrent = () => {
     context.admission.assertCurrent();
     assertCurrent();
-    // The worker cannot join a transaction held by the caller's verification handle.
+  };
+  const assertAdmission = () => {
+    assertSourceCurrent();
+    // The store cannot join a transaction held by the caller's verification handle.
     if (opened?.db.isTransaction) {
       throw new OpenClawStateLeaseError("State lease acquisition requires no active transaction", {
         code: "OPENCLAW_STATE_LEASE_INVALID_INPUT",
@@ -75,7 +78,8 @@ export async function acquireLease(
       signal,
       existingOnly: database.schemaPolicy === "existing",
       assertCurrent: assertAdmission,
-      createAdmission: createSqliteWorkerWriteAdmission(assertAdmission, [
+      // Stage requests arrive from inside the store's own transaction on this connection.
+      createAdmission: createSqliteWorkerWriteAdmission(assertSourceCurrent, [
         context.admission.databasePath,
       ]),
     },
