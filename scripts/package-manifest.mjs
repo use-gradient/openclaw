@@ -8,10 +8,6 @@ import { fileURLToPath } from "node:url";
 
 const PACKAGE_JSON_PATH = "package.json";
 const BACKUP_PATH = path.join(".artifacts", "package-manifest", "package.json.prepack-backup");
-// Source checkouts use TS tooling; production installs omit dev dependencies.
-// Rewrite only during prepack so published commands load the bundled runtime.
-const CRABBOX_SOURCE_LAUNCHER = "node scripts/crabbox-wrapper.mjs";
-const CRABBOX_PUBLISHED_LAUNCHER = "node dist/crabbox-wrapper.js";
 
 function runtimeExportConditions(value) {
   if (Array.isArray(value)) {
@@ -40,17 +36,6 @@ function preparedPackageManifest(content, platformOptionals = {}, runtimeOnly = 
     packageJson.optionalDependencies ??= {};
     packageJson.optionalDependencies[name] = version;
     changed = true;
-  }
-
-  for (const [name, command] of Object.entries(packageJson.scripts ?? {})) {
-    if (
-      typeof command === "string" &&
-      (command === CRABBOX_SOURCE_LAUNCHER || command.startsWith(`${CRABBOX_SOURCE_LAUNCHER} `))
-    ) {
-      packageJson.scripts[name] =
-        `${CRABBOX_PUBLISHED_LAUNCHER}${command.slice(CRABBOX_SOURCE_LAUNCHER.length)}`;
-      changed = true;
-    }
   }
 
   const devDependencies = packageJson.devDependencies;

@@ -129,24 +129,11 @@ async function compileVitestWorkerArtifacts(
       ? {
           "infra/runtime-process-entrypoints":
             runtimeProcessDeclarationEntries["infra/runtime-process-entrypoints"],
-          "scripts/script-module-runtime.test-support":
-            vitestWorkerDeclarationEntries["scripts/script-module-runtime.test-support"],
-          "test/scripts/tooling-probe-runtime.test-support":
-            vitestWorkerDeclarationEntries["test/scripts/tooling-probe-runtime.test-support"],
         }
       : preset === "runtime"
         ? { ...runtimeProcessBuildEntries, ...runtimeProcessDeclarationEntries }
         : { ...vitestWorkerBuildEntries, ...vitestWorkerDeclarationEntries };
-  const preservedSources =
-    preset === "tooling"
-      ? [
-          "scripts/lib/vitest-batch-runner.mts",
-          "scripts/test-projects.mts",
-          "scripts/ci-refit-test-timings.mts",
-        ]
-      : preset === "runtime"
-        ? []
-        : preservedModuleBuildSources;
+  const preservedSources = preset === "full" ? preservedModuleBuildSources : [];
   const preservedAssets =
     preset === "tooling"
       ? ["scripts/lib/vitest-worker-bootstrap.mts", "scripts/lib/vitest-worker-descriptor.mts"]

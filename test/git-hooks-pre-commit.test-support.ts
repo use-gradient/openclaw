@@ -79,8 +79,6 @@ export function installPreCommitFixture(dir: string): string {
   ]) {
     fs.copyFileSync(source("scripts/pre-commit", name), at("scripts/pre-commit", name));
   }
-  // Freshness checks import repository planners; hook behavior tests isolate formatting and guards.
-  fs.writeFileSync(at("scripts/pre-commit/check-staged-freshness.mts"), "");
   const privateRules = path.resolve(
     dir,
     run(dir, "git", ["rev-parse", "--git-path", "private rules.txt"]),
