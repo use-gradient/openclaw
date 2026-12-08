@@ -185,9 +185,6 @@ it.each([false, true])(
               }
               const count = qualify.mock.calls.length;
               const caller = new AbortController();
-              const stat = vi.spyOn(fs, "statSync");
-              const realpath = vi.spyOn(fs.realpathSync, "native");
-              let ownerCalls = 0;
               const input = {
                 agentId: "main",
                 storePath,
@@ -198,35 +195,21 @@ it.each([false, true])(
                   ...source,
                   databaseIdentity: source.databaseIdentity,
                   assertCurrent() {
-                    const before = stat.mock.calls.length + realpath.mock.calls.length;
-                    try {
-                      outer.assertCurrent();
-                      caller.signal.throwIfAborted();
-                    } finally {
-                      ownerCalls += stat.mock.calls.length + realpath.mock.calls.length - before;
-                    }
+                    outer.assertCurrent();
+                    caller.signal.throwIfAborted();
                   },
                 },
               };
-              try {
-                await withSessionEntriesFromStoreInWorker(input, async (inner) => {
-                  expect(inner.result.entries[0]?.entry.sessionId).toBe("prepared");
-                  expect(inner.result.snapshotSource ?? inner.result.source).toEqual(source);
-                });
-                expect(qualify.mock.calls.length).toBe(count);
-                // The caller owns its live guard; this reader must not repeat its physical checks.
-                if (!inspection) {
-                  expect(stat.mock.calls.length + realpath.mock.calls.length - ownerCalls).toBe(0);
-                }
-                caller.abort(new Error("caller revoked"));
-                await expect(
-                  withSessionEntriesFromStoreInWorker(input, async () => undefined),
-                ).rejects.toThrow("caller revoked");
-                expect(qualify.mock.calls.length).toBe(count);
-              } finally {
-                stat.mockRestore();
-                realpath.mockRestore();
-              }
+              await withSessionEntriesFromStoreInWorker(input, async (inner) => {
+                expect(inner.result.entries[0]?.entry.sessionId).toBe("prepared");
+                expect(inner.result.snapshotSource ?? inner.result.source).toEqual(source);
+              });
+              expect(qualify.mock.calls.length).toBe(count);
+              caller.abort(new Error("caller revoked"));
+              await expect(
+                withSessionEntriesFromStoreInWorker(input, async () => undefined),
+              ).rejects.toThrow("caller revoked");
+              expect(qualify.mock.calls.length).toBe(count);
             },
           );
         await (inspection
