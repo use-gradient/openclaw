@@ -86,6 +86,8 @@ type Actor = {
   nativeStopped: ReturnType<typeof createDeferredCore<void>>;
   nativeLost: Set<(reason: Error) => void>;
   closeReceipt?: SqliteWorkerCloseReceipt;
+  /** The latest command certified it refused before opening the agent's native handle. */
+  openRefused: boolean;
 };
 
 type OperationScope = {
@@ -168,6 +170,8 @@ async function executeOnActor(
   }
   options.signal?.throwIfAborted();
   scope?.assertCurrent?.(command.type);
+  // Any command may open or write natively; only its own refusal certificate restores this.
+  actor.openRefused = false;
   // Commands and results cross a copy boundary, as they did between threads.
   const typed = structuredClone({
     type: command.type,
@@ -249,6 +253,7 @@ async function executeOnActor(
     : undefined;
   let executed = false;
   let settledCleanly = false;
+  let refusedBeforeOpen = false;
   let outcome: SqliteWorkerOperationSettlement = { kind: "completed" };
   try {
     let value: unknown;
@@ -269,6 +274,7 @@ async function executeOnActor(
     } catch (error) {
       // A failed command that left no open transaction rolled back cleanly.
       settledCleanly = settle();
+      refusedBeforeOpen = error instanceof SqliteWorkerOpenRefusedError;
       // An unhandled refusal reports the owner's original refusal. A backend that handled a
       // domain refusal (e.g. a failed startup repair kept as its integrity verdict) reports
       // its own outcome, as the worker reply did.
@@ -297,6 +303,8 @@ async function executeOnActor(
     try {
       await admission?.finish(outcome.kind === "not-entered" ? "not-entered" : undefined);
     } finally {
+      // Lease cleanup keeps the agent's restart proof only for a clean pre-open refusal.
+      actor.openRefused = refusedBeforeOpen && settledCleanly && !admission?.cleanupFailures.length;
       settled.resolve(outcome);
     }
   }
@@ -534,6 +542,7 @@ async function openActor(
     closed: false,
     nativeStopped,
     nativeLost: new Set(custody.onNativeLost ? [custody.onNativeLost] : []),
+    openRefused: false,
   };
   host().actors.set(mapKey, actor);
   return actor;
@@ -554,7 +563,7 @@ async function openStore<Operations extends SqliteWorkerOperations>(
   custody.onNativeStopped?.(
     actor.nativeStopped.promise,
     () => actor.closeReceipt,
-    () => false,
+    () => actor.openRefused,
   );
   return createClient<Operations>(actor, custody.retireIdle);
 }
