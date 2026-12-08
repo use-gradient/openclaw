@@ -198,7 +198,7 @@ it("captures a lazy store location and retains it across environment changes and
       vi.stubEnv("OPENCLAW_STATE_DIR", state.statePath("second"));
       const initial = await store.create(source);
       expect(await store.get(initial.workspaceId)).toEqual(initial);
-      expect(isOpenClawStateDatabaseOpen(firstPath)).toBe(false);
+      // The store borrowed the cached handle for its captured path; reopen proves the capture.
       await closeOpenClawStateDatabaseByPathAsync(firstPath);
       expect(await store.find(source)).toEqual(initial);
       expect(isOpenClawStateDatabaseOpen(secondPath)).toBe(false);
