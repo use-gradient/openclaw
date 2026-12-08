@@ -1,9 +1,9 @@
-import { MessageChannel, MessagePort, receiveMessageOnPort } from "node:worker_threads";
 import {
   requestSqliteWorkerOperationAdmission,
   withSqliteWorkerOperationAdmission,
 } from "../infra/sqlite-worker-operation-admission.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
+import { takeAgentDeletionLeaseAdmission } from "./agent-deletion-cleanup-admission.js";
 import { withAgentDeletionWorkerDatabaseCleanup } from "./agent-deletion-cleanup.js";
 import type { AgentDeletionWorkerGuard } from "./agent-deletion-worker-contract.js";
 import { assertAgentDeletionWorkerPredicate } from "./agent-deletion.worker.js";
@@ -19,24 +19,20 @@ function withLeaseAdmission<T>(
   guard: AgentDeletionWorkerGuard,
   run: (inLeaseAdmission: <Value>(operation: () => Value) => Value) => T,
 ): T {
-  const { port1, port2 } = new MessageChannel();
-  let admission: MessagePort | undefined;
+  let host: ReturnType<typeof takeAgentDeletionLeaseAdmission>;
   try {
-    requestSqliteWorkerOperationAdmission(
-      { stage: "prepare", facts: { kind: "agent-deletion-lease", guard, port: port2 } },
-      [port2],
-    );
-    const received: unknown = receiveMessageOnPort(port1)?.message;
-    if (!(received instanceof MessagePort)) {
-      throw new Error("Agent deletion lost its live lease admission");
-    }
-    admission = received;
-    return run((operation) => withSqliteWorkerOperationAdmission({ port: received }, operation));
+    requestSqliteWorkerOperationAdmission({
+      stage: "prepare",
+      facts: { kind: "agent-deletion-lease", guard },
+    });
   } finally {
-    admission?.close();
-    port1.close();
-    port2.close();
+    host = takeAgentDeletionLeaseAdmission();
   }
+  if (!host) {
+    throw new Error("Agent deletion lost its live lease admission");
+  }
+  const leaseHost = host;
+  return run((operation) => withSqliteWorkerOperationAdmission({ host: leaseHost }, operation));
 }
 
 /** The executing agent worker holds agent -> shared locks through the actual agent COMMIT. */
