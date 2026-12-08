@@ -335,6 +335,8 @@ it("shares an execution owner across directory aliases, later turns, and cleanup
   const retainedValidation = getOpenClawAgentDatabaseValidationForTransfer(options);
   assert(retainedValidation);
   expect(Atomics.load(new Int32Array(retainedValidation.valid), 0)).toBe(1);
+  // The alias borrowed the canonical cached handle; only the cache closes it.
+  await closeOpenClawAgentDatabaseByPathAsync(options.path, options.agentId);
   fs.unlinkSync(options.path);
   const replacement = creatorFor(options);
   try {
