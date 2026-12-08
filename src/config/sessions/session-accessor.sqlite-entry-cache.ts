@@ -71,7 +71,6 @@ export {
   type SessionEntryReplacementPublication,
   type SessionTranscriptInitializationPublication,
 } from "./session-accessor.sqlite-entry-cache.types.js";
-import { inSqliteStoreBackend } from "../../infra/sqlite-store-thread.js";
 
 type SqliteSessionEntryCacheWriteGeneration = {
   after: number;
@@ -433,9 +432,6 @@ export function publishSessionEntryCacheParticipantUpdate(
     projectionChanged: boolean;
   },
 ): void {
-  if (inSqliteStoreBackend()) {
-    return;
-  }
   const { writeGeneration, projectionChanged } = params;
   if (!projectionChanged) {
     // Count-only contributions retain list facts but invalidate exact participant records.
