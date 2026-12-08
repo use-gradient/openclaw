@@ -74,7 +74,7 @@ const listeners = resolveGlobalSingleton(Symbol.for("openclaw.conversationPublic
 
 const staged = resolveGlobalSingleton(
   Symbol.for("openclaw.conversationStaged"),
-  () => new Map<EngineConnection, ConversationPublication[]>(),
+  () => new Map<EngineConnection, ConversationPublication[] & { backend?: boolean }>(),
 );
 
 function installFacts(receipt: ConversationFactChange) {
@@ -215,7 +215,7 @@ function stageConversationRows(
   });
   if (hasSqlitePostCommitScope(database.db)) {
     const anchor = sqlPublicationAnchor(database.db);
-    const pending = staged.get(anchor) ?? [];
+    const pending = staged.get(anchor) ?? Object.assign([], { backend: inSqliteStoreBackend() });
     const remove = () => {
       const index = pending.indexOf(receipt);
       if (index >= 0) {
@@ -249,13 +249,19 @@ function stageConversationRows(
   return receipt;
 }
 
-/** Reuse the transaction's held rows; no read or extra worker request. */
+/**
+ * Reuse the transaction's held rows; no read or extra worker request. Without a database, only
+ * the caller's own transactions count: a host callback a backend invokes mid-transaction (an
+ * authority check) must not see that backend's tentative writes.
+ */
 export function readStagedConversationPublications(database?: {
   db: EngineConnection;
 }): readonly ConversationPublication[] {
-  return database
-    ? [...(staged.get(sqlPublicationAnchor(database.db)) ?? [])]
-    : [...staged.values()].flat();
+  if (database) {
+    return [...(staged.get(sqlPublicationAnchor(database.db)) ?? [])];
+  }
+  const backend = inSqliteStoreBackend();
+  return [...staged.values()].filter((pending) => !!pending.backend === backend).flat();
 }
 
 export function parseConversationPublications(
