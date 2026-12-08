@@ -37,8 +37,7 @@ describe("parseCliProfileArgs", () => {
   const argv = (args: string) => ["node", "openclaw", ...args.split(" ")];
   it.each<[string, string | null, string?]>([
     ["--no-color gateway --dev --allow-unconfigured", null],
-    ["qa matrix --profile fast --fail-fast", null],
-    ["qa run --profile=release --output qa-report.md", "release", "qa run --output qa-report.md"],
+    ["models list --profile=release --json", "release", "models list --json"],
   ])(
     "selects the root profile without consuming command-local flags: %j",
     (args, profile, remaining = args) => {

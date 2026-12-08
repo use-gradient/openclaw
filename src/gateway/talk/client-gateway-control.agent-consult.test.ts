@@ -34,9 +34,6 @@ vi.mock("../../agents/admitted-run-context.js", () => ({
   createOperationalRunInstanceRef: mocks.createOperationalRunInstanceRef,
   prepareAgentRunAdmission: mocks.prepareAgentRunAdmission,
 }));
-vi.mock("../../agents/embedded-agent.js", () => ({
-  runEmbeddedAgent: mocks.runEmbeddedAgentCore,
-}));
 // Gateway consults enter the typed-turn command owner; model its admission
 // and run contract so this suite keeps exercising Talk's own custody and completion claims.
 // mock-isolation: command-owner stand-in; the suite exercises Talk's own custody and completion claims.

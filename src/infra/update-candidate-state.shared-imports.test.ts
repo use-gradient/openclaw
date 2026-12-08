@@ -103,9 +103,6 @@ it.each(["sqlite", "postgres"] as const)(
     // mock-isolation: Select the physical engine without reading a database image.
     vi.doMock("./database-engine/physical-store.js", () => ({ readBackupEngine: classify }));
     // mock-isolation: Verify dispatch without starting a worker or connecting to PostgreSQL.
-    vi.doMock("./update-candidate-state.postgres.js", () => ({
-      readUpdatePostgresStoreVersion: readPostgres,
-    }));
     const { readUpdateStoreSchemaVersion } = await import("./update-candidate-state.shared.js");
     const options = {
       ...input,

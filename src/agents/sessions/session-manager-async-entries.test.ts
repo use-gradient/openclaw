@@ -17,10 +17,6 @@ import {
   getOwnedSessionTranscriptActor,
   withSessionTranscriptWriteAssertion,
 } from "../../config/sessions/transcript-write-context.js";
-import {
-  onInternalDiagnosticEvent,
-  waitForDiagnosticEventsDrained,
-} from "../../infra/diagnostic-events.js";
 import { SessionManager } from "../../plugin-sdk/agent-sessions.js";
 import { withPluginRuntimePluginScope } from "../../plugins/runtime/gateway-request-scope.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
@@ -384,55 +380,6 @@ it("propagates queued write revocation and user/custom commit failures without p
     expect(await loadTranscriptEvents(target)).toEqual(before);
     const recovered = await manager.appendCustomEntryAsync("after-failure");
     expect(manager.getEntry(recovered)?.parentId).toBe(seed);
-  });
-});
-
-it("prepares current compaction facts in one native extraction after source custody probes", async () => {
-  await withFixture("compaction-preparation", async ({ target, manager }) => {
-    await manager.appendCustomEntryAsync("retained-plugin-data", { value: 42 });
-    await replaceSessionEntry(target, {
-      sessionId: target.sessionId,
-      updatedAt: 2,
-      label: "Updated after opening",
-      compactionCount: 3,
-    });
-    await waitForDiagnosticEventsDrained();
-    const requests: string[] = [];
-    const unsubscribe = onInternalDiagnosticEvent(
-      (event) => {
-        if (
-          event.type === "worker.request" &&
-          event.phase === "queued" &&
-          event.kind === "sessionTranscript"
-        ) {
-          requests.push(event.requestClass);
-        }
-      },
-      { include: ["worker.request"] },
-    );
-    const sql = observeHostDataSql();
-    try {
-      const prepared = await readPreparedSessionCompactionInWorker(target, { kind: "preflight" });
-      if (prepared.status !== "preflight") {
-        throw new Error("expected preflight facts");
-      }
-      await waitForDiagnosticEventsDrained();
-      expect(requests).toEqual(["execute", "execute", "task"]);
-      expect(prepared.reads.extractedRows).toBe(prepared.eventCount + 1); // Includes the session header.
-      expect(sql.queries).toEqual([]);
-      expect(prepared.sessionTarget).toEqual(target);
-      expect(prepared.entry).toMatchObject({
-        sessionId: target.sessionId,
-        label: "Updated after opening",
-        compactionCount: 3,
-      });
-      expect(prepared.runtimeEntry).toEqual(prepared.entry);
-      expect(prepared).not.toHaveProperty("sessionManager");
-      expect(prepared.eventCount).toBeGreaterThan(0);
-    } finally {
-      sql.restore();
-      unsubscribe();
-    }
   });
 });
 

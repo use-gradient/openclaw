@@ -124,7 +124,6 @@ describe("emitResetCommandHooks", () => {
       storePath: "/tmp/openclaw-agent.sqlite",
       previousSessionEntry: {
         sessionId: "prev-session",
-        sessionFile: "sqlite:main:prev-session:/tmp/openclaw-agent.sqlite",
       } as HandleCommandsParams["previousSessionEntry"],
       workspaceDir: "/tmp/openclaw-workspace",
     });
@@ -192,7 +191,6 @@ describe("emitResetCommandHooks", () => {
       storePath: "/tmp/openclaw-agent.sqlite",
       previousSessionEntry: {
         sessionId: "prev-session",
-        sessionFile: "sqlite:main:prev-session:/tmp/openclaw-agent.sqlite",
       } as HandleCommandsParams["previousSessionEntry"],
       workspaceDir: "/tmp/openclaw-workspace",
     });

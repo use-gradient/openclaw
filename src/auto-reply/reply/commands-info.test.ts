@@ -414,9 +414,6 @@ const toolsTestState = vi.hoisted(() => {
 
   return {
     releaseRuntimeModel: vi.fn(async () => {}),
-    readAcpSessionMeta: vi.fn<
-      typeof import("../../acp/runtime/session-meta-readonly.js").readAcpSessionMetaForEntryAsync
-    >(async () => undefined),
     resolveToolsMock: vi.fn<
       typeof import("../../agents/tools-effective-inventory.js").resolveEffectiveToolInventory
     >(async () => defaultResolveTools()),
@@ -476,7 +473,6 @@ describe("handleToolsCommand", () => {
 
   beforeEach(() => {
     toolsTestState.releaseRuntimeModel.mockClear();
-    toolsTestState.readAcpSessionMeta.mockReset().mockResolvedValue(undefined);
     toolsTestState.resolveToolsMock
       .mockReset()
       .mockImplementation(async () => makeDefaultInventory());
@@ -533,7 +529,6 @@ describe("handleToolsCommand", () => {
       { runtime: "openclaw", localEmbedded: true, expected: false },
       { runtime: "openclaw", unbound: true, expected: false },
       { runtime: "openclaw", denied: true, expected: false },
-      { runtime: "openclaw", acp: true, expected: false },
     ]) {
       const cfg: OpenClawConfig = {
         ...buildConfig(),
@@ -583,18 +578,6 @@ describe("handleToolsCommand", () => {
           },
         };
       }
-      toolsTestState.readAcpSessionMeta.mockResolvedValue(
-        scenario.acp
-          ? {
-              backend: "acpx",
-              agent: "main",
-              runtimeSessionName: params.sessionKey,
-              mode: "persistent",
-              state: "idle",
-              lastActivityAt: 1,
-            }
-          : undefined,
-      );
       // Only the host's runtime identity is relevant; no Gateway method executes.
       const gateway = { localEmbedded: scenario.localEmbedded } as GatewayRequestContext;
       const result = await withPluginRuntimeGatewayContextResolver(

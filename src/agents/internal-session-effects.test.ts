@@ -1,4 +1,3 @@
-import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -6,12 +5,8 @@ import {
   listSessionEntriesCore,
   loadExactSessionEntry,
   loadTranscriptEvents,
-  resetSessionEntryLifecycle,
   upsertSessionEntryCore,
 } from "../config/sessions/session-accessor.js";
-import { memorySessionActorOwners } from "../config/sessions/session-actor-memory-owner.js";
-import { resolveIncognitoOpenClawAgentSqlitePath } from "../state/openclaw-agent-db.paths.js";
-import { withEnvAsync } from "../test-utils/env.js";
 import { useSessionStoreTempDirs } from "../test-utils/session-state-cleanup.js";
 import {
   createInternalSessionEffectsCleanup,
@@ -28,52 +23,6 @@ describe("internal session effects", () => {
   });
   const scope = () => ({ agentId: "main", storePath });
   const prepare = (runId: string) => prepareInternalSessionEffectsSession({ ...scope(), runId });
-  it("does not archive an incognito internal-effects transcript during rotation", async () => {
-    await withEnvAsync({ OPENCLAW_STATE_DIR: dir }, async () => {
-      storePath = resolveIncognitoOpenClawAgentSqlitePath({ agentId: "main" });
-      try {
-        const target = await prepare("incognito-run");
-        expect(target.sessionKey).toMatch(
-          /^agent:main:internal-session-effects:incognito-incognito-run-/,
-        );
-        expect(loadExactSessionEntry(target)?.entry.incognito).toBe(true);
-        const previousTranscript = path.join(dir, "private-internal.jsonl");
-        const header = {
-          type: "session",
-          version: 3,
-          id: target.sessionId,
-          timestamp: new Date().toISOString(),
-        };
-        await fs.writeFile(previousTranscript, `${JSON.stringify(header)}\n`, "utf8");
-        const previousEntry = await upsertSessionEntryCore(target, {
-          ...target.sessionEntry,
-          sessionFile: previousTranscript,
-        });
-        if (!previousEntry) {
-          throw new Error("failed to seed incognito internal-effects entry");
-        }
-        const replacement = {
-          sessionFile: path.join(dir, "next-internal.jsonl"),
-          sessionId: "internal-session-effects-rotated",
-        };
-
-        const reset = await resetSessionEntryLifecycle({
-          ...scope(),
-          target: { canonicalKey: target.sessionKey, storeKeys: [target.sessionKey] },
-          buildNextEntry: () => ({ ...previousEntry, ...replacement, updatedAt: Date.now() }),
-          resetBoundary: { context: "preserve-tail", reason: "reset", cwd: dir },
-        });
-
-        expect(reset.archivedTranscripts).toEqual([]);
-        expect(loadExactSessionEntry(target)?.entry).toMatchObject(replacement);
-        expect(await fs.readdir(dir)).toContain("private-internal.jsonl");
-        expect((await fs.readdir(dir)).some((name) => name.includes(".reset."))).toBe(false);
-      } finally {
-        memorySessionActorOwners.closeDatabase({ agentId: "main", path: storePath });
-      }
-    });
-  });
-
   it("creates a hidden deterministic SQLite session", async () => {
     const request = { ...scope(), cwd: dir, runId: "run/with space" };
     const target = await prepareInternalSessionEffectsSession(request);

@@ -378,7 +378,6 @@ async function createHostedCreation(
           raw: { visible: true, model: "test-provider/scope-model" },
           task: "Inspect the isolated workspace.",
           label: "Scheduled child",
-          runtime: "subagent",
           requestedAgentId: agentId,
           sandbox: "inherit",
           expectsCompletionMessage: false,

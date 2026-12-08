@@ -1,10 +1,8 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createWizardPrompter } from "../../test/helpers/wizard-prompter.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { GuidedOrchestrationFixture as GuidedOnboardingDeps } from "./onboard-guided-runtime.test-support.js";
 import { setupGuidedCustodianTestSuite } from "./onboard-guided.custodian.test-support.js";
-
-const launchTuiCli = vi.hoisted(() => vi.fn(async (_opts: unknown) => undefined));
 
 describe("runGuidedOnboarding", () => {
   const {
@@ -29,9 +27,6 @@ describe("runGuidedOnboarding", () => {
       promptAuthChoiceGrouped,
     }));
   });
-  beforeEach(() => {
-    launchTuiCli.mockClear();
-  });
 
   it("uses --skip-ui to skip both browser and terminal handoffs", async () => {
     const prompter = createWizardPrompter();
@@ -44,42 +39,7 @@ describe("runGuidedOnboarding", () => {
     );
 
     expect(deps.runBrowserHandoff).not.toHaveBeenCalled();
-    expect(deps.launchHatchTui).not.toHaveBeenCalled();
     expect(prompter.outro).toHaveBeenCalledWith("OpenClaw is ready.");
-  });
-
-  it("launches the guided terminal hatch through the running Gateway", async () => {
-    const prompter = createWizardPrompter();
-    const deps: GuidedOnboardingDeps = setupDeps({ prompter });
-    delete deps.launchHatchTui;
-
-    await runGuidedOnboarding(
-      { acceptRisk: true, workspace: "/tmp/work", tui: true },
-      makeRuntime(),
-      deps,
-    );
-
-    expect(launchTuiCli).toHaveBeenCalledOnce();
-    const options = launchTuiCli.mock.calls[0]?.[0] as Record<string, unknown>;
-    expect(options).toMatchObject({ deliver: false });
-    expect(options).not.toHaveProperty("local");
-  });
-
-  it("keeps the local terminal hatch for configured reruns", async () => {
-    localOnboarding.persisted.config = { gateway: {} };
-    const prompter = createWizardPrompter();
-    const deps: GuidedOnboardingDeps = setupDeps({ prompter });
-    delete deps.launchHatchTui;
-
-    await runGuidedOnboarding(
-      { acceptRisk: true, workspace: "/tmp/work", tui: true },
-      makeRuntime(),
-      deps,
-    );
-
-    expect(launchTuiCli).toHaveBeenCalledOnce();
-    expect(launchTuiCli).toHaveBeenCalledWith(expect.objectContaining({ local: true }));
-    expect(deps.applySetup).not.toHaveBeenCalled();
   });
 
   it("never attempts browser handoff for remote chat onboarding", async () => {
@@ -95,7 +55,6 @@ describe("runGuidedOnboarding", () => {
 
     expect(runBrowserHandoff).not.toHaveBeenCalled();
     expect(deps.runSystemAgentChat).toHaveBeenCalledOnce();
-    expect(deps.launchHatchTui).not.toHaveBeenCalled();
     expect(localOnboarding.read).not.toHaveBeenCalled();
     expect(localOnboarding.begin).not.toHaveBeenCalled();
   });
@@ -146,7 +105,6 @@ describe("runGuidedOnboarding", () => {
     const notes = JSON.stringify((prompter.note as ReturnType<typeof vi.fn>).mock.calls);
     expect(notes).toContain("kept unchanged");
     expect(promptAuthChoiceGrouped).toHaveBeenCalledTimes(2);
-    expect(deps.launchHatchTui).toHaveBeenCalledOnce();
   });
 
   it("routes detected local provider setup through its provider-owned flow", async () => {
@@ -319,7 +277,6 @@ describe("runGuidedOnboarding", () => {
     expect(retry.observeHandoff).toHaveBeenCalledWith(
       expect.objectContaining({ workspace: "/tmp/approved-workspace", next: "hatch" }),
     );
-    expect(retry.launchHatchTui).toHaveBeenCalledWith(expect.objectContaining({ deliver: false }));
   });
 
   it("replaces a stale receipt when explicit onboarding owns the replacement config", async () => {
@@ -605,7 +562,6 @@ describe("runGuidedOnboarding", () => {
 
     await runGuidedOnboarding({ acceptRisk: true, workspace: "/tmp/work" }, runtime, deps);
 
-    expect(deps.launchHatchTui).not.toHaveBeenCalled();
     expect(deps.runSystemAgentChat).toHaveBeenCalledWith("/tmp/work", runtime, true, "main");
     const notes = JSON.stringify((prompter.note as ReturnType<typeof vi.fn>).mock.calls);
     expect(notes).toContain(detail);
@@ -652,7 +608,6 @@ describe("runGuidedOnboarding", () => {
     expect(activate).toHaveBeenCalledWith(
       expect.objectContaining({ modelTarget: "utility", modelRef: "fixture/small" }),
     );
-    expect(deps.launchHatchTui).not.toHaveBeenCalled();
     expect(deps.runSystemAgentChat).toHaveBeenCalledOnce();
     expect(deps.runAppRecommendations).not.toHaveBeenCalled();
     expect(localOnboarding.persisted.config?.agents?.defaults?.model).toBeUndefined();

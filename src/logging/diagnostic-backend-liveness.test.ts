@@ -9,12 +9,7 @@ import {
   waitForDiagnosticEventsDrained,
   resetDiagnosticEventsForTest,
 } from "../infra/diagnostic-events.js";
-import { createReplyOperation } from "../sessions/session-controller.operation.js";
 import { testing } from "../sessions/session-controller.test-support.js";
-import {
-  createGatewaySchedulerClock,
-  createTestGatewayScheduler,
-} from "../test-utils/gateway-scheduler-clock.js";
 import {
   BLOCKED_TOOL_CALL_ABORT_FLOOR_MS,
   beginDiagnosticBackendActivity,
@@ -26,12 +21,6 @@ import {
   resetDiagnosticRunActivityForTest,
   startDiagnosticRunActivityTracking,
 } from "./diagnostic-run-activity.js";
-import { resetDiagnosticSessionStateForTest } from "./diagnostic-session-state.js";
-import {
-  logSessionStateChange,
-  startGatewayDiagnosticHeartbeat,
-  stopGatewayDiagnosticHeartbeat,
-} from "./diagnostic.js";
 
 afterEach(() => {
   testing.resetSessionControllerForTest();
@@ -258,74 +247,4 @@ describe("owned backend silence allowances", () => {
       replacement?.close();
     },
   );
-
-  it("does not abort an Agent call while attributed subagent progress stays inside the floor", async () => {
-    const clock = createGatewaySchedulerClock(Date.parse("2026-09-24T00:00:00Z"));
-    const scheduler = createTestGatewayScheduler(clock.clock);
-    vi.spyOn(Date, "now").mockImplementation(clock.clock.now);
-    const advanceHeartbeats = async (durationMs: number) => {
-      // Recovery discounts scheduler lateness, so advance ordinary heartbeat windows.
-      for (let elapsed = 0; elapsed < durationMs; elapsed += 30_000) {
-        await clock.advanceBy(30_000);
-      }
-    };
-    const recoverStuckSession = vi.fn();
-    startGatewayDiagnosticHeartbeat(
-      scheduler,
-      { diagnostics: { enabled: true } },
-      {
-        recoverStuckSession,
-        testTimings: { stuckSessionWarnMs: 30_000, stuckSessionAbortMs: 60_000 },
-      },
-    );
-    const ref = {
-      sessionId: "agent-progress",
-      sessionKey: "agent:main:agent-progress",
-      runId: "agent-run",
-    };
-    logSessionStateChange({ ...ref, state: "processing" });
-    const operation = createReplyOperation({ ...ref, resetTriggered: false });
-    operation.setPhase("running");
-    const watchdogAttempt = operation.watchdog.attachAttempt({ assertCurrent() {} });
-    const { owner, snapshot, begin } = startOwnedRun({ ...ref, watchdogAttempt });
-    markDiagnosticOwnedToolActivity(owner, {
-      phase: "start",
-      toolName: "Agent",
-      toolCallId: "toolu_parent",
-    });
-    const backend = begin(180_000);
-    try {
-      await advanceHeartbeats(14 * 60_000);
-      expect(recoverStuckSession).not.toHaveBeenCalled();
-      expect(backend.observeAttributedAgentProgress("toolu_bash")).toBe(false);
-      expect(snapshot()).toMatchObject({
-        activeToolName: "Agent",
-        activeToolCallId: "toolu_parent",
-        lastProgressReason: "reply_operation:queued",
-        lastProgressAgeMs: 14 * 60_000,
-      });
-
-      expect(backend.observeAttributedAgentProgress("toolu_parent")).toBe(true);
-      expect(snapshot()).toMatchObject({
-        lastProgressReason: "tool:owned_progress",
-        lastProgressAgeMs: 0,
-        activeToolAgeMs: 14 * 60_000,
-      });
-
-      await advanceHeartbeats(14 * 60_000);
-      expect(recoverStuckSession).not.toHaveBeenCalled();
-      await advanceHeartbeats(60_000);
-      expect(operation.watchdog.decide().action).toBe("stop");
-      expect(recoverStuckSession).toHaveBeenCalledOnce();
-      expect(recoverStuckSession).toHaveBeenCalledWith(
-        expect.objectContaining({ operation, allowActiveAbort: true }),
-      );
-    } finally {
-      backend.close();
-      closeDiagnosticEmbeddedRunOwner(owner);
-      stopGatewayDiagnosticHeartbeat();
-      await scheduler.stop();
-      resetDiagnosticSessionStateForTest();
-    }
-  });
 });

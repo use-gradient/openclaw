@@ -1,11 +1,8 @@
 import fs from "node:fs";
-import net from "node:net";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runQaGatewayFixture } from "../../test/helpers/qa-gateway-cleanup.js";
 import { inspectServiceRuntimeIntent } from "../cli/daemon-cli/status.runtime-intent.js";
-import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { withDaemonRuntimePinStore } from "../daemon/runtime-pin-store.js";
 import { createMockGatewayService } from "../daemon/service.test-helpers.js";
 import { resolveClientCredentialStorePath } from "../infra/client-credential-paths.js";
@@ -15,9 +12,6 @@ import {
   writeClientCredentialReceipt,
 } from "../infra/client-credential-readiness.js";
 import { openClientCredentialCustody } from "../infra/client-credential-store.js";
-import { withEngineStoreAdmission } from "../infra/database-engine/admission-scope.js";
-import { withDatabaseEngineSelection } from "../infra/database-engine/context.js";
-import { resolveDatabaseFamilyEngines } from "../infra/database-engine/registry.js";
 import {
   storeDeviceAuthToken as seedDeviceAuthToken,
   loadDeviceAuthToken as readDeviceAuthTokenForTest,
@@ -42,7 +36,6 @@ import {
   closeOpenClawStateDatabaseAsync,
   openOpenClawStateDatabase,
 } from "../state/openclaw-state-db.js";
-import { reserveTestPortListener } from "../test-utils/port-claims.js";
 import { useStateDatabaseTempDirs } from "../test-utils/state-database-temp-dirs.js";
 import * as doctorMaintenance from "./doctor-maintenance.js";
 import {
@@ -106,14 +99,6 @@ describe("automatic client credential preparation", () => {
         "INSERT INTO device_auth_tokens SELECT device_id, 'node', 'synthetic-retained', '[]', 123 FROM device_identities WHERE identity_key='primary'",
       );
     }
-    fs.writeFileSync(
-      env.OPENCLAW_CONFIG_PATH,
-      JSON.stringify({
-        database: { engine: "postgres", postgres: { connection: "postgresql://localhost/test" } },
-      }),
-    );
-    await expect(prepareLegacyMacIdentityCredentials(env, runtime)).rejects.toThrow(/non-SQLite/);
-    expect(fs.existsSync(resolveClientCredentialStorePath(env))).toBe(false);
     fs.writeFileSync(env.OPENCLAW_CONFIG_PATH, "{}");
     await prepareLegacyMacIdentityCredentials(env, runtime);
     using owner = openClientCredentialCustody(env, { inspect: true })!;
@@ -147,7 +132,7 @@ describe("automatic client credential preparation", () => {
     expect(fs.existsSync(resolveClientCredentialStorePath(env))).toBe(false);
   });
 
-  async function bootstrap(postgresConnection?: string) {
+  async function bootstrap() {
     const fixture = target();
     const identity = loadOrCreateDeviceIdentity({ env: fixture.env });
     const tokenClock = vi.spyOn(Date, "now").mockReturnValueOnce(123);
@@ -161,26 +146,7 @@ describe("automatic client credential preparation", () => {
     tokenClock.mockRestore();
     const token = await tokenWrite;
     const shared = path.join(fixture.root, "state", "openclaw.sqlite");
-    if (postgresConnection) {
-      const config = {
-        database: {
-          engine: "postgres" as const,
-          postgres: { connection: postgresConnection, schemaPrefix: "credential_startup" },
-        },
-      };
-      fs.writeFileSync(fixture.env.OPENCLAW_CONFIG_PATH, JSON.stringify(config));
-      expect(() =>
-        withDatabaseEngineSelection(
-          {
-            effectiveEngines: resolveDatabaseFamilyEngines(config),
-            postgres: config.database.postgres,
-          },
-          () => withEngineStoreAdmission(() => openOpenClawStateDatabase({ env: fixture.env })),
-        ),
-      ).toThrow(/ECONNREFUSED/);
-    } else {
-      openOpenClawStateDatabase({ env: fixture.env });
-    }
+    openOpenClawStateDatabase({ env: fixture.env });
     await closeOpenClawStateDatabaseAsync();
     return {
       ...fixture,
@@ -564,58 +530,6 @@ describe("automatic client credential preparation", () => {
       serving.release();
     }
   });
-
-  it.each([
-    { label: "readable credentials", required: false, recoveryPreview: false },
-    { label: "required recovery", required: true, recoveryPreview: false },
-    { label: "a validated config recovery preview", required: false, recoveryPreview: true },
-  ])(
-    "preserves offline PostgreSQL credentials with $label",
-    async ({ required, recoveryPreview }) => {
-      const reservation = await reserveTestPortListener({
-        offsets: [0],
-        createListener: () => net.createServer(),
-      });
-      await runQaGatewayFixture(
-        async () => {
-          await reservation.releaseListener();
-          const fixture = await bootstrap(
-            `postgresql://synthetic@127.0.0.1:${reservation.claim.port}/synthetic`,
-          );
-          const config: OpenClawConfig | undefined = recoveryPreview
-            ? JSON.parse(fs.readFileSync(fixture.env.OPENCLAW_CONFIG_PATH, "utf8"))
-            : undefined;
-          if (recoveryPreview) {
-            // The Gateway's recovery owner has selected this backup but has not applied it.
-            fs.writeFileSync(fixture.env.OPENCLAW_CONFIG_PATH, '{"update":{"channel":"stable"}}');
-          }
-          const originalConfig = fs.readFileSync(fixture.env.OPENCLAW_CONFIG_PATH);
-          restoreLegacyBootstrapReceipt(fixture.env);
-          if (required) {
-            changeRecordedFile(fixture.env, "ino");
-          }
-          const before = fs.readFileSync(fixture.local);
-          const error = vi.fn();
-          const preparation = fixture.prepare({ runtime: { ...runtime, error }, config });
-          if (required) {
-            await expect(preparation).rejects.toThrow(/ECONNREFUSED/);
-            expect(error).not.toHaveBeenCalled();
-          } else {
-            await expect(preparation).resolves.toBeUndefined();
-            expect(error).toHaveBeenCalledWith(
-              "Client credential metadata upgrade deferred; existing credentials remain available. Startup will retry automatically.",
-            );
-            await expectCredentials(fixture);
-          }
-          expect(fs.readFileSync(fixture.local)).toEqual(before);
-          expect(fs.readFileSync(fixture.env.OPENCLAW_CONFIG_PATH)).toEqual(originalConfig);
-        },
-        closeOpenClawStateDatabaseAsync,
-        () => (reservation.listener.listening ? reservation.releaseListener() : undefined),
-        reservation.claim.release,
-      );
-    },
-  );
 
   it.each(["contention", "cleanup", "nested cleanup", "command cleanup", "cancellation"] as const)(
     "preserves %s outcome after another startup completes migration",

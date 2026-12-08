@@ -90,15 +90,3 @@ describe("materializeSkillWorkshopPlugin", () => {
     expect(materializeSkillWorkshopPlugin(marked).config).toBe(marked);
   });
 });
-
-it("keeps the plugin's declared learned skill folder equal to core Workshop's folder", () => {
-  // Core Workshop still writes learned skills until its writers move into the plugin.
-  const manifest = JSON.parse(
-    fs.readFileSync(
-      path.resolve(import.meta.dirname, "../../extensions/skill-workshop/openclaw.plugin.json"),
-      "utf8",
-    ),
-  ) as { agentSkillsDir?: string };
-
-  expect(manifest.agentSkillsDir).toBe(path.basename(resolveWorkshopSkillsDir({}, "main")));
-});

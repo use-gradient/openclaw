@@ -1,11 +1,5 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { streamWithIdleTimeout } from "../../../../src/agents/run-shared/run/llm-idle-timeout.js";
-import {
-  getDiagnosticSessionActivitySnapshot,
-  markDiagnosticRunProgress,
-  resetDiagnosticRunActivityForTest,
-} from "../../../../src/logging/diagnostic-run-activity.js";
-import { createDeferred } from "../../../../test/helpers/promise.js";
+import { resetDiagnosticRunActivityForTest } from "../../../../src/logging/diagnostic-run-activity.js";
 import { streamOpenAICompletions } from "../providers/openai-completions.js";
 import { registerBuiltInApiProviders } from "../providers/register-builtins.js";
 import { createLlmRuntime } from "../stream.js";
@@ -226,83 +220,6 @@ describe("openai completions stream", () => {
       );
     },
   );
-
-  it.concurrent.each(["reasoning_content", "reasoning"] as const)(
-    "keeps hidden local %s streams alive beyond the model idle timeout",
-    async (reasoningField) => {
-      // Outlast the watchdog while pacing chunks well below its timeout on loaded runners.
-      const idleTimeoutMs = 1_000;
-      const sessionProgressStaleMs = 750;
-      const reasoningChunkDelayMs = 5;
-      const hiddenReasoningDurationMs = idleTimeoutMs + 200;
-      const runId = `hidden-${reasoningField}-run`;
-      let hiddenReasoningElapsedMs = 0;
-      let crossedSessionProgressThreshold = false;
-      const sessionProgressThresholdReached = createDeferred();
-      await withServer(
-        (_req, res) => {
-          startSse(res, true);
-
-          const hiddenReasoningStartedAt = Date.now();
-          const writeNextChunk = () => {
-            if (res.destroyed) {
-              return;
-            }
-            hiddenReasoningElapsedMs = Date.now() - hiddenReasoningStartedAt;
-            if (
-              !crossedSessionProgressThreshold &&
-              hiddenReasoningElapsedMs > sessionProgressStaleMs + 100
-            ) {
-              crossedSessionProgressThreshold = true;
-              sessionProgressThresholdReached.resolve();
-            }
-            if (hiddenReasoningElapsedMs < hiddenReasoningDurationMs) {
-              const reasoningChunk = makeCompletionsChunk(
-                { [reasoningField]: "private reasoning" },
-                null,
-                {
-                  id: "chatcmpl-local-reasoning",
-                  model: "nemotron-local",
-                },
-              );
-              writeSse(res, reasoningChunk);
-              setTimeout(writeNextChunk, reasoningChunkDelayMs);
-              return;
-            }
-
-            writeSse(res, makeCompletionsChunk({ role: "assistant", content: "OK" }));
-            writeSse(res, makeCompletionsChunk({}, "stop"));
-            res.end("data: [DONE]\n\n");
-          };
-
-          writeNextChunk();
-        },
-        async (baseUrl) => {
-          const model = localModel(baseUrl, { id: "nemotron-local", provider: "inference" });
-          const onIdleTimeout = vi.fn();
-          markDiagnosticRunProgress({ runId, sessionId: runId, reason: "model_call:started" });
-          const streamFn = streamWithIdleTimeout(
-            createOpenAICompletionsTransportStreamFn(),
-            idleTimeoutMs,
-            onIdleTimeout,
-            { runId },
-          );
-          const stream = streamFn(model, replyContext("Reply OK"), { apiKey: "test-key" } as never);
-          const collecting = captureStream(stream);
-          await sessionProgressThresholdReached.promise;
-          const activity = getDiagnosticSessionActivitySnapshot({ sessionId: runId });
-          expect(activity.lastProgressAgeMs).toBeLessThan(sessionProgressStaleMs);
-          expect(activity.lastProgressReason).toBe("model_call:stream_progress");
-          const { text, thinking } = await collecting;
-          expect(text).toBe("OK");
-          expect(thinking).toBe("");
-          expect(onIdleTimeout).not.toHaveBeenCalled();
-          expect(hiddenReasoningElapsedMs).toBeGreaterThan(idleTimeoutMs);
-        },
-      );
-    },
-  );
-
   it.each([
     { name: "split CRLF", prefix: "", terminal: ["data: [DO", "NE]\r\n\r\n"], valid: true },
     { name: "initial BOM", prefix: "\uFEFF", terminal: ["data: [DONE]\n\n"], valid: true },

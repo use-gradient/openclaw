@@ -7,7 +7,6 @@ import { StatementSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
 import type { UsersGitHubAuthorizeStartResult } from "../../../packages/gateway-protocol/src/schema/users.js";
-import { observeSqliteReadSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import {
   listGitHubDeviceAuthorizationRecords,
   listGitHubOAuthRecords,
@@ -64,7 +63,6 @@ import {
 } from "../../test-utils/openclaw-test-state.js";
 import { GitHubCliUnavailableError } from "../github-cli-preflight.js";
 import { createGitHubOAuthLifecycle } from "../github-oauth-lifecycle.js";
-import { bindPersonalGitHubPublicationSelection } from "../github-personal-publication.js";
 import { handleGatewayRequest } from "../server-methods.js";
 import type { GatewayClient, GatewayRequestContext } from "./types.js";
 import {
@@ -171,35 +169,6 @@ describe("personal GitHub through authenticated Gateway RPC", () => {
       merge: () => linkEmail("alice@example.test", owner(bob)),
       disconnect: () => clients.delete(alice),
     });
-  });
-
-  it("revokes prepared publication credentials from the disconnect receipt without host reads", async () => {
-    const connection = await connect();
-    const bound = await bindPersonalGitHubPublicationSelection(
-      {
-        owner: owner(),
-        assertCurrent() {},
-        sessionId: "publication-session",
-        sessionKey: "agent:main:publication",
-        agentId: "main",
-        lifecycleRevision: null,
-      },
-      { generation: connection.generation, account: connection.selection },
-    );
-    const reads = observeSqliteReadSql(StatementSync.prototype);
-    try {
-      expect(bound.assertCurrent().accountId).toBe(101);
-      expect(reads.queries).toEqual([]);
-      expect(await rpc(alice, "users.github.disconnect")).toHaveBeenCalledWith(true, {
-        disconnected: true,
-      });
-      // Disconnect also retires profile files under a native SQLite lease.
-      reads.queries.length = 0;
-      expect(() => bound.assertCurrent()).toThrow();
-      expect(reads.queries).toEqual([]);
-    } finally {
-      reads.restore();
-    }
   });
 
   it.each(["users.github.status", "tools.github.status"])(

@@ -7,7 +7,6 @@ import {
   closeOpenClawStateDatabaseForTest,
 } from "../state/openclaw-state-db.js";
 import { restoreGitBackupDirectory } from "./git-backup-codec.js";
-import { createGitBackupRowTransform } from "./git-backup-sanitizer.js";
 import { createGitBackup } from "./git-backup.js";
 import {
   createStateDatabaseFixture,
@@ -165,27 +164,3 @@ it.each([true, false])(
     });
   },
 );
-
-it("filters plugin credentials before PostgreSQL image materialization with a generic Git identity", () => {
-  const transform = createGitBackupRowTransform(
-    { role: "generic" },
-    "state",
-    new Set(["plugin_state_entries", "plugin_blob_entries"]),
-  );
-  const secret = { plugin_id: "matrix", namespace: "credentials", entry_key: "account:default" };
-  for (const table of ["plugin_state_entries", "plugin_blob_entries"]) {
-    expect(transform(table, secret)).toBeUndefined();
-    const durable = { plugin_id: "x", namespace: "x.spend", entry_key: "cycle", value_json: "15" };
-    expect(transform(table, durable)).toEqual(durable);
-  }
-  const binding = { plugin_id: "discord", namespace: "thread-bindings", entry_key: "thread" };
-  expect(
-    transform("plugin_state_entries", {
-      ...binding,
-      value_json: '{"threadId":"thread","webhookToken":"synthetic-webhook-token"}',
-    }),
-  ).toEqual({ ...binding, value_json: '{"threadId":"thread"}' });
-  for (const value_json of ['{"webhookToken":', '"synthetic-webhook-token"', "[]"]) {
-    expect(transform("plugin_state_entries", { ...binding, value_json })).toBeUndefined();
-  }
-});

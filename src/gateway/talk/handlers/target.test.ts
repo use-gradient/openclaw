@@ -223,7 +223,6 @@ afterEach(async () => {
     }
     cleanupTalkConnection(client.connId, context.logGateway);
   } finally {
-    delete context.workerSessionPlacementService;
     vi.restoreAllMocks();
     clientVoiceSessionTesting.reset();
     setActivePluginRegistry(createEmptyPluginRegistry());

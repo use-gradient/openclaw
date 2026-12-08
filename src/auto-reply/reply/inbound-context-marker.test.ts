@@ -17,11 +17,6 @@ describe("inbound context marker", () => {
 
   // The two copies below cannot import core (plugin boundary / different language). Drift is silent —
   // a mismatched copy simply stops recognizing headers — so pin it here instead.
-  it("matches the memory-lancedb copy", () => {
-    expect(readRepoFile("extensions/memory-lancedb/memory-capture-sanitization.ts")).toContain(
-      INBOUND_CONTEXT_MARKER,
-    );
-  });
 
   it("matches the Swift copy", () => {
     const swift = readRepoFile(

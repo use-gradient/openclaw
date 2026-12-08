@@ -111,16 +111,14 @@ describe("runSystemAgent", () => {
   });
 
   it("uses the assistant planner only to choose typed operations", async () => {
-    const onReady = vi.fn();
     plannerMock.mockResolvedValue({
       reply: "I can queue a Gateway restart.",
       command: "restart gateway",
       modelLabel: "openai/gpt-5.5",
     });
-    await runMessage("the local bridge looks sleepy, poke it", { onReady });
+    await runMessage("the local bridge looks sleepy, poke it");
 
     expect(runDaemonRestart).not.toHaveBeenCalled();
-    expect(onReady).not.toHaveBeenCalled();
     expect(lines.join("\n")).toContain("[openclaw] planner: openai/gpt-5.5");
     expect(lines.join("\n")).toContain("[openclaw] interpreted: restart gateway");
     expect(lines.join("\n")).toContain("Plan: restart the Gateway. Say yes to apply.");
@@ -177,11 +175,9 @@ describe("runSystemAgent", () => {
 
   it("keeps exact one-shot parsing ahead of the assistant planner", async () => {
     const planWithAssistant = plannerMock.mockResolvedValue({ command: "restart gateway" });
-    const onReady = vi.fn();
-    await runMessage("models", { onReady });
+    await runMessage("models");
 
     expect(planWithAssistant).not.toHaveBeenCalled();
-    expect(onReady).not.toHaveBeenCalled();
     expect(lines.join("\n")).toContain("Default model:");
   });
 

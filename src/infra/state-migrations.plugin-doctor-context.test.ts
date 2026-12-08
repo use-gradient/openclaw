@@ -138,78 +138,6 @@ it(
 
 describe("plugin doctor session identity evidence", () => {
   it(
-    "reads each legacy session index once for a Codex detection page",
-    inDoctorState(async ({ env, stateDir }) => {
-      setRuntimeConfigSnapshot({});
-      await putSession(env, "agent:main:retained", "retained-session");
-      const storePath = path.join(stateDir, "agents", "main", "sessions", "sessions.json");
-      fs.mkdirSync(path.dirname(storePath), { recursive: true });
-      fs.writeFileSync(storePath, JSON.stringify({ retained: { sessionId: "legacy-session" } }));
-      const context = doctorContext(env);
-      const rows = Array.from({ length: 512 }, (_, index) => {
-        const sessionId = `absent-${index}`;
-        const value = {
-          version: 1,
-          state: "active",
-          sessionId,
-          binding: {
-            threadId: "parent",
-            cwd: "/synthetic",
-            appServerRuntimeFingerprint: "fixture",
-          },
-          nativeSubagentAssignments: {
-            version: 1,
-            assignments: [
-              {
-                runId: `codex-thread:child-${index}:turn:first-turn`,
-                childThreadId: `child-${index}`,
-                nativeTurnId: "first-turn",
-                nativeParentThreadId: "parent",
-                owner: {
-                  parentThreadId: "parent",
-                  sessionId,
-                  lifecycleRevision: "lifecycle",
-                  connectionFingerprint: "a".repeat(64),
-                },
-              },
-            ],
-          },
-        };
-        return {
-          key: `session:main:${sessionId}`,
-          value,
-          valueJson: JSON.stringify(value),
-          createdAt: 1,
-          expiresAt: null,
-        };
-      });
-      context.readPluginStateEntriesInKeyRange = (_namespace, range) => (range.after ? [] : rows);
-      const contract = await loadBundledPluginFacade<{
-        stateMigrations: PluginDoctorStateMigration[];
-      }>({
-        pluginId: "codex",
-        artifactBasename: "doctor-contract-api.js",
-      });
-      const migration = contract.stateMigrations.find(
-        ({ id }) => id === "codex-native-assignment-repair",
-      );
-      if (!migration) {
-        throw new Error("Missing registered Codex native assignment repair");
-      }
-      const reads = vi.spyOn(fs, "readFileSync");
-      expect(
-        await migration.detectLegacyState({
-          config: {},
-          env,
-          stateDir,
-          oauthDir: path.join(stateDir, "credentials"),
-          context,
-        }),
-      ).not.toBeNull();
-      expect(reads.mock.calls.filter(([file]) => file === storePath)).toHaveLength(1);
-    }),
-  );
-  it(
     "preserves ambiguity for two current keys",
     inDoctorState(async ({ env }) => {
       setRuntimeConfigSnapshot({});
@@ -473,63 +401,6 @@ describe("Telegram registered SQLite offset repair", () => {
       expect(dispatch).not.toHaveBeenCalled();
     }),
   );
-  it(
-    "normalizes once with backup, without credentials",
-    inDoctorState(async ({ env, stateDir }) => {
-      const { db } = openOpenClawStateDatabase({ env });
-      seed(db);
-      const before = rows(db);
-      const context = doctorContext(env, {
-        pluginId: "telegram",
-        repairAuthority: {
-          assertCurrent() {},
-          assertOwnedInTransaction(database) {
-            expect(database.isTransaction).toBe(true);
-          },
-        },
-      });
-      const migration = await registeredMigration();
-      const input = migrationInput(env, stateDir, context);
-      expect(await migration.detectLegacyState(input)).not.toBeNull();
-      await recordDeferredPluginMigrations({ env, pending });
-      const earlier = await runPluginDoctorStateMigrationPlans({
-        config,
-        env,
-        detected: { stateDir, oauthDir: input.oauthDir, doctorOnlyStateMigrations: true },
-      });
-      expect(earlier.completedPluginIds ?? []).not.toContain("telegram");
-      expect(readDeferredPluginMigrations({ env })).toEqual(pending);
-      const result = await runRepair(env);
-      expect(result.warnings).toEqual([]);
-      expect(readDeferredPluginMigrations({ env })).toEqual([]);
-      const backupPath = result.changes
-        .find((line) => line.startsWith("Saved pre-migration SQLite backup: "))
-        ?.split(": ")[1];
-      if (!backupPath) {
-        throw new Error("Missing verified pre-repair backup");
-      }
-      const backup = openNodeSqliteDatabase(backupPath, { readOnly: true });
-      try {
-        expect(rows(backup)).toEqual(before);
-      } finally {
-        backup.close();
-      }
-      const normalized = [
-        { version: 3, lastUpdateId: 777, extra: ["kept"], botId: null, tokenFingerprint: null },
-        { version: 3, lastUpdateId: 999, botId: "111111", tokenFingerprint: null },
-      ];
-      expect(rows(db)).toEqual(
-        originals.map((row, index) => ({
-          entry_key: row.key,
-          value_json: JSON.stringify(normalized[index]),
-          created_at: row.createdAt,
-          expires_at: row.expiresAt,
-        })),
-      );
-      expect(await migration.detectLegacyState(input)).toBeNull();
-      expect(await migration.migrateLegacyState(input)).toEqual({ changes: [], warnings: [] });
-    }),
-  );
   it.each([
     { raw: '{"version":1,"lastUpdateId":"777"}', padding: 511 },
     { raw: '{"version":1,"lastUpdateId":-1}', padding: 0 },
@@ -558,21 +429,6 @@ describe("Telegram registered SQLite offset repair", () => {
       expect(readDeferredPluginMigrations({ env })).toEqual(pending);
     });
   });
-  it(
-    "refuses unsupported inspection",
-    inDoctorState(async ({ env, stateDir }) => {
-      const context = doctorContext(env, { config, pluginId: "telegram" });
-      delete context.readPluginStateEntriesInKeyRange;
-      const migration = await registeredMigration();
-      const input = { ...migrationInput(env, stateDir, context), config };
-      expect(() => migration.detectLegacyState(input)).toThrow(
-        "Update OpenClaw before inspecting Telegram SQLite offsets",
-      );
-      await expect(migration.migrateLegacyState(input)).rejects.toThrow(
-        "Update OpenClaw before inspecting Telegram SQLite offsets",
-      );
-    }),
-  );
   it(
     "keeps expired repairs pending",
     inDoctorState(async ({ env }) => {

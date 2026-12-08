@@ -220,11 +220,6 @@ it.each([
     { suppressHookReplyLifecycle: true, suppressTyping: true },
   ],
   [
-    "ACP child suppression",
-    { suppressAcpChildUserDelivery: true },
-    { suppressHookUserDelivery: true, suppressHookReplyLifecycle: true },
-  ],
-  [
     "unavailable configured message tool",
     { cfg: toolReplies, ctx: { ChatType: "group" }, messageToolAvailable: false },
     visible,

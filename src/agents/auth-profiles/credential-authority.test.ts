@@ -131,7 +131,7 @@ function withWorker<T>(
   const { port1, port2 } = new MessageChannel();
   const owner: SqliteWorkerOperationContext = { port: port1 };
   try {
-    return currentSqliteWorkerOperationAdmission.run({ active: true, port: port1, owner }, () =>
+    return currentSqliteWorkerOperationAdmission.run({ active: true, owner }, () =>
       runWithSqliteWorkerStateContext(context, () => operation(owner)),
     );
   } finally {
@@ -824,7 +824,7 @@ it.each(["commit", "rollback"])(
     const owner: SqliteWorkerOperationContext = { port: port1 };
     try {
       const transact = () =>
-        currentSqliteWorkerOperationAdmission.run({ active: true, port: port1, owner }, () =>
+        currentSqliteWorkerOperationAdmission.run({ active: true, owner }, () =>
           runWithSqliteWorkerStateContext(current.context, () =>
             machineStateOperations["machineState.write"](
               { key: "authProfiles.store", value: next },

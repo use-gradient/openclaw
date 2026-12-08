@@ -29,7 +29,6 @@ import {
   buildClaudeCliFallbackContextPrelude,
   claudeCliSessionTranscriptHasContent,
   claudeCliSessionTranscriptHasOrphanedToolUse,
-  createAcpVisibleTextAccumulator,
   resolveFallbackRetryPrompt,
   sessionTranscriptHasContent,
 } from "./attempt-execution.helpers.js";
@@ -335,41 +334,5 @@ describe("Claude CLI transcript probes", () => {
   it("rejects path-like session ids instead of escaping the Claude projects tree", async () => {
     await writeJsonlSession("safe", []);
     expect(await probe("../safe", true)).toBe(false);
-  });
-});
-
-describe("createAcpVisibleTextAccumulator", () => {
-  const visible = (text: string, delta = text) => ({ text, delta });
-  it.each(["snapshot", "delta"])("preserves %s text containing an attached sentinel", (mode) => {
-    const acc = createAcpVisibleTextAccumulator();
-    expect(acc.consume("NO_REPLYThe user")).toEqual(visible("NO_REPLYThe user"));
-    expect(acc.consume(mode === "snapshot" ? "NO_REPLYThe user is saying" : " is saying")).toEqual(
-      visible("NO_REPLYThe user is saying", " is saying"),
-    );
-    expect(acc.finalize()).toBe("NO_REPLYThe user is saying");
-    expect(acc.finalizeRaw()).toBe("NO_REPLYThe user is saying");
-    expect(acc.finalizeReplySnapshot()).toEqual({
-      disposition: "visible",
-      text: "NO_REPLYThe user is saying",
-    });
-  });
-
-  it.each(["NO_REPLY", "no_reply", "No_Reply"])(
-    "buffers chunked %s prefixes before emitting visible text",
-    (token) => {
-      const acc = createAcpVisibleTextAccumulator();
-
-      expect(acc.consume(token.slice(0, 2))).toBeNull();
-      expect(acc.consume(token.slice(0, 3))).toBeNull();
-      expect(acc.consume(token.slice(0, 5))).toBeNull();
-      expect(acc.consume(token)).toBeNull();
-      expect(acc.consume("\nActual answer")).toEqual(visible("Actual answer"));
-    },
-  );
-
-  it("releases an unfinished control prefix at ACP finalization", () => {
-    const acc = createAcpVisibleTextAccumulator();
-    acc.consume("NO_RE");
-    expect(acc.finalizeReplySnapshot()).toEqual({ disposition: "visible", text: "NO_RE" });
   });
 });

@@ -339,9 +339,6 @@ export function installEmbeddedRunnerFastRunE2eMocks(
       async <Model>(params: { model?: Model }): Promise<Model | undefined> => params.model,
     ),
   }));
-  vi.doMock("../run-shared/run/attempt.js", () => ({
-    runEmbeddedAttempt: (params: EmbeddedRunAttemptParams) => options.runEmbeddedAttempt(params),
-  }));
   // mock-isolation: runner fixtures exercise core preparation without loading installed plugins.
   vi.doMock("../../plugins/provider-runtime.js", () => ({
     applyProviderResolvedTransportWithPlugin: vi.fn(() => undefined),

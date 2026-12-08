@@ -18,9 +18,6 @@ vi.mock("../../agents/admitted-run-context.js", () => ({
   prepareAgentRunAdmission: mocks.prepareAgentRunAdmission,
 }));
 // mock-isolation: The gated backend controls mailbox execution order without starting a real model run.
-vi.mock("../../agents/embedded-agent.js", () => ({
-  runEmbeddedAgent: mocks.runEmbeddedAgentCore,
-}));
 // mock-isolation: command-owner stand-in keeps the gated backend in control of mailbox ordering.
 vi.mock("../../agents/agent-command.js", async () => {
   const { createTalkCommandOwnerStandIn } =

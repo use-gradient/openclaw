@@ -16,9 +16,7 @@ import { registerSubCliByName, registerSubCliCommands } from "./register.subclis
 import { getSubCliEntriesCore } from "./subcli-descriptors.js";
 
 const RESERVED_CATALOG_ROOTS = ["tool"];
-const PLUGIN_CATALOG_PATHS = commandPaths(
-  "browser extension | browser extension native-host | memory | memory search | memory status",
-);
+const PLUGIN_CATALOG_PATHS = commandPaths("memory | memory search | memory status");
 
 function commandPaths(paths: string): string[] {
   return paths.split("|").map((path) => path.trim());

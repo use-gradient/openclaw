@@ -88,7 +88,6 @@ export const uiNodeDrivenBrowserTestFiles = [
   "ui/src/pages/chat/chat-footer-layout.browser.test.ts",
   "ui/src/pages/chat/chat-message-footer-actions.browser.test.ts",
   "ui/src/pages/chat/chat-working-indicator.browser.test.ts",
-  "ui/src/pages/chat/components/chat-attachment-download-visibility.browser.test.ts",
   "ui/src/components/form-controls.browser.test.ts",
   "ui/src/components/sidebar-footer-layout.browser.test.ts",
   "ui/src/styles/corner-shape.browser.test.ts",
@@ -232,13 +231,9 @@ export const uiE2eRealGatewayTestFiles = [
   "ui/src/e2e/session-pr-reader-lifetime.real-gateway.e2e.test.ts",
   "ui/src/e2e/stale-build-recovery.production.e2e.test.ts",
   "ui/src/e2e/task-pull-requests.real-gateway.e2e.test.ts",
-  "extensions/qa-lab/src/session-host-command-state.real-gateway.e2e.test.ts",
   "ui/src/e2e/session-progress-hovercard.real-gateway.e2e.test.ts",
   "ui/src/e2e/unknown-route.real-gateway.e2e.test.ts",
   "ui/src/e2e/usage-sessions-owner-attribution.e2e.test.ts",
-  "extensions/qa-lab/src/control-ui-media-transcript.real-gateway.e2e.test.ts",
-  "extensions/qa-lab/src/control-ui-openclaw-delegation.real-gateway.e2e.test.ts",
-  "extensions/qa-lab/src/control-ui-automation-management.real-gateway.e2e.test.ts",
 ].map((file) => resolveUiTypeScriptPath(file));
 
 // New real-Gateway files stay serial until their shared readers/writers are audited.
@@ -306,8 +301,4 @@ export const uiE2ePrebuiltParallelTestFiles = [
   "ui/src/e2e/usage-sessions-owner-attribution.e2e.test.ts",
   "ui/src/e2e/worker-initial-setup.real-gateway.e2e.test.ts",
   "ui/src/pages/workboard/workboard-distribution.e2e.test.ts",
-  "extensions/qa-lab/src/control-ui-media-transcript.real-gateway.e2e.test.ts",
-  "extensions/qa-lab/src/session-host-command-state.real-gateway.e2e.test.ts",
-  "extensions/qa-lab/src/control-ui-openclaw-delegation.real-gateway.e2e.test.ts",
-  "extensions/qa-lab/src/control-ui-automation-management.real-gateway.e2e.test.ts",
 ].map((file) => resolveUiTypeScriptPath(file));

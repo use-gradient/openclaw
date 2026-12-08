@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
 import {
-  mixedAgentConnection,
-  useMixedAgentPair,
-} from "../../infra/database-engine/mixed-agent.conformance.test-support.js";
-import {
   createMonitor,
   useIngressMonitorQueueFixture,
   type RawEvent,
@@ -54,9 +50,6 @@ async function withTimedMonitor(
 }
 
 describe("ingress wake scheduling", () => {
-  if (mixedAgentConnection) {
-    useMixedAgentPair("postgres", "sqlite");
-  }
   it("keeps an idle queue quiet and wakes immediately for durable admission", async () => {
     await withTimedMonitor(async ({ queue, deliver, admit, advance }) => {
       const scans = vi.spyOn(queue, "listUnsettled");

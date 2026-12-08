@@ -1,11 +1,5 @@
 import { expectDefined } from "@openclaw/normalization-core/expect";
-import { expect, it, onTestFinished, vi } from "vitest";
-import { createEmptyPluginRegistry } from "../../plugins/registry-empty.js";
-import {
-  captureActivePluginRegistrySnapshot,
-  restoreActivePluginRegistrySnapshot,
-  setActivePluginRegistry,
-} from "../../plugins/runtime.js";
+import { expect, it, onTestFinished } from "vitest";
 import {
   bindOperatorModelExecution,
   prepareSystemAgentRunAdmission,
@@ -13,15 +7,8 @@ import {
 } from "../admitted-run-context.js";
 import { createTestOperatorAuthority } from "../admitted-run-context.test-support.js";
 import { prepareOperatorModelPolicy } from "../operator-model-policy.js";
-import type { PreparedNativeSessionRuntime } from "../run-shared/run/model-setup.js";
-import { makeEmbeddedRunnerAttempt } from "../test-helpers/embedded-agent-runner-e2e-fixtures.js";
 import { createAgentHarnessHostCapabilities } from "./host-capability.js";
-import { getRegisteredAgentHarness, registerAgentHarness } from "./registry.js";
-import { runAgentHarnessAttempt, runAgentHarnessSettledTurnFinalization } from "./selection.js";
-import { createHarnessAttemptParams } from "./selection.test-support.js";
-import type { AgentHarness } from "./types.js";
 type ModelPolicy = ReturnType<typeof prepareOperatorModelPolicy>;
-type HarnessMode = "fresh" | "host" | "native";
 type AccessGrants = Array<"daybreak_blue" | "daybreak_red">;
 type RolePolicy = NonNullable<AdmittedRunOperatorAuthority["rolePolicy"]>;
 
@@ -29,11 +16,6 @@ const cfg = { agents: { defaults: { model: "fixture/a" } } };
 const permittedModel = { provider: "fixture", model: "a" };
 const deniedModel = "operator role cannot use this model";
 const inactive = "no longer active";
-const policy = prepareOperatorModelPolicy({ cfg, policy: {}, manifestPlugins: [] });
-const result = makeEmbeddedRunnerAttempt({
-  sessionIdUsed: "session-1",
-  assistantTexts: ["done"],
-});
 
 function accessRole(cyber?: AccessGrants): RolePolicy {
   return {
@@ -69,116 +51,6 @@ function createAuthority(
     state,
   };
 }
-
-async function createHarness(
-  mode: HarnessMode,
-  restricted: boolean,
-  exact: boolean,
-  rolePolicy?: RolePolicy,
-  scopes?: string[],
-) {
-  const authority = createAuthority(restricted ? policy : undefined, undefined, rolePolicy, scopes);
-  const { source, state } = authority;
-  const admission = prepareSystemAgentRunAdmission(
-    cfg,
-    "model-policy",
-    "main",
-    "test",
-    undefined,
-    source,
-  );
-  const runAttempt = vi.fn<AgentHarness["runAttempt"]>(async () => result);
-  const finalizeSettledTurn = vi.fn<NonNullable<AgentHarness["finalizeSettledTurn"]>>(async () => {
-    throw new Error("fixture finalization reached");
-  });
-  const registrySnapshot = captureActivePluginRegistrySnapshot();
-  onTestFinished(() => {
-    admission.close();
-    restoreActivePluginRegistrySnapshot(registrySnapshot);
-    expect(state.holds).toBe(0);
-  });
-  setActivePluginRegistry(createEmptyPluginRegistry());
-  registerAgentHarness(
-    {
-      id: "fixture",
-      label: "Fixture",
-      supports: () => ({ supported: true }),
-      ...(exact ? { nativeModelPolicySupport: "exact" as const } : {}),
-      runAttempt,
-      finalizeSettledTurn,
-    },
-    { ownerPluginId: "fixture" },
-  );
-  const registration = expectDefined(getRegisteredAgentHarness("fixture"), "fixture harness");
-  const attempt = {
-    ...createHarnessAttemptParams(await admission.admit("plugin-harness", "fixture"), cfg),
-    provider: permittedModel.provider,
-    modelId: permittedModel.model,
-    model: { id: permittedModel.model, provider: permittedModel.provider } as ReturnType<
-      typeof createHarnessAttemptParams
-    >["model"],
-    agentHarnessRuntimeOverride: "fixture",
-  };
-  const native: PreparedNativeSessionRuntime | undefined =
-    mode === "fresh"
-      ? undefined
-      : {
-          auth: mode,
-          modelRef: permittedModel,
-          assertCurrent: async () => {},
-          harness: registration.harness,
-        };
-  return {
-    execute: () => runAgentHarnessAttempt(attempt, native),
-    attempt,
-    native,
-    finalize: () => runAgentHarnessSettledTurnFinalization(attempt, result, registration.harness),
-    finalizeSettledTurn,
-    runAttempt,
-    state,
-  };
-}
-
-it("rejects saved forbidden Access before invoking a native harness", async () => {
-  const { execute, attempt, runAttempt } = await createHarness(
-    "native",
-    false,
-    true,
-    accessRole([]),
-  );
-  attempt.cyberAccessProgram = "daybreak_blue";
-  await expect(execute()).rejects.toThrow("operator role cannot use this Access level");
-  expect(runAttempt).not.toHaveBeenCalled();
-});
-
-it.each<{ exact: boolean; scope: string; grants: AccessGrants | undefined; required: boolean }>([
-  { exact: false, scope: "operator.write", grants: [], required: true },
-  { exact: true, scope: "operator.write", grants: [], required: true },
-  { exact: false, scope: "operator.admin", grants: undefined, required: false },
-])(
-  "checks native enforcement for $scope with ceiling $grants (exact=$exact)",
-  async ({ exact, scope, grants, required }) => {
-    const { execute, finalize, runAttempt, finalizeSettledTurn, attempt } = await createHarness(
-      "native",
-      false,
-      exact,
-      accessRole(grants),
-      [scope],
-    );
-    if (!required) {
-      attempt.cyberAccessProgram = "daybreak_blue";
-    }
-    if (exact || !required) {
-      expect((await execute()).assistantTexts).toEqual(["done"]);
-      expect(runAttempt).toHaveBeenCalledOnce();
-    } else {
-      await expect(execute()).rejects.toThrow("cannot enforce");
-      await expect(finalize()).rejects.toThrow("cannot enforce");
-      expect(runAttempt).not.toHaveBeenCalled();
-      expect(finalizeSettledTurn).not.toHaveBeenCalled();
-    }
-  },
-);
 
 it.each<{ grants: AccessGrants; required: boolean }>([
   { grants: [], required: true },
@@ -255,61 +127,6 @@ it("stops explicit Access bindings with the source", () => {
     standard.release();
   }
 });
-
-type HarnessOperation = "execution" | "finalization";
-it.each([true, false])("prepares web search for a known native model (%s)", async (known) => {
-  const { execute, runAttempt, attempt, native } = await createHarness("native", false, true);
-  if (!native || native.auth !== "native") {
-    throw new Error("Expected native model ownership");
-  }
-  const modelRef = { provider: "native", model: "bound" };
-  native.modelRef = known ? modelRef : undefined;
-  attempt.config = { tools: { byProvider: { native: { deny: ["web_search"] } } } };
-  await execute();
-  expect(runAttempt.mock.calls[0]?.[0].preparedWebSearchPolicy).toEqual({
-    allowed: false,
-    persistentAllowed: false,
-    ...(known ? { modelRef, requesterFacts: [] } : {}),
-  });
-});
-
-const admissionCases: Array<[HarnessOperation, HarnessMode, boolean, boolean]> = [
-  ["execution", "fresh", true, false],
-  ["execution", "fresh", false, false],
-  ["execution", "native", false, false],
-  ["execution", "fresh", true, true],
-  ["execution", "host", true, true],
-  ["execution", "native", true, true],
-  ["finalization", "native", false, false],
-  ["finalization", "native", true, false],
-];
-
-it.each(admissionCases)(
-  "checks %s admission for %s with model policy=%s and exact support=%s",
-  async (operation, mode, restricted, exact) => {
-    const { execute, finalize, runAttempt, finalizeSettledTurn, state } = await createHarness(
-      mode,
-      restricted,
-      exact,
-    );
-    const unsupported = "cannot enforce your operator role's model policy";
-    if (operation === "finalization") {
-      await expect(finalize()).rejects.toThrow(
-        restricted ? unsupported : "fixture finalization reached",
-      );
-      expect(finalizeSettledTurn).toHaveBeenCalledTimes(restricted ? 0 : 1);
-    } else if (restricted && !exact) {
-      await expect(execute()).rejects.toThrow(unsupported);
-      expect(runAttempt).not.toHaveBeenCalled();
-    } else {
-      expect((await execute()).assistantTexts).toEqual(["done"]);
-      expect(runAttempt).toHaveBeenCalledTimes(1);
-      if (!restricted) {
-        expect(state.holds).toBe(1);
-      }
-    }
-  },
-);
 
 it.each([
   ["foreground", false],

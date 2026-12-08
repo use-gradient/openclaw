@@ -52,7 +52,6 @@ vi.mock("node:worker_threads", async (importOriginal) => ({
     throw new Error("Memory adapter allocated a worker");
   }),
 }));
-// mock-isolation: Keep durable placement state outside the memory-only adapter fixture.
 
 const cfg = { agents: { entries: { main: {}, work: {} } } };
 const env = { OPENCLAW_STATE_DIR: "/synthetic/incognito-adapters" };
@@ -65,7 +64,7 @@ const sessionScope = { agentId: "main", sessionKey, sessionId: sessionKey, env }
 
 async function retainedMediaPolicy(selection: Parameters<typeof resolveAssistantMediaPolicy>[0]) {
   const value = await resolveAssistantMediaPolicy(selection);
-  return { value, [Symbol.dispose]: () => value?.placementRead?.release() };
+  return { value, [Symbol.dispose]: () => value?.release() };
 }
 
 async function patch(actor: SessionActor, fields: Partial<InternalSessionEntry>) {

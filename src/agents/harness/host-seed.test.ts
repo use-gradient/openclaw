@@ -2,11 +2,6 @@ import { unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expectDefined } from "@openclaw/normalization-core/expect";
 import { expect, it, onTestFinished, vi } from "vitest";
-import {
-  DEFAULT_COMPACTION_SETTINGS,
-  prepareCompaction,
-} from "../../../packages/agent-core/src/harness/compaction/compaction.js";
-import type { AgentMessage } from "../../../packages/agent-core/src/types.js";
 import { makeUserMessage } from "../../../test/helpers/user-message.js";
 import { setRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
 import {
@@ -21,21 +16,11 @@ import {
   withOpenClawTestState,
   type OpenClawTestState,
 } from "../../test-utils/openclaw-test-state.js";
-import { compactEmbeddedAgentSessionDirect as compactSession } from "../run-shared/compact.js";
-import { readCompactionAccountingRecorder } from "../run-shared/run/compaction-accounting-bridge.js";
-import { resolveCompactionRetentionBudgetFromTokens } from "../sessions/compaction/request-budget.js";
-import { estimateCompactionHistoryTokens } from "../sessions/context-token-pressure.js";
-import { withSessionCompactionPersistenceAsync as persistCompaction } from "../sessions/session-compaction-persistence.js";
 import { SessionManager } from "../sessions/session-manager.js";
 import { makeAssistantMessageFixture } from "../test-helpers/assistant-message-fixtures.js";
 import { prepareHarnessContextMedia } from "./context-media-runtime.js";
 import type { AgentHarnessContextMediaRequest } from "./host-capability-types.js";
 import { bindBoundedSeed } from "./host-seed.js";
-
-// mock-isolation: Keep real transcript and atomic persistence, replacing only summary model execution.
-vi.mock("../run-shared/compact.js", () => ({
-  compactEmbeddedAgentSessionDirect: vi.fn(),
-}));
 
 async function seedFixture(
   state: OpenClawTestState,
@@ -136,7 +121,7 @@ it.each<SeedCase>([
         transcriptByteCompactionLatch: { activeBytes: 4096, maxBytes: 1024, sessionId: "seed" },
       });
       const { target } = fixture;
-      let manager = await fixture.open();
+      const manager = await fixture.open();
       const old = await appendUser(manager, "old".repeat(oldBytes), 1);
       const recent = await appendUser(manager, "recent request", 2);
       if (oversizedTail) {
@@ -151,12 +136,10 @@ it.each<SeedCase>([
       }
       const recorder = fixture.recorder("pending", 3, "seed:pending");
       await recorder.persistApproved();
-      manager = await fixture.open();
       const originalEvents = loadTranscriptEventsSync(target);
       const assertCurrent = vi.fn();
       const source = new AbortController();
       const events: Record<string, unknown>[] = [];
-      let startSettled = false;
       const onAgentEvent: NonNullable<Parameters<typeof bindBoundedSeed>[0]["onAgentEvent"]> = (
         event,
       ) => {
@@ -170,74 +153,8 @@ it.each<SeedCase>([
         if (observerFailure === "rejects") {
           return Promise.reject(new Error("observer down"));
         }
-        return Promise.resolve().then(() => {
-          startSettled = true;
-        });
+        return Promise.resolve();
       };
-      const compact = vi.mocked(compactSession).mockReset();
-      compact.mockImplementationOnce(async (params, persist) => {
-        expect(events).toEqual([{ phase: "start" }]);
-        if (!observerFailure) {
-          expect(startSettled).toBe(true);
-        }
-        if (summaryThrows) {
-          throw new Error("summary failed");
-        }
-        if (abortAt === "summary") {
-          source.abort(new Error("seed cancelled"));
-        }
-        if (decline) {
-          return { ok: false, compacted: false, reason: "fixture declines compaction" };
-        }
-        if (revoke) {
-          assertCurrent.mockImplementation(() => {
-            throw new Error("native binding revoked");
-          });
-        }
-        if (replaceWriter) {
-          await upsertSessionEntryCore(target, { activeWriterRunId: "replacement-writer" });
-        }
-        const constraints = readCompactionAccountingRecorder(params.contextEngineRuntimeContext);
-        const budget = constraints?.requestBudget;
-        const result = prepareCompaction(
-          manager.getBranch(),
-          DEFAULT_COMPACTION_SETTINGS,
-          "unresolved",
-          {
-            requestBoundary: constraints?.pendingUserEntryId
-              ? { entryId: constraints.pendingUserEntryId, preserve: true }
-              : undefined,
-            budget: budget
-              ? {
-                  ...resolveCompactionRetentionBudgetFromTokens(budget, 0),
-                  estimateTokens: (message: AgentMessage) =>
-                    estimateCompactionHistoryTokens([message], budget),
-                }
-              : undefined,
-          },
-        );
-        const prepared = expectDefined(result.ok ? result.value : undefined, "prepared compaction");
-        expect(
-          JSON.stringify([...prepared.messagesToSummarize, ...prepared.turnPrefixMessages]),
-        ).toContain(oversizedTail ? "TAIL_EVIDENCE" : "recent request");
-        await persistCompaction(manager, persist, () =>
-          manager.appendCompactionAsync(
-            oversizedSummary ? "generated".repeat(1000) : generatedSummary,
-            prepared.firstKeptEntryId,
-            2048,
-          ),
-        );
-        return {
-          ok: true,
-          compacted: true,
-          result: {
-            summary: generatedSummary,
-            firstKeptEntryId: prepared.firstKeptEntryId,
-            tokensBefore: 2048,
-            details: { readFiles: [], modifiedFiles: [], ...details },
-          },
-        };
-      });
       const maybePrepare = fixture.bind({
         sessionTarget: { ...target, expectedWriterRunId: "seed-writer" },
         contextTokenBudget: contextTokens,
@@ -302,7 +219,6 @@ it.each<SeedCase>([
               ]
             : [],
       );
-      expect(compact).toHaveBeenCalledTimes(expected);
     }),
 );
 
@@ -429,14 +345,7 @@ it.each([1])("bounds restored images and reuses their prepared snapshot (%s)", (
       },
     };
     await manager.appendMessageAsync(imageTurn);
-    const recent = await appendUser(manager, "Recent text", 2);
-    const compact = vi.mocked(compactSession).mockReset();
-    compact.mockImplementationOnce(async (_params, persist) => {
-      await persistCompaction(manager, persist, () =>
-        manager.appendCompactionAsync("Image question summarized", recent, 4000),
-      );
-      return { ok: true, compacted: true };
-    });
+    await appendUser(manager, "Recent text", 2);
     const restore = vi.fn((request: AgentHarnessContextMediaRequest) =>
       prepareHarnessContextMedia({
         ...request,
@@ -466,7 +375,6 @@ it.each([1])("bounds restored images and reuses their prepared snapshot (%s)", (
     );
     if (imageCount === 2) {
       expect(imageMessage).toBeUndefined();
-      expect(compact).toHaveBeenCalledOnce();
     } else {
       const fittingImage = expectDefined(imageMessage, "Fitting image turn was omitted");
       const calls = restore.mock.calls.length;
@@ -475,7 +383,6 @@ it.each([1])("bounds restored images and reuses their prepared snapshot (%s)", (
       const prepared = await restoreFromSeed({ message: fittingImage, maxChars: 8192 });
       expect(prepared.images).toHaveLength(1);
       expect(restore).toHaveBeenCalledTimes(calls);
-      expect(compact).not.toHaveBeenCalled();
       source.abort(new Error("seed source closed"));
       await expect(restoreFromSeed({ message: fittingImage, maxChars: 8192 })).rejects.toThrow(
         "seed source closed",

@@ -14,7 +14,6 @@ vi.mock("../plugins/plugin-metadata-snapshot.js", async (importOriginal) => ({
   resolvePluginMetadataSnapshot: resolvePluginMetadataSnapshotMock,
 }));
 
-const sessionMeta = await import("../acp/runtime/session-meta-readonly.js");
 const runtimeMetadata = await import("../agents/agent-runtime-metadata.js");
 const { sessionsCommand } = await import("./sessions.js");
 
@@ -48,7 +47,6 @@ it("loads one plugin metadata snapshot and enriches only the selected sessions",
     ]),
   );
   const store = await writeStore(entries, "sessions-plugin-metadata");
-  const readAcpMetadata = vi.spyOn(sessionMeta, "readAcpSessionMetaForEntries");
   const resolveRuntime = vi.spyOn(runtimeMetadata, "resolveCurrentSessionAgentRuntimeMetadata");
 
   const payload = await runSessionsJson<{ sessions: SessionEntry[] }>(sessionsCommand, store, {
@@ -59,10 +57,6 @@ it("loads one plugin metadata snapshot and enriches only the selected sessions",
     count: 1,
     totalCount: 12,
     sessions: [{ key: "agent:main:fixture-0", model: "gpt-5.5", modelProvider: "openai" }],
-  });
-  expect(readAcpMetadata).toHaveBeenCalledExactlyOnceWith({
-    cfg: config,
-    entries: [{ sessionKey: "agent:main:fixture-0", agentId: "main", entry: expect.any(Object) }],
   });
   expect(resolveRuntime).toHaveBeenCalledTimes(1);
   expect(payload.sessions[0]).not.toHaveProperty("displayModelRef");

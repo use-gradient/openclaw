@@ -183,16 +183,6 @@ vi.mock("../../packages/terminal-core/src/restore.js", () => ({
   restoreTerminalState,
 }));
 
-vi.mock("../commands/auth-choice.js", () => ({
-  applyAuthChoice: vi.fn(),
-  resolveDefaultModelCatalogFacts,
-  resolveDefaultModelAuthStatus: async (
-    ...args: Parameters<typeof AuthChoiceModelCheck.resolveDefaultModelAuthStatus>
-  ) => resolveDefaultModelAuthStatus(...args),
-  resolvePreferredProviderForAuthChoice: vi.fn(),
-  warnIfModelConfigLooksOff: vi.fn(),
-}));
-
 vi.mock("../agents/prepared-model-catalog.js", () => ({
   loadProviderScopedThinkingCatalog: vi.fn(async () => []),
   loadPreparedModelCatalogSnapshot: async (...args: unknown[]) => {

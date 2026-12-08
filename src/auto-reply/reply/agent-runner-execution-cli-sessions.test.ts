@@ -1,5 +1,4 @@
 import "./agent-runner-execution.test-support.js"; // Register mocks before eager runtime imports.
-import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
 import { prepareCliPromptImagePayload } from "../../agents/cli-runner/helpers.js";
@@ -298,7 +297,6 @@ describe("executeAgentTurn: CLI session routing", () => {
     const storePath = makeTestSessionStorePath();
     const sessionEntry: SessionEntry = {
       sessionId: "session",
-      sessionFile: path.join(path.dirname(storePath), "session.jsonl"),
       updatedAt: 1,
     };
     await replaceSessionEntry({ sessionKey: "agent:main:main", storePath }, sessionEntry);

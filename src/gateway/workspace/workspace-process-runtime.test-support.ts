@@ -1,9 +1,4 @@
 export const workspaceProcessTestEntrypoints = {
-  rsyncReceiver: {
-    currentModuleUrl: import.meta.url,
-    sourceWorkerName: "../../worker/workspace-rsync-receiver",
-    distWorkerPath: "worker/workspace-rsync-receiver.js",
-  },
   manifestWorker: {
     currentModuleUrl: import.meta.url,
     sourceWorkerName: "workspace-manifest-worker",
@@ -23,10 +18,5 @@ export const workspaceProcessTestEntrypoints = {
     currentModuleUrl: import.meta.url,
     sourceWorkerName: "workspace-result-staging",
     distWorkerPath: "gateway/worker-environments/workspace-result-staging.js",
-  },
-  nodeWorkspace: {
-    currentModuleUrl: import.meta.url,
-    sourceWorkerName: "../../node-host/node-worker-workspace",
-    distWorkerPath: "node-host/node-worker-workspace.js",
   },
 } as const;

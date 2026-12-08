@@ -15,7 +15,7 @@ afterEach(() => {
 const store = createDatabaseStoreDiagnostic({
   family: "state",
   path: "/fixture/openclaw-state.sqlite",
-  configured: { default: "postgres", override: null, effective: "postgres", fixedLocal: false },
+  configured: { default: "sqlite", override: null, effective: "sqlite", fixedLocal: false },
 });
 
 it.each(["local", "remote", "url-override", "admitted", "failed"])(

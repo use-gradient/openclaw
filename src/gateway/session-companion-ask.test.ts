@@ -49,7 +49,6 @@ const preparedTarget = {
   },
 };
 
-vi.mock("../agents/embedded-agent.js", () => ({ runEmbeddedAgent }));
 vi.mock("../agents/run-shared/model.js", () => ({ resolveModelAsync }));
 vi.mock("../agents/sessions/session-manager-write-admission.js", () => ({
   withSessionManagerWrite: admitWrite,

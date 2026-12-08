@@ -47,10 +47,6 @@ vi.mock("../../plugins/provider-thinking.js", () => ({
   resolveEffectiveThinkingProfile: () => undefined,
 }));
 // mock-isolation: Keep paid inference and compaction side effects outside admission preference proof.
-vi.mock("../../auto-reply/reply/agent-runner-memory.js", () => ({
-  runSessionCompactionIfNeeded: async ({ sessionEntry }: { sessionEntry?: SessionEntry }) =>
-    sessionEntry,
-}));
 // mock-isolation: Use the fixture config without ambient runtime or secret-Gateway state.
 vi.mock("../../auto-reply/reply/agent-runner-utils.js", () => ({
   resolveQueuedReplyExecutionConfig: async (config: OpenClawConfig) => config,

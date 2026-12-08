@@ -216,22 +216,6 @@ it("retains automatic ownership when a lazy catalog read fails", () => {
   ).toBe("fixture/small@work");
 });
 
-it("resolves the shipped supported OpenAI utility default", () => {
-  const loaded = loadPluginManifest(path.join(process.cwd(), "extensions/openai"));
-  if (!loaded.ok) {
-    throw new Error(loaded.error);
-  }
-  expect(
-    resolveUtilityModelRefForAgent({
-      cfg: { agents: { defaults: { model: "openai/gpt-6-sol@work" } } },
-      agentId: "main",
-      metadataSnapshot: createPluginMetadataSnapshotFixture({
-        plugins: [{ id: "openai", modelCatalog: loaded.manifest.modelCatalog }],
-      }),
-    }),
-  ).toBe("openai/gpt-6-luna@work");
-});
-
 it.each([
   { name: "missing default", ids: ["primary"], expected: "fixture/primary@work" },
   { name: "available default", ids: ["small", "primary"], expected: "fixture/small@work" },

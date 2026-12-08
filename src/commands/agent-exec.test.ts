@@ -18,7 +18,6 @@ import {
   setRuntimeConfigSnapshot,
 } from "../config/io.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { getDatabaseEngineSelection } from "../infra/database-engine/context.js";
 import { resetDatabaseEngineSelectionForTest } from "../infra/database-engine/context.test-support.js";
 import { withEnvAsync } from "../test-utils/env.js";
 import { applyExecConfigOverrides, resolveExecBaseConfig } from "./agent-exec-input.js";
@@ -137,50 +136,6 @@ describe("agent exec strict result classification", () => {
 });
 
 describe("agent exec command composition", () => {
-  it.each(["ambient", "pinned", "temporary", "isolated"])(
-    "selects run storage before agent execution (%s)",
-    async (mode) => {
-      const root = tempDirs.make("openclaw-agent-exec-storage-");
-      const base: OpenClawConfig = {
-        database: {
-          families: { state: { engine: "postgres" }, agent: { engine: "postgres" } },
-          postgres: {
-            connection: { source: "env", provider: "default", id: "EXEC_TEST_DSN" },
-          },
-        },
-      };
-      const config = await writeSeed(base, root);
-      setRuntimeConfigSnapshot(base);
-      const retained = mode === "ambient" || mode === "pinned";
-      await withEnvAsync(
-        {
-          OPENCLAW_STATE_DIR: root,
-          EXEC_TEST_DSN: retained ? "postgresql://localhost/exec_test" : undefined,
-        },
-        async () => {
-          await runSuccessfulExec(
-            {
-              ...(mode !== "temporary" ? { stateDir: root } : {}),
-              ...(mode === "pinned" ? { config } : {}),
-              ...(mode === "isolated"
-                ? { isolated: true, configOverride: [JSON.stringify(base)] }
-                : {}),
-            },
-            () => {
-              expect(getDatabaseEngineSelection()?.effectiveEngines).toMatchObject({
-                state: retained ? "postgres" : "sqlite",
-                agent: retained ? "postgres" : "sqlite",
-              });
-              expect(getRuntimeConfigSnapshot()?.database?.postgres).toEqual(
-                retained ? base.database?.postgres : undefined,
-              );
-            },
-          );
-        },
-      );
-    },
-  );
-
   it.each(["ambient", "pinned"])(
     "overlays the %s config for one run without replacing inherited settings",
     async (mode) => {

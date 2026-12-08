@@ -242,16 +242,6 @@ describe("Discord dependency ownership", () => {
 });
 
 describe("extension runtime dependency manifests", () => {
-  it("lists extension dependency inputs from git without walking extension dirs", () => {
-    expectNoReaddirSyncDuring(() => {
-      const manifests = listPackageManifests(EXTENSION_ROOT);
-      const runtimeFiles = listRuntimeFiles("extensions/discord");
-
-      expect(manifests.length).toBeGreaterThan(0);
-      expect(runtimeFiles.length).toBeGreaterThan(0);
-    });
-  });
-
   it("keeps json5 in memory-core for packaged runtime config parsing", () => {
     const manifest = readPackageManifest("extensions/memory-core/package.json");
 

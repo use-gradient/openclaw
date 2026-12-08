@@ -184,7 +184,6 @@ describe("subagent spawn sandbox-CLI admission", () => {
       requestedAgentId: "worker",
       task: "visible delegated containment work",
       label: "",
-      runtime: "subagent",
       sandbox: "require",
       expectsCompletionMessage: true,
       options: {

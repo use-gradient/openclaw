@@ -16,13 +16,6 @@ import { openOpenClawAgentDatabase } from "../state/openclaw-agent-db.js";
 import { resolveIncognitoOpenClawAgentSqlitePath } from "../state/openclaw-agent-db.paths.js";
 import { cleanupSessionStateForTest } from "../test-utils/session-state-cleanup.js";
 import { defaultSessionCompanionContextReader as reader } from "./session-companion-context.js";
-const runLoop = vi.hoisted(() =>
-  vi.fn<(typeof import("../agents/run-shared/run-loop.js"))["runPreparedEmbeddedLoop"]>(),
-);
-// mock-isolation: Retain native companion/session preparation; stop before provider I/O.
-vi.mock("../agents/run-shared/run-loop.js", () => ({
-  runPreparedEmbeddedLoop: runLoop,
-}));
 
 const tempDirs = useAutoCleanupTempDirTracker(afterEach);
 

@@ -35,7 +35,6 @@ import { createReplyDispatcher } from "./reply-dispatcher.js";
 import {
   REPLY_OPERATION_RUN_STATE,
   type ReplyOperationRunState,
-  resolveReplyOperationRunState,
 } from "./reply-operation-run-state.js";
 import { buildTestCtx } from "./test-ctx.js";
 
@@ -464,63 +463,30 @@ describe("dispatchReplyFromConfig visible admission recovery", () => {
     });
   });
 
-  it.each<[boolean | undefined, boolean, boolean?, boolean?]>([
-    [undefined, true],
-    [false, true],
-    [true, false],
-    // A final message-tool answer reached the source before the watchdog fired.
-    [true, false, true],
-    // A newer input steered in after that answer still needs one.
-    [true, false, true, true],
-  ] as const)(
-    "sends the watchdog stall notice only as a last resort (continued=%s, notice=%s)",
-    async (continued, notice, answered = false, steered = false) => {
-      const resolverStarted = createDeferred();
-      const continueStalledTurn = vi.fn(() => continued === true);
-      const dispatchParams = createVisibleDispatchParams(async (_ctx, options) => {
-        const runState = resolveReplyOperationRunState(options);
-        if (runState && continued !== undefined) {
-          runState.continueStalledTurn = continueStalledTurn;
-        }
-        const operation = getSessionControllerOperation(sessionKey);
-        if (!operation) {
-          throw new Error("dispatch did not bind its reply operation");
-        }
-        if (answered) {
-          operation.markSourceReplyDelivered();
-        }
-        if (steered) {
-          operation.markSteeredInputAccepted({ inboundAudio: false });
-        }
-        resolverStarted.resolve();
-        await new Promise<void>((resolve) => {
-          options?.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
-        });
-        const error = new Error("reply expired");
-        error.name = "AbortError";
-        throw error;
+  it("sends the watchdog stall notice when a turn stops making progress", async () => {
+    const resolverStarted = createDeferred();
+    const dispatchParams = createVisibleDispatchParams(async (_ctx, options) => {
+      resolverStarted.resolve();
+      await new Promise<void>((resolve) => {
+        options?.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
       });
+      const error = new Error("reply expired");
+      error.name = "AbortError";
+      throw error;
+    });
 
-      const dispatchPromise = dispatchReplyFromConfig(dispatchParams);
-      await resolverStarted.promise;
-      const operation = getSessionControllerOperation(sessionKey);
-      expect(operation).toBeDefined();
-      expect(operation?.abortForStall()).toBe(true);
+    const dispatchPromise = dispatchReplyFromConfig(dispatchParams);
+    await resolverStarted.promise;
+    const operation = getSessionControllerOperation(sessionKey);
+    expect(operation).toBeDefined();
+    expect(operation?.abortForStall()).toBe(true);
 
-      await expect(dispatchPromise).resolves.toMatchObject({ queuedFinal: notice });
-      expect(continueStalledTurn).toHaveBeenCalledTimes(
-        continued !== undefined && (!answered || steered) ? 1 : 0,
-      );
-      if (notice) {
-        expect(dispatchParams.dispatcher.sendFinalReply).toHaveBeenCalledWith({
-          text: "⚠️ This turn was interrupted because it stopped making progress. Please try again.",
-          isError: true,
-        });
-      } else {
-        expect(dispatchParams.dispatcher.sendFinalReply).not.toHaveBeenCalled();
-      }
-    },
-  );
+    await expect(dispatchPromise).resolves.toMatchObject({ queuedFinal: true });
+    expect(dispatchParams.dispatcher.sendFinalReply).toHaveBeenCalledWith({
+      text: "⚠️ This turn was interrupted because it stopped making progress. Please try again.",
+      isError: true,
+    });
+  });
 
   it("keeps a queued channel turn accepted when the busy session frees before final admission", async () => {
     const activeOperation = createActiveOperation();

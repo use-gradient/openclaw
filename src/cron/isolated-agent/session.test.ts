@@ -191,7 +191,6 @@ it.each([true, false])("resets routing and runtime handles (forced=$0)", (forceN
       lifecycleRevision: "old-revision",
       updatedAt: NOW_MS - (forceNew ? 1_000 : 86_400_000),
       systemSent: true,
-      sessionFile: forceNew ? "/tmp/stale-session.jsonl" : "/tmp/legacy-session.jsonl",
       agentHarnessId: "codex",
       ...boundContext,
       lastChannel: "slack",
@@ -218,7 +217,7 @@ it.each([true, false])("resets routing and runtime handles (forced=$0)", (forceN
   expect(result.previousSessionId).toBe(forceNew ? "old-session" : undefined);
   expect(result.lifecycleRevision).not.toBe("old-revision");
   expectObjectFields(result.sessionEntry, { agentHarnessId: undefined, delivery: undefined });
-  const gone = ["channel", "origin", "sessionFile", ...Object.keys(forceNew ? boundContext : {})];
+  const gone = ["channel", "origin", ...Object.keys(forceNew ? boundContext : {})];
   for (const field of gone) {
     expect(result.sessionEntry).not.toHaveProperty(field);
   }

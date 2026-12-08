@@ -35,9 +35,7 @@ import { runOpenClawAgentWriteAdmission } from "../state/openclaw-agent-write-ad
 import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths.js";
 import { observeMainThreadFs } from "../test-utils/main-thread-fs-spies.test-support.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
-import { prepareCurrentGitHubPublicationOptionsIdentity } from "./github-publication-availability.js";
 import { createDirectChatContext } from "./server-chat.agent-events.test-helpers.js";
-import { handleGatewayRequest } from "./server-methods.js";
 import { chatHistoryHandlers } from "./server-methods/chat-history-handler.js";
 import {
   emitSessionsChanged,
@@ -51,7 +49,7 @@ import {
   listSessions,
   requestContext,
 } from "./server-methods/sessions-read-cache.test-support.js";
-import type { GatewayRequestContext, RespondFn } from "./server-methods/types.js";
+import type { GatewayRequestContext } from "./server-methods/types.js";
 import { getSessionRowProjection } from "./session-row-projection-access.js";
 import {
   resolveGatewaySessionStoreTargetWithStoreAsync,
@@ -67,19 +65,6 @@ import { withStateDirEnv } from "./session-utils.test-support.js";
 import type { GatewaySessionRow } from "./session-utils.types.js";
 
 afterEach(() => memorySessionActorOwners.reset());
-
-vi.mock("./github-publication-availability.js", async () => {
-  const actual = await vi.importActual<typeof import("./github-publication-availability.js")>(
-    "./github-publication-availability.js",
-  );
-  return {
-    ...actual,
-    prepareCurrentGitHubPublicationOptionsIdentity: vi.fn(async (agentId: string) => ({
-      source: "system",
-      account: { accountId: `account-${agentId}`, login: `synthetic-${agentId}` },
-    })),
-  };
-});
 
 afterEach(() => resetConfigRuntimeState());
 
@@ -325,60 +310,6 @@ describe("global session lookup ownership", () => {
             .soft(read(fixed, key, "research"))
             .rejects.toThrow(owner === "retired" ? 'retired agent "retired"' : 'belongs to "main"');
         }
-      }
-    });
-  });
-
-  it("routes GitHub options and its access recheck to the qualified alias owner", async () => {
-    await withGlobalSessions("main", async (cfg) => {
-      const latestShared = vi.fn<
-        NonNullable<GatewayRequestContext["githubPublicationService"]>["latestShared"]
-      >(async () => null);
-      const context = {
-        getRuntimeConfig: () => cfg,
-        githubPublicationService: { latestShared },
-      } as unknown as GatewayRequestContext;
-      for (const agentId of ["research", "main", "research"]) {
-        const respond = vi.fn<RespondFn>();
-        await handleGatewayRequest({
-          req: {
-            type: "req",
-            id: `options-${agentId}`,
-            method: "sessions.github.options",
-            params: { sessionKey: `agent:${agentId}:main` },
-          },
-          client: null,
-          isWebchatConnect: () => false,
-          context,
-          respond,
-        });
-        expect(respond).toHaveBeenCalledOnce();
-        expect(respond.mock.calls[0]?.[2]).toBeUndefined();
-        expect(respond.mock.calls[0]?.[0]).toBe(true);
-        expect(respond.mock.calls[0]?.[1]).toEqual({
-          personal: null,
-          pendingPersonal: null,
-          latestShared: null,
-          shared: {
-            source: "system",
-            accountId: `account-${agentId}`,
-            login: `synthetic-${agentId}`,
-          },
-        });
-        expect(prepareCurrentGitHubPublicationOptionsIdentity).toHaveBeenLastCalledWith(
-          agentId,
-          expect.any(Function),
-        );
-        expect(latestShared).toHaveBeenLastCalledWith(
-          expect.objectContaining({
-            agentId,
-            sessionKey: "global",
-            sessionId: agentId + "-global",
-          }),
-          undefined,
-          expect.any(Function),
-          expect.any(Function),
-        );
       }
     });
   });

@@ -4,9 +4,6 @@ import { resolveOpenClawAgentSqlitePath } from "../../state/openclaw-agent-db.pa
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 
 // mock-isolation: The real session guard is exercised without starting embedded agent execution.
-vi.mock("../../agents/embedded-agent.js", () => ({
-  compactEmbeddedAgentSession: vi.fn(),
-}));
 
 const { prepareCurrentSessionEntry } = await import("./commands-compact.runtime.js");
 

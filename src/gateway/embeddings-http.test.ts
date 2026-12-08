@@ -444,56 +444,6 @@ describe("OpenAI-compatible embeddings HTTP API (e2e)", () => {
     },
   );
 
-  it("projects native Ollama embeddings and rejects widths the model cannot produce", async () => {
-    const { default: ollama } = await loadBundledPluginFacade<{
-      default: OpenClawPluginDefinition;
-    }>({
-      pluginId: "ollama",
-      artifactBasename: "index.js",
-    });
-    ollama.register?.(createTestPluginApi({ id: "ollama", registerEmbeddingProvider }));
-    await withServer(
-      (req, res) => {
-        if (req.method !== "POST" || req.url !== "/api/embed") {
-          res.writeHead(404).end();
-          return;
-        }
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ embeddings: [Array.from({ length: 768 }, () => 1)] }));
-      },
-      async (baseUrl) => {
-        await writeEmbeddingConfig({
-          memory: {
-            search: {
-              provider: "ollama",
-              model: "nomic-embed-text",
-              outputDimensionality: 769,
-              remote: { baseUrl },
-            },
-          },
-        });
-        for (const dimensions of [768, 384]) {
-          const res = await post({ dimensions });
-          expect(res.status).toBe(200);
-          const vector = ((await res.json()) as EmbeddingsResponse).data?.[0]?.embedding;
-          expect(vector).toHaveLength(dimensions);
-          expect(vector?.[0]).toBeCloseTo(1 / Math.sqrt(dimensions), 8);
-        }
-        for (const body of [{ dimensions: 769 }, {}]) {
-          const res = await post(body);
-          expect(res.status).toBe(400);
-          expect(await res.json()).toEqual({
-            error: {
-              type: "invalid_request_error",
-              code: "embedding_dimensions_mismatch",
-              message: expect.stringContaining("returned 768 dimensions, but 769 were requested"),
-            },
-          });
-        }
-      },
-    );
-  });
-
   it("rejects disallowed x-openclaw-model provider overrides", async () => {
     registerEmbeddingProvider({
       id: "ollama",

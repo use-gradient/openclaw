@@ -26,17 +26,9 @@ import {
   withCommandPlugin,
 } from "./commands-plugin.scheduled-turns.test-support.js";
 
-// Every test doubles as a no-fallback guard: no scheduled occurrence may reach an ordinary
-// session prompt or the embedded model runner. Model choice is stubbed only for the child
-// lineage case, whose isolated state has no provider catalog; it is not the behavior under test.
-const guards = vi.hoisted(() => ({ embeddedRuns: 0, stubModelChoice: false }));
-vi.mock("../../agents/embedded-agent.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../agents/embedded-agent.js")>()),
-  runEmbeddedAgent: async () => {
-    guards.embeddedRuns += 1;
-    throw new Error("scheduled command test must not run the embedded model runner");
-  },
-}));
+// Model choice is stubbed only for the child lineage case, whose isolated state has no provider
+// catalog; it is not the behavior under test.
+const guards = vi.hoisted(() => ({ stubModelChoice: false }));
 vi.mock("../../agents/model-runtime-choice.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../agents/model-runtime-choice.js")>();
   return {
@@ -49,8 +41,6 @@ vi.mock("../../agents/model-runtime-choice.js", async (importOriginal) => {
 });
 
 afterEach(() => {
-  expect(guards.embeddedRuns, "no embedded model run").toBe(0);
-  guards.embeddedRuns = 0;
   guards.stubModelChoice = false;
   resetGlobalHookRunner();
   resetPluginRuntimeStateForTest();
@@ -372,7 +362,7 @@ describe("native scheduled command execution", () => {
   it("admits a queued scheduled child's agent turn while its requester stays authorized", async () => {
     // After its occurrence settled, the child passed the real agent turn's admission
     // revalidation. This harness publishes no reply runtime, so the turn stops at that next
-    // seam, still before the model runner (the fixture's no-embedded-run guard).
+    // seam, still before the model runner.
     await expect(releaseQueuedScheduledChild("none")).resolves.toMatchObject({
       status: "error",
       error: "published reply runtime missing for main",

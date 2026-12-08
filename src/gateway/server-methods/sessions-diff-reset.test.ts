@@ -98,7 +98,6 @@ it("reads the accepted base immediately after a real same-session reset", async 
       reason: "reset",
       commandSource: "test",
       operatorRoleActor: { kind: "system" },
-      workerPlacementContext: {},
     });
     expect(reset).toMatchObject({ ok: true });
     const after = await loadGatewaySessionEntryReadOnlyAsync(sessionKey, { agentId: "main" }, cfg);

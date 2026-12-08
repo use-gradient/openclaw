@@ -1,9 +1,6 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { BroadcastChannel, getEnvironmentData, setEnvironmentData } from "node:worker_threads";
 import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -15,8 +12,6 @@ import * as runtimeProcess from "../infra/runtime-process-url.js";
 import { sampleTrackedWorkerMemory } from "../infra/worker-cpu.js";
 import { LegacyPluginSdkResourceHost } from "../plugins/legacy-sdk-resource-host.js";
 import { createTestGatewayScheduler } from "../test-utils/gateway-scheduler-clock.js";
-import { writeSealedRuntimeProcessFixture } from "../test-utils/sealed-runtime-process-fixture.js";
-import { withTempDir } from "../test-utils/temp-dir.js";
 import type {
   CodeModeExecutorContinuation,
   CodeModeExecutorResumeInput,
@@ -112,54 +107,6 @@ const guestTimeout = {
   failurePhase: "guest",
 };
 
-async function runNodeProbe(
-  body: string,
-  workerUrl = runtimeProcess.resolveRuntimeProcessEntrypointUrl("codeModeNode"),
-): Promise<unknown> {
-  return withTempDir("code-mode-probe-", async (directory) => {
-    const bootstrap = await writeSealedRuntimeProcessFixture(directory, "worker", {
-      codeModeNode: workerUrl,
-    });
-    const probe = `
-      import { nodeCodeModeExecutor } from ${JSON.stringify(new URL("./code-mode-node.ts", import.meta.url).href)};
-      import { registerSealedRuntimeProcessEntrypoints } from ${JSON.stringify(new URL("../infra/runtime-process-url.ts", import.meta.url).href)};
-      import { LegacyPluginSdkResourceHost } from ${JSON.stringify(new URL("../plugins/legacy-sdk-resource-host.ts", import.meta.url).href)};
-      import { createTestGatewayScheduler } from ${JSON.stringify(new URL("../test-utils/gateway-scheduler-clock.ts", import.meta.url).href)};
-      registerSealedRuntimeProcessEntrypoints("worker", ${JSON.stringify(bootstrap)});
-      const host = new LegacyPluginSdkResourceHost();
-      const scheduler = createTestGatewayScheduler();
-      host.bindScheduler(scheduler);
-      try {
-        const config = ${JSON.stringify(config)};
-        const run = (source, overrides = {}, options = {}) => host.run(() => nodeCodeModeExecutor.execute(
-          { kind: "exec", config, catalog: [], namespaces: [], source, ...overrides },
-          { timeoutMs: 7000, ...options },
-        ));
-        const onBoundary = async (boundary, context) => ({
-          kind: "continue", timeoutMs: Math.min(1000, context.maxTimeoutMs), pendingRequests: [],
-          settledRequests: boundary.pendingRequests.map(({ id }) => ({ id, ok: true, json: "null" })),
-        });
-        ${body}
-      } finally {
-        await host.close();
-        await scheduler.stop();
-      }
-    `;
-    const { stdout } = await promisify(execFile)(
-      process.execPath,
-      [
-        "--import",
-        fileURLToPath(new URL("../../scripts/tsx.mjs", import.meta.url)),
-        "--input-type=module",
-        "-e",
-        probe,
-      ],
-      { env: { ...process.env, NODE_OPTIONS: "" }, timeout: 25_000 },
-    );
-    return JSON.parse(stdout);
-  });
-}
-
 it.each([
   ["await yield_control()", "host", "internal_error", 1],
   ['throw new Error("invalid code mode continuation timeout")', "guest", "internal_error", 0],
@@ -225,138 +172,6 @@ it("reuses healthy workers after rejected cells without retaining guest state", 
   expectComplete(await execute("return typeof failedCell;"), '"undefined"');
   expect(workerStarts() - before).toBe(1);
 });
-
-it("contains dynamic imports and late guest rejections in the owning cell", async () => {
-  const sources = [
-    "await import('node:fs')",
-    `await eval("import('node:fs')")`,
-    `await new Function("return import('node:fs')")()`,
-    `await (() => {}).constructor("return import('node:fs')")()`,
-    `Promise.resolve().then(() => eval("import('node:fs')")); return 1`,
-    `setTimeout(() => eval("import('node:fs')"), 0); return 1`,
-  ];
-  const observed = await runNodeProbe(`
-    const unhandled = [];
-    process.on('unhandledRejection', error => unhandled.push(String(error)));
-    const sibling = await run('await yield_control(); return 42');
-    const failures = [];
-    for (const source of ${JSON.stringify(sources)}) {
-      failures.push(await run(source, {}, { inlineHost: { onBoundary } }));
-    }
-    const caught = await run(${JSON.stringify(`try { await eval("import('node:fs')"); } catch (error) { return error.message; }`)});
-    const late = await run('Promise.resolve().then(() => { throw new Error("late failure"); }); return 1');
-    const resumed = await sibling.continuation.resume({ kind: 'resume', config,
-      settledRequests: sibling.pendingRequests.map(({ id }) => ({ id, ok: true, json: 'null' })),
-    }, { timeoutMs: 7000 });
-    const recovered = await run('return 7');
-    console.log(JSON.stringify({ failures, caught, late, resumed, recovered, unhandled }));
-  `);
-  expect(observed).toMatchObject({
-    failures: sources.map(() => ({
-      status: "failed",
-      error: expect.stringContaining("code mode module access is disabled"),
-    })),
-    caught: {
-      status: "completed",
-      value: { json: expect.stringContaining("code mode module access is disabled") },
-    },
-    late: { status: "failed", error: expect.stringContaining("late failure") },
-    resumed: { status: "completed", value: { json: "42" } },
-    recovered: { status: "completed", value: { json: "7" } },
-    unhandled: [],
-  });
-});
-
-it("reports heap exhaustion, recovers, and bounds captured output below the heap limit", async () => {
-  // Vitest runs inside a Worker whose inherited heap flags can override resourceLimits.
-  // A standalone process exercises native OOM without changing the test runner's V8 flags.
-  const observed = await runNodeProbe(`
-      let boundaries = 0;
-      let failure;
-        const result = await run(
-          'await yield_control(); text("before allocation"); const data = []; for (let i = 0; i < 2_000_000; i++) data.push({ i, value: String(i) }); return data.length;',
-          {}, { inlineHost: {
-          onBoundary: (...args) => { boundaries++; return onBoundary(...args); },
-          onFailure: (error, phase, workerId) => {
-            failure = { code: error.cause?.code, phase, workerId };
-          },
-        } });
-        const recovered = await run("return 42");
-        const boundedOutput = await run('for (let i = 0; i < 20000; i++) json({ i, value: "x".repeat(4096) }); return 42;');
-        console.log(JSON.stringify({ result, recovered, boundedOutput, boundaries, failure }));
-    `);
-  expect(observed).toMatchObject({
-    boundaries: 1,
-    result: {
-      status: "failed",
-      code: "runtime_unavailable",
-      error: expect.stringContaining("exhausted its 64 MiB JavaScript heap"),
-      output: textOutput("before allocation"),
-    },
-    failure: {
-      code: "ERR_WORKER_OUT_OF_MEMORY",
-      phase: "host",
-      workerId: expect.stringMatching(/^code-mode-node:/),
-    },
-    recovered: { status: "completed", value: { json: "42" } },
-    boundedOutput: {
-      status: "completed",
-      value: { json: "42" },
-      output: { count: 20000, source: { kind: "prefix" } },
-    },
-  });
-  expect(observed).toMatchObject({
-    result: { error: expect.stringContaining("Inspect any completed actions before retrying") },
-  });
-});
-// Bun lacks V8's GCProfiler and --expose_gc; native OOM is covered above.
-it.skipIf(Boolean(process.versions.bun))(
-  "stops sustained near-limit major collections even with zero reported duration and recovers",
-  async () => {
-    // Keep retained allocations live and measure occupancy after native collections.
-    const pressureSource = `
-      const data = globalThis.retained = [];
-      collectGarbage();
-      while (heapStatistics().used_heap_size < heapStatistics().heap_size_limit * 0.86) {
-        for (let i = 0; i < 4; i++) data.push(new Array(131072).fill(1));
-        collectGarbage();
-        await yield_control();
-      }
-      for (;;) {
-        collectGarbage();
-        await yield_control();
-      }
-    `;
-    const observed = await runNodeProbe(
-      `
-        const pressureConfig = { ...config, timeoutMs: 10000, memoryLimitBytes: 128 * 1024 * 1024 };
-        const lowPressure = await run(
-          'const until = Date.now() + 1100; while (Date.now() < until) { collectGarbage(); await yield_control(); } return 1;',
-          { config: pressureConfig }, { inlineHost: { onBoundary } },
-        );
-        const pressureStarted = performance.now();
-        const pressure = await run(${JSON.stringify(pressureSource)},
-          { config: pressureConfig }, { timeoutMs: 10000, inlineHost: { onBoundary } });
-        const pressureMs = performance.now() - pressureStarted;
-        const afterPressure = await run("return 7");
-        console.log(JSON.stringify({ pressure, pressureEndedQuickly: pressureMs < 5000, afterPressure, lowPressure }));
-      `,
-      new URL("./code-mode-node.watchdog.test-support.ts", import.meta.url),
-    );
-    expect(observed).toMatchObject({
-      lowPressure: { status: "completed", value: { json: "1" } },
-      pressureEndedQuickly: true,
-      pressure: {
-        status: "failed",
-        code: "runtime_unavailable",
-        error: expect.stringContaining(
-          "sustained garbage collection near its JavaScript heap limit",
-        ),
-      },
-      afterPressure: { status: "completed", value: { json: "7" } },
-    });
-  },
-);
 
 it.each([
   ["alternating limits", 20, 1, [64, 96], 2],

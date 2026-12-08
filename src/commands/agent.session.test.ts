@@ -48,7 +48,6 @@ async function seedTerminalSession(home: string, mainKey: string, status?: Sessi
   const updatedAt = Date.now() - 10_000;
   const entry: SessionEntry = {
     sessionId,
-    sessionFile: path.join(home, "terminal-main.jsonl"),
     updatedAt,
     ...(status ? { status } : {}),
     sessionStartedAt: updatedAt - 60_000,
@@ -216,7 +215,6 @@ describe("agent session resolution", () => {
         }
         expect(resolution.sessionId).not.toBe(sessionId);
         for (const key of [
-          "sessionFile",
           "status",
           "startedAt",
           "endedAt",
@@ -249,7 +247,6 @@ describe("agent session resolution", () => {
         storePath: resolution.storePath,
       });
       for (const entry of [resolution.sessionEntry, persisted]) {
-        expect(entry).not.toHaveProperty("sessionFile");
         expect(entry).toMatchObject({
           sessionId,
           status: "done",

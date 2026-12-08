@@ -25,7 +25,6 @@ import * as chatAbort from "./chat-abort.js";
 import { closeProvider, listenProvider } from "./gateway-provider-fixture.test-support.js";
 import type { OperatorScope } from "./operator-scopes.js";
 import * as abortPreparation from "./server-methods/chat-aborted-partial.js";
-import * as sendPreparation from "./server-methods/chat-send-admission-context.js";
 import {
   createProductState,
   productModelConfig,
@@ -105,9 +104,7 @@ it(
       return value;
     };
     let gateway: Awaited<ReturnType<typeof startGatewayWithClient>> | undefined;
-    const releasePreparation = createDeferred();
     const releaseAbort = createDeferred();
-    let prepareSend: { mockRestore(): void } | undefined;
     let prepareAbort: { mockRestore(): void } | undefined;
     try {
       const provider = buildMockOpenAiResponsesProvider(
@@ -222,36 +219,6 @@ it(
           runId,
           ...extra,
         });
-
-      // The same initiating source is cancellable after operator admission, before dispatch.
-      const prepared = createDeferred();
-      const originalPrepare = sendPreparation.prepareChatSendAcpMetadata;
-      prepareSend = vi
-        .spyOn(sendPreparation, "prepareChatSendAcpMetadata")
-        .mockImplementation(async (...args) => {
-          const value = await originalPrepare(...args);
-          prepared.resolve();
-          await releasePreparation.promise;
-          return value;
-        });
-      const preparingId = randomUUID();
-      const preparing = send(first, preparingId);
-      void preparing.catch(() => {});
-      await wait(
-        awaitGateBeforeSettlement(
-          prepared.promise,
-          preparing,
-          "Input settled before operator preparation",
-        ),
-      );
-      expect(await stop(second, preparingId)).toMatchObject({
-        aborted: true,
-        runIds: [preparingId],
-      });
-      releasePreparation.resolve();
-      await wait(preparing);
-      prepareSend.mockRestore();
-      prepareSend = undefined;
 
       const activeHold = holdNext();
       const active = await send(first);
@@ -467,9 +434,7 @@ it(
       ).toHaveLength(0);
       expect(errors).toEqual([]);
     } finally {
-      releasePreparation.resolve();
       releaseAbort.resolve();
-      prepareSend?.mockRestore();
       prepareAbort?.mockRestore();
       captureTurn.mockRestore();
       cancellation.mockRestore();

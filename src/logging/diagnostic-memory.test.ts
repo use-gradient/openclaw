@@ -95,8 +95,6 @@ describe("diagnostic memory", () => {
     vi.spyOn(workerMemory, "sampleTrackedWorkerMemory").mockReturnValue({
       workerCount: 0,
       sqliteReaderMetrics: [],
-      postgresBridgeCount: 0,
-      postgresPoolSelfRootCount: 0,
       workerHeapSampledCount: 0,
       workerHeapTotalBytes: 0,
       workerHeapUsedBytes: 0,

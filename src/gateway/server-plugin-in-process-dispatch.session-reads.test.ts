@@ -71,7 +71,6 @@ async function withSyntheticReader(
     let restoreReadiness: (() => void) | undefined;
     const projection = await createSessionRowProjection({
       cfg: config,
-      context,
       getModelCatalog: async () => {
         catalogEntered?.resolve();
         await catalogGate?.promise;

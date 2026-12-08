@@ -317,11 +317,6 @@ vi.mock("../config/io.js", async () => {
   };
 });
 
-vi.mock("../daemon/legacy.js", () => ({
-  findLegacyGatewayServices,
-  uninstallLegacyGatewayServices,
-}));
-
 vi.mock("../daemon/inspect.js", () => ({
   findExtraGatewayServices,
   findSystemGatewayServices,

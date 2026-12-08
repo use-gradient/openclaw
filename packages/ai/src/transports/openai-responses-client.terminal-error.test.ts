@@ -1,22 +1,17 @@
 import type { AssistantMessageEventStreamLike, SimpleStreamOptions } from "@openclaw/llm-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { streamWithIdleTimeout } from "../../../../src/agents/run-shared/run/llm-idle-timeout.js";
 import { configureAiTransportHost, getAiTransportHost } from "../host.js";
 import { isResponsesOutputLimitToolCallError } from "../providers/openai-responses-terminal-usage.js";
 import type { SdkResponse } from "./openai-responses-sdk.test-support.js";
 
 const sseState = vi.hoisted(() => ({
   outcomes: [] as Array<Error | SdkResponse>,
-  signal: undefined as AbortSignal | undefined,
 }));
 
 vi.mock("openai", async () => {
   const { createResponsesSdkMock } = await import("./openai-responses-sdk.test-support.js");
   return createResponsesSdkMock(sseState, {
     dequeueOnResponse: true,
-    onCreate: (_provider, signal) => {
-      sseState.signal = signal;
-    },
   });
 });
 
@@ -88,14 +83,6 @@ function probe(id: string, args = "", status = "in_progress") {
   return { ...wireCall(id, "probe", args), status };
 }
 
-function expectWarning(detail: string) {
-  expect(logWarn).toHaveBeenCalledWith(
-    "openai-transport",
-    expect.stringContaining(detail),
-    undefined,
-  );
-}
-
 beforeEach(() => {
   for (const log of [logWarn, logDebug, logInfo]) {
     log.mockClear();
@@ -109,7 +96,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  sseState.signal = undefined;
   configureAiTransportHost(initialHost);
 });
 
@@ -279,33 +265,6 @@ it("logs exactly one bounded warning per rate-limited provider attempt", async (
       },
     ]),
   );
-});
-
-it("logs the idle-timeout reason at warning level when the stream throws a generic abort", async () => {
-  vi.useFakeTimers();
-  queueStream(async function* () {
-    yield { type: "response.created", response: { id: "resp_timeout", status: "in_progress" } };
-    await new Promise<void>((resolve) => {
-      sseState.signal?.addEventListener("abort", () => resolve());
-    });
-    throw new Error("Request was aborted");
-  });
-  const stream = await streamWithIdleTimeout(createOpenAIResponsesTransportStreamFn(), 50)(
-    model,
-    { messages: [], tools: [] },
-    { apiKey: "test-key", transport: "sse", headers: { Authorization: "Bearer private-key" } },
-  );
-  const result = stream.result();
-  await vi.advanceTimersByTimeAsync(50);
-  expect((await result).stopReason).toBe("aborted");
-  expectWarning("abortReason=idle_timeout");
-  const line = logWarn.mock.calls.find(([, message]) =>
-    message.startsWith("[responses] error "),
-  )?.[1];
-  expect(line).toContain("abortReason=idle_timeout");
-  expect(line).not.toContain("message=");
-  expect(line).not.toContain("LLM idle timeout");
-  expect(JSON.stringify(logWarn.mock.calls)).not.toContain("private-key");
 });
 
 it("omits provider error messages, headers, and bodies from transport logs", async () => {

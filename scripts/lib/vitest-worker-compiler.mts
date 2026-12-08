@@ -196,16 +196,6 @@ async function compileVitestWorkerArtifacts(
     ] satisfies NonNullable<Parameters<typeof build>[0]>["plugins"];
   };
   const commonPlugins = createInputPlugins("");
-  const sourceHostWorkerEntries = new Set(
-    [
-      runtimeProcessEntrypoints.sharedStateStore,
-      runtimeProcessEntrypoints.doctorDatabaseEngineInspection,
-      runtimeProcessEntrypoints.databaseBackup,
-      runtimeProcessEntrypoints.databasePortCommand,
-    ].map((workerEntry) =>
-      path.normalize(fs.realpathSync(path.join(root, workerEntry.sourceModulePath))),
-    ),
-  );
   const fixtureModuleBoundaries = new Map([
     [path.join(root, "src/daemon/service.ts"), "triage-maintenance/service.js"],
     [
@@ -244,22 +234,6 @@ async function compileVitestWorkerArtifacts(
     },
     logLevel: "warn",
     plugins: [
-      {
-        name: "openclaw:source-host-worker-loader",
-        banner(chunk) {
-          if (
-            !chunk.facadeModuleId ||
-            !sourceHostWorkerEntries.has(path.normalize(chunk.facadeModuleId))
-          ) {
-            return "";
-          }
-          // These private workers inspect source-host plugins. Their native SDK
-          // imports need the same TypeScript loader as the source worker entry.
-          const loader = require.resolve("tsx/esm");
-          recordInput(loader);
-          return `import ${JSON.stringify(pathToFileURL(loader).href)};`;
-        },
-      },
       {
         name: "openclaw:message-command-boundary",
         resolveId: {
@@ -336,23 +310,6 @@ async function compileVitestWorkerArtifacts(
         },
       },
       {
-        name: "openclaw:quickjs-package-boundary",
-        resolveId(id, importer) {
-          if (
-            id !== "quickjs-wasi" ||
-            !importer ||
-            path.resolve(importer) !==
-              path.join(root, "extensions/code-mode-quickjs/src/code-mode.worker.ts")
-          ) {
-            return null;
-          }
-          // Native snapshot fixtures patch this same package instance before loading the worker.
-          const dependency = createRequire(importer).resolve(id);
-          recordInput(dependency);
-          return { id: pathToFileURL(dependency).href, external: "absolute" };
-        },
-      },
-      {
         name: "openclaw:lancedb-package-boundary",
         resolveId(id, importer) {
           if (id !== "@lancedb/lancedb" || !importer) {
@@ -362,22 +319,6 @@ async function compileVitestWorkerArtifacts(
           const dependency = createRequire(importer).resolve(id);
           recordInput(dependency);
           return { id: pathToFileURL(dependency).href, external: "absolute" };
-        },
-      },
-      {
-        name: "openclaw:discord-voice-package-boundary",
-        resolveId(id, importer) {
-          if (!importer || !id.startsWith(".")) {
-            return null;
-          }
-          const source = path.resolve(path.dirname(importer), id).replace(/\.js$/u, ".ts");
-          if (source !== path.join(root, "extensions/discord/src/voice/sdk-runtime.ts")) {
-            return null;
-          }
-          // This small native TypeScript module uses createRequire(import.meta.url)
-          // to resolve Discord's own voice dependency; shared chunks lose that owner.
-          recordInput(source);
-          return { id: pathToFileURL(source).href, external: "absolute" };
         },
       },
       ...commonPlugins,

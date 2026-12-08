@@ -30,9 +30,6 @@ const runtimeMocks = vi.hoisted(() => ({
 vi.mock("../agents/prepared-model-runtime.js", () => ({
   acquireAgentRunPreparedModelRuntime: runtimeMocks.acquire,
 }));
-vi.mock("../agents/run-shared/run/attempt.js", () => ({
-  runEmbeddedAttempt: runtimeMocks.runEmbeddedAttempt,
-}));
 
 describe("utility completion with an unavailable implicit harness", () => {
   let state: OpenClawTestState;

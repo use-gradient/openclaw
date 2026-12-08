@@ -309,20 +309,6 @@ describe("manifest model suppression", () => {
     );
   });
 
-  it("keeps the OpenAI API route available while retiring the ChatGPT route", () => {
-    const manifestUrl = new URL("../../extensions/openai/openclaw.plugin.json", import.meta.url);
-    const manifest = JSON.parse(fs.readFileSync(manifestUrl, "utf8"));
-    setPlugins(manifest);
-    const resolver = buildManifestBuiltInModelSuppressionResolver({ env: process.env });
-    const input = { provider: "openai", id: "gpt-5.4" };
-    expect(resolver({ ...input, baseUrl: "https://chatgpt.com/backend-api" })).toMatchObject({
-      retirement: { replacedBy: "gpt-5.6-terra" },
-    });
-    for (const baseUrl of [undefined, "https://api.openai.com/v1", "https://proxy.example/v1"]) {
-      expect(resolver({ ...input, baseUrl })).toBeUndefined();
-    }
-  });
-
   it.each([
     "subscription.example",
     { baseUrlHosts: [] },

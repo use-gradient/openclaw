@@ -33,7 +33,7 @@ vi.mock("../auth-profiles/store-runtime.js", async (importOriginal) => ({
   loadAuthProfileStoreForRuntimeAsync: async () => ({ version: 1, profiles: storedProfiles }),
 }));
 
-const { compactEmbeddedAgentSessionDirect, compactNativeCliSession } = await import("./compact.js");
+const { compactNativeCliSession } = await import("./compact.js");
 
 function compactParams(overrides: Record<string, unknown> = {}) {
   cliBackendsTesting.setDepsForTest({

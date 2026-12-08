@@ -1,28 +1,23 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createHotSqliteRollbackJournal } from "../../test/helpers/sqlite-hot-journal.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { acquireGatewayStateOwner } from "../infra/gateway-state-owner.js";
 import { openNodeSqliteDatabase } from "../infra/node-sqlite.js";
 import { readSqliteShmPosixLocks } from "../infra/sqlite-posix-locks.test-support.js";
-import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
-import { readBackupEngine, runOfflineDatabaseBackup } from "./database-backup.js";
+import { readBackupEngine } from "./database-backup.js";
 
 const directories = useAutoCleanupTempDirTracker(afterEach);
 afterEach(() => vi.unstubAllEnvs());
 
-it.each(["sqlite", "postgres"] as const)(
+it.each(["sqlite"] as const)(
   "reads a live %s engine without allocating a database copy",
   async (engine) => {
     const root = directories.make("backup-engine-");
     const source = path.join(root, "source.sqlite");
     using writer = openNodeSqliteDatabase(source);
     writer.exec("PRAGMA journal_mode=WAL; CREATE TABLE evidence(value TEXT)");
-    if (engine === "postgres") {
-      writer.exec(`CREATE TABLE openclaw_engine_anchor(store_id TEXT, engine TEXT, schema TEXT);
-        INSERT INTO openclaw_engine_anchor VALUES ('store-1', 'postgres', 'retained_store')`);
-    }
     // Engine identity must not need capacity in the private snapshot cache.
     const unavailableCache = path.join(root, "cache-is-a-file");
     await fs.writeFile(unavailableCache, "occupied");
@@ -39,11 +34,7 @@ it.each(["sqlite", "postgres"] as const)(
       if (held) {
         expect(held.length).toBeGreaterThan(0);
       }
-      expect(readBackupEngine(source)).toEqual(
-        engine === "sqlite"
-          ? { engine }
-          : { engine, storeId: "store-1", namespace: "retained_store" },
-      );
+      expect(readBackupEngine(source)).toEqual({ engine });
       expect(locks()).toEqual(held);
       expect(await Promise.all([fs.readFile(source), fs.readFile(`${source}-wal`)])).toEqual(
         before,
@@ -129,37 +120,3 @@ it.each(["empty", "duplicate", "invalid-namespace", "unreadable"])(
     );
   },
 );
-
-describe("offline database backup admission", () => {
-  it.each([false, true])(
-    "rejects invalid recovery config before dispatch (archived: %s)",
-    async (archived) => {
-      await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
-        await state.writeConfig({
-          database: {
-            engine: "postgres",
-            postgres: { connection: "postgresql://127.0.0.1:1/unused" },
-          },
-          gateway: { port: -1 },
-        });
-        let configPath: string | undefined;
-        if (archived) {
-          configPath = state.path("recovered-config.json");
-          await fs.copyFile(state.configPath, configPath);
-          await state.writeConfig({ database: { engine: "sqlite" } });
-        }
-        const target = state.path("backup-dispatched");
-        await expect(
-          runOfflineDatabaseBackup(
-            target,
-            async () => {
-              await fs.writeFile(target, "dispatched");
-            },
-            configPath ? { configPath } : undefined,
-          ),
-        ).rejects.toMatchObject({ code: "INVALID_CONFIG" });
-        await expect(fs.access(target)).rejects.toMatchObject({ code: "ENOENT" });
-      });
-    },
-  );
-});

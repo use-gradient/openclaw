@@ -49,7 +49,6 @@ const mocks = vi.hoisted(() => ({
 
 // Exec, config, env filtering and child processes stay real.
 vi.mock("./agent.js", () => ({ agentCommand: mocks.agentCommand }));
-vi.mock("../agents/embedded-agent.js", () => ({ runEmbeddedAgent: mocks.runEmbeddedAgent }));
 vi.mock("../agents/run-shared/run-entry.js", () => ({
   runEmbeddedAgentEntry: mocks.runEmbeddedAgentEntry,
 }));

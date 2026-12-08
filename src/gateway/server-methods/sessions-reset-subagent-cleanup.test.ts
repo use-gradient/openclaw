@@ -266,7 +266,6 @@ test("postcommit failure cannot restore cleanup authority after a successful res
       key,
       reason: "reset",
       commandSource: "test",
-      workerPlacementContext: {},
       onCommitted: () => {
         throw new Error("reset response lost");
       },

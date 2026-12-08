@@ -93,7 +93,6 @@ async function withCatalog(
     const projection = await createSessionRowProjection({
       cfg,
       getConfig: () => cfg,
-      context,
       modelCatalog: [],
     });
     bindSessionRowProjection(context, () => projection);

@@ -141,11 +141,6 @@ export const adminStateOwnerFixtureEntrypoint = worker({
   sourceWorkerName: "admin-state-owner.child.test-support",
 });
 
-export const updateFinalizationOutputEntrypoint = legacy({
-  currentModuleUrl: import.meta.url,
-  sourceWorkerName: "update-finalization-output.test-support",
-});
-
 // Direct-stop children use the invocation's prepared graph before readiness starts.
 export const gatewayDirectStopEntrypoints = {
   brokerCleanupFixture: worker({

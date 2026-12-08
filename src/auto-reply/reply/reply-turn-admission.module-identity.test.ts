@@ -13,7 +13,7 @@ it("keeps admitted session ownership when transformed plugins import the native 
   const repo = process.cwd();
   const dist = path.join(root, "dist");
   const processDeclaration = resolveRuntimeWorkerUrl({
-    currentModuleUrl: runtimeProcessEntrypoints.stateRead.currentModuleUrl,
+    currentModuleUrl: runtimeProcessEntrypoints.codeModeNode.currentModuleUrl,
     sourceWorkerName: "runtime-process-entrypoints",
     distWorkerPath: "infra/runtime-process-entrypoints.js",
   }).href;

@@ -119,7 +119,7 @@ function beginRecoverySession(label: string) {
 
 it("checks memory pressure every tick without recording idle samples", async () => {
   const emitMemorySample = vi.fn<EmitDiagnosticMemorySample>();
-  const options = { ...heartbeatOptions, recoverStuckSession: () => undefined, emitMemorySample };
+  const options = { ...heartbeatOptions, emitMemorySample };
   startGatewayDiagnosticHeartbeat(scheduler, { diagnostics: { enabled: true } }, options);
 
   for (const emitSample of [false, true]) {
@@ -134,7 +134,7 @@ it("checks memory pressure every tick without recording idle samples", async () 
 
 it("keeps recovery and pressure checks running while a Linux footprint read is pending", async () => {
   vi.stubGlobal("process", Object.create(process, { platform: { value: "linux" } }));
-  const operation = beginRecoverySession("pending-footprint");
+  beginRecoverySession("pending-footprint");
   const footprint = createDeferred<string>();
   const sampled = createDeferred();
   const readFile = vi.spyOn(fs, "readFile").mockReturnValue(footprint.promise);
@@ -148,19 +148,10 @@ it("keeps recovery and pressure checks running while a Linux footprint read is p
       sampled.resolve();
     }
   });
-  const recover = vi.fn();
-  startGatewayDiagnosticHeartbeat(
-    scheduler,
-    {},
-    { ...heartbeatOptions, recoverStuckSession: recover },
-  );
+  startGatewayDiagnosticHeartbeat(scheduler, {}, heartbeatOptions);
   const first = tick();
   const second = tick();
   try {
-    expect(recover).toHaveBeenCalledOnce();
-    expect(recover).toHaveBeenCalledWith(
-      expect.objectContaining({ operation, allowActiveAbort: true }),
-    );
     expect(critical).toHaveBeenCalledTimes(4);
     expect(readFile).toHaveBeenCalledTimes(1);
   } finally {
@@ -185,10 +176,8 @@ it.each(["enabled", "disabled", "incognito"])(
         logged.resolve();
       }
     });
-    const operation = beginRecoverySession(label);
-    const recover = vi.fn();
-    const options = { ...heartbeatOptions, recoverStuckSession: recover };
-    startGatewayDiagnosticHeartbeat(scheduler, {}, options);
+    beginRecoverySession(label);
+    startGatewayDiagnosticHeartbeat(scheduler, {}, heartbeatOptions);
     const queries = [
       ...(["prepare", "exec"] as const).map((method) => vi.spyOn(DatabaseSync.prototype, method)),
       ...(["get", "all", "iterate", "run"] as const).map((method) =>
@@ -198,10 +187,6 @@ it.each(["enabled", "disabled", "incognito"])(
     await tick();
     await tick();
     await waitForDiagnosticEventsDrained();
-    expect(recover).toHaveBeenCalledOnce();
-    expect(recover).toHaveBeenCalledWith(
-      expect.objectContaining({ sessionId, sessionKey, operation, allowActiveAbort: true }),
-    );
     if (enabled) {
       expect(events).toContainEqual(
         expect.objectContaining({

@@ -56,7 +56,6 @@ describe("inbound dispatch", () => {
     const result = { queuedFinal: false, counts: { tool: 0, block: 0, final: 1 } };
     const dispatch = vi.fn(async () => result);
     const host = new LegacyPluginSdkResourceHost({
-      tryDispatchAcpReplyHook: async () => undefined,
       dispatchReplyWithBufferedBlockDispatcher: dispatch,
       dispatchReplyWithDispatcher: dispatch,
     });

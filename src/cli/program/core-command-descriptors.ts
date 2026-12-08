@@ -36,15 +36,10 @@ export const CORE_CLI_COMMAND_DESCRIPTORS: readonly NamedCommandDescriptor[] = [
     parentDefaultHelp: true,
   }),
   command("backup", "Create, verify, and restore backup archives and SQLite snapshots", true),
-  command(
-    "database",
-    "Inspect database compatibility, manage ownership, and port database stores",
-    true,
-    {
-      parentDefaultHelp: true,
-      machineOutput: ({ argv }) => hasMachineOutputOption(argv, "--json"),
-    },
-  ),
+  command("database", "Inspect database compatibility and manage ownership", true, {
+    parentDefaultHelp: true,
+    machineOutput: ({ argv }) => hasMachineOutputOption(argv, "--json"),
+  }),
   command("migrate", "Import state from another agent system", true),
   command("storage", "List, initialize, and test configured storage locations", true, {
     parentDefaultHelp: true,

@@ -204,14 +204,6 @@ const domains = {
       typeof import("../src/config/sessions/session-transcript-projection-publication.worker.js").bindSqliteWorkerBackend
     >
   >,
-  "src/gateway/worker-environments/transcript-commit.worker.ts": {
-    "transcript.commit": true,
-    "transcript.prepare": true,
-  } satisfies DomainCommands<
-    ReturnType<
-      typeof import("../src/gateway/worker-environments/transcript-commit.worker.js").bindSqliteWorkerBackend
-    >
-  >,
   "src/session-cards/progress-card-store.worker.ts": {
     put: true,
   } satisfies DomainCommands<

@@ -390,12 +390,6 @@ describe("plugin-sdk subpath exports", () => {
     }
   });
 
-  it("keeps browser helper facade exports aligned with extension public wrappers", () => {
-    for (const contract of BROWSER_HELPER_CONTRACTS) {
-      expectNamedExportParity(contract);
-    }
-  });
-
   it("keeps helper subpaths aligned", () => {
     // Shipped exports are checked through the TypeScript graph by plugin-sdk:surface:check.
     // Keep only additions outside that inventory and negative ownership boundaries here.
@@ -566,125 +560,6 @@ describe("plugin-sdk subpath exports", () => {
       excludeFilesMatching: [/\.test\.ts$/u, /\.test-harness\.ts$/u],
     });
     expect(matches).toStrictEqual([]);
-  });
-
-  it("keeps channel runtime helpers on focused subpaths", () => {
-    expectSourceNames(
-      {
-        "channel-targets": `
-        applyChannelMatchMeta buildChannelKeyCandidates buildMessagingTarget ChannelId
-        createAllowedChatSenderMatcher ensureTargetId normalizeChannelId parseChatAllowTargetPrefixes
-        parseMentionPrefixOrAtUserTarget parseChatTargetPrefixesOrThrow requireTargetKind
-        resolveChannelEntryMatchWithFallback resolveChannelMatchConfig
-        resolveServicePrefixedAllowTarget resolveServicePrefixedChatTarget
-        resolveServicePrefixedOrChatAllowTarget resolveServicePrefixedTarget
-        resolveTargetsWithOptionalToken
-      `,
-        "channel-config-writes": "resolveChannelConfigWrites",
-        "thread-bindings-runtime":
-          "registerSessionBindingAdapter unregisterSessionBindingAdapter SessionBindingAdapter",
-        "provider-setup": `
-        applyProviderDefaultModel defineSelfHostedOpenAICompatibleProvider
-        discoverOpenAICompatibleLocalModels discoverOpenAICompatibleSelfHostedProvider
-      `,
-        "provider-model-shared": `
-        DEFAULT_CONTEXT_TOKENS normalizeModelCompat cloneFirstTemplateModel
-        resolveFamilyForwardCompatModel
-      `,
-        "provider-catalog-shared":
-          "buildSingleProviderApiKeyCatalog buildManifestProviderCatalogFamily",
-        "agent-harness": ["./agent-harness-runtime.js"],
-        sandbox: "registerSandboxBackend runPluginCommandWithTimeout",
-        "provider-http": `
-        assertOkOrThrowHttpError normalizeBaseUrl postJsonRequest postTranscriptionRequest
-        requireTranscriptionText
-      `,
-      },
-      true,
-    );
-    expectSourceNames(
-      {
-        "channel-runtime-context": `
-        applyChannelMatchMeta createChannelDirectoryAdapter createEmptyChannelDirectoryAdapter
-        createArmableStallWatchdog createDraftStreamLoop createLoggedPairingApprovalNotifier
-        createPairingPrefixStripper createChannelRunQueue createRunStateMachine
-        createRuntimeDirectoryLiveAdapter createRuntimeOutboundDelegates
-        createStatusReactionController createTextPairingAdapter createFinalizableDraftLifecycle
-        DEFAULT_EMOJIS logAckFailure logTypingFailure logInboundDrop normalizeMessageChannel
-        removeAckReactionAfterReply recordInboundSession recordInboundSessionMetaSafe
-        resolveInboundSessionEnvelopeContext resolveInboundMentionDecision resolveMentionGating
-        resolveMentionGatingWithBypass resolveOutboundSendDep resolveConversationLabel
-        shouldDebounceTextInbound shouldAckReaction toLocationContext
-        resolveThreadBindingConversationIdFromBindingId resolveThreadBindingEffectiveExpiresAt
-        resolveThreadBindingFarewellText resolveThreadBindingIdleTimeoutMs
-        resolveThreadBindingIdleTimeoutMsForChannel resolveThreadBindingIntroText
-        resolveThreadBindingLifecycle resolveThreadBindingMaxAgeMs
-        resolveThreadBindingMaxAgeMsForChannel resolveThreadBindingSpawnPolicy
-        resolveThreadBindingThreadName resolveThreadBindingsEnabled formatThreadBindingDisabledError
-        resolveControlCommandGate resolveCommandAuthorizedFromAuthorizers
-        resolveDualTextControlCommandGate resolveNativeCommandSessionTargets attachChannelToResult
-        buildComputedAccountStatusSnapshot buildMediaPayload createActionGate jsonResult
-        normalizeInteractiveReply PAIRING_APPROVED_MESSAGE projectCredentialSnapshotFields
-        readStringParam compileAllowlist formatAllowlistMatchMeta firstDefined isSenderIdAllowed
-        mergeDmAllowFromSources addAllowlistUserEntriesFromConfigEntry buildAllowlistResolutionSummary
-        canonicalizeAllowlistWithResolvedIds mergeAllowlist patchAllowlistUsersInConfigEntries
-        resolvePayloadMediaUrls resolveScopedChannelMediaMaxBytes sendPayloadMediaSequenceAndFinalize
-        sendPayloadMediaSequenceOrFallback sendTextMediaPayload
-        createScopedChannelMediaMaxBytesResolver runPassiveAccountLifecycle buildChannelKeyCandidates
-        buildMessagingTarget createDirectTextMediaOutbound createScopedAccountReplyToModeResolver
-        createStaticReplyToModeResolver createTopLevelChannelReplyToModeResolver createUnionActionGate
-        ensureTargetId listTokenSourcedAccounts parseMentionPrefixOrAtUserTarget requireTargetKind
-        resolveChannelEntryMatchWithFallback resolveChannelMatchConfig resolveReactionMessageId
-        resolveTargetsWithOptionalToken appendMatchMetadata asString collectIssuesForEnabledAccounts
-        isRecord resolveEnabledConfiguredAccountId
-      `,
-        "reply-runtime": `
-        buildMentionRegexes formatInboundEnvelope formatInboundFromLabel matchesMentionPatterns
-        matchesMentionWithExplicit normalizeMentionText resolveEnvelopeFormatOptions hasControlCommand
-        buildCommandTextFromArgs buildCommandsPaginationKeyboard buildModelsProviderData
-        listNativeCommandSpecsForConfig listSkillCommandsForAgents normalizeCommandBody
-        resolveCommandAuthorization resolveStoredModelOverride shouldComputeCommandAuthorized
-        shouldHandleTextCommands
-      `,
-        "provider-setup": `
-        buildOllamaProvider configureOllamaNonInteractive ensureOllamaModelPulled
-        promptAndConfigureOllama promptAndConfigureVllm buildVllmProvider buildSglangProvider
-        OLLAMA_DEFAULT_BASE_URL OLLAMA_DEFAULT_MODEL VLLM_DEFAULT_BASE_URL
-      `,
-        core: "buildOauthProviderAuthResult",
-        "provider-model-shared":
-          "applyOpenAIConfig buildKilocodeModelDefinition discoverHuggingfaceModels",
-        "provider-catalog-shared": "buildDeepSeekProvider buildVeniceProvider",
-        speech: `
-        buildElevenLabsSpeechProvider buildMicrosoftSpeechProvider buildOpenAISpeechProvider edgeTTS
-        elevenLabsTTS inferEdgeExtension openaiTTS OPENAI_TTS_MODELS OPENAI_TTS_VOICES
-      `,
-        "media-understanding": `
-        deepgramMediaUnderstandingProvider groqMediaUnderstandingProvider assertOkOrThrowHttpError
-        postJsonRequest postTranscriptionRequest
-      `,
-        "image-generation": `
-        buildFalImageGenerationProvider buildGoogleImageGenerationProvider
-        buildOpenAIImageGenerationProvider
-      `,
-      },
-      false,
-    );
-
-    // The load-only WhatsApp bridge lives in the barrel for published
-    // pre-#121257 artifacts; the owner file stays free of channel policy.
-    expectRepoSourceOmitsSnippet("src/channels/ack-reactions.ts", "shouldAckReactionForWhatsApp");
-    expectRepoSourceOmitsSnippet("src/channels/ack-reactions.ts", "WhatsAppAckReactionMode");
-
-    expectSourceOmitsImportPattern("provider-setup", "./vllm.js");
-    expectSourceOmitsImportPattern("provider-setup", "./sglang.js");
-
-    expectSourceOmitsSnippet("agent-runtime", "./sglang.js");
-    expectSourceOmitsSnippet("agent-runtime", "./vllm.js");
-    expectSourceOmitsSnippet("agent-runtime", "../../extensions/");
-    expectRepoSourceOmitsSnippet("extensions/xai/model-id.ts", "./xai.js");
-    expectRepoSourceOmitsSnippet("extensions/xai/model-id.ts", "./facade-runtime.js");
-    expectRepoSourceOmitsSnippet("extensions/xai/model-id.ts", "../../extensions/");
   });
 
   it("keeps shared plugin-sdk types aligned", () => {

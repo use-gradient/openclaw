@@ -23,15 +23,6 @@ vi.mock("./agent-runner-execution.js", () => ({
   executeAgentTurn: (...args: unknown[]) => executeAgentTurnMock(...args),
 }));
 
-vi.mock("./agent-runner-memory.js", () => ({
-  runMemoryFlushIfNeeded: async ({ sessionEntry }: { sessionEntry?: unknown }) => ({
-    sessionEntry,
-    outcome: "skipped",
-  }),
-  runSessionCompactionIfNeeded: async ({ sessionEntry }: { sessionEntry?: unknown }) =>
-    sessionEntry,
-}));
-
 vi.mock("./agent-runner-utils.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./agent-runner-utils.js")>()),
   resolveQueuedReplyExecutionConfig: async (config: unknown) => config,

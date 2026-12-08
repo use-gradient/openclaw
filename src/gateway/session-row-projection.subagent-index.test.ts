@@ -147,7 +147,7 @@ it.each([
       });
       const entered = createDeferredCore();
       const release = createDeferredCore();
-      using projection = await createTestProjection({ cfg, context, modelCatalog: [] });
+      using projection = await createTestProjection({ cfg, modelCatalog: [] });
       let recovery: Promise<unknown> | undefined;
       try {
         bindSessionRowProjection(context, () => projection);

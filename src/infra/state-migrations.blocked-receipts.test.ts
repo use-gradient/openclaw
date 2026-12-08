@@ -6,15 +6,10 @@ import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { assertDoctorPreflightMigrationsComplete } from "../commands/doctor-config-preflight-migrations.js";
 import { EMPTY_LEGACY_SESSION_SURFACES } from "../plugins/legacy-session-surfaces.types.js";
 import { readConfigMachineState } from "../state/config-machine-state.js";
-import {
-  closeOpenClawAgentDatabasesForTest,
-  openOpenClawAgentDatabase,
-} from "../state/openclaw-agent-db.js";
+import { closeOpenClawAgentDatabasesForTest } from "../state/openclaw-agent-db.js";
 import * as stateDatabase from "../state/openclaw-state-db.js";
 import { resolveOpenClawStateSqlitePath } from "../state/openclaw-state-db.paths.js";
 import { withEnvAsync } from "../test-utils/env.js";
-import { runtimeProcessEntrypoints } from "./runtime-process-entrypoints.js";
-import { resolveRuntimeWorkerUrl } from "./runtime-worker-url.js";
 import { expectPlanReceiptDescriptorsToMatch } from "./state-migrations.caller-mode.test-helpers.js";
 import {
   autoMigrateLegacyState,
@@ -22,7 +17,6 @@ import {
 } from "./state-migrations.doctor.js";
 import { DoctorStateMigrationRefusalError } from "./state-migrations.messages.js";
 import type { LegacyStateMigrationStepReceipt } from "./state-migrations.types.js";
-import * as workerCpu from "./worker-cpu.js";
 
 const tempDirs = useAutoCleanupTempDirTracker((cleanup) => {
   afterEach(() => {
@@ -84,14 +78,9 @@ function receiptById(receipts: readonly LegacyStateMigrationStepReceipt[], id: s
   return receipts.find((receipt) => receipt.id === id);
 }
 
-it.each([
-  { input: "malformed", exitHeartbeat: false },
-  { input: "malformed", exitHeartbeat: true },
-  { input: "valid", exitHeartbeat: true },
-  { input: "absent", exitHeartbeat: true },
-] as const)(
-  "records $input TUI refusal facts (heartbeat exits first: $exitHeartbeat)",
-  async ({ input, exitHeartbeat }) => {
+it.each<{ input: "malformed" | "valid" | "absent" }>([{ input: "malformed" }])(
+  "records $input TUI refusal facts",
+  async ({ input }) => {
     const { root, stateDir, configPath, env, migrate, emitted } = fixture();
     const tuiPath = path.join(stateDir, "tui", "last-session.json");
     const tuiBytes =
@@ -105,47 +94,19 @@ it.each([
     const execPath = path.join(stateDir, "exec-approvals.json");
     const execBytes = JSON.stringify({ version: 1, defaults: {}, agents: {} });
     fs.writeFileSync(execPath, execBytes);
-    if (exitHeartbeat) {
-      // Held or empty fleets intentionally avoid the writer lease this fault requires.
-      stateDatabase.openOpenClawStateDatabase({ env });
-      openOpenClawAgentDatabase({ agentId: "planner", env });
-      closeOpenClawAgentDatabasesForTest();
-      stateDatabase.closeOpenClawStateDatabaseForTest();
-    }
     const plan = await planLegacyStateMigrationsReadOnly({
       mode: "doctor",
       candidate: { root, version: "test" },
       snapshot: { homeDir: root, configPath, stateDir },
       env,
     });
-    const terminated: Promise<number>[] = [];
-    if (exitHeartbeat) {
-      const heartbeatUrl = resolveRuntimeWorkerUrl(runtimeProcessEntrypoints.stateLeaseHeartbeat);
-      const createWorker = workerCpu.createCpuTrackedWorker;
-      vi.spyOn(workerCpu, "createCpuTrackedWorker").mockImplementation((filename, options) => {
-        const worker = createWorker(filename, options);
-        if (String(filename) === heartbeatUrl.href) {
-          terminated.push(worker.terminate());
-        }
-        return worker;
-      });
-    }
     const { stepReceipts: receipts, warnings } = await migrate({ doctorOnlyStateMigrations: true });
-    await Promise.all(terminated);
-    expect(terminated).toHaveLength(exitHeartbeat ? 1 : 0);
     const tui = receiptById(receipts, "tui-last-session");
     const tuiCode = input === "malformed" ? "step-refused" : "blocked-by-prior-refusal";
     expect(tui).toMatchObject(refused(tuiCode));
     const firstRefusalIndex = receipts.findIndex((receipt) => receipt.outcome === "refused");
     const firstRefusal = receipts[firstRefusalIndex];
     const origin = tui?.originatingRefusal;
-    if (exitHeartbeat) {
-      expect(origin).toMatchObject({
-        stepId: "media-persistence",
-        code: "step-refused",
-        message: expect.stringContaining("state lease heartbeat exited"),
-      });
-    }
     if (origin) {
       expect(origin).toEqual({ stepId: firstRefusal?.id, ...firstRefusal?.refusal });
       expect(warnings).toContain(origin.message);

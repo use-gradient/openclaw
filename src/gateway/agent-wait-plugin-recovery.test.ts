@@ -51,7 +51,7 @@ it("protects a restored draft run across public and plugin waits", async () => {
     context.trackExecution = trackAsyncWork;
     context.createAgentTurnFacade = (principal) =>
       createInternalAgentTurnFacade({ ...principal, getContext: () => context });
-    const projection = await create({ cfg, modelCatalog: [], context });
+    const projection = await create({ cfg, modelCatalog: [] });
     bindSessionRowProjection(context, () => projection);
     const viewer = roleClient("view", "nonmember-viewer");
     const request = async (client: typeof viewer, id: string) => {

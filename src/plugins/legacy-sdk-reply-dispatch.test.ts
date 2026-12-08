@@ -2,12 +2,9 @@ import { expect, it, vi } from "vitest";
 import { buildTestCtx } from "../auto-reply/reply/test-ctx.js";
 import { createLegacyPluginSdkReplyDispatch } from "./legacy-sdk-reply-dispatch.js";
 import { LegacyPluginSdkResourceHost } from "./legacy-sdk-resource-host.js";
-import { createIdleReplyDispatcher } from "./reply-dispatch.test-support.js";
 
-const { acpLoaded, providerLoaded, acp, buffered, plain } = vi.hoisted(() => ({
-  acpLoaded: vi.fn(),
+const { providerLoaded, buffered, plain } = vi.hoisted(() => ({
   providerLoaded: vi.fn(),
-  acp: vi.fn(),
   buffered: vi.fn(),
   plain: vi.fn(),
 }));
@@ -27,33 +24,9 @@ it("keeps host construction light and lazily delegates whole operations to raw r
   const params = { ctx, cfg: {}, dispatcherOptions: { deliver: async () => {} } };
   const result = { queuedFinal: false, counts: { tool: 0, block: 0, final: 1 } };
   const failure = new Error("synthetic provider failure");
-  acp.mockResolvedValue({ handled: true, ...result });
   buffered.mockResolvedValue(result);
   plain.mockRejectedValue(failure);
   try {
-    expect(acpLoaded).not.toHaveBeenCalled();
-    expect(providerLoaded).not.toHaveBeenCalled();
-    await expect(
-      host.invokeReplyDispatch((reply) =>
-        reply.tryDispatchAcpReplyHook(
-          {
-            ctx,
-            inboundAudio: false,
-            shouldRouteToOriginating: false,
-            shouldSendToolSummaries: false,
-            shouldSendFullToolDetails: false,
-            sendPolicy: "allow",
-          },
-          {
-            cfg: {},
-            dispatcher: createIdleReplyDispatcher(),
-            recordProcessed() {},
-            markIdle() {},
-          },
-        ),
-      ),
-    ).resolves.toEqual({ handled: true, ...result });
-    expect(acp).toHaveBeenCalledOnce();
     expect(providerLoaded).not.toHaveBeenCalled();
     await expect(
       host.invokeReplyDispatch((reply) => reply.dispatchReplyWithBufferedBlockDispatcher(params)),

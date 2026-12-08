@@ -20,8 +20,6 @@ import { databaseWorkerCoreTestFiles } from "./vitest/vitest.database-worker-cor
 import { createDatabaseWorkerWatchVitestConfig } from "./vitest/vitest.database-worker-watch.config.ts";
 import { databaseWorkerExtensionTestFiles } from "./vitest/vitest.extension-database-workers-paths.mjs";
 import { createExtensionDatabaseWorkersVitestConfig } from "./vitest/vitest.extension-database-workers.config.ts";
-import { createExtensionMatrixVitestConfig } from "./vitest/vitest.extension-matrix.config.ts";
-import { createExtensionTelegramVitestConfig } from "./vitest/vitest.extension-telegram.config.ts";
 import { diagnosticForksPool } from "./vitest/vitest.forks-pool.ts";
 import { createGatewayClientVitestConfig } from "./vitest/vitest.gateway-client.config.ts";
 import { createGatewayCoreVitestConfig } from "./vitest/vitest.gateway-core.config.ts";
@@ -217,7 +215,6 @@ describe("scoped vitest configs", () => {
   const tempDirs = useAutoCleanupTempDirTracker(afterEach);
   const defaultCliProcessConfig = createCliProcessVitestConfig({});
   const defaultCliConfig = createCliVitestConfig({});
-  const defaultExtensionTelegramConfig = createExtensionTelegramVitestConfig({});
   const defaultInfraConfig = createInfraVitestConfig({});
   const defaultRuntimeConfig = createRuntimeConfigVitestConfig({});
   const defaultAgentsCoreConfig = createAgentsCoreVitestConfig({});
@@ -234,7 +231,6 @@ describe("scoped vitest configs", () => {
       expect.arrayContaining(cliProcessFiles.map((file) => file.replace("src/cli/", ""))),
     );
     const processTestConfig = requireTestConfig(defaultCliProcessConfig);
-    expect(processTestConfig.include).toContain("src/cli/update-dry-run-state.process.test.ts");
     expect(processTestConfig.include).toEqual(cliProcessTestFiles);
     for (const file of cliProcessTestFiles) {
       expect(matchingExcludePatterns(processTestConfig.exclude ?? [], file), file).toEqual([]);
@@ -295,13 +291,6 @@ describe("scoped vitest configs", () => {
     expect(productionBoundaryConfig.runner).toBeUndefined();
   });
 
-  it("isolates Telegram extension mocks while inheriting file scheduling", () => {
-    expectDefaultIsolatedRunner(defaultExtensionTelegramConfig);
-    expect(requireTestConfig(defaultExtensionTelegramConfig).fileParallelism).toBe(
-      sharedVitestConfig.test.fileParallelism,
-    );
-  });
-
   it("keeps infra and database worker consumers rooted at the repository", () => {
     const testConfig = requireTestConfig(defaultInfraConfig);
     expect(testConfig.pool).toBe(diagnosticForksPool);
@@ -321,107 +310,6 @@ describe("scoped vitest configs", () => {
       expect(matchingExcludePatterns(testConfig.exclude ?? [], file), file).toEqual([]);
     }
   });
-
-  it.each([
-    {
-      root: "src/agents",
-      createOwner: createAgentsVitestConfig,
-      workerFiles: databaseWorkerCoreTestFiles,
-      names: ["agents", "infra"],
-      existing: "src/agents/embedded-agent-runner/run.session-permissions.test.ts",
-      createWorker: createInfraVitestConfig,
-    },
-    {
-      root: "extensions/matrix",
-      createOwner: createExtensionMatrixVitestConfig,
-      workerFiles: databaseWorkerExtensionTestFiles,
-      names: ["extension-matrix", "extension-database-workers"],
-      existing: "extensions/matrix/src/matrix/client/storage.test.ts",
-      createWorker: createExtensionDatabaseWorkersVitestConfig,
-    },
-  ])(
-    "discovers current and new $root watch files once across database owners",
-    async ({ root, createOwner, workerFiles, names, existing, createWorker }) => {
-      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "openclaw-worker-watch-"));
-      try {
-        const includeFile = path.join(tempDir, "include.json");
-        fs.writeFileSync(includeFile, JSON.stringify([`${root}/**/*.test.ts`]));
-        const env = { OPENCLAW_VITEST_INCLUDE_FILE: includeFile };
-        const owner = createOwner(env);
-        const aggregate = createDatabaseWorkerWatchVitestConfig(
-          owner,
-          workerFiles.filter((file) => file.startsWith(`${root}/`)),
-          env,
-        );
-        const resolved = await resolveConfig({ config: false }, aggregate);
-        const projects = resolved.test.resolvedProjects.map(({ projectConfig }) => projectConfig);
-        const resolvedOwner = await resolveConfig({ config: false }, owner);
-        expect(resolved.test.reporters).toEqual(resolvedOwner.test.reporters);
-        const { exclude: exclusions, ...coverage } = resolved.test.coverage;
-        const { exclude: ownerExclusions, ...ownerCoverage } = resolvedOwner.test.coverage;
-        expect(coverage).toEqual(ownerCoverage);
-        expect(exclusions).toEqual(expect.arrayContaining(ownerExclusions));
-        expect(
-          exclusions
-            .filter((pattern) => !ownerExclusions.includes(pattern))
-            .every((pattern) => /\.test\.[cm]?[jt]sx?$/u.test(pattern)),
-        ).toBe(true);
-        expect(projects.map((project) => project.name)).toEqual(names);
-        expect(projects.map((project) => project.pool)).toEqual([
-          process.platform === "win32" ? "forks" : "threads",
-          diagnosticForksPool.name,
-        ]);
-        expect(projects[0]?.setupFiles).toEqual(owner.test?.setupFiles);
-        expect(projects[0]?.maxWorkers).toBe(owner.test?.maxWorkers);
-        const workerConfig = await resolveConfig(
-          { config: false },
-          createWorker({ ...env, OPENCLAW_VITEST_INCLUDE_FILE: undefined }),
-        );
-        expect(projects[1]?.maxWorkers).toBe(workerConfig.test.maxWorkers);
-
-        const discover = (fixtureRoot: string) =>
-          projects.flatMap((project) => {
-            const scopedDir = path.relative(process.cwd(), project.dir);
-            const exclude = project.exclude.map((pattern) =>
-              path.isAbsolute(pattern) ? path.relative(project.dir, pattern) : pattern,
-            );
-            return fs
-              .globSync(project.include, {
-                cwd: path.join(fixtureRoot, scopedDir),
-                exclude,
-              })
-              .map((file) => path.join(scopedDir, file).replaceAll("\\", "/"));
-          });
-        const current = discover(process.cwd());
-        expect(new Set(current).size).toBe(current.length);
-        for (const file of workerFiles.filter((candidate) => candidate.startsWith(`${root}/`))) {
-          expect(current).toContain(file);
-        }
-
-        const fixtureRoot = path.join(tempDir, "repo");
-        fs.mkdirSync(path.dirname(path.join(fixtureRoot, existing)), { recursive: true });
-        fs.writeFileSync(path.join(fixtureRoot, existing), "// discovery only\n");
-        expect(discover(fixtureRoot)).toEqual([existing]);
-        const added = `${root}/new-watch-consumer.test.ts`;
-        fs.writeFileSync(path.join(fixtureRoot, added), "// discovery only\n");
-        expect(discover(fixtureRoot).toSorted()).toEqual([existing, added].toSorted());
-
-        fs.writeFileSync(includeFile, JSON.stringify([existing]));
-        const narrowed = createDatabaseWorkerWatchVitestConfig(
-          createOwner(env),
-          workerFiles.filter((file) => file.startsWith(`${root}/`)),
-          env,
-        );
-        const narrowedConfig = await resolveConfig({ config: false }, narrowed);
-        const workerProject = narrowedConfig.test.resolvedProjects[1]?.projectConfig;
-        expect(workerProject?.include).toEqual([
-          path.relative(workerProject!.dir, path.resolve(existing)),
-        ]);
-      } finally {
-        fs.rmSync(tempDir, { recursive: true, force: true });
-      }
-    },
-  );
 
   it("runs state-sensitive tooling tests isolated from shared mocks", () => {
     const testConfig = requireTestConfig(createToolingIsolatedVitestConfig({}));

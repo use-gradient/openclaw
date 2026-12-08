@@ -724,21 +724,6 @@ describe("plugin-sdk package contract guardrails", () => {
     });
   });
 
-  it("keeps Matrix dependencies local to the Matrix plugin", () => {
-    const rootPackageJson = readRootPackageJson();
-    const rootRuntimeDeps = collectRuntimeDependencySpecs(rootPackageJson);
-    const matrixPackageJson = readMatrixPackageJson();
-    const matrixRuntimeDeps = collectRuntimeDependencySpecs(matrixPackageJson);
-
-    expect(rootPackageJson.files).toContain("!dist/extensions/matrix/**");
-    for (const dep of MATRIX_RUNTIME_DEPS) {
-      expect(matrixRuntimeDeps.get(dep)).toBeTypeOf("string");
-      expect(matrixRuntimeDeps.get(dep)).not.toBe("");
-      expect(rootRuntimeDeps.has(dep)).toBe(false);
-    }
-    expect(rootRuntimeDeps.has("@openclaw/plugin-package-contract")).toBe(false);
-  });
-
   it("keeps extension sources on public sdk or local package seams", () => {
     expect(collectExtensionCoreImportLeaks()).toStrictEqual([]);
   });

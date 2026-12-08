@@ -75,7 +75,6 @@ function prepareHostFileRead(
   const entry: InternalSessionEntry = {
     sessionId: "sess-main",
     updatedAt: 1,
-    sessionFile: "sess-main.jsonl",
     spawnedCwd: workspaceRoot,
     ...overrides,
   };
@@ -108,17 +107,7 @@ function prepareHostFileRead(
   });
   const context = {
     getRuntimeConfig: () => cfg,
-    workerSessionPlacementService: {
-      getMany: () => new Map(),
-      prepareRuntimeRefresh: async () => ({
-        placement: undefined,
-        move: undefined,
-        pendingResult: undefined,
-        assertCurrent: () => {},
-        release: () => {},
-      }),
-    },
-  } satisfies Pick<GatewayRequestContext, "getRuntimeConfig" | "workerSessionPlacementService">;
+  } satisfies Pick<GatewayRequestContext, "getRuntimeConfig">;
   const options: Pick<GatewayRequestHandlerOptions, "withSessionTurnAuthority"> = {
     withSessionTurnAuthority: async (_target, consume) => consume(entry),
   };
@@ -384,22 +373,16 @@ it("canonicalizes host previews and lists outside touched-file metadata without 
   expect(hardlinked.file).toMatchObject({ content: "outside\n", missing: false });
 });
 
-it.each(["missing placement", "revoked policy"])("rejects host content after %s", async (mode) => {
+it("rejects host content after revoked policy", async () => {
   const outsidePath = outsideFile("outside\n");
   const fixture = prepareHostFileRead({ permissionMode: "full" });
-  if (mode === "revoked policy") {
-    const readWorkspaceFile = workspaceFs.readWorkspaceFile;
-    vi.spyOn(workspaceFs, "readWorkspaceFile").mockImplementation(async (...args) => {
-      const result = await readWorkspaceFile(...args);
-      fixture.entry.permissionMode = "workspace";
-      return result;
-    });
-  }
-  const context =
-    mode === "missing placement"
-      ? { getRuntimeConfig: fixture.context.getRuntimeConfig }
-      : fixture.context;
-  expect((await fixture.files.error("get", outsidePath, context)).details).toMatchObject(
+  const readWorkspaceFile = workspaceFs.readWorkspaceFile;
+  vi.spyOn(workspaceFs, "readWorkspaceFile").mockImplementation(async (...args) => {
+    const result = await readWorkspaceFile(...args);
+    fixture.entry.permissionMode = "workspace";
+    return result;
+  });
+  expect((await fixture.files.error("get", outsidePath, fixture.context)).details).toMatchObject(
     outsideBoundary,
   );
 });

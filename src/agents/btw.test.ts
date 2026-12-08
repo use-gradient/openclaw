@@ -1358,39 +1358,6 @@ describe("runBtwSideQuestion", () => {
     expect(result).toEqual({ text: btw.MATH_ANSWER });
   });
 
-  it("rejects a supplied session key that disagrees with an incomplete SQLite marker target", async () => {
-    const markerStorePath = "/tmp/marker-sessions.sqlite";
-    btw.listSessionEntriesCoreMock.mockReturnValue([
-      {
-        sessionKey: "agent:main:matching",
-        entry: btw.createSessionEntry(),
-      },
-    ]);
-    btw.loadSessionEntryMock.mockReturnValue(
-      btw.createSessionEntry({ sessionId: "different-session" }),
-    );
-
-    await expect(
-      btw.runMathSideQuestion({
-        sessionEntry: btw.createSessionEntry({
-          sessionFile: `sqlite:main:session-1:${markerStorePath}`,
-        }),
-        storePath: undefined,
-      }),
-    ).rejects.toThrow("No active session context.");
-
-    expect(btw.listSessionEntriesCoreMock).toHaveBeenCalledWith({
-      agentId: "main",
-      storePath: markerStorePath,
-    });
-    expect(btw.loadSessionEntryMock).toHaveBeenCalledWith({
-      agentId: "main",
-      sessionKey: btw.DEFAULT_SESSION_KEY,
-      storePath: markerStorePath,
-    });
-    expect(btw.loadTranscriptEventsMock).not.toHaveBeenCalled();
-  });
-
   it("falls back when the active run snapshot leaf no longer exists", async () => {
     const { userEntry, assistantEntry } = createSeedTranscript();
     btw.mockTranscriptEntries([userEntry, assistantEntry]);

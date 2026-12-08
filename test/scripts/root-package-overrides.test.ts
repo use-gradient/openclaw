@@ -46,22 +46,6 @@ describe("root package override guardrails", () => {
     expect(pnpmWorkspace.overrides?.axios).toMatch(/^\d+\.\d+\.\d+$/u);
   });
 
-  it("keeps Bedrock runtime ownership in the Amazon provider plugin", () => {
-    const manifest = readRootManifest();
-    const pnpmWorkspace = readPnpmWorkspaceConfig();
-    const packageName = "@aws-sdk/client-bedrock-runtime";
-    const bedrockManifest = readPackageManifest(
-      path.resolve(process.cwd(), "extensions", "amazon-bedrock", "package.json"),
-    );
-    const bedrockRuntimeDependency = bedrockManifest.dependencies?.[packageName];
-    const npmOverride = manifest.overrides?.[packageName];
-
-    expect(bedrockRuntimeDependency).toBeDefined();
-    expect(manifest.dependencies).not.toHaveProperty(packageName);
-    expect(npmOverride).toBeUndefined();
-    expect(pnpmWorkspace.overrides).not.toHaveProperty(packageName);
-  });
-
   it("pins the node-domexception alias exactly in pnpm override metadata", () => {
     const manifest = readRootManifest();
     const pnpmWorkspace = readPnpmWorkspaceConfig();

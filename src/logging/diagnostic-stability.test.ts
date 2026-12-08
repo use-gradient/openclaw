@@ -543,7 +543,7 @@ describe("diagnostic stability recorder", () => {
     emitInternalDiagnosticEvent({ type: "gateway.http.cancelled", source: "client" });
     emit({
       type: "worker.request",
-      kind: "sessionTranscript",
+      kind: "sqlite_read",
       requestClass: "task",
       phase: "queued",
       queueDepth: 1,

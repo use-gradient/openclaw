@@ -6,11 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createExecutionIdentityAdmissionToken } from "../audit/execution-identity-admission.js";
 import {
   claimAgentRunDelegatedAuthority,
-  claimAgentRunApprovalAuthority,
   releaseAgentRunDelegatedAuthority,
   resetAgentRunRegistryForTest,
   rotateAgentRunRegistryLifecycleGeneration,
-  validateAgentRunDelegatedAuthority,
 } from "../infra/agent-run-registry.js";
 import { runClientCredentialOperation } from "../infra/client-credential-store.js";
 import { readExecApprovalsSnapshot } from "../infra/exec-approvals-store.js";
@@ -142,47 +140,6 @@ beforeEach(async () => {
 async function createIdentity(params: AgentRuntimeIdentityTokenParams) {
   return api.verify(await api.mint(params));
 }
-
-it("retains a worker approval scope through delayed first signed use", async () => {
-  const run = operationalRun("worker-scope-signed");
-  const lifetime = new AbortController();
-  const original = claimAgentRunApprovalAuthority(run.delegatedAuthority, [lifetime.signal]);
-  const params = runtimeParams(
-    {
-      sessionKey: "agent:main:worker-scope",
-      approvalAuthority: original,
-      workerTurnClaim: {
-        sessionId: "worker-scope-session",
-        claimId: "worker-scope-claim",
-        runId: run.operationalRunInstance.runId,
-        placementGeneration: 0,
-        owner: { kind: "worker", environmentId: "worker-environment", ownerEpoch: 1 },
-      },
-    },
-    run,
-  );
-  const token = await api.mint(params);
-  lifetime.abort();
-  const replacement = claimAgentRunApprovalAuthority(run.delegatedAuthority, [
-    new AbortController().signal,
-  ]);
-  const stale = await api.verify(token);
-  expect(stale).toBeDefined();
-  expect(validateAgentRunDelegatedAuthority(stale!.delegatedAuthority)).toBe(false);
-  expect(validateAgentRunDelegatedAuthority(run.delegatedAuthority)).toBe(true);
-  const current = await createIdentity({
-    ...params,
-    approvalAuthority: replacement,
-  });
-  expect(current).toBeDefined();
-  expect(validateAgentRunDelegatedAuthority(current!.delegatedAuthority)).toBe(true);
-  await expect(
-    api.direct({
-      ...params,
-      approvalAuthority: run.delegatedAuthority,
-    }),
-  ).rejects.toThrow("original claim approval authority");
-});
 
 it("rejects signed delegated authority after terminal, replacement, and restart boundaries", async () => {
   const approvalAuthority = await import("./agent-runtime-approval-authority.js");

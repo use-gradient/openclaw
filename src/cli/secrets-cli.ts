@@ -7,8 +7,6 @@ import { defaultRuntime } from "../runtime.js";
 import type { SecretsApplyPlan } from "../secrets/plan.js";
 import { createLazyImportLoader } from "../shared/lazy-promise.js";
 import { formatCliCommand } from "./command-format.js";
-import { rethrowExpectedCliError } from "./failure-output.js";
-import { addGatewayClientOptions, callGatewayFromCli, type GatewayRpcOpts } from "./gateway-rpc.js";
 import { formatDocsHelp } from "./help-format.js";
 import { exitCliAfterOutput } from "./one-shot-exit.js";
 import { runSecretsCommand } from "./secrets-cli-output.js";
@@ -85,51 +83,6 @@ export function registerSecretsCli(program: Command): void {
     .addHelpText("after", () => formatDocsHelp("/gateway/security"));
 
   registerSecretStoreCli(secrets);
-
-  addGatewayClientOptions(
-    secrets
-      .command("reload")
-      .description("Re-resolve secret references and atomically swap runtime snapshot")
-      .option("--json", "Output JSON", false),
-  ).action(async (opts: GatewayRpcOpts & { json?: boolean }) => {
-    const result = await runSecretsCommand(
-      opts.json,
-      () =>
-        callGatewayFromCli("secrets.reload", opts, undefined, {
-          expectFinal: false,
-        }),
-      (err) => {
-        rethrowExpectedCliError(err);
-        const raw = err instanceof Error ? err.message : String(err);
-        const message = raw
-          .replace(/\s*Run [`"]?openclaw doctor[`"]? for diagnostics\.?/gi, "")
-          .replace(/\s+Gateway target:\s+.*$/isu, "")
-          .replace(/\s+/g, " ")
-          .trim()
-          .replace(/[.。]+$/u, "");
-        const detail = message ? `: ${message}` : "";
-        defaultRuntime.error(
-          danger(
-            terminalText`Could not reload secrets because the Gateway did not respond${detail}. Run \`${formatCliCommand(
-              "openclaw gateway status --deep",
-            )}\` to inspect the active Gateway.`,
-          ),
-        );
-      },
-      1,
-    );
-    if (opts.json) {
-      return;
-    }
-    const warningCount = Number(
-      (result as { warningCount?: unknown } | undefined)?.warningCount ?? 0,
-    );
-    defaultRuntime.log(
-      Number.isFinite(warningCount) && warningCount > 0
-        ? `Secrets reloaded with ${warningCount} warning(s).`
-        : "Secrets reloaded.",
-    );
-  });
 
   secrets
     .command("audit")

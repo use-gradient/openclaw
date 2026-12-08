@@ -783,7 +783,6 @@ async function runCliWithPreparedOutputMode(
   if (
     !isHelpOrVersionInvocation &&
     (isGatewayRunInvocation ||
-      normalizedInvocation.primary === "worker" ||
       (normalizedInvocation.primary === "node" &&
         (normalizedInvocation.commandPath[1] === "run" ||
           normalizedInvocation.commandPath[1] === "worker")))

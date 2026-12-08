@@ -75,18 +75,8 @@ export const forcedUnitFastTestFiles = [
   "packages/memory-host-sdk/src/host/embeddings-remote-fetch.test.ts",
   "packages/memory-host-sdk/src/host/internal.test.ts",
   "packages/memory-host-sdk/src/host/post-json.test.ts",
-  "src/acp/client.test.ts",
-  "src/acp/control-plane/manager.runtime-config.test.ts",
-  "src/acp/control-plane/manager.runtime-handles.test.ts",
-  "src/acp/control-plane/manager.turn-results.test.ts",
-  "src/acp/persistent-bindings.lifecycle.test.ts",
-  "src/acp/translator.prompt-prefix.test.ts",
-  "src/acp/persistent-bindings.test.ts",
-  "src/acp/server.startup.test.ts",
   "src/browser-lifecycle-cleanup.test.ts",
-  "src/system-agent/assistant.configured.test.ts",
   "src/system-agent/system-agent.test.ts",
-  "src/system-agent/tui-backend.test.ts",
   "src/flows/channel-setup.status.test.ts",
   "src/flows/provider-flow.test.ts",
   "src/entry.compile-cache.test.ts",
@@ -105,17 +95,9 @@ export const forcedUnitFastTestFiles = [
   "src/node-host/invoke-system-run-plan.test.ts",
   "src/pairing/setup-code.test.ts",
   "src/plugin-activation-boundary.test.ts",
-  "src/security/audit-exec-surface.test.ts",
-  "src/security/audit-extra.sync.test.ts",
-  "src/security/audit-sandbox-docker-config.test.ts",
-  "src/security/audit-sandbox-browser.test.ts",
-  "src/security/audit-extra.async.test.ts",
-  "src/security/audit-plugin-readonly-scope.test.ts",
   "src/skills/security/workspace-audit.test.ts",
-  "src/security/fix.test.ts",
   "src/security/scan-paths.test.ts",
   "src/skills/security/scanner.test.ts",
-  "src/security/audit-config-include-perms.test.ts",
   "src/realtime-transcription/websocket-session.test.ts",
   "src/routing/resolve-route.test.ts",
   "src/status/status-message.test.ts",
@@ -130,7 +112,6 @@ export const forcedUnitFastTestFiles = [
   "src/test-utils/temp-home.test.ts",
   "src/utils.test.ts",
   "src/version.test.ts",
-  "test/scripts/pr-ci-sweeper.reopen-timer.test.ts",
 ];
 const forcedUnitFastTestFileSet = new Set(forcedUnitFastTestFiles);
 const unitFastCandidateExactFiles = [...pluginSdkLightTestFiles, ...commandsLightTestFiles];
@@ -142,53 +123,23 @@ const broadUnitFastCandidatePatterns = prepareGlobPatterns(
 const ownerRoutedUnitTestPatterns = [
   ...markdownTestFiles,
   // This family proof belongs to the PostgreSQL conformance owner.
-  "src/infra/database-engine/port-provider.postgres.test.ts",
   ...gatewayPluginTestFiles,
   ...cliProcessTestFiles,
   // Planner inventory proofs retain their tooling timing and worker policy
   // when their source and fixtures are split across ownership files.
-  "test/scripts/ci-changed-node-test-plan.test.ts",
-  "test/scripts/ci-changed-node-test-plan.config-fallback.test.ts",
-  "test/scripts/ci-changed-node-test-plan.dependency-hubs.test.ts",
-  "test/scripts/ci-changed-node-test-plan.dependency-inputs.test.ts",
-  "test/scripts/ci-changed-node-test-plan.policy.test.ts",
-  "test/scripts/ci-changed-node-test-plan.process-owners.test.ts",
-  "test/scripts/ci-changed-node-test-plan.source-owners.test.ts",
   // Real Git process-tree fixtures stay in tooling even when their
   // subprocess harness moves into shared test support.
-  "test/scripts/ci-git-owner.test.ts",
-  "test/scripts/openclaw-performance-git-lifecycle.test.ts",
-  "test/scripts/plugin-release-git-lifecycle.test.ts",
-  "test/scripts/release-workflow-git-lifecycle.test.ts",
   // Release orchestration executes real CLI subprocesses through shared fixtures.
-  "test/scripts/release-stable.test.ts",
-  "test/scripts/release-stable-post.test.ts",
-  "test/scripts/ci-linux-git.test.ts",
-  "test/scripts/ci-platform-checkout.test.ts",
   // Detached handoff and service-manager fixtures retain their infra owner when shared.
-  "src/infra/update-managed-service-handoff-lifecycle.test.ts",
-  "src/infra/update-managed-service-handoff-native-lifecycle.test.ts",
-  "src/infra/update-managed-service-handoff-recovery-systemd.test.ts",
-  "src/infra/update-managed-service-handoff-recovery-launchd.test.ts",
-  "src/infra/update-managed-service-handoff-terminal-result.test.ts",
-  "src/infra/update-managed-service-handoff-triage.test.ts",
   // Command compaction tests need the scoped runtime registry even when their
   // mocks live in a shared helper.
-  "src/agents/agent-command.compaction-rotation.test.ts",
-  "src/agents/agent-command.embedded-maintenance.test.ts",
-  "src/agents/agent-command.operator-direct-root.test.ts",
-  "src/agents/agent-command.sessions-send-system-events.test.ts",
   // Source plugin workers retain the agent runtime owner after test extraction.
   "src/agents/code-mode-quickjs.integration.test.ts",
   "src/agents/tool-surface-plan.provider-catalog.integration.test.ts",
   "src/agents/run-shared/run.incomplete-turn.*.test.ts",
-  "src/agents/run-shared/run/attempt.abort-race.test.ts",
-  "src/agents/run-shared/run/attempt.settled-turn-finalization-context.test.ts",
   "src/agents/openai-transport-stream.*.test.ts",
   // Split transport suites install module mocks through their shared harness.
   "src/agents/provider-transport-fetch.*.test.ts",
-  "src/agents/run-shared/run.session-permissions.test.ts",
-  "src/agents/run-shared/run.shared-integration.test.ts",
   "src/auto-reply/reply/dispatch-from-config.test.ts",
   "src/auto-reply/reply/dispatch-from-config.delivery.test.ts",
   "src/auto-reply/reply/dispatch-from-config.lifecycle.test.ts",
@@ -206,7 +157,6 @@ const broadUnitFastCandidateSkipPatterns = prepareGlobPatterns(
     // Keep these suites in owner configs even when content-based discovery changes.
     ...ownerRoutedUnitTestPatterns,
     "src/agents/sandbox.resolveSandboxContext.test.ts",
-    "src/acp/runtime/session-meta.test.ts",
     "src/channels/plugins/contracts/**/*.test.ts",
     "src/config/**/*.test.ts",
     "src/gateway/**/*.test.ts",

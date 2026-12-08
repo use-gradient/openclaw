@@ -99,22 +99,6 @@ it("keeps default status concise and reports configured family choices without s
   expect(findRowValue(all, "Database engines (configured)")).toContain(
     "state: default=sqlite, override=inherit, effective=sqlite",
   );
-  params.surface = {
-    ...params.surface,
-    cfg: {
-      ...params.surface.cfg,
-      database: {
-        families: { workboard: { engine: "postgres" } },
-        postgres: { connection: "postgres://fixture:secret@host/database" },
-      },
-    },
-  };
-  const database = value("Database engines (configured)");
-  expect(database).toContain("state: default=sqlite, override=inherit, effective=sqlite");
-  expect(database).toContain("workboard: default=sqlite, override=postgres, effective=postgres");
-  expect(database).toContain("quarantine: default=sqlite, override=fixed local, effective=sqlite");
-  expect(database).not.toContain("secret");
-  expect(database).not.toContain("experimental");
 });
 
 it("shows the latest offsite attempt beside a newer local backup", () => {

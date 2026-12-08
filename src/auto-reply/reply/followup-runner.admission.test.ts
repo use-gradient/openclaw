@@ -24,14 +24,7 @@ const state = vi.hoisted(() => ({
   account: vi.fn<typeof import("./agent-runner-result-accounting.js").accountFollowupTurn>(),
   deliver: vi.fn<typeof import("./followup-delivery.js").deliverFollowupDecision>(),
   execute: vi.fn<typeof import("./followup-turn-execution.js").executeFollowupTurn>(),
-  preflight: vi.fn<typeof import("./agent-runner-memory.js").runSessionCompactionIfNeeded>(),
   resolveDecision: vi.fn<typeof import("./followup-delivery.js").resolveFollowupDeliveryDecision>(),
-}));
-
-vi.mock("./agent-runner-memory.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./agent-runner-memory.js")>()),
-  runMemoryFlushIfNeeded: vi.fn(),
-  runSessionCompactionIfNeeded: state.preflight,
 }));
 
 vi.mock("./agent-runner-result-accounting.js", async (importOriginal) => ({
@@ -131,7 +124,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.account.mockResolvedValue(undefined);
   state.execute.mockResolvedValue(createSettledExecution());
-  state.preflight.mockImplementation(async (params) => params.sessionEntry);
   state.resolveDecision.mockResolvedValue({ kind: "suppress", reason: "silent" });
   state.deliver.mockResolvedValue({ kind: "completed", payloads: [] });
 });

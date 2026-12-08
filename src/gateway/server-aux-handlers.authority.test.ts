@@ -90,10 +90,7 @@ async function registerApproval<T>(
 function createAuthorityHarness(
   params: Pick<
     GatewayAuxParams,
-    | "onApprovalLifecycle"
-    | "onAgentRunAuthorityClosed"
-    | "validateAgentRuntimeDelegatedAuthority"
-    | "registerWorkerTurnClaimClosedHandler"
+    "onApprovalLifecycle" | "onAgentRunAuthorityClosed" | "validateAgentRuntimeDelegatedAuthority"
   > = {},
 ): GatewayAux {
   const aux = createGatewayAuxHandlers(

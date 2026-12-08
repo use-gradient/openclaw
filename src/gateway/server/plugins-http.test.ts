@@ -447,7 +447,6 @@ async function withCookieSessionReader(
         let catalogEntered: ReturnType<typeof createDeferred<void>> | undefined;
         const projection = await createSessionRowProjection({
           cfg: config,
-          context,
           getModelCatalog: async () => {
             catalogEntered?.resolve();
             await catalogGate?.promise;

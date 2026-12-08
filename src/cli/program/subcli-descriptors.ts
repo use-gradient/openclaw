@@ -105,9 +105,6 @@ const registrations = {
     register: async (program) =>
       (await import("../worktrees-cli.js")).registerWorktreesCli(program),
   },
-  attach: {
-    register: async (program) => (await import("../attach-cli.js")).registerAttachCli(program),
-  },
   cron: { register: registerCron, machineOutput: ({ argv }) => isCronMachineOutput(argv) },
   automations: { register: registerCron, machineOutput: ({ argv }) => isCronMachineOutput(argv) },
   dns: { register: async (program) => (await import("../dns-cli.js")).registerDnsCli(program) },

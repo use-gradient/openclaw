@@ -442,18 +442,15 @@ describe("diagnostics command", () => {
         sessionKey: "agent:main:telegram:direct:user-1",
         sessionEntry: {
           sessionId: "telegram-session",
-          sessionFile: "/tmp/telegram.jsonl",
           updatedAt: 1,
         },
         sessionStore: {
           "agent:main:telegram:direct:user-1": {
             sessionId: "telegram-session",
-            sessionFile: "/tmp/telegram.jsonl",
             updatedAt: 1,
           },
           "agent:main:discord:channel:123": {
             sessionId: "discord-session",
-            sessionFile: "/tmp/discord.jsonl",
             updatedAt: 2,
             delivery: normalizeSessionDeliveryState({ context: { channel: "discord" } }),
           },
@@ -542,7 +539,6 @@ describe("diagnostics command", () => {
       buildDiagnosticsParams("/diagnostics", {
         sessionEntry: {
           sessionId: "ordinary-session",
-          sessionFile: "/tmp/ordinary.jsonl",
           updatedAt: 1,
         },
       }),

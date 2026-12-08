@@ -556,7 +556,6 @@ describe("gateway sessions patch", () => {
     const store: Record<string, SessionEntry> = {
       [MAIN_SESSION_KEY]: {
         updatedAt: 1,
-        sessionFile: "stale.jsonl",
         label: "Stale Session",
         sendPolicy: "deny",
         modelOverride: OPENAI_GPT_ID,
@@ -570,7 +569,6 @@ describe("gateway sessions patch", () => {
     expect(entry.sessionId).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     );
-    expect(entry.sessionFile).toBeUndefined();
     expect(entry.label).toBeUndefined();
     expect(entry.sendPolicy).toBe("deny");
     expect(entry.modelOverride).toBe(OPENAI_GPT_ID);

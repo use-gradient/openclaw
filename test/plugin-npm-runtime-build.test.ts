@@ -83,27 +83,6 @@ function copyPluginBuildFixture(plugin: string) {
   return packageDir;
 }
 
-it("loads the canonical Team Reports schema from the built package", async () => {
-  const fixtureRoot = tempDirs.make("openclaw-plugin-runtime-schema-");
-  const packageDir = path.join(fixtureRoot, "extensions", "team-reports");
-  writeJsonFile(path.join(fixtureRoot, "package.json"), { exports: {} });
-  writePackage(packageDir);
-  writeSources(packageDir, {
-    "index.ts":
-      'export { TEAM_REPORTS_POSTGRES_SCHEMA_SQL } from "./src/store-postgres-schema.js";',
-  });
-  const sourceDir = path.join(packageDir, "src");
-  fs.mkdirSync(sourceDir);
-  for (const file of ["store-postgres-schema.ts", "team-reports-schema.postgres.sql"]) {
-    fs.cpSync(path.join(repoRoot, "extensions/team-reports/src", file), path.join(sourceDir, file));
-  }
-  const plan = await buildRuntime(packageDir, fixtureRoot);
-  const built = await importRuntime(packageDir, plan.runtimeExtensions[0]!);
-  expect(built.TEAM_REPORTS_POSTGRES_SCHEMA_SQL).toBe(
-    readSource(sourceDir, "team-reports-schema.postgres.sql"),
-  );
-});
-
 it("keeps newer compatibility bindings out of frozen source roots that predate their files or exports", async () => {
   const frozenRoot = tempDirs.make("openclaw-plugin-runtime-frozen-root-");
   const packageDir = path.join(frozenRoot, "extensions", "frozen-fixture");
@@ -443,40 +422,6 @@ it("includes top-level public runtime surfaces", () => {
     api: path.join(packageDir, "api.ts"),
     index: path.join(packageDir, "index.ts"),
     "runtime-api": path.join(packageDir, "runtime-api.ts"),
-  });
-});
-
-it("builds msteams startup runtime surfaces as CommonJS files", async () => {
-  const plan = await buildRuntime(copyPluginBuildFixture("msteams"));
-  expect(plan).toMatchObject({
-    runtimeFormat: "cjs",
-    runtimeExtensions: ["./dist/index.cjs"],
-    runtimeSetupEntry: "./dist/setup-entry.cjs",
-  });
-
-  const setupEntryPath = path.join(plan.outDir, "setup-entry.cjs");
-  const setupModule: { exports: Partial<ReturnType<typeof defineBundledChannelSetupEntry>> } = {
-    exports: {},
-  };
-  const require = createRequire(import.meta.url);
-  // Execute the emitted URL expressions and load companions through the host SDK;
-  // hashed inventory chunks are private, while the setup entry remains stable.
-  runInNewContext(fs.readFileSync(setupEntryPath, "utf8"), {
-    __filename: setupEntryPath,
-    __dirname: plan.outDir,
-    module: setupModule,
-    exports: setupModule.exports,
-    URL,
-    require: (specifier: string) =>
-      specifier === "openclaw/plugin-sdk/channel-entry-contract"
-        ? { defineBundledChannelSetupEntry }
-        : require(specifier),
-  });
-  expect(setupModule.exports.kind).toBe("bundled-channel-setup-entry");
-  expect(setupModule.exports.loadSetupPlugin?.()).toMatchObject({ id: "msteams" });
-  expect(setupModule.exports.loadSetupSecrets?.()).toMatchObject({
-    collectRuntimeConfigAssignments: expect.any(Function),
-    secretTargetRegistryEntries: expect.any(Array),
   });
 });
 
