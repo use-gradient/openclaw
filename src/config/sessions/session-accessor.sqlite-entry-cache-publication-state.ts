@@ -413,16 +413,16 @@ export function retainPreparedSessionSharingFacts(params: SessionSharingRetentio
         return true;
       }
     });
+  const unsettledPublications = () =>
+    [...(pendingSessionEntryPublications.get(key) ?? [])].filter(
+      (publication) => !publication.settled && !publication.superseded.has(sessionKey),
+    );
   return {
     hasPendingPublication: predicatePending,
+    hasUnsettledPublication: () => unsettledPublications().length > 0,
     prepareRead: (): Promise<void> | undefined => {
       // Publication begins only after writer admission; queued writers cannot block their owner.
-      const completions = [...(pendingSessionEntryPublications.get(key) ?? [])].flatMap(
-        (publication) =>
-          !publication.settled && !publication.superseded.has(sessionKey)
-            ? [publication.completion]
-            : [],
-      );
+      const completions = unsettledPublications().map((publication) => publication.completion);
       return completions.length > 0 ? Promise.all(completions).then(() => {}) : undefined;
     },
     initialize: (snapshot: CommittedSessionSharingFacts) => {
@@ -558,6 +558,7 @@ export function retainPreparedSessionGenerationFacts(params: {
     },
     readCurrent: retained.readGeneration,
     readSessionSettings: retained.readGenerationSettings,
+    hasUnsettledPublication: retained.hasUnsettledPublication,
     prepareRead: retained.prepareRead,
     release: retained.release,
   };

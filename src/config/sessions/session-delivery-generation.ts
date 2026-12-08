@@ -379,6 +379,12 @@ async function prepareSessionGenerationLease(
               return;
             }
             const committed = !native.db.isTransaction;
+            // A store backend commits on this shared handle before the host installs its entry
+            // publication. That publication owns the change until it settles; keep the old
+            // revision so the settled entry is still checked against the handle afterwards.
+            if (committed && retained?.hasUnsettledPublication()) {
+              return;
+            }
             // Raw same-handle commits do not publish complete entry facts.
             // Keep their final native guard until managed raw settlement is complete.
             try {
