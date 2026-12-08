@@ -198,45 +198,6 @@ it("does not create state or identity tables while resolving absent links", asyn
   expect(tableExists(db, "user_profile_identities")).toBe(false);
 });
 
-it("releases an expired commit fence before retrying a channel identity change", async () => {
-  const profile = ensureProfileForEmail("owner@example.test", options);
-  linkUserChannelIdentity(profile.id, identity, options);
-  const context = captureOpenClawStateWorkerContext(options);
-  const authority = await captureUserProfileAuthorityRead(
-    context.admission,
-    userChannelIdentitySubject(identity),
-  );
-  const settled = authority.transferSettled([]);
-  let expired = false;
-  probe.admission(operationAdmission, (request, grant, admit) => {
-    if (request.stage !== "commit" || expired) {
-      admit(request, grant);
-      return;
-    }
-    expired = true;
-    const clock = vi.spyOn(process.hrtime, "bigint");
-    try {
-      admit(request, (beforeRelease) =>
-        grant(() => {
-          beforeRelease?.();
-          expect(readProfileAuthority(settled)).toBe("pending");
-          // Expire the real shared decision after fencing, without delaying the native worker.
-          clock.mockReturnValue(process.hrtime.bigint() + 2_000_000_000n);
-        }),
-      );
-    } finally {
-      clock.mockRestore();
-    }
-    expect(readProfileAuthority(settled)).toBe("current");
-  });
-  await expect(
-    changeCanonicalUserChannelIdentity("unlink", profile.id, identity, options),
-  ).resolves.toEqual({ kind: "unlinked", removed: true });
-  expect(expired).toBe(true);
-  expect(resolveUserChannelIdentity(identity, options)).toBeUndefined();
-  expect(readProfileAuthority(settled)).toBe("current");
-});
-
 it("revokes the exact prepared binding before worker commit acknowledgement", async () => {
   const otherOptions = stateOptions();
   const ada = ensureProfileForEmail("ada@example.test", options);

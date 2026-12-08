@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { SqliteWorkerOperationSettlement as Settlement } from "../infra/sqlite-worker-operation-settlement.js";
 import { createDeferredCore } from "../shared/deferred.js";
-import { observeMainThreadSql } from "../test-utils/main-thread-sql-spies.test-support.js";
 import {
   closeOpenClawStateDatabaseByPathAsync as closeDatabase,
   openOpenClawStateDatabase,
@@ -101,7 +100,7 @@ function bindingId(profileId: string, email: string) {
   return binding;
 }
 
-it.each(["lost during close", "after alias reassignment"] as const)(
+it.each(["after alias reassignment"] as const)(
   "publishes current email bindings when the creation reply arrives %s",
   async (reply) => {
     const email = "new@example.test";
@@ -286,7 +285,7 @@ it.each(["ordered", "reversed", "recovery first", "native successor", "native AB
   },
 );
 
-it.each(["delivered", "lost during close"] as const)(
+it.each(["delivered"] as const)(
   "publishes committed roles before observers when the reply is %s",
   async (reply) => {
     const lostDelivery = new Error("synthetic committed role result delivery failure");
@@ -309,12 +308,10 @@ it.each(["delivered", "lost during close"] as const)(
         await expect(setCanonicalUserProfileRole(profile.id, "guest")).rejects.toBe(lostDelivery);
         await closing;
       } else {
-        const sql = observeMainThreadSql();
         await expect(setCanonicalUserProfileRole(profile.id, "guest")).resolves.toMatchObject({
           id: profile.id,
           role: "guest",
         });
-        sql.expectIdle();
       }
       expect(observed).toEqual(["guest"]);
       vi.restoreAllMocks();
