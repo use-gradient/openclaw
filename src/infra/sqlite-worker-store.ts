@@ -22,6 +22,7 @@ import {
   SQLITE_WORKER_PREPARE_ADMITTED,
   SQLITE_WORKER_PREPARE_COMMAND,
   SqliteWorkerError,
+  SqliteWorkerOpenRefusedError,
   type SqliteWorkerCloseReceipt,
   type SqliteWorkerCommand,
   type SqliteWorkerExecuteOptions,
@@ -442,8 +443,14 @@ async function openActor(
       settleSqliteWorkerOperationContext(owner, "completed");
     }
   } catch (error) {
-    outcome = { kind: "unknown", error };
     nativeStopped.resolve();
+    if (error instanceof SqliteWorkerOpenRefusedError) {
+      // Refused before agent open: nothing ran. Report the owner's (or its own) original refusal.
+      const refusal = retained?.admission.failure ?? error.originalError;
+      outcome = { kind: "not-entered", error: refusal };
+      throw refusal;
+    }
+    outcome = { kind: "unknown", error };
     throw error;
   } finally {
     try {
