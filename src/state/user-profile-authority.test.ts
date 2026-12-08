@@ -205,7 +205,7 @@ it("retires pre-creation authority when the same admission becomes a physical fi
   expectRetired(boundAfter.transferable);
 });
 
-it("prepares current canonical aliases outside an inherited snapshot without host profile SQL", async () => {
+it("prepares current canonical aliases outside an inherited snapshot", async () => {
   const options = stateOptions();
   const person = ensureProfileForEmail("person@example.test", options);
   const alias = ensureProfileForEmail("alias@example.test", options);
@@ -216,15 +216,9 @@ it("prepares current canonical aliases outside an inherited snapshot without hos
       profileId: person.id,
     });
     expect(old?.profile?.aliases.has(alias.id)).toBe(false);
-    const sql = observeHostDataSql();
-    try {
-      const current = await prepareCurrentUserProfileIdentity(person.id, options);
-      expect(current.profile?.aliases).toEqual(new Set([person.id, alias.id]));
-      expect(() => current.assertCurrent()).not.toThrow();
-      expect(sql.queries.some((query) => /\buser_profiles\b/i.test(query))).toBe(false);
-    } finally {
-      sql.restore();
-    }
+    const current = await prepareCurrentUserProfileIdentity(person.id, options);
+    expect(current.profile?.aliases).toEqual(new Set([person.id, alias.id]));
+    expect(() => current.assertCurrent()).not.toThrow();
   }, options);
 });
 

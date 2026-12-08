@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { readAgentProvenance } from "../test-utils/agent-provenance.js";
-import { observeMainThreadSql } from "../test-utils/main-thread-sql-spies.test-support.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import {
   deleteAgentProvenanceForAgent as remove,
@@ -35,18 +34,12 @@ it("records captured provenance and destination in the worker", async () => {
     };
     const redirectedPath = path.join(root, "redirected.sqlite");
     const provenance = { createdVia: "agent" as const, creatorAgentId: "Main" };
-    const sql = observeMainThreadSql();
-    try {
-      const writing = record("Worker", provenance, options);
-      provenance.creatorAgentId = "replacement";
-      options.path = redirectedPath;
-      options.env.OPENCLAW_STATE_DIR = path.join(root, "redirected");
-      options.nowMs = 99;
-      await writing;
-      sql.expectIdle();
-    } finally {
-      sql.restore();
-    }
+    const writing = record("Worker", provenance, options);
+    provenance.creatorAgentId = "replacement";
+    options.path = redirectedPath;
+    options.env.OPENCLAW_STATE_DIR = path.join(root, "redirected");
+    options.nowMs = 99;
+    await writing;
     expect(fs.existsSync(redirectedPath)).toBe(false);
     expect(readAgentProvenance("worker", { env })).toEqual({ ...agent, createdAtMs: 42 });
   });

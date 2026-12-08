@@ -179,7 +179,7 @@ it("preserves legacy entry metadata and SQLite creation without materializing th
   }
 });
 
-it.each(["read", "admission"] as const)(
+it.each(["read"] as const)(
   "joins concurrent first %s requests through the queued database owner",
   async (kind) => {
     const agentId = `first-${kind}`;

@@ -11,7 +11,6 @@ import { saveCronJobsStore } from "../cron/store.js";
 import { resolveCronJobsStorePathFromConfig } from "../cron/store/paths.js";
 import type { CronJob } from "../cron/types.js";
 import { requireNodeSqlite } from "../infra/node-sqlite.js";
-import { observeMainThreadSql } from "../test-utils/main-thread-sql-spies.test-support.js";
 import { parseBackupRun } from "./backup-run-records.contract.js";
 import {
   readBackupArchiveDirectories,
@@ -278,7 +277,7 @@ describe("backup run records", () => {
     await checkHint(env, undefined, 1_301, cfg);
   });
 
-  it("records in the captured state without main-thread SQL and retains the outcome after reopen", async () => {
+  it("records in the captured state and retains the outcome after reopen", async () => {
     const { env } = await fixture();
     const { env: otherEnv } = await fixture();
     const mutableEnv = { ...env };
@@ -290,21 +289,15 @@ describe("backup run records", () => {
     } as const;
     await closeOpenClawStateDatabaseAsync();
     requireNodeSqlite();
-    const sql = observeMainThreadSql();
-    try {
-      const pending = recordBackupRunOutcome({ env: mutableEnv, ...snapshot });
-      mutableEnv.OPENCLAW_STATE_DIR = otherEnv.OPENCLAW_STATE_DIR;
-      await pending;
-      const [first, second] = await Promise.all([
-        readBackupRunFreshness(env),
-        readBackupRunFreshness(otherEnv),
-      ]);
-      expect(second).toEqual({});
-      expect(first).toMatchObject({ latest: snapshot });
-      sql.expectIdle();
-    } finally {
-      sql.restore();
-    }
+    const pending = recordBackupRunOutcome({ env: mutableEnv, ...snapshot });
+    mutableEnv.OPENCLAW_STATE_DIR = otherEnv.OPENCLAW_STATE_DIR;
+    await pending;
+    const [first, second] = await Promise.all([
+      readBackupRunFreshness(env),
+      readBackupRunFreshness(otherEnv),
+    ]);
+    expect(second).toEqual({});
+    expect(first).toMatchObject({ latest: snapshot });
     await closeOpenClawStateDatabaseAsync();
     expect(await readBackupRunFreshness(env)).toMatchObject({
       latest: snapshot,

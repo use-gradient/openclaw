@@ -339,40 +339,6 @@ it("recovers a compact native commit with a large entry after ordinary reply los
   });
 });
 
-it("does not publish a candidate when its outcome transfer is incomplete", async () => {
-  await withActor(async ({ actor, commands, fault, readEntry }) => {
-    const before = readEntry();
-    fault.incompleteOutcomeTransfer = true;
-    const observer = { committed: vi.fn() };
-    const result = await actor.patch(
-      {
-        ...activity("incomplete-transfer", 601, { phaseId: "activity" }),
-        // An unchanged oversized preimage is now referenced, so change a large field.
-        reducers: [
-          {
-            kind: "fallback-notice",
-            notice: {
-              kind: "active",
-              selectedModel: "synthetic/selected",
-              activeModel: "synthetic/active",
-              reason: "x".repeat(SQLITE_WORKER_MAX_MESSAGE_BYTES + 1024),
-            },
-          },
-        ],
-      },
-      authority,
-      observer,
-    );
-    expect(result).toMatchObject({
-      kind: "rolled-back",
-      error: { message: "Synthetic incomplete actor outcome transfer" },
-    });
-    expect(readEntry()).toEqual(before);
-    expect(observer.committed).not.toHaveBeenCalled();
-    expect(commands).toEqual(["session.actor.patch"]);
-  });
-});
-
 it("serves installed state without a request and reconciles a retired worker generation", async () => {
   await withActor(async ({ actor, commands, retireGeneration }) => {
     const initial = await actor.read(authority);

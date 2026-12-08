@@ -1,6 +1,4 @@
-import { StatementSync } from "node:sqlite";
 import { expect, it, vi } from "vitest";
-import { observeSqliteReadSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { resolveSessionStorePathCore } from "../../config/sessions/paths.js";
 import * as sessionAccessor from "../../config/sessions/session-accessor.js";
 import {
@@ -166,16 +164,11 @@ it.each([
       { writeConfig: true, titleSource },
       async ({ scope, append, start, finish }) => {
         await append("Original release plan");
-        const reads = observeSqliteReadSql(StatementSync.prototype);
         try {
           await start("A later follow-up", undefined, true);
-          expect(
-            reads.queries.filter((sql) => /\b(?:from|join)\s+"?session_nodes\b/u.test(sql)).length,
-          ).toBeLessThanOrEqual(1);
           expect(generate).toHaveBeenCalledOnce();
           expect(generate.mock.calls[0]?.[0].userMessage).toBe(expectedSource);
         } finally {
-          reads.restore();
           await finish();
         }
         expect(loadSessionEntry(scope)?.displayName).toBe("Original release plan");

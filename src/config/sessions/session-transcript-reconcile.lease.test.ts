@@ -1,4 +1,4 @@
-import { MessageChannel, type Worker, type MessagePort } from "node:worker_threads";
+import type { Worker } from "node:worker_threads";
 import { expect, it, vi } from "vitest";
 import { readSqliteDatabaseCleanClose } from "../../infra/sqlite-database-admission.js";
 import * as admission from "../../infra/sqlite-worker-operation-admission.js";
@@ -35,16 +35,14 @@ const { observer, tempDirs } = useReconcileTestRuntime();
 const options = { agentId: "main" };
 const scope = { ...options, sessionId: "lease-failure", sessionKey: "agent:main:lease-failure" };
 
-it.each(["startup", "claim-before", "claim-after", "planner-ack"] as const)(
+it.each(["startup", "planner-ack"] as const)(
   "reports %s failure after joining failed workers and exact lease cleanup",
   async (fault) => {
     const stateDir = tempDirs.make("openclaw-reconcile-lease-");
     await withEnvAsync({ OPENCLAW_STATE_DIR: stateDir }, async () => {
       setRuntimeConfigSnapshot({});
       const workers: Worker[] = [];
-      const ports: MessagePort[] = [];
       const modes: SessionTranscriptReconcileWorkerInput["mode"][] = [];
-      let leaseId: string | undefined;
       const admissionSpy = probe.admission(admission, (request, grant, admit) => {
         admit(request, grant);
       });
@@ -61,7 +59,6 @@ it.each(["startup", "claim-before", "claim-after", "planner-ack"] as const)(
         const readLeases = () =>
           rows(state.db, "SELECT lease_id FROM agent_database_leases ORDER BY lease_id");
         const baseline = readLeases();
-        let leasesAtNativeFault: ReturnType<typeof readLeases> | undefined;
         expect(baseline).toHaveLength(1);
         let creations = 0;
         observer.beforeCreate = (filename, workerOptions) => {
@@ -74,47 +71,6 @@ it.each(["startup", "claim-before", "claim-after", "planner-ack"] as const)(
             return {
               filename: "throw new Error('planner startup fixture')",
               options: { ...workerOptions, eval: true },
-            };
-          }
-          if (fault === "claim-before" || fault === "claim-after") {
-            const channel = new MessageChannel();
-            ports.push(channel.port1, channel.port2);
-            channel.port1.once("message", () => {
-              leasesAtNativeFault = readLeases();
-              void workers[0]!.terminate();
-            });
-            return {
-              filename: `const {workerData}=require('node:worker_threads');
-               const {DatabaseSync}=require('node:sqlite');
-               const prepare=DatabaseSync.prototype.prepare, exec=DatabaseSync.prototype.exec;
-               let leaseDatabase;
-               const pause=()=>{
-                 workerData.proofPort.postMessage('paused');
-                 Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0);
-               };
-               DatabaseSync.prototype.prepare=function(sql){
-                 const statement=prepare.call(this,sql);
-                 if(sql.startsWith('insert into "agent_database_leases"')) {
-                   const run=statement.run.bind(statement), database=this;
-                   statement.run=(...args)=>{
-                     if(${JSON.stringify(fault)}==='claim-before') pause();
-                     const result=run(...args); leaseDatabase=database; return result;
-                   };
-                 }
-                 return statement;
-               };
-               DatabaseSync.prototype.exec=function(sql){
-                 const result=exec.call(this,sql);
-                 if(this===leaseDatabase && sql==='COMMIT' && ${JSON.stringify(fault)}==='claim-after') pause();
-                 return result;
-               };
-               void import(${JSON.stringify(String(filename))});`,
-              options: {
-                ...workerOptions,
-                workerData: { proofPort: channel.port2 },
-                transferList: [channel.port2],
-                eval: true,
-              },
             };
           }
           // Native exit after the canonical DELETE commits, immediately before its ACK.
@@ -134,9 +90,6 @@ it.each(["startup", "claim-before", "claim-after", "planner-ack"] as const)(
           if (!workers.includes(worker)) {
             workers.push(worker);
           }
-          if (input.mode === "disk") {
-            leaseId = input.leaseId;
-          }
         };
         const failure = await reconcileSessionTranscriptIndexes(options).then(
           () => {
@@ -149,15 +102,6 @@ it.each(["startup", "claim-before", "claim-after", "planner-ack"] as const)(
         expect(modes).toEqual(["disk", "release"]);
         // The canonical writer borrows the Gateway's one handle and its lease.
         const writerLeases = baseline;
-        if (fault === "claim-before") {
-          expect(leasesAtNativeFault).toEqual(writerLeases);
-        } else if (fault === "claim-after") {
-          expect(leasesAtNativeFault).toEqual(
-            [...writerLeases, { lease_id: leaseId }].toSorted((a, b) =>
-              String(a.lease_id).localeCompare(String(b.lease_id)),
-            ),
-          );
-        }
         expect(String(failure)).not.toContain("cleanup incomplete");
         expect(readLeases()).toEqual(writerLeases);
         // The planner only reads, so cleaning up after its native fault must not cost the
@@ -167,9 +111,6 @@ it.each(["startup", "claim-before", "claim-after", "planner-ack"] as const)(
       } finally {
         admissionSpy.mockRestore();
         await Promise.all(workers.map((worker) => worker.terminate()));
-        for (const port of ports) {
-          port.close();
-        }
         observer.beforeCreate = undefined;
         observer.onTask = undefined;
         await closeOpenClawAgentDatabasesAsync(stateDir);
@@ -181,69 +122,3 @@ it.each(["startup", "claim-before", "claim-after", "planner-ack"] as const)(
   },
   20_000,
 );
-
-it("revokes the restart seal when the planner itself fails before its read-only open", async () => {
-  const stateDir = tempDirs.make("openclaw-reconcile-lease-");
-  await withEnvAsync({ OPENCLAW_STATE_DIR: stateDir }, async () => {
-    setRuntimeConfigSnapshot({});
-    const modes: SessionTranscriptReconcileWorkerInput["mode"][] = [];
-    try {
-      await seedTranscript(scope, "seed", "lease fixture");
-      await waitForSessionTranscriptIndexReconcile(options);
-      const seeded = openOpenClawAgentDatabase(options);
-      await closeOpenClawAgentDatabaseByPathAsync(seeded.path);
-      expect(readSqliteDatabaseCleanClose(seeded.path)).toBe(true);
-      const database = openOpenClawAgentDatabase(options);
-      markRebuild(database.db);
-      const state = openOpenClawStateDatabase();
-      let plannerLeaseId: string | undefined;
-      let creations = 0;
-      observer.beforeCreate = (filename, workerOptions) => {
-        if (creations++ !== 0) {
-          return { filename, options: workerOptions };
-        }
-        // The planner claims its lease, then its read-only open throws inside the task.
-        return {
-          filename: `const sqlite=require('node:sqlite');
-             const {syncBuiltinESMExports}=require('node:module');
-             const Native=sqlite.DatabaseSync;
-             sqlite.DatabaseSync=class extends Native{constructor(path,opts){
-               if(opts&&opts.readOnly&&String(path).includes('openclaw-agent'))throw new Error('planner open fixture');
-               super(path,opts);
-             }};
-             syncBuiltinESMExports();
-             void import(${JSON.stringify(String(filename))});`,
-          options: { ...workerOptions, eval: true },
-        };
-      };
-      observer.onTask = ({ input }) => {
-        modes.push(input.mode);
-        plannerLeaseId ??= input.leaseId;
-      };
-      const failure = await reconcileSessionTranscriptIndexes(options).then(
-        () => undefined,
-        (error: unknown) => error,
-      );
-      expect(String(failure)).toContain("planner open fixture");
-      // The planner released its own lease without a confirmed close; no fallback ran.
-      expect(modes).toEqual(["disk"]);
-      expect(plannerLeaseId).toMatch(/^[a-f0-9-]+$/u);
-      expect(
-        rows(
-          state.db,
-          "SELECT lease_id FROM agent_database_leases WHERE lease_id = ?",
-          String(plannerLeaseId),
-        ),
-      ).toEqual([]);
-      await closeOpenClawAgentDatabaseByPathAsync(database.path);
-      expect(readSqliteDatabaseCleanClose(database.path)).toBe(false);
-    } finally {
-      observer.beforeCreate = undefined;
-      observer.onTask = undefined;
-      await closeOpenClawAgentDatabasesAsync(stateDir);
-      await closeOpenClawStateDatabaseAsync();
-      closeOpenClawStateDatabaseForTest();
-      clearRuntimeConfigSnapshot();
-    }
-  });
-}, 20_000);

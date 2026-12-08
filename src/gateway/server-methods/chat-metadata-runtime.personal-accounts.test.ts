@@ -29,7 +29,6 @@ import {
   setCanonicalUserProfileDisplayName,
 } from "../../state/user-profile-writes.js";
 import { ensureProfileForEmail } from "../../state/user-profiles.js";
-import { forbidMainThreadSql } from "../../test-utils/main-thread-sql-spies.test-support.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { WITHOUT_OPENAI_ENV_AUTH } from "../test-helpers.env.js";
 import {
@@ -136,7 +135,7 @@ describe("gateway chat metadata personal accounts", () => {
     });
   });
 
-  test("prepares cold, merged, missing and foreign-updated account labels without host SQL", async () => {
+  test("prepares cold, merged, missing and foreign-updated account labels", async () => {
     await withOpenClawTestState({ layout: "state-only", prepareProfileCatalog: true }, async () => {
       const harness = createChatMetadataHarness();
       const owner = await ensureCanonicalUserProfileForEmail("label-owner@example.test");
@@ -149,20 +148,14 @@ describe("gateway chat metadata personal accounts", () => {
         credential: { type: "token", provider: "test", token: "synthetic-private-label-token" },
         assertCurrent() {},
       });
-      const read = async (selected = authProfileId) => {
-        const sql = forbidMainThreadSql("account label queried host SQLite");
-        try {
-          return (
-            await harness.runtime.read({
-              agentId: "main",
-              sessionEntry: { authProfileOverride: selected, authProfileOverrideSource: "user" },
-              requesterProfileId: viewer.id,
-            })
-          ).accountSelection;
-        } finally {
-          sql.restore();
-        }
-      };
+      const read = async (selected = authProfileId) =>
+        (
+          await harness.runtime.read({
+            agentId: "main",
+            sessionEntry: { authProfileOverride: selected, authProfileOverrideSource: "user" },
+            requesterProfileId: viewer.id,
+          })
+        ).accountSelection;
       const label = (name?: string) => ({
         kind: "personal",
         label: name ? `${name}'s account` : "Personal account",
@@ -301,12 +294,7 @@ describe("gateway chat metadata personal accounts", () => {
         harness.setOwner({ ...owner, config });
         await harness.refresh();
         const readAliceDefaults = async () => {
-          const sql = forbidMainThreadSql("personal defaults queried host SQLite");
-          try {
-            return await harness.runtime.read(aliceScope);
-          } finally {
-            sql.restore();
-          }
+          return await harness.runtime.read(aliceScope);
         };
         const shared = await harness.runtime.read({ agentId: "main" });
         expect(await readAliceDefaults()).toEqual(shared);

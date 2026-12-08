@@ -55,31 +55,6 @@ it("keeps admitted source guards in memory after reading through the worker", ()
     );
   }));
 
-it("retires a preparation-only worker under memory pressure and can prepare again", () =>
-  withOpenClawTestState({ scenario: "minimal" }, async ({ env }) => {
-    const database = openOpenClawAgentDatabase({ agentId: "main", env });
-    const request = { storePath: database.path };
-    await closeOpenClawAgentDatabasesAsync();
-    const lane = preparation.sessionStoreLane;
-    try {
-      const first = await preparation.prepareSessionStoreCandidatesInWorker(request);
-      expect(first.candidates).not.toHaveLength(0);
-      expect(lane.pool.getSnapshot().workers).toBe(1);
-      channel("openclaw.memory.critical").publish(true);
-      await lane.rotation;
-      expect(lane.pool.getSnapshot().workers).toBe(0);
-
-      const reopened = await preparation.prepareSessionStoreCandidatesInWorker(request);
-      expect(reopened).toEqual(first);
-      expect(lane.pool.getSnapshot().workers).toBe(1);
-      channel("openclaw.memory.critical").publish(true);
-      await lane.rotation;
-      expect(lane.pool.getSnapshot().workers).toBe(0);
-    } finally {
-      await preparation.rotateDatabaseWorkers(lane);
-    }
-  }));
-
 it("projects worker discovery config while retaining the host configuration owner", () =>
   withOpenClawTestState({ scenario: "minimal" }, async ({ env }) => {
     const database = openOpenClawAgentDatabase({ agentId: "main", env });

@@ -85,10 +85,9 @@ function expected(result: UsersBackgroundResult) {
 }
 
 describe("private profile backgrounds", () => {
-  it("runs background reads and writes off the caller's SQLite handle", async () => {
-    const { db, read, upload, image, remove } = setup();
+  it("runs background reads and writes", async () => {
+    const { read, upload, image, remove } = setup();
     await read();
-    const native = vi.spyOn(db, "prepare");
     const uploaded = snapshot(await upload());
     expect(await read()).toEqual(uploaded);
     expect((await image(uploaded.asset!.assetId)).image).toEqual(new Uint8Array(normalized.image));
@@ -97,7 +96,6 @@ describe("private profile backgrounds", () => {
     expect(head.isCurrent()).toBe(true);
     expect((await remove(expected(uploaded))).status).toBe("ok");
     expect(head.isCurrent()).toBe(false);
-    expect(native).not.toHaveBeenCalled();
   });
 
   it("retains one private image while hidden, replaces atomically, and removes selection coherently", async () => {

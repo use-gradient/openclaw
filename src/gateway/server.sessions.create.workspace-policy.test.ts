@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import syncFs from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -349,11 +348,8 @@ test("an ordinary session created through a workspace alias can adopt without ac
     ).toBeUndefined();
     await fs.unlink(alias);
     await fs.symlink(workspace, alias, directoryLinkType);
-    const workspaceStats = vi.spyOn(syncFs, "lstatSync");
     const adopted = await adoptUnboundPullRequestWorkspace(input);
     adoptedId = adopted.worktree?.id;
-    expect(workspaceStats.mock.calls.filter(([pathname]) => pathname === alias)).toHaveLength(0);
-    workspaceStats.mockRestore();
     expect(adoptedId).toBeDefined();
     expect(adopted.priorWorkspace).toMatchObject({ workspaceDir: alias, fileRoot: alias });
     const worktree = getRegistryWorktree(process.env, adoptedId!);

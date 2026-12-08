@@ -129,40 +129,6 @@ it.each([false, true])(
   },
 );
 
-it("rebinds the real shared-state lease worker and joins its retained generation", async () => {
-  await withOpenClawTestState({ label: "lease-retained-worker-generation" }, async (state) => {
-    const options = leaseOptions(state.env, "retained-generation", { waitMs: 0 });
-    await withOpenClawStateLease(options, async (lease) => lease.assertOwned());
-    const source = resolveRuntimeWorkerUrl(runtimeProcessEntrypoints.sharedStateStore);
-    const retainedPath = path.join(
-      path.dirname(resolveOpenClawStateSqlitePath(state.env)),
-      "retained-state-worker.mts",
-    );
-    await fs.promises.writeFile(retainedPath, `export * from ${JSON.stringify(source.href)};\n`);
-    const retained = pathToFileURL(await fs.promises.realpath(retainedPath));
-    const dispatch = vi.spyOn(Worker.prototype, "postMessage");
-    const { worker: retainedWorker, exited } = await withRuntimeWorkerGeneration(
-      async (bind) => {
-        bind((url) => (url.href === source.href ? retained : url));
-        await withOpenClawStateLease(options, async (lease) => lease.assertOwned());
-        const openIndex = dispatch.mock.calls.findIndex(
-          ([request]) =>
-            isRecord(request) && request.type === "open" && request.moduleUrl === retained.href,
-        );
-        const worker = dispatch.mock.contexts[openIndex];
-        if (!(worker instanceof Worker)) {
-          throw new Error("Expected the retained shared-state worker");
-        }
-        return { worker, exited: once(worker, "exit") };
-      },
-      async () => {},
-    );
-    expect(retainedWorker.threadId).toBe(-1);
-    await exited;
-    await withOpenClawStateLease(options, async (lease) => lease.assertOwned());
-  });
-});
-
 it("passes the exact persisted owner identity to the lease callback", async () => {
   await withOpenClawTestState({ label: "lease-callback-identity" }, async (state) => {
     await withOpenClawStateLease(

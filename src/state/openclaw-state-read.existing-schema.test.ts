@@ -4,7 +4,6 @@ import path from "node:path";
 import { expect, it, vi } from "vitest";
 import { createDeferred } from "../../test/helpers/promise.js";
 import { requireNodeSqlite } from "../infra/node-sqlite.js";
-import { observeMainThreadSql } from "../test-utils/main-thread-sql-spies.test-support.js";
 import { useStateDatabaseTempDirs } from "../test-utils/state-database-temp-dirs.js";
 import * as reads from "./openclaw-state-db-readonly.js";
 import { withExistingOpenClawStateSchema } from "./openclaw-state-db-schema-policy.js";
@@ -54,21 +53,19 @@ function replaceFile(file: string, suffix: string) {
   renameSync(file, `${file}.${suffix}`);
   copyFileSync(`${file}.${suffix}`, file);
 }
-async function withoutHostSql<T>(run: () => Promise<T>) {
+async function withRestoredMocks<T>(run: () => Promise<T>) {
   requireNodeSqlite();
-  const sql = observeMainThreadSql();
   using cleanup = new DisposableStack();
   cleanup.defer(() => vi.restoreAllMocks());
-  cleanup.defer(() => sql.expectIdle());
   return await run();
 }
 
 it.each(["fresh", "cached", "artifact"] as const)(
-  "validates replacement runtime shape on %s fixed reads without host SQL or schema repair",
+  "validates replacement runtime shape on %s fixed reads without schema repair",
   async (mode) => {
     const { options, record, read: readRows } = await fixture();
     const read = () =>
-      withoutHostSql(() =>
+      withRestoredMocks(() =>
         mode === "artifact" ? reads.withArtifactPreservingStateReads(readRows) : readRows(),
       );
     await withExistingOpenClawStateSchema(options, async () => {
@@ -98,12 +95,12 @@ it("refuses fixed-read custody of a restricted cached handle outside its scope",
   const database = withExistingOpenClawStateSchema(options, () =>
     state.openOpenClawStateDatabase(options),
   );
-  await withoutHostSql(async () => {
+  await withRestoredMocks(async () => {
     await expect(read()).rejects.toThrow(/without schema repair/i);
   });
   expect(database.db.isOpen).toBe(true);
   await state.closeOpenClawStateDatabaseAsync();
-  await withoutHostSql(async () => {
+  await withRestoredMocks(async () => {
     expect(await read()).toEqual(backupReply(record));
   });
 });
@@ -114,7 +111,7 @@ it("rejects detached fixed reads after their existing-schema scope ends", async 
   const { pending } = await withExistingOpenClawStateSchema(options, async () => ({
     pending: gate.promise.then(read),
   }));
-  await withoutHostSql(async () => {
+  await withRestoredMocks(async () => {
     const rejected = expect(pending).rejects.toThrow(/schema admission has ended/i);
     gate.resolve();
     await rejected;

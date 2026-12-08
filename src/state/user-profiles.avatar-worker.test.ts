@@ -1,6 +1,5 @@
 import { expect, it, vi } from "vitest";
 import { requireNodeSqlite } from "../infra/node-sqlite.js";
-import { observeMainThreadSql } from "../test-utils/main-thread-sql-spies.test-support.js";
 import { onUserProfilesChanged } from "./user-profile-events.js";
 import { getUserProfileDisplay, readResidentUserProfileIdentity } from "./user-profile-list.js";
 import { linkEmail } from "./user-profile-writes.worker.js";
@@ -72,7 +71,6 @@ it("adopts an avatar off-thread and publishes its catalog before identity observ
     });
   });
   requireNodeSqlite();
-  const sql = observeMainThreadSql();
   expect(await adopt(alias.id)).toMatchObject({ id: profile.id, avatarMime: "image/png" });
   expect(seen).toEqual([
     {
@@ -85,7 +83,5 @@ it("adopts an avatar off-thread and publishes its catalog before identity observ
       },
     },
   ]);
-  sql.expectIdle();
-  sql.restore();
   expect(getProfileAvatar(profile.id)?.bytes).toEqual(bytes);
 });

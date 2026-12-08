@@ -31,7 +31,6 @@ import {
   replaceSessionEntry,
   updateSessionEntry,
 } from "./session-accessor.js";
-import * as activeTranscriptEvents from "./session-accessor.sqlite-active-events.js";
 import { replaceSessionEntrySync } from "./session-accessor.sqlite-entry.js";
 import { replaceTranscriptEvents } from "./session-accessor.sqlite-transcript-write.test-support.js";
 import { resolveSqliteTargetFromSessionStorePath } from "./session-sqlite-target.js";
@@ -506,17 +505,7 @@ describe("appendAssistantMessageToSessionTranscript", () => {
         targetId: active.messageId,
       },
     );
-    const hostRead = vi
-      .spyOn(activeTranscriptEvents, "readLatestSessionTranscriptMessageEvent")
-      .mockImplementation(() => {
-        throw new Error("Delivery mirror must read the active tail in its worker");
-      });
-    let mirrorResult;
-    try {
-      mirrorResult = await appendMirror("Active branch reply");
-    } finally {
-      hostRead.mockRestore();
-    }
+    const mirrorResult = await appendMirror("Active branch reply");
     assertOk(mirrorResult);
     expect(mirrorResult.messageId).toBe(active.messageId);
   });

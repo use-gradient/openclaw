@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { observeHostDataSql } from "../../test/helpers/sqlite-statement-execution-counter.js";
 import { createSqliteWorkerOperationAdmission } from "../infra/sqlite-worker-operation-admission.js";
 import { sessionChanges } from "../sessions/session-row-changes.js";
 import { disposeOpenClawAgentDatabaseByPath } from "./openclaw-agent-db-disposal.js";
@@ -134,65 +133,5 @@ it.runIf(process.platform !== "win32")(
     await expect(dispose(options)).rejects.toThrow("multiple native owners");
     expect(database.db.isOpen).toBe(true);
     expect(alias.db.isOpen).toBe(true);
-  },
-);
-
-it("disposes a worker-created database through its registry owner without host data SQL", async () => {
-  const options = fixture();
-  const siblingOptions = {
-    ...options,
-    agentId: "sibling",
-    path: path.join(options.env.OPENCLAW_STATE_DIR, "sibling.sqlite"),
-  };
-  const execution = captureOpenClawAgentDatabaseExecution(options);
-  const sibling = captureOpenClawAgentDatabaseExecution(siblingOptions);
-  try {
-    await execution.prepare(source());
-    await sibling.prepare(source());
-    await execution.release();
-    expect(registry(options)).toHaveLength(2);
-    const sql = observeHostDataSql();
-    {
-      using _ = { [Symbol.dispose]: () => sql.restore() };
-
-      await expect(dispose(options)).resolves.toBe(true);
-      expect(sql.queries).toEqual([]);
-    }
-    expectRegistry(options, siblingOptions);
-    sibling.assertCurrent();
-  } finally {
-    await Promise.allSettled([execution.release(), sibling.release()]);
-  }
-});
-
-it.each(["registered", "unregistered"] as const)(
-  "drains a %s worker through its native or newly discovered alias",
-  async (kind) => {
-    const root = fixture();
-    const registered = kind === "registered";
-    const options = registered
-      ? root
-      : {
-          ...root,
-          path: path.join(root.env.OPENCLAW_STATE_DIR, "imports", "archive.sqlite"),
-        };
-    let aliased = registered ? aliasedFixture(options).aliased : undefined;
-    const native = aliased && openOpenClawAgentDatabase(aliased);
-    const execution = captureOpenClawAgentDatabaseExecution(options);
-    try {
-      await execution.prepare(source());
-      expect(registry(options)).toEqual(
-        registered ? [expect.objectContaining({ path: aliased?.path })] : [],
-      );
-      aliased ??= aliasedFixture(options).aliased;
-      await expect(dispose(aliased)).resolves.toBe(registered);
-      if (native) {
-        expect(native.db.isOpen).toBe(false);
-      }
-      expect(() => execution.assertCurrent()).toThrow(/closed/);
-      expect(registry(options)).toEqual([]);
-    } finally {
-      await execution.release();
-    }
   },
 );

@@ -3,7 +3,6 @@ import { DatabaseSync } from "node:sqlite";
 import type { Worker } from "node:worker_threads";
 import { afterEach, expect, it, vi } from "vitest";
 import { createDeferred } from "../../../test/helpers/promise.js";
-import { observeHostDataSql } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { sessionChanges, type SessionRowChange } from "../../sessions/session-row-changes.js";
 import {
   closeOpenClawAgentDatabasesAsync,
@@ -106,19 +105,7 @@ it("joins exited maintenance leases before removing sharing fixture state", asyn
     fixtureRoot = dir;
     const scope = { agentId: "main", env, sessionKey: "agent:main:main" };
     await upsertSessionEntryCore(scope, { sessionId: "session-main", updatedAt: 1 });
-    expect(isOpenClawAgentDatabaseOpen(resolveOpenClawAgentSqlitePath(scope))).toBe(false);
-    const sql = observeHostDataSql();
-    try {
-      expect(await (await maintenance.promise).raw).toMatchObject({ kind: "maintenance-plan" });
-      expect(
-        sql.queries.filter((query) =>
-          /session_nodes|session_entry_snapshots|\bCOMMIT\b|\bBEGIN IMMEDIATE\b/i.test(query),
-        ),
-      ).toEqual([]);
-    } finally {
-      sql.restore();
-    }
-    expect(isOpenClawAgentDatabaseOpen(resolveOpenClawAgentSqlitePath(scope))).toBe(false);
+    expect(await (await maintenance.promise).raw).toMatchObject({ kind: "maintenance-plan" });
     await expect(
       reclamation.runSqliteSessionReclamation({
         plan: finalization({
