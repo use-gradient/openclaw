@@ -216,7 +216,6 @@
     "!dist/plugin-sdk/provider-web-search.d.ts",
     "!dist/plugin-sdk/provider-web-search-config-contract.d.ts",
     "!dist/plugin-sdk/provider-web-search-contract.d.ts",
-    "!dist/plugin-sdk/qa-runner-runtime.d.ts",
     "!dist/plugin-sdk/realtime-bootstrap-context.d.ts",
     "!dist/plugin-sdk/realtime-transcription.d.ts",
     "!dist/plugin-sdk/realtime-voice-audio-queue.d.ts",
@@ -1426,9 +1425,6 @@
     },
     "./plugin-sdk/keyed-async-queue": {
       "default": "./dist/plugin-sdk/keyed-async-queue.js"
-    },
-    "./plugin-sdk/qa-runner-runtime": {
-      "default": "./dist/plugin-sdk/qa-runner-runtime.js"
     },
     "./plugin-sdk/memory-core-host-embedding-registry": {
       "default": "./dist/plugin-sdk/memory-core-host-embedding-registry.js"

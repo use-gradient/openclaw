@@ -608,38 +608,7 @@ const tryOutputPrecomputedCommandHelp = () => {
   return true;
 };
 
-// Native launchers pin state/config through their environment and invoke this exact
-// command. Enter the installed protocol owner before plugin discovery, dotenv,
-// package repair, or CLI diagnostics can inspect/migrate Gateway configuration.
-// No general CLI command receives a config exemption; the native owner still
-// admits the frame, manifest, exact origin and Windows binding/ACLs before keys.
-const isBrowserNativeHostInvocation =
-  process.argv[2] === "browser" &&
-  process.argv[3] === "extension" &&
-  process.argv[4] === "native-host";
-
-if (isBrowserNativeHostInvocation) {
-  try {
-    // A browser-owned pipe must never launch an interactive runtime installer.
-    const supported = process.versions.bun
-      ? Boolean(process.getBuiltinModule?.("node:sqlite"))
-      : !nodeRuntimeFailure(process.versions.node, await detectCurrentSqliteCapabilities());
-    if (!supported) {
-      process.exitCode = 1;
-    } else {
-      if (!process.versions.bun) {
-        emitNodeSecurityWarning(process.versions.node);
-      }
-      await installProcessWarningFilter();
-      // Fixed package artifact, not a path selected by argv, config or plugin discovery.
-      // Its async entry owns stdin and drains the single response before process exit.
-      await import("./dist/extensions/browser/native-host-entry.js");
-    }
-  } catch {
-    // Fail closed without falling through to config loading or text on protocol stdout.
-    process.exitCode = 1;
-  }
-} else if (!(await forwardToReleaseLauncher(new URL("./", import.meta.url)))) {
+if (!(await forwardToReleaseLauncher(new URL("./", import.meta.url)))) {
   await runLauncher();
 }
 
