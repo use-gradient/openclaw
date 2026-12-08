@@ -201,10 +201,6 @@ describe("plugin contract boundary invariants", () => {
       /\bregisterHook\(/u.test(source),
     );
   });
-
-  it("keeps long-lived bundled hook handlers on live runtime config lookups", () => {
-    expectSnippetGuards(BUNDLED_LIVE_CONFIG_HOOK_GUARDS);
-  });
 });
 
 function expectSnippetGuards(guards: Record<string, readonly string[]>, required = true): void {

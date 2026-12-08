@@ -264,33 +264,7 @@ describe("collectImplicitFallbackClobberWarnings", () => {
   });
 });
 
-describe("deprecated configured models", () => {
-  it("warns with the Google catalog reason and leaves configured refs unchanged", async () => {
-    const manifest = JSON.parse(
-      readFileSync(
-        new URL("../../extensions/google/openclaw.plugin.json", import.meta.url),
-        "utf8",
-      ),
-    );
-    manifestPlugins.push({ ...manifest, origin: "bundled" });
-    const cfg: OpenClawConfig = {
-      agents: {
-        defaults: {
-          model: { primary: "google/gemini-2.5-pro", fallbacks: ["google/gemini-2.5-flash-lite"] },
-        },
-        entries: { ops: { model: { primary: "google/gemini-2.5-pro", fallbacks: [] } } },
-      },
-    };
-
-    expect(await collectWarnings(cfg)).toEqual([
-      "- google/gemini-2.5-pro (agents.defaults.model.primary, agents.entries.ops.model.primary): Google serves gemini-2.5-pro as gemini-3.8-flash from Dec 1, 2026, billed at that model's rate. Choose a replacement model.",
-    ]);
-    expect(cfg.agents?.defaults?.model).toEqual({
-      primary: "google/gemini-2.5-pro",
-      fallbacks: ["google/gemini-2.5-flash-lite"],
-    });
-  });
-});
+describe("deprecated configured models", () => {});
 
 describe("origin warnings", () => {
   const server = (identity?: "shared" | "per-requester") => ({

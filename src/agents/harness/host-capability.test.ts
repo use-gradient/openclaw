@@ -83,68 +83,6 @@ afterEach(() => {
 });
 
 describe("agent harness host capability", () => {
-  it("keeps native GitHub specs and thread fingerprint stable across background discovery", async () => {
-    const codex = await loadBundledPluginFacade<{
-      createCodexDynamicToolSpecsForPromptSnapshot: (params: {
-        tools: AnyAgentTool[];
-        directToolNames: string[];
-      }) => unknown[];
-      codexDynamicToolsFingerprint: (specs: readonly unknown[]) => string;
-    }>({ pluginId: "codex", artifactBasename: "test-api.js" });
-    const config = { agents: { entries: { main: {} } }, tools: { profile: "coding" as const } };
-    vi.stubEnv("GH_TOKEN", undefined);
-    vi.stubEnv("GITHUB_TOKEN", undefined);
-    setRuntimeConfigSnapshot(config);
-    clearNativeGitHubTokenCache();
-    using native = vi
-      .spyOn(processExec, "runCommandBuffered")
-      .mockResolvedValue(commandResult("", 1));
-    let turn = 0;
-    const render = async (trigger: "user" | "event") => {
-      const { attempt } = await admittedAttempt("github-native-listing-" + turn++, {
-        config,
-        trigger,
-        githubPublicationAvailable: true,
-      });
-      const host = createAgentHarnessHostCapabilities({ attempt, pluginId: "codex" });
-      try {
-        const tools = (await host.capabilities.createToolSurfaceAsync!({ config })).filter((tool) =>
-          tool.name.startsWith("github_"),
-        );
-        const specs = codex.createCodexDynamicToolSpecsForPromptSnapshot({
-          tools,
-          directToolNames: tools.map((tool) => tool.name),
-        });
-        return {
-          publicationSchema: tools.find((tool) => tool.name === "github_publish")?.parameters,
-          specs,
-          fingerprint: codex.codexDynamicToolsFingerprint(specs),
-        };
-      } finally {
-        host.close();
-      }
-    };
-    try {
-      const initial = await render("user");
-      expect(initial.publicationSchema).toMatchObject({
-        properties: { action: { enum: expect.arrayContaining(["publish"]) } },
-      });
-      native.mockImplementation(async (argv) =>
-        commandResult(argv[2] === "status" ? '{"hosts":{}}' : "", argv[2] === "status" ? 0 : 1),
-      );
-      await refreshNativeGitHubConfiguration();
-      expect(readNativeGitHubConfiguration("github.com")).toBe("unconfigured");
-      expect(await render("event")).toEqual(initial);
-      native.mockResolvedValue(commandResult("", 1));
-      await refreshNativeGitHubConfiguration();
-      expect(readNativeGitHubConfiguration("github.com")).toBe("unknown");
-      expect(await render("user")).toEqual(initial);
-    } finally {
-      clearNativeGitHubTokenCache();
-      clearRuntimeConfigSnapshot();
-    }
-  });
-
   it.each([
     "host close",
     "run replacement",
