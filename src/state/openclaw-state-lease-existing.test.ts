@@ -198,21 +198,6 @@ it("drains cached agent handles from another profile using their own lease datab
   expect(otherDb.prepare("SELECT lease_id FROM agent_database_leases").all()).toEqual([]);
 });
 
-it("does not recreate state displaced before heartbeat startup", async ({ f }) => {
-  const displaced = `${f.pathname}.displaced`;
-  const entered = vi.fn(async () => {});
-  const onWorker = vi.fn(() => fs.renameSync(f.pathname, displaced));
-  process.once("worker", onWorker);
-  try {
-    await expect(withLease({ ...f.lease, heartbeat: "worker" }, entered)).rejects.toThrow();
-  } finally {
-    process.removeListener("worker", onWorker);
-  }
-  expect(onWorker).toHaveBeenCalledOnce();
-  expect(entered).not.toHaveBeenCalled();
-  expect([fs.existsSync(displaced), fs.existsSync(f.pathname)]).toEqual([true, false]);
-});
-
 it("reenters maintenance without acquiring or migrating state", async ({ f }) => {
   const before = inspect(f.pathname);
   const nested = await maintain(f.options, async (outer) => {

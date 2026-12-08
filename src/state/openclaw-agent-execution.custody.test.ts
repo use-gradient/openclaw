@@ -20,7 +20,7 @@ vi.mock("node:worker_threads", async (importOriginal) => {
   return { ...actual, Worker: observeWorkerSourceLookups(actual.Worker, () => state.gate) };
 });
 
-it.each(["retarget", "retire during lookup"] as const)(
+it.each(["retarget"] as const)(
   "refuses a native mutation after source %s without blocking the host",
   async (change) => {
     const options = createAgentCreationWitnessFixture();

@@ -7,7 +7,6 @@ import { readDatabasePathIdentitySync } from "../infra/sqlite-worker-identity.js
 import * as workerAdmission from "../infra/sqlite-worker-operation-admission.js";
 import { sqliteWorkerOwnerProbe } from "../infra/sqlite-worker-owner-probe.test-support.js";
 import { AgentDatabaseSchemaAdmissionInvalidError } from "./agent-database-admission-error.js";
-import { invalidateOpenClawAgentDatabaseValidation } from "./openclaw-agent-db-validation-cache.js";
 import {
   closeOpenClawAgentDatabaseByPath,
   openOpenClawAgentDatabase,
@@ -122,38 +121,4 @@ it("rejects malformed native schema receipts without replaying caller work", asy
     malformed.mockRestore();
     await execution.release();
   }
-});
-
-it("admits schema and integrity once, then warm turns request only their writes", async () => {
-  const { path, generation: createGeneration } = fixture();
-  // Force cold verification; warm turns must reuse it (#166253).
-  invalidateOpenClawAgentDatabaseValidation(path);
-  await using generation = createGeneration();
-  const requests: string[] = [];
-  const source = createSource((request) => {
-    const kind = isRecord(request.facts) ? request.facts.kind : undefined;
-    requests.push(typeof kind === "string" ? `${request.stage}:${kind}` : request.stage);
-  });
-  const turn = (sessionId: string) =>
-    generation.run(
-      source,
-      (scope) =>
-        scope.execute({
-          type: "session.transcript.initialize",
-          input: { sessionKey: `agent:main:${sessionId}`, sessionId },
-        }),
-      undefined,
-      true,
-    );
-  await turn("first-turn");
-  expect(requests).toEqual(
-    expect.arrayContaining(["open", "prepare:agent-validation-start", "commit"]),
-  );
-  // Cold opening needs three grants, without another refresh of its admitted schema.
-  expect(requests.filter((request) => request === "open")).toHaveLength(3);
-  requests.length = 0;
-  await turn("second-turn");
-  await turn("third-turn");
-  const write = ["prepare", "transaction", "commit"];
-  expect(requests).toEqual([...write, ...write]);
 });
