@@ -266,8 +266,13 @@ async function executeOnActor(
     } catch (error) {
       // A failed command that left no open transaction rolled back cleanly.
       settledCleanly = settle();
-      // Domains own handled refusals; callers see the owner's original refusal.
-      throw admission?.failure ?? error;
+      // An unhandled refusal reports the owner's original refusal. A backend that handled a
+      // domain refusal (e.g. a failed startup repair kept as its integrity verdict) reports
+      // its own outcome, as the worker reply did.
+      throw admission?.failure !== undefined &&
+        (admission.failureSource !== "domain" || surfacesRefusal(error, owner?.refusal))
+        ? admission.failure
+        : error;
     }
     if (!settle()) {
       throw unsettled?.error;
@@ -292,6 +297,16 @@ async function executeOnActor(
       settled.resolve(outcome);
     }
   }
+}
+
+function surfacesRefusal(error: unknown, refusal: unknown): boolean {
+  for (let current = error, depth = 0; current !== undefined && depth < 8; depth++) {
+    if (current === refusal) {
+      return true;
+    }
+    current = isRecord(current) ? (current.originalError ?? current.cause) : undefined;
+  }
+  return false;
 }
 
 /** Fail queued work fast and close the backend once the current command returns. */
