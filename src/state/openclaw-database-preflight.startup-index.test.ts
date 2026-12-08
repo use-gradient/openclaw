@@ -1,6 +1,7 @@
 import { deepStrictEqual } from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 import { withinTest } from "../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
@@ -397,29 +398,27 @@ async function createFtsFixture(
     }
     corruptSqliteIndexKey(pathname, "idx_probe", "abcdefgh", "abcdzzzz");
   }
-  if (failure === "backup" || failure === "rebuild") {
-    const preload = path.join(stateDir, "fail-repair.cjs");
-    fs.writeFileSync(
-      preload,
-      failure === "backup"
-        ? `
-      const fs = require('node:fs');
-      const copy = fs.copyFileSync;
-      fs.copyFileSync = function(src, dst, ...args) {
-        if (String(dst).includes('openclaw-index-recovery-')) throw new Error('synthetic backup failure');
-        return copy.call(this, src, dst, ...args);
-      };`
-        : `
-      const { DatabaseSync } = require('node:sqlite');
-      const exec = DatabaseSync.prototype.exec;
-      DatabaseSync.prototype.exec = function(sql) {
-        if (this.location() === ${JSON.stringify(pathname)} && sql.includes("VALUES('rebuild')")) throw new Error('synthetic rebuild failure');
-        return exec.call(this, sql);
-      };`,
-    );
-    for (const [key, value] of Object.entries(sqliteWorkerPreloadEnv(preload))) {
-      vi.stubEnv(key, value);
-    }
+  // Store backends run on this thread, so repair faults are installed in-process.
+  if (failure === "backup") {
+    const copy = fs.copyFileSync;
+    vi.spyOn(fs, "copyFileSync").mockImplementation((source, destination, mode) => {
+      if (String(destination).includes("openclaw-index-recovery-")) {
+        throw new Error("synthetic backup failure");
+      }
+      return copy(source, destination, mode);
+    });
+  }
+  if (failure === "rebuild") {
+    const exec = DatabaseSync.prototype.exec;
+    vi.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function (
+      this: DatabaseSync,
+      sql: string,
+    ) {
+      if (this.location() === pathname && sql.includes("VALUES('rebuild')")) {
+        throw new Error("synthetic rebuild failure");
+      }
+      return exec.call(this, sql);
+    });
   }
   const foreignLease =
     failure === "writer"
