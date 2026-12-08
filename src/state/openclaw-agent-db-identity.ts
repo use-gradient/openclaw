@@ -27,12 +27,16 @@ const identities = resolveGlobalSingleton(
         incarnation: string;
         filename: string;
         canonicalPath: string;
+        ownerDatabasePath?: string;
       }
     >(),
 );
 
 /** Prepare physical and connection identity once at open; cached aliases are not resolved again. */
-export function registerOpenClawAgentDatabaseIdentity(db: EngineConnection): void {
+export function registerOpenClawAgentDatabaseIdentity(
+  db: EngineConnection,
+  ownerDatabasePath?: string,
+): void {
   const anchor = sqlPublicationAnchor(db);
   const filename = normalizeDatabasePath(anchor.location() ?? "");
   const admitted = filename ? getSqliteDatabaseAdmissionIdentityForPath(filename) : undefined;
@@ -51,6 +55,7 @@ export function registerOpenClawAgentDatabaseIdentity(db: EngineConnection): voi
     incarnation: randomUUID(),
     filename,
     canonicalPath: file.canonicalPath,
+    ownerDatabasePath: ownerDatabasePath ? resolveDatabasePathKey(ownerDatabasePath) : undefined,
   });
 }
 
