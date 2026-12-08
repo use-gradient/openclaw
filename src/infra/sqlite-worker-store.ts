@@ -494,6 +494,17 @@ async function openActor(
       outcome = { kind: "not-entered", error: refusal };
       throw refusal;
     }
+    const failure = retained?.admission.failure;
+    if (
+      failure !== undefined &&
+      retained?.admission.failureSource === "domain" &&
+      !retained.admission.committed &&
+      (surfacesRefusal(error, failure) || surfacesRefusal(error, owner?.refusal))
+    ) {
+      // A refused stage stopped this synchronous open before it committed anything.
+      outcome = { kind: "completed" };
+      throw failure;
+    }
     outcome = { kind: "unknown", error };
     throw error;
   } finally {
