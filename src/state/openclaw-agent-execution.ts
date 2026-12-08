@@ -237,13 +237,15 @@ function captureAgentDatabaseExecution(
     const identity = observed ?? readDatabasePathIdentitySync(pathname);
     existing ??= executions.get(identity.canonicalPath);
     if (expectedCreationIdentity) {
+      // Store backends share the cached handle, so the owner's own open is in the lifecycle.
+      const creationOwner =
+        expectedCreationIdentity.key.startsWith("path:") && existing?.creationIdentity;
       assertAgentDatabaseExecutionCreationIdentity(
         pathname,
         expectedCreationIdentity,
-        expectedCreationIdentity.key.startsWith("path:") && existing
-          ? (existing.creationIdentity ?? identity)
-          : identity,
+        creationOwner || identity,
         constraints.expectedIdentity,
+        Boolean(creationOwner),
       );
     }
     if (!existing) {

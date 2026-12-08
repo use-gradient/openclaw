@@ -135,11 +135,14 @@ export function assertAgentDatabaseExecutionCreationIdentity(
   expected: DatabasePathIdentity,
   observed: DatabasePathIdentity | undefined,
   expectedFile: AgentDatabaseExecutionFileIdentity | undefined,
+  /** The observation is an execution owner's creation witness; its handle is that owner's. */
+  joinsCreationOwner = false,
 ): void {
   const capturesAbsence = expected.key.startsWith("path:");
   if (
     expectedFile ||
     (capturesAbsence &&
+      !joinsCreationOwner &&
       (agentDatabaseLifecycle.databases.has(pathname) ||
         agentDatabaseLifecycle.pending.has(pathname))) ||
     (!capturesAbsence &&
