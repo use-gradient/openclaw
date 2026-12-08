@@ -30,7 +30,6 @@ import {
 } from "../../state/user-profile-writes.js";
 import { ensureProfileForEmail } from "../../state/user-profiles.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
-import { WITHOUT_OPENAI_ENV_AUTH } from "../test-helpers.env.js";
 import {
   connectChatMetadataAccount,
   createChatMetadataHarness,
@@ -283,13 +282,13 @@ describe("gateway chat metadata personal accounts", () => {
       {
         layout: "state-only",
         prefix: "personal-chat-metadata-",
-        env: WITHOUT_OPENAI_ENV_AUTH,
+        env: { ANTHROPIC_API_KEY: undefined, ANTHROPIC_OAUTH_TOKEN: undefined },
         prepareProfileCatalog: true,
       },
       async () => {
         const { harness, owner, alice, bob, aliceScope, bobScope } =
-          await createPersonalChatMetadataFixture();
-        const config = { ...owner.config, auth: { order: { openai: ["openai:shared"] } } };
+          await createPersonalChatMetadataFixture("anthropic");
+        const config = { ...owner.config, auth: { order: { anthropic: ["anthropic:shared"] } } };
         harness.setConfig(config);
         harness.setOwner({ ...owner, config });
         await harness.refresh();
@@ -297,11 +296,12 @@ describe("gateway chat metadata personal accounts", () => {
           return await harness.runtime.read(aliceScope);
         };
         const shared = await harness.runtime.read({ agentId: "main" });
+        expect(shared).toMatchObject({ models: [expect.objectContaining({ available: false })] });
         expect(await readAliceDefaults()).toEqual(shared);
-        const aliceAuthId = connectChatMetadataAccount(alice.id);
+        const aliceAuthId = connectChatMetadataAccount(alice.id, "anthropic");
         const available = {
           models: expect.arrayContaining([
-            expect.objectContaining({ id: "gpt-5.6-luna", available: true }),
+            expect.objectContaining({ id: "claude-opus-5-5", available: true }),
           ]),
         };
         await expect(readAliceDefaults()).resolves.toMatchObject(available);
@@ -350,7 +350,7 @@ describe("gateway chat metadata personal accounts", () => {
           authProfileId: aliceAuthId,
           source: "user-link",
         });
-        clearUserProfileAuthLink({ profileId: alice.id, provider: "openai" });
+        clearUserProfileAuthLink({ profileId: alice.id, provider: "anthropic" });
         expect(await readAliceDefaults()).toEqual(shared);
         await expect(
           harness.runtime.read(createDraftChatMetadataScope(alice.id, aliceAuthId).params),
@@ -361,7 +361,7 @@ describe("gateway chat metadata personal accounts", () => {
         expect(listUserProfileAuthLinks(alice.id)).toEqual([]);
         await expect(harness.runtime.read(pinned)).resolves.toMatchObject(available);
 
-        connectChatMetadataAccount(bob.id);
+        connectChatMetadataAccount(bob.id, "anthropic");
         await expect(
           harness.runtime.read({
             ...pinned,

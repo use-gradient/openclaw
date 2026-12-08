@@ -38,12 +38,12 @@ export const chatMetadataCommandFields = {
   acceptsArgs: false,
 };
 
-export function connectChatMetadataAccount(profileId: string): string {
+export function connectChatMetadataAccount(profileId: string, provider = "openai"): string {
   return connectUserModelAccount({
     ownerProfileId: profileId,
     credential: {
       type: "oauth",
-      provider: "openai",
+      provider,
       displayName: "Private provider account",
       access: "synthetic-personal-access",
       refresh: "synthetic-personal-refresh",
@@ -53,17 +53,24 @@ export function connectChatMetadataAccount(profileId: string): string {
   }).authProfileId;
 }
 
-export async function createPersonalChatMetadataFixture() {
-  const config = createOpenAIChatMetadataConfig();
-  delete config.agents?.defaults?.models;
+/** Anthropic is the model provider this build ships; its route policy decides availability. */
+const PERSONAL_FIXTURE_MODELS = {
+  openai: { id: "gpt-5.6-luna", api: "openai-chatgpt-responses" },
+  anthropic: { id: "claude-opus-5-5", api: "anthropic-messages" },
+} as const;
+
+export async function createPersonalChatMetadataFixture(
+  provider: keyof typeof PERSONAL_FIXTURE_MODELS = "openai",
+) {
+  const model = PERSONAL_FIXTURE_MODELS[provider];
+  const config: OpenClawConfig = {
+    agents: {
+      defaults: { model: { primary: `${provider}/${model.id}` } },
+      entries: { main: {} },
+    },
+  };
   const harness = createChatMetadataHarness(config, { useDefaultProjection: true });
-  const owner = createChatMetadataOwner(
-    config,
-    "gpt-5.6-luna",
-    {},
-    "openai",
-    "openai-chatgpt-responses",
-  );
+  const owner = createChatMetadataOwner(config, model.id, {}, provider, model.api);
   harness.setOwner(owner);
   await harness.runtime.refresh();
   const alice = ensureProfileForEmail("alice@example.test");
