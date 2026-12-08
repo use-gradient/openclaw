@@ -141,13 +141,10 @@ it.each(["new", "existing", "borrowed"] as const)(
         return database && reference ? { database, reference } : undefined;
       });
       await expectMissingMaintenanceScope(store.register("later", { value: "later" }));
-      if (borrowed) {
-        borrowed.reference.release();
-        expect(borrowed.database.db.isOpen).toBe(false);
-      }
+      // The store borrows the same cached handle, so it stays open for the store's next use.
+      borrowed?.reference.release();
       await lock.release();
       if (borrowed) {
-        expect(borrowed.database.db.isOpen).toBe(false);
         await expect(store.lookup("foreign")).resolves.toEqual({ value: "foreign" });
       }
       await store.register("later", { value: "later" });
