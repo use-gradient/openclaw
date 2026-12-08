@@ -437,13 +437,19 @@ export function hasAgentDatabaseAdmissions(options: AdmissionOptions = {}): bool
 
 export function readAgentDatabaseAdmissionRefusal(
   agentId: string,
-  options: AdmissionOptions = {},
+  options: AdmissionOptions & { deletionOwner?: boolean } = {},
 ): AgentDatabaseAdmissionRefusal | undefined {
-  return readSelectedAgentDatabaseAdmissionRefusal(
+  const refusal = readSelectedAgentDatabaseAdmissionRefusal(
     stateKey(options),
     normalizeAgentId(agentId),
     agentId,
   );
+  // Deletion closes admission to everyone but the deleting agent's own cleanup owner.
+  return refusal &&
+    options.deletionOwner &&
+    admissionRefusalParts(refusal).every((part) => part.code === "agent-deletion")
+    ? undefined
+    : refusal;
 }
 
 /** Read readiness never releases writable admission or certifies unchecked database pages. */
@@ -708,7 +714,10 @@ export function isAgentDatabaseOwnershipMismatchError(error: unknown): boolean {
   );
 }
 
-export function assertAgentDatabaseAdmitted(agentId: string, options: AdmissionOptions = {}): void {
+export function assertAgentDatabaseAdmitted(
+  agentId: string,
+  options: AdmissionOptions & { deletionOwner?: boolean } = {},
+): void {
   const refusal = readAgentDatabaseAdmissionRefusal(agentId, options);
   if (refusal) {
     throw new AgentDatabaseAdmissionError(refusal);

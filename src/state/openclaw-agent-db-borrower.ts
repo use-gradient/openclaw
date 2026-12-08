@@ -13,6 +13,7 @@ import {
 import {
   assertAgentDeletionCleanupAliases,
   assertAgentDeletionDatabaseCleanupAccess,
+  getAgentDeletionDatabaseCleanup,
 } from "./agent-deletion-cleanup.js";
 import type {
   OpenClawAgentDatabase,
@@ -66,7 +67,10 @@ export function getOpenClawAgentDatabaseIfOpen(
 ): OpenClawAgentDatabase | undefined {
   const agentId = normalizeAgentId(options.agentId);
   // Early readers must open a read-only handle, never borrow the preparing writer.
-  const refusal = readAgentDatabaseAdmissionRefusal(agentId, options);
+  const refusal = readAgentDatabaseAdmissionRefusal(agentId, {
+    ...options,
+    deletionOwner: getAgentDeletionDatabaseCleanup({ ...options, agentId })?.ownsDatabase,
+  });
   if (refusal) {
     if (readAgentDatabaseReadAdmissionRefusal(agentId, options)) {
       throw new AgentDatabaseAdmissionError(refusal);

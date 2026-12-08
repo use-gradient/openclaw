@@ -34,7 +34,11 @@ type AgentDeletionDatabaseCleanupScope = {
   worker?: { lease: WorkerLeaseScope; guard: AgentDeletionWorkerGuard };
   assertCurrentHost: () => void;
   workerOwned?: true;
+  /** The host cleanup an in-process executor runs inside; both are one owner. */
+  host?: AgentDeletionDatabaseCleanupScope;
 };
+
+const ownerOf = (scope: AgentDeletionDatabaseCleanupScope | undefined) => scope?.host ?? scope;
 
 const databaseCleanup = resolveGlobalSingleton(
   Symbol.for("openclaw.agentDeletionDatabaseCleanup"),
@@ -232,10 +236,21 @@ export function withAgentDeletionWorkerDatabaseCleanup<T>(
   >,
   run: () => T,
 ): T {
+  // The executor runs on the Gateway thread inside the host cleanup that admitted it.
+  const outer = databaseCleanup.getStore();
+  const host =
+    outer &&
+    !outer.workerOwned &&
+    outer.agentId === normalizeAgentId(owner.agentId) &&
+    outer.statePath === path.resolve(owner.statePath) &&
+    (outer.path === path.resolve(owner.path) || outer.canonicalPath === path.resolve(owner.path))
+      ? outer
+      : undefined;
   return databaseCleanup.run(
     {
       ...owner,
       workerOwned: true,
+      host,
       assertCurrentHost: owner.assertCurrent,
       registerClose: () => {},
       retryClose: async () => {},
@@ -287,7 +302,7 @@ export function assertAgentDeletionDatabaseCleanupAccess(
 ): void {
   const scope = getAgentDeletionDatabaseCleanup(options);
   const owner = cleanupHandles.get(database);
-  if (owner && owner !== scope) {
+  if (owner && owner !== ownerOf(scope)) {
     throw new Error("Agent database belongs to an active deletion cleanup.");
   }
   scope?.assertCurrent();
@@ -305,7 +320,10 @@ export function assertAgentDeletionCleanupAliases(
     }
   }
   for (const scope of cleanupExecutions.values()) {
-    if (isSamePath(scope.path, pathname) && getAgentDeletionDatabaseCleanup(options) !== scope) {
+    if (
+      isSamePath(scope.path, pathname) &&
+      ownerOf(getAgentDeletionDatabaseCleanup(options)) !== scope
+    ) {
       throw new Error("Agent database belongs to an active deletion cleanup.");
     }
   }
@@ -317,7 +335,7 @@ export function assertAgentDeletionExecutionCleanupAccess(
 ): void {
   const owner = cleanupExecutions.get(execution);
   const scope = getAgentDeletionDatabaseCleanup(options);
-  if (owner && owner !== scope) {
+  if (owner && owner !== ownerOf(scope)) {
     throw new Error("Agent database belongs to an active deletion cleanup.");
   }
   scope?.assertCurrentHost();
@@ -350,11 +368,13 @@ export function registerAgentDeletionDatabaseCleanup(
 ): AgentDeletionDatabaseCleanupScope | undefined {
   const scope = getAgentDeletionDatabaseCleanup(options);
   scope?.assertCurrent();
-  if (!scope?.ownsDatabase || scope.workerOwned) {
+  // A handle the in-process executor opens belongs to the host cleanup that admitted it.
+  const owner = scope?.workerOwned ? scope.host : scope;
+  if (!scope?.ownsDatabase || !owner) {
     return undefined;
   }
-  cleanupHandles.set(database, scope);
-  return scope;
+  cleanupHandles.set(database, owner);
+  return owner;
 }
 
 /** Release the tag only after the native owner has closed and released its lease. */

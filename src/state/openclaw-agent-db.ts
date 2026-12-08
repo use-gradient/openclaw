@@ -185,8 +185,11 @@ function* openOpenClawAgentDatabaseSteps(
   const integrityCheck =
     repairAdmission?.integrityCheck ?? getOpenClawDatabaseMaintenanceScope()?.sqliteIntegrityCheck;
   const agentId = normalizeAgentId(options.agentId);
-  assertAgentDatabaseAdmitted(agentId, { env: options.env });
   const databaseOptions = { ...options, agentId };
+  assertAgentDatabaseAdmitted(agentId, {
+    env: options.env,
+    deletionOwner: getAgentDeletionDatabaseCleanup(databaseOptions)?.ownsDatabase,
+  });
   const pathname = resolveOpenClawAgentSqlitePath(databaseOptions);
   const assertCurrent = (database?: Pick<OpenClawAgentDatabase, "db" | "path">) => {
     repairAdmission?.assertCurrent?.();

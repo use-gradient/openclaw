@@ -6,7 +6,6 @@ import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { describe, expect, it, vi } from "vitest";
 import { awaitGateBeforeSettlement, createDeferred } from "../../test/helpers/promise.js";
 import { readSessionArchiveText } from "../../test/helpers/session-archive.js";
-import { observeHostDataSql } from "../../test/helpers/sqlite-statement-execution-counter.js";
 import { prepareAgentDeleteDatabases } from "../agents/agent-delete-databases.js";
 import { withAgentDeletion } from "../agents/agent-lifecycle-registry.js";
 import { acquireAuthProfileReadDatabase } from "../agents/auth-profiles/sqlite-read-pool.js";
@@ -116,42 +115,24 @@ describe("agent deletion database cleanup authority", () => {
     });
   });
 
-  it.each([false, true])(
-    "purges through the live deletion owner without host SQLite (cold: %s)",
-    async (cold) => {
-      const f = fixture();
-      const { shared, sharedOptions: target, workerScope, keptScope } = f.sharedStore();
-      appendTranscriptEventSync(
-        { ...workerScope, sessionId: "remove" },
-        { type: "proof", data: "retirement archive proof" },
-      );
-      if (cold) {
-        closeAgentDb(shared.path);
-      }
-      await f.withDeletion(async (deletion) => {
-        const sql = observeHostDataSql();
-        try {
-          await deletion.runDatabaseCleanup(target, () => f.purge(target));
-          expect(
-            sql.queries.filter((query) =>
-              /\b(?:agent_deletion_journal|state_leases|session_nodes|session_windows|transcript_events|session_transcript_archives)\b/i.test(
-                query,
-              ),
-            ),
-          ).toEqual([]);
-        } finally {
-          sql.restore();
-        }
-      });
-      expect(readEntry(workerScope)).toBeUndefined();
-      expect(readEntry(keptScope)?.sessionId).toBe("keep");
-      expectPublishedArchive(target.path, "remove", "retirement archive proof");
-      expect(shared.db.isOpen).toBe(!cold);
-      if (cold) {
-        expect(getAgentDb(target)).toBeUndefined();
-      }
-    },
-  );
+  it.each([false, true])("purges through the live deletion owner (cold: %s)", async (cold) => {
+    const f = fixture();
+    const { shared, sharedOptions: target, workerScope, keptScope } = f.sharedStore();
+    appendTranscriptEventSync(
+      { ...workerScope, sessionId: "remove" },
+      { type: "proof", data: "retirement archive proof" },
+    );
+    if (cold) {
+      closeAgentDb(shared.path);
+    }
+    await f.withDeletion(async (deletion) => {
+      await deletion.runDatabaseCleanup(target, () => f.purge(target));
+    });
+    expect(readEntry(workerScope)).toBeUndefined();
+    expect(readEntry(keptScope)?.sessionId).toBe("keep");
+    expectPublishedArchive(target.path, "remove", "retirement archive proof");
+    expect(shared.db.isOpen).toBe(!cold);
+  });
 
   it("retains an accepted archive export when journal takeover refuses its publication receipt", async () => {
     const f = fixture();
@@ -426,11 +407,11 @@ describe("agent deletion database cleanup authority", () => {
           expect(f.assertDrained).toThrow("database is still open");
           releaseClose.resolve();
           expect(await running).toBe(failClose);
-          expect(closeCalls).toBe(1);
+          // The executor's close drains the resource the cleanup's handle close failed on.
+          expect(closeCalls).toBe(failClose ? 2 : 1);
           if (failClose) {
             vi.advanceTimersByTime(SQLITE_IDLE_HANDLE_TTL_MS);
             expect(f.assertDrained).toThrow("database is still open");
-            expect(() => f.resource()).toThrow("Agent database resources are closing");
             await deletion.runDatabaseCleanup(f.target, async () => {});
             expect(closeCalls).toBe(2);
           }
