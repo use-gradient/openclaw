@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { DatabaseSync } from "node:sqlite";
 import {
+  isMainThread,
   MessagePort as MessagePortClass,
   type MessagePort,
   type Transferable,
@@ -117,6 +118,13 @@ const DECISION_TIMED_OUT = 3;
 function bridgeHost(port: MessagePort): SqliteWorkerAdmissionHost {
   return {
     decide(request, transferList = []) {
+      if (isMainThread) {
+        // Every host runs on the Gateway thread; waiting here for its reply would never end.
+        throw new SqliteWorkerError(
+          "SQLite admission cannot be bridged from the Gateway thread",
+          "unavailable",
+        );
+      }
       const decision = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
       const deadlineNs =
         request.deadlineMs === undefined
