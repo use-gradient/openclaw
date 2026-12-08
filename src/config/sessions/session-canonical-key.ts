@@ -303,9 +303,10 @@ function captureCanonicalSessionReaderAdmission(
     live: new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT),
   };
   Atomics.store(new Int32Array(receipt.live), 0, 1);
+  // Host code and the executor share this handle, so a write transaction the admitted
+  // operation itself opened does not retire its reader continuation; commit receipts do.
   const isCurrent = () =>
     database.db.isOpen &&
-    !database.db.isTransaction &&
     readerAdmissions.get(database.db) === cell &&
     cell.proof === proof &&
     cell.committed &&
