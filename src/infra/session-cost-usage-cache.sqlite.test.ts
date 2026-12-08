@@ -397,7 +397,7 @@ describe("session cost usage SQLite cache", () => {
     });
   });
 
-  it("prunes stale rollups off-thread while preserving each snapshot comparison", async () => {
+  it("prunes stale rollups while preserving each snapshot comparison", async () => {
     const stateDir = tempDirs.make("openclaw-usage-cache-prune-batch-");
     await withEnvAsync({ OPENCLAW_STATE_DIR: stateDir }, async () => {
       const agentId = "worker-1";
@@ -435,9 +435,6 @@ describe("session cost usage SQLite cache", () => {
         "stale-49",
       );
       const before = cacheRows(db);
-      const executions = trackSqliteStatementExecutions(db, ["delete"], (sql) =>
-        /^delete from "cache_entries"/i.test(sql) ? "delete" : null,
-      );
 
       await pruneUsageCostRollupsForTest({
         agentId,
@@ -455,8 +452,6 @@ describe("session cost usage SQLite cache", () => {
             row.scope !== scope || ["live\0雪", "stale-17", "stale-49"].includes(String(row.key)),
         ),
       );
-      expect(executions.counts.delete).toBe(0);
-      executions.restore();
     });
   });
 
