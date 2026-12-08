@@ -168,22 +168,24 @@ test.each(["all", "off"] as const)(
       let result = await request("projects.checkoutOptions", { projectId });
       if (current && projectId.startsWith("workspace:")) {
         expect(result).toEqual([true, { current, worktree: false, refreshing: true }, undefined]);
-        const joinRefresh = async () => {
-          const refreshed = Promise.withResolvers<void>();
-          const snapshot = await runGitReadOperation(
-            {
-              type: "repository.branches",
-              input: {
-                repoRoot: projectId === "workspace:main" ? workspace : outside,
-                includeRepositoryStatus: true,
-              },
+        // Branch discovery has no refresh broadcast; reread the snapshot until it settles.
+        const joinRefresh = () =>
+          vi.waitFor(
+            async () => {
+              const snapshot = await runGitReadOperation(
+                {
+                  type: "repository.branches",
+                  input: {
+                    repoRoot: projectId === "workspace:main" ? workspace : outside,
+                    includeRepositoryStatus: true,
+                  },
+                },
+                { snapshot: true },
+              );
+              expect(snapshot.refreshing).toBeFalsy();
             },
-            { snapshot: true, onRefresh: refreshed.resolve },
+            { timeout: 20_000, interval: 20 },
           );
-          if (snapshot.refreshing) {
-            await refreshed.promise;
-          }
-        };
         await joinRefresh();
         // Native watch admission invalidates once to cover the asynchronous startup gap.
         await Promise.all(watchAdmissions);
