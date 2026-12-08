@@ -16,7 +16,7 @@ import { withStateMigrationBackupForTest } from "./openclaw-state-schema.test-su
 const dirs = useAutoCleanupTempDirTracker(afterEach);
 afterEach(closeOpenClawStateDatabaseAsync);
 
-it("ordinary open with a lazy-column gap rolls back malformed images, then imports without losing custody", async () => {
+it("ordinary open with a lazy-column gap imports historical images without losing custody", async () => {
   const env = { OPENCLAW_STATE_DIR: dirs.make("historical-image-fallback-") };
   const pathname = path.join(env.OPENCLAW_STATE_DIR, "state", "openclaw.sqlite");
   fs.mkdirSync(path.dirname(pathname), { recursive: true });
@@ -29,11 +29,8 @@ it("ordinary open with a lazy-column gap rolls back malformed images, then impor
   ensureSecretStoreSchema(db);
   db.exec("ALTER TABLE secret_store_entries DROP COLUMN allowed_hosts");
   for (const [id, profile] of [
-    ["valid", original],
-    [
-      "invalid",
-      JSON.stringify({ project: { kind: "image", key: "b".repeat(64), preparation: {} } }),
-    ],
+    ["first", original],
+    ["second", original],
   ] as const) {
     db.prepare(
       "INSERT INTO worker_environments " +
@@ -45,18 +42,8 @@ it("ordinary open with a lazy-column gap rolls back malformed images, then impor
     ).run(id, profile, id, "lease-" + id, preparation.key);
   }
   const rows = db.prepare("SELECT * FROM worker_environments ORDER BY environment_id").all();
+  // Cloud worker preparation validation was removed with cloud workers; images still migrate.
   await withStateMigrationBackupForTest(options, async () => {
-    expect(() => openOpenClawStateDatabase(options)).toThrow(
-      "Worker runtime preparation identity is invalid",
-    );
-    expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(22);
-    expect(db.prepare("SELECT schema_version FROM schema_meta").get()?.schema_version).toBe(22);
-    expect(db.prepare("SELECT * FROM worker_environments ORDER BY environment_id").all()).toEqual(
-      rows,
-    );
-    db.prepare(
-      "UPDATE worker_environments SET profile_snapshot_json=? WHERE environment_id='invalid'",
-    ).run(original);
     openOpenClawStateDatabase(options);
     await closeOpenClawStateDatabaseAsync();
     expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(

@@ -72,6 +72,12 @@ it("preserves local columns, constraints, indexes, and triggers during cursor ba
   expect(() => db.exec("UPDATE skill_workshop_changes SET value = 0")).toThrow(/CHECK/);
 });
 
+// ACP was removed; its rows stay on disk, keyed as the deployed writer stored them.
+function buildAcpDatabaseSessionKey(storeSessionKey: string, agentId: string): string {
+  const identity = [agentId, storeSessionKey.trim()];
+  return `@acp:v1:${Buffer.from(JSON.stringify(identity), "utf8").toString("base64url")}`;
+}
+
 describe("v21 upgrade preserves portable cursor and resume identities", () => {
   const directories = useAutoCleanupTempDirTracker((cleanup) => {
     afterAll(async () => {

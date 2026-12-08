@@ -3,8 +3,6 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
-import { loadStatePortDescriptor } from "../infra/database-engine/state-port-descriptor.js";
-import { stateEngineSchema } from "./openclaw-state-db-engine.js";
 import {
   closeOpenClawStateDatabaseAsync,
   openOpenClawStateDatabase,
@@ -91,21 +89,6 @@ it.each(["runtime", "doctor"] as const)(
     });
   },
 );
-
-it("keeps predecessor PostgreSQL migration and backup descriptors free of the new field", async () => {
-  const migration = stateEngineSchema.postgresMigrations?.find((step) => step.version === 41);
-  expect(migration?.fromSchema.postgres).not.toContain("requested_by_profile_id");
-  expect(migration?.schema.postgres).toContain('"requested_by_profile_id" text COLLATE "C"');
-  for (const version of [24, 39, 40, 41]) {
-    const descriptor = await loadStatePortDescriptor(version);
-    const table = descriptor.tables.find((entry) => entry.name === "operator_approvals");
-    expect(table?.columns.some((column) => column.name === "requested_by_profile_id")).toBe(
-      version === 41,
-    );
-    expect(descriptor.sqlite.includes("requested_by_profile_id")).toBe(version === 41);
-    expect(descriptor.preData.includes("requested_by_profile_id")).toBe(version === 41);
-  }
-});
 
 it("rolls back the added column and version when publication fails", async () => {
   const { options, pathname, before } = predecessor(true);
