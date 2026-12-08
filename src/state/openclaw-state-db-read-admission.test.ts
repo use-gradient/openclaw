@@ -2,8 +2,6 @@ import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { Worker } from "node:worker_threads";
-import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { afterEach, expect, it, vi } from "vitest";
 import { SQLITE_WORKER_PREPARE_COMMAND } from "../infra/sqlite-worker-contract.js";
 import * as databaseIdentity from "../infra/sqlite-worker-identity.js";
@@ -36,6 +34,7 @@ import {
 import type { OpenClawStateWorkerContext } from "./openclaw-state-worker-context.types.js";
 import { getOpenClawStateWorkerOwner as workerOwner } from "./openclaw-state-worker-owner.js";
 import { runOpenClawStateWorkerOperation as runOperation } from "./openclaw-state-worker-store.js";
+import * as stateBackend from "./openclaw-state.worker.js";
 import { openExistingSqliteWorkerBackend as openBackend } from "./openclaw-state.worker.js";
 
 const ignoresHostBirthtime = process.platform === "linux" || process.platform === "android";
@@ -258,31 +257,30 @@ it.each(["read", "refused-read", "closed-writer"] as const)(
           path.basename(databasePath),
         );
         let moved = false;
-        // oxlint-disable-next-line typescript/unbound-method -- Called below with its original receiver.
-        const postMessage = Worker.prototype.postMessage;
-        const dispatch = vi.spyOn(Worker.prototype, "postMessage").mockImplementation(function (
-          this: Worker,
-          message,
-          ...args
-        ) {
-          if (
-            isRecord(message) &&
-            message.type === "open" &&
-            message.databasePath === canonicalTarget
-          ) {
-            dispatch.mockRestore();
-            // The target is absent at admission, then gets the retained inode before native open.
-            fs.renameSync(retainedPath, databasePath);
-            if (kind !== "closed-writer") {
-              fs.writeFileSync(databasePath, "");
-            }
-            expect(databaseIdentity.readDatabasePathIdentitySync(databasePath).key).toBe(
-              retiredIdentity.key,
-            );
-            moved = true;
+        // The target is absent at admission, then gets the retained inode before native open.
+        const moveBeforeOpen = (databasePathAtOpen: string) => {
+          if (moved || databasePathAtOpen !== canonicalTarget) {
+            return;
           }
-          return postMessage.call(this, message, ...args);
-        });
+          fs.renameSync(retainedPath, databasePath);
+          if (kind !== "closed-writer") {
+            fs.writeFileSync(databasePath, "");
+          }
+          expect(databaseIdentity.readDatabasePathIdentitySync(databasePath).key).toBe(
+            retiredIdentity.key,
+          );
+          moved = true;
+        };
+        for (const factory of [
+          "createSqliteWorkerBackend",
+          "openExistingSqliteWorkerBackend",
+        ] as const) {
+          const original = stateBackend[factory];
+          vi.spyOn(stateBackend, factory).mockImplementation((input, context) => {
+            moveBeforeOpen(context.databasePath);
+            return original(input, context);
+          });
+        }
         const store = keyedStore("read-admission");
         await store.register("retained", "original");
         expect(moved).toBe(true);
