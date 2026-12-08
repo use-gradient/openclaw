@@ -6,6 +6,7 @@ import {
   deferSqlitePostCommitPublication,
   stageSqliteTransactionState,
 } from "../infra/sqlite-post-commit.js";
+import { inSqliteStoreBackend } from "../infra/sqlite-store-thread.js";
 import type { DatabasePathIdentity } from "../infra/sqlite-worker-identity.js";
 import {
   registerOpenClawStateDatabaseLifecycleListener,
@@ -708,7 +709,10 @@ export function stageUserProfileCatalogChange(db: EngineConnection, profileIds: 
 
 export function publishUserProfilesChange(db: EngineConnection, ...profileIds: string[]): void {
   stageUserProfileCatalogChange(db, profileIds);
-  deferSqlitePostCommitPublication(db, emitUserProfilesChanged);
+  if (!inSqliteStoreBackend()) {
+    // A backend's commit is announced once, by the host from the operation's receipt.
+    deferSqlitePostCommitPublication(db, emitUserProfilesChanged);
+  }
 }
 
 /** Reads the prepared Gateway catalog without opening storage or loading avatar bytes. */
