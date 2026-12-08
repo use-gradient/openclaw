@@ -27,9 +27,13 @@ const identities = resolveGlobalSingleton(
         incarnation: string;
         filename: string;
         canonicalPath: string;
-        ownerDatabasePath?: string;
       }
     >(),
+);
+// Custody metadata, not identity: kept apart so every handle's identity has one shape.
+const ownerDatabasePaths = resolveGlobalSingleton(
+  Symbol.for("openclaw.agentDatabaseOwnerPaths"),
+  () => new WeakMap<DatabaseSync, string>(),
 );
 
 /** Prepare physical and connection identity once at open; cached aliases are not resolved again. */
@@ -55,8 +59,15 @@ export function registerOpenClawAgentDatabaseIdentity(
     incarnation: randomUUID(),
     filename,
     canonicalPath: file.canonicalPath,
-    ownerDatabasePath: ownerDatabasePath ? resolveDatabasePathKey(ownerDatabasePath) : undefined,
   });
+  if (ownerDatabasePath) {
+    ownerDatabasePaths.set(anchor, resolveDatabasePathKey(ownerDatabasePath));
+  }
+}
+
+/** The shared state database that opened this writable agent handle, if any. */
+export function findOpenClawAgentDatabaseOwnerPath(database: AgentDatabaseOwner) {
+  return ownerDatabasePaths.get(sqlPublicationAnchor(database.db));
 }
 
 /** Reuse facts captured at open; aliases must never be resolved again at a handoff. */

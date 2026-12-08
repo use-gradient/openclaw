@@ -16,7 +16,7 @@ import { isMainThread } from "../../infra/sqlite-store-thread.js";
 import { currentSqliteWorkerOperationAdmission } from "../../infra/sqlite-worker-operation-settlement.js";
 import { getSqliteWorkerStateIntegrityAdmission } from "../../infra/sqlite-worker-state-context.js";
 import { resolveGlobalSingleton } from "../../shared/global-singleton.js";
-import { findOpenClawAgentDatabaseIdentity } from "../../state/openclaw-agent-db-identity.js";
+import { findOpenClawAgentDatabaseOwnerPath } from "../../state/openclaw-agent-db-identity.js";
 import { readTrackedStateDatabaseIdentity } from "../../state/openclaw-state-db-handle.js";
 import { getOpenClawDatabaseMaintenanceScope } from "../../state/openclaw-state-maintenance-context.js";
 import { getWorkerAuthProfileWrites } from "./runtime-scope.js";
@@ -115,9 +115,8 @@ export function withAuthProfileCredentialWriteCustody<T>(
   if (database.isTransaction && !hasSqlitePostCommitScope(sqlPublicationAnchor(database))) {
     throw new Error("Credential writes require their owning transaction publication scope");
   }
-  const agent = findOpenClawAgentDatabaseIdentity({ db: sqlPublicationAnchor(database) });
   const databasePath =
-    agent?.ownerDatabasePath ??
+    findOpenClawAgentDatabaseOwnerPath({ db: sqlPublicationAnchor(database) }) ??
     readTrackedStateDatabaseIdentity(sqlPublicationAnchor(database))?.canonicalPath;
   if (!databasePath) {
     throw new Error("Auth profile credential database has no captured state owner");
