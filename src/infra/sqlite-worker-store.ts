@@ -6,9 +6,12 @@ import { createDeferredCore } from "../shared/deferred.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 import { notifyListeners } from "../shared/listeners.js";
 import { closeOpenClawStateDatabaseAsync } from "../state/openclaw-state-db-cache.js";
+import { OPENCLAW_SQLITE_BUSY_TIMEOUT_MS } from "../state/openclaw-state-db-contract.js";
 import { hydrateOpenClawStateWorkerError } from "../state/openclaw-state-worker-error.js";
+import { isSqliteLockError } from "./sqlite-error-diagnostics.js";
 import { SQLITE_WORKER_SOURCE_FENCE } from "./sqlite-source-fence-contract.js";
 import { runAsSqliteStoreBackend } from "./sqlite-store-thread.js";
+import { readSqliteTransactionBeginCount, withSqliteBeginBusySlice } from "./sqlite-transaction.js";
 import type {
   SqliteWorkerAdmissionCleanup,
   SqliteWorkerInputPreparation,
@@ -261,7 +264,7 @@ async function executeOnActor(
         throw new SqliteWorkerError("SQLite source fences are not supported in-process", "closed");
       }
       executed = true;
-      value = inActor(() => backend.execute(typed));
+      value = await executeWithLockRetry(() => inActor(() => backend.execute(typed)));
       assertSynchronous(value, "operations");
     } catch (error) {
       // A failed command that left no open transaction rolled back cleanly.
@@ -296,6 +299,32 @@ async function executeOnActor(
     } finally {
       settled.resolve(outcome);
     }
+  }
+}
+
+/**
+ * A command that met another connection's write lock before beginning any transaction did
+ * nothing, so it waits off the event loop and retries within the usual busy timeout. Each
+ * attempt bounds its native lock wait to one short slice; the worker thread used to block.
+ */
+const LOCK_WAIT_SLICE_MS = 25;
+
+async function executeWithLockRetry<T>(execute: () => T): Promise<T> {
+  const deadline = performance.now() + OPENCLAW_SQLITE_BUSY_TIMEOUT_MS;
+  for (let delayMs = 5; ; delayMs = Math.min(delayMs * 2, 100)) {
+    const begun = readSqliteTransactionBeginCount();
+    try {
+      return withSqliteBeginBusySlice(LOCK_WAIT_SLICE_MS, execute);
+    } catch (error) {
+      if (
+        !isSqliteLockError(error) ||
+        readSqliteTransactionBeginCount() !== begun ||
+        performance.now() + delayMs >= deadline
+      ) {
+        throw error;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 }
 

@@ -145,6 +145,28 @@ function execNativeBegin(db: DatabaseSync, diagnostics: SqliteBeginAdmissionDiag
   }
 }
 
+let transactionBegins = 0;
+let beginBusySliceMs: number | undefined;
+
+/** Transactions begun in this process; a synchronous caller's delta is its own. */
+export function readSqliteTransactionBeginCount(): number {
+  return transactionBegins;
+}
+
+/**
+ * Bound each BEGIN IMMEDIATE lock wait so a Gateway-thread caller can yield and retry
+ * asynchronously instead of blocking the event loop for the whole busy timeout.
+ */
+export function withSqliteBeginBusySlice<T>(sliceMs: number, run: () => T): T {
+  const previous = beginBusySliceMs;
+  beginBusySliceMs = sliceMs;
+  try {
+    return run();
+  } finally {
+    beginBusySliceMs = previous;
+  }
+}
+
 function beginImmediateTransaction(
   db: DatabaseSync,
   diagnostics: SqliteBeginAdmissionDiagnostics,
@@ -152,10 +174,18 @@ function beginImmediateTransaction(
   const location = writeAdmissionServices.size > 0 ? writeAdmissionLocation(db) : null;
   const services = location === null ? undefined : writeAdmissionServices.get(location);
   if (!services) {
-    execNativeBegin(db, diagnostics);
+    if (beginBusySliceMs === undefined) {
+      execNativeBegin(db, diagnostics);
+    } else {
+      runWithSqliteBusyTimeout(db, Math.min(beginBusySliceMs, readSqliteBusyTimeout(db)), () =>
+        execNativeBegin(db, diagnostics),
+      );
+    }
     return;
   }
-  const deadline = performance.now() + readSqliteBusyTimeout(db);
+  const deadline =
+    performance.now() +
+    Math.min(beginBusySliceMs ?? Number.POSITIVE_INFINITY, readSqliteBusyTimeout(db));
   while (true) {
     try {
       runWithSqliteBusyTimeout(
@@ -280,6 +310,9 @@ function execTimedTransactionStep(params: {
       beginImmediateTransaction(params.db, beginAdmission);
     } else {
       params.db.exec(params.sql);
+    }
+    if (params.step === "begin") {
+      transactionBegins += 1;
     }
     const elapsedMs = Date.now() - startedAt;
     logTransactionStep({
