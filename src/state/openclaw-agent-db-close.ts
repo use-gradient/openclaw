@@ -1,4 +1,6 @@
 import { statSync } from "node:fs";
+import { coerceErrorMessage } from "@openclaw/normalization-core/error-coercion";
+import { hasLostGatewayStateOwner } from "../infra/gateway-state-owner.js";
 import {
   assertNodeSqliteDisposalAllowed,
   disposeNodeSqliteDependents,
@@ -9,6 +11,7 @@ import {
   prepareSqliteDatabaseCleanClose,
   revokeSqliteDatabaseAdmissionsForPath,
 } from "../infra/sqlite-database-admission.js";
+import { createSubsystemLogger } from "../logging/subsystem.js";
 import { releaseAgentCreationClaimHandle } from "./agent-creation-claim.js";
 import { releaseAgentDeletionDatabaseCleanup } from "./agent-deletion-cleanup.js";
 import type { OpenClawAgentDatabase } from "./openclaw-agent-db-contract.js";
@@ -18,6 +21,9 @@ import {
 } from "./openclaw-agent-db-identity.js";
 import { releaseOpenClawAgentDatabaseLease } from "./openclaw-agent-db-lease.js";
 import { invalidateOpenClawAgentDatabaseValidation } from "./openclaw-agent-db-validation-cache.js";
+import { resolveOpenClawStateSqlitePath } from "./openclaw-state-db.paths.js";
+
+const log = createSubsystemLogger("state/agent-db");
 
 /** Include the asynchronous maintenance join in the native owner's close receipt. */
 export async function stopAgentDatabaseWalMaintenance(
@@ -94,13 +100,24 @@ export function createAgentDatabaseHandleCloser(cache: {
       throw error;
     }
     if (lease) {
-      releaseOpenClawAgentDatabaseLease(
-        lease.leaseId,
-        { env: lease.env, initializationAgentPaths: [database.path] },
-        clean ??
-          (retainRuntimeProof ? (postgres ? "postgres-closed" : "uncheckpointed") : undefined),
-        timing,
-      );
+      try {
+        releaseOpenClawAgentDatabaseLease(
+          lease.leaseId,
+          { env: lease.env, initializationAgentPaths: [database.path] },
+          clean ??
+            (retainRuntimeProof ? (postgres ? "postgres-closed" : "uncheckpointed") : undefined),
+          timing,
+        );
+      } catch (error) {
+        // Lost write authority cannot block disposal; recovery owns the orphaned lease row.
+        if (!hasLostGatewayStateOwner(resolveOpenClawStateSqlitePath(lease.env))) {
+          throw error;
+        }
+        log.warn("Agent database closed after state ownership loss; lease cleanup deferred", {
+          path: database.path,
+          error: coerceErrorMessage(error),
+        });
+      }
       cache.leases.delete(database.path);
     }
     releaseAgentDeletionDatabaseCleanup(database);

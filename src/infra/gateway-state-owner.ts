@@ -410,6 +410,12 @@ export function hasActiveGatewayStateOwner(databasePath: string): boolean {
   );
 }
 
+/** True once this process's registered owner of the state database lost its lock. */
+export function hasLostGatewayStateOwner(databasePath: string): boolean {
+  const owner = owners.get(resolveStateOwnerIdentity(databasePath).key);
+  return owner?.kind === "process" && owner.lost.signal.aborted;
+}
+
 /** Capture registered process custody; a PID or copied lock payload grants no authority. */
 export function captureGatewayStateOwner(databasePath: string) {
   const identity = resolveStateOwnerIdentity(databasePath);
