@@ -17,17 +17,10 @@ import {
 import { USAGE_COST_QUARTER_SCOPE } from "./session-cost-usage-quarters.js";
 import { USAGE_COST_ROLLUP_SCOPE } from "./session-cost-usage-rollup-codec.js";
 import type { EngineConnection } from "./sql-connection.js";
-import { isMainThread } from "./sqlite-store-thread.js";
 
 type CacheDatabase = Pick<DB, "cache_entries">;
 // Quarter rows share partition keys and lifetime; every partition deletion removes both.
 const PARTITION_SCOPES = [USAGE_COST_PARTITION_SCOPE, USAGE_COST_QUARTER_SCOPE];
-
-function assertUsagePartitionWorker(): void {
-  if (isMainThread) {
-    throw new Error("Usage partitions require the owning database worker");
-  }
-}
 
 function indexedUsageCacheEntries(db: EngineConnection) {
   // Keep range probes indexed even when statistics still describe a one-row cache.
@@ -47,7 +40,6 @@ export function deleteSessionCostUsagePartitionsInDatabase(
     replacePartitions?: boolean;
   }[],
 ): void {
-  assertUsagePartitionWorker();
   const kysely = getNodeSqliteKysely<CacheDatabase>(db);
   const entries = indexedUsageCacheEntries(db);
   // Combining ranges lets stale small-table statistics turn a refresh into a full scan.
@@ -82,7 +74,6 @@ export function readSessionCostUsagePartitionsInDatabase(
   throwIfCancelled?: () => void,
   budget?: { remainingBytes: number; deferredPaths: Set<string> },
 ): Map<string, UsageCostPartition[]> {
-  assertUsagePartitionWorker();
   const start = Number.isFinite(startMs) ? `${new Date(startMs).toISOString().slice(0, 7)}-01` : "";
   const end = Number.isFinite(endMs) ? `${new Date(endMs).toISOString().slice(0, 7)}-01` : "\uffff";
   const byPath = new Map<string, UsageCostPartition[]>();
@@ -148,7 +139,6 @@ export function readSessionCostUsageRollupWithPartitionsInDatabase(
   db: EngineConnection,
   key: string,
 ): { blob: Uint8Array | null; partitions: UsageCostPartition[] } | undefined {
-  assertUsagePartitionWorker();
   const rows = executeSqliteQuerySync(
     db,
     getNodeSqliteKysely<CacheDatabase>(db)
@@ -190,7 +180,6 @@ export function pruneSessionCostUsagePartitionsInDatabase(
   db: EngineConnection,
   existing: readonly { key: string; valueJson: string | Uint8Array; updatedAt: number }[],
 ): void {
-  assertUsagePartitionWorker();
   const kysely = getNodeSqliteKysely<CacheDatabase>(db);
   for (const row of existing) {
     const current = executeSqliteQuerySync(

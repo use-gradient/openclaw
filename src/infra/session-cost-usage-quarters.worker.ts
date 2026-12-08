@@ -23,18 +23,11 @@ import {
 } from "./session-cost-usage-rollup-codec.js";
 import type { EngineConnection } from "./sql-connection.js";
 import { withSqliteDatabaseWriteScope } from "./sqlite-database-admission.js";
-import { isMainThread } from "./sqlite-store-thread.js";
 
 type CacheDatabase = Pick<DB, "cache_entries">;
 
 // Keys bind as one parameter each; stay well below SQLite and PostgreSQL limits.
 const KEY_BATCH_SIZE = 2_000;
-
-function assertUsageQuarterWorker(): void {
-  if (isMainThread) {
-    throw new Error("Usage quarter rows require the owning database worker");
-  }
-}
 
 function monthKey(ms: number, fallback: string): string {
   return Number.isFinite(ms) ? `${new Date(ms).toISOString().slice(0, 7)}-01` : fallback;
@@ -264,7 +257,6 @@ export function writeSessionCostUsageQuartersInDatabase(
   db: EngineConnection,
   rows: readonly UsageCostQuarterBackfillRow[],
 ): boolean {
-  assertUsageQuarterWorker();
   return withSqliteDatabaseWriteScope(db, [USAGE_COST_ROLLUP_SCOPE], () => {
     const kysely = getNodeSqliteKysely<CacheDatabase>(db);
     for (const row of rows) {
