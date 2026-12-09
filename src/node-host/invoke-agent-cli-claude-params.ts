@@ -36,6 +36,7 @@ const VALUE_ARGS = new Set([
   "--setting-sources",
   "--permission-mode",
   "--resume",
+  "--resume-session-at",
   "-r",
   "--session-id",
   "--model",

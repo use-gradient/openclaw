@@ -334,6 +334,8 @@ describe("Claude CLI node command", () => {
         "--resume",
         "session-1",
         "--fork-session",
+        "--resume-session-at",
+        "message-1",
       ];
       const calls: Calls = [];
       const handleSystemRun = vi
