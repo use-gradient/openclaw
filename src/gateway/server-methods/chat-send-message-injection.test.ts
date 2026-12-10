@@ -117,6 +117,12 @@ vi.mock("../../auto-reply/command-auth.js", () => ({
 vi.mock("../../auto-reply/reply/reply-tool-authority.js", () => ({
   resolveInboundReplyToolAuthorityOverlay: vi.fn(() => ({})),
 }));
+// mock-isolation: one workspace skill command without reading a real workspace.
+vi.mock("../../skills/discovery/chat-commands.runtime.js", () => ({
+  prepareSkillCommandsForWorkspace: vi.fn(async () => [
+    { name: "deploy", skillName: "deploy", description: "Deploy" },
+  ]),
+}));
 
 const {
   beginReplyMessageInjectionTarget: beginActualReplyMessageInjectionTarget,
@@ -848,13 +854,23 @@ describe("createChatSendMessageInjectionStarter", () => {
     );
   });
 
-  it("returns undefined for internal slash-command turns even with a target", async () => {
-    expect(
-      await createChatSendMessageInjectionStarter(
-        makeSteerStarterParams({ isInternalTextSlashCommandTurn: true }),
-      )(),
-    ).toBeUndefined();
-    expect(beginReplyMessageInjectionTarget).not.toHaveBeenCalled();
+  it.each(["/status", "/deploy now"])(
+    "leaves the Gateway command %s for its own turn even with a target",
+    async (body) => {
+      expect(
+        await createChatSendMessageInjectionStarter(
+          makeSteerStarterParams({ body, isInternalTextSlashCommandTurn: true }),
+        )(),
+      ).toBeUndefined();
+      expect(beginReplyMessageInjectionTarget).not.toHaveBeenCalled();
+    },
+  );
+
+  it("steers slash text that is not a Gateway command, unchanged", async () => {
+    await expectSteer(
+      makeSteerStarterParams({ body: "/ponytail fix it", isInternalTextSlashCommandTurn: true }),
+      "/ponytail fix it",
+    );
   });
 });
 

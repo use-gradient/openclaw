@@ -10,6 +10,8 @@ import { bindWorkerToolPreparation } from "../../agents/harness/host-private-cap
 import { bindPreparedToolAuthority } from "../../agents/harness/tool-authority-preparation.js";
 import { resolveModelFallbackAvailability } from "../../agents/model-selection-config.js";
 import { resolveCommandAuthorizationAsync } from "../../auto-reply/command-auth.js";
+import { isControlCommandMessage } from "../../auto-reply/command-detection.js";
+import { normalizeCommandBody } from "../../auto-reply/commands-registry-normalize.js";
 import { resolveEnvelopeFormatOptions } from "../../auto-reply/envelope.js";
 import type { GetReplyOptions } from "../../auto-reply/get-reply-options.types.js";
 import { buildInboundMediaNoteProjection } from "../../auto-reply/media-note.js";
@@ -28,12 +30,14 @@ import type { RuntimeMsgContext } from "../../auto-reply/templating.js";
 import type { SessionEntry } from "../../config/sessions.js";
 import { updateSessionEntry } from "../../config/sessions/session-accessor.js";
 import type { QueueConfig } from "../../config/types.messages.js";
+import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { logVerbose } from "../../globals.js";
 import { isDiagnosticsEnabled } from "../../infra/diagnostic-events.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import { logMessageProcessed, logMessageReceived } from "../../logging/diagnostic.js";
 import type { InboundDocumentContext } from "../../media-understanding/file-context.js";
 import { hasStagedMediaFacts } from "../../media/media-facts.js";
+import { matchPluginCommand } from "../../plugins/commands.js";
 import { getGlobalHookRunner } from "../../plugins/hook-runner-global.js";
 import { isProgressCardRefreshInputProvenance } from "../../sessions/input-provenance.js";
 import { captureReplySessionExecutionSelection } from "../../sessions/session-controller.execution-selection.js";
@@ -53,6 +57,7 @@ import {
 import { recordAcceptedSessionParticipantInput } from "../../sessions/session-participant-input-recording.js";
 import type { UserTurnTranscriptPersistResult } from "../../sessions/user-turn-transcript.types.js";
 import { createLazyImportLoader } from "../../shared/lazy-promise.js";
+import { resolveSkillCommandInvocation } from "../../skills/discovery/chat-command-invocation.js";
 import { captureAgentJobSession, setGatewayDedupeEntry } from "../agent-turn/agent-job.js";
 import type { ChatImageContent } from "../chat-attachments.js";
 import { broadcastChatError, broadcastChatFinal } from "./chat-broadcast.js";
@@ -66,15 +71,59 @@ import type { GatewayRequestContext } from "./types.js";
 const mediaDocumentContextLoader = createLazyImportLoader(
   () => import("../../media-understanding/file-context.js"),
 );
+const skillCommandsLoader = createLazyImportLoader(
+  () => import("../../skills/discovery/chat-commands.runtime.js"),
+);
+
+/**
+ * Gateway commands (built-in, plugin and skill) run as their own turn after the active one.
+ * Other slash text, such as a Claude skill like `/ponytail fix it`, is ordinary input for
+ * the model, so it steers like any message. The follow-up path passes it through unchanged.
+ */
+async function isGatewayCommandText(params: {
+  text: string;
+  cfg: OpenClawConfig;
+  agentId: string;
+  sessionKey: string;
+  entry: SessionEntry | undefined;
+}): Promise<boolean> {
+  const text = params.text.trim();
+  if (isControlCommandMessage(text, params.cfg) || matchPluginCommand(text)) {
+    return true;
+  }
+  try {
+    const skillCommands = await (
+      await skillCommandsLoader.load()
+    ).prepareSkillCommandsForWorkspace({
+      workspaceDir: resolveAgentWorkspaceDir(params.cfg, params.agentId),
+      cfg: params.cfg,
+      agentId: params.agentId,
+      sessionEntry: params.entry,
+      sessionKey: params.sessionKey,
+      // A hidden skill still answers through the follow-up path ("not available").
+      includeAllowlistHidden: true,
+    });
+    return (
+      resolveSkillCommandInvocation({
+        commandBodyNormalized: normalizeCommandBody(text),
+        skillCommands,
+      }) !== null
+    );
+  } catch (err) {
+    // Without the skill list, keep the previous behavior: the turn waits as a follow-up.
+    logVerbose(`steer skill command lookup failed: ${formatErrorMessage(err)}`);
+    return true;
+  }
+}
 
 /** Rendering can fail independently of admission; preserve the raw steer on failure. */
 export async function prepareChatSendSteerDocumentContext(input: {
   steering: boolean;
-  isInternalTextSlashCommandTurn: boolean;
   ctx: RuntimeMsgContext;
   cfg: PreparedChatSendSession["cfg"];
 }) {
-  if (!input.steering || input.isInternalTextSlashCommandTurn || !input.ctx.media?.length) {
+  // Slash text can steer too (see isGatewayCommandText), so it gets its documents rendered.
+  if (!input.steering || !input.ctx.media?.length) {
     return undefined;
   }
   return mediaDocumentContextLoader
@@ -142,7 +191,18 @@ export function createChatSendMessageInjectionStarter(params: {
     };
     const target = params.target;
     // Without a configured model, follow-up dispatch reports the missing model.
-    if (!target || isInternalTextSlashCommandTurn || !resolvedSessionModel) {
+    if (
+      !target ||
+      !resolvedSessionModel ||
+      (isInternalTextSlashCommandTurn &&
+        (await isGatewayCommandText({
+          text: ctx.CommandBody ?? rawMessage,
+          cfg,
+          agentId,
+          sessionKey,
+          entry,
+        })))
+    ) {
       return undefined;
     }
     using phase = params.diagnostics?.scope("detail.run_admission.steer_authority");

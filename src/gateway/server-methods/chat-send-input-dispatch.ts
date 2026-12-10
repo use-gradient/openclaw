@@ -534,7 +534,6 @@ export async function handleChatSendWithStorage(
     }
     const steerDocumentContext = await prepareChatSendSteerDocumentContext({
       steering: Boolean(messageInjectionTarget),
-      isInternalTextSlashCommandTurn,
       ctx,
       cfg: session.cfg,
     });
