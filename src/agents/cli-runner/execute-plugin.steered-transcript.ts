@@ -17,6 +17,7 @@ import type {
   ReplyBackendQueueMessageResult,
 } from "../../sessions/session-controller.contracts.js";
 import { projectRuntimeContextFragments } from "../internal-runtime-context.js";
+import { isClaudeCliBackend } from "./cli-run-settlement.js";
 import { cliBackendLog } from "./log.js";
 import { readCliPromptContext, toCliModelRequestPayload } from "./model-request-hook.js";
 import type { PreparedCliRunContext } from "./types.js";
@@ -79,6 +80,11 @@ export function createSteeredCliMessageInjection(params: {
       // Like the opening prompt, image paths are host-owned and added after the gate.
       if (params.prepareImages && options && hasPromptImageInput(options)) {
         steeredText = await params.prepareImages(steeredText, options);
+      }
+      // Claude holds input whose trimmed text starts with "/" until its turn ends, then runs
+      // it as a command. Mid-turn, "Run /skill ..." reaches the model, which invokes the skill.
+      if (isClaudeCliBackend(params.context.backendResolved.id) && /^\s*\//u.test(steeredText)) {
+        steeredText = `Run ${steeredText.trimStart()}`;
       }
       const nativeInput = await injection.queueMessage(
         steeredText,
