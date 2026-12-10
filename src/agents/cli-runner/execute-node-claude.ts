@@ -6,6 +6,7 @@ import { prepareNodeClaudeSkillRuntime } from "../../gateway/node-claude-skill-r
 import { createAbortError } from "../../infra/abort-signal.js";
 import type { ExecAsk, ExecSecurity, SystemRunApprovalPlan } from "../../infra/exec-approvals.js";
 import { NODE_CLAUDE_STEER_CAPABILITY } from "../../infra/node-claude-skill-protocol.js";
+import { getAgentScopedMediaLocalRoots } from "../../media/local-roots.js";
 import type { CliBackendMessageInjection } from "../../plugins/cli-backend.types.js";
 import type { RunExit } from "../../process/supervisor/types.js";
 import {
@@ -14,6 +15,7 @@ import {
 } from "../bash-tools.exec-approval-request.js";
 import { createSteeredCliMessageInjection } from "./execute-plugin.steered-transcript.js";
 import { attachCliReplyBackend } from "./execution-target.js";
+import { prepareCliPromptImagePayload } from "./helpers.js";
 import type { NodeClaudePlacement, PreparedCliRunContext } from "./types.js";
 
 const NODE_CLI_MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
@@ -161,6 +163,14 @@ function createNodeClaudeMessageInjection(signal: AbortSignal) {
   };
 }
 
+/**
+ * A node that sees the Gateway workspace at the same path (for example a shared network
+ * filesystem) reads workspace-scoped image files like a local turn does.
+ */
+export function nodeSharesGatewayWorkspace(): boolean {
+  return process.env.OPENCLAW_NODE_SHARED_WORKSPACE === "1";
+}
+
 export function createCliAbortError(): Error {
   return createAbortError("CLI run aborted");
 }
@@ -199,12 +209,41 @@ export async function executeNodeClaudeRun(params: {
     abortNodeRun();
   }
   const nodeInput = createNodeClaudeMessageInjection(nodeRunAbortSignal);
+  // Steer images go where the opening prompt's go: the shared workspace. Without one the
+  // node cannot read them, so image steers keep waiting for the next turn.
+  // Accepted edge case: a steer whose images exist only in its recorded media facts, not
+  // in its images or media options, is sent without them.
+  const sharedWorkspace = nodeSharesGatewayWorkspace();
   const detachReplyBackend = attachCliReplyBackend(contextParams, abortNodeRun, {
+    ...(sharedWorkspace ? { supportsQueueMessageImages: true } : {}),
     messageInjectionV2: createSteeredCliMessageInjection({
       getInjection: () => nodeInput.injection,
       signal: nodeRunAbortSignal,
       context: params.context,
       beforeUserTurnPersist: params.beforeSteeredUserTurnPersist,
+      ...(sharedWorkspace
+        ? {
+            prepareImages: async (text, options) =>
+              (
+                await prepareCliPromptImagePayload({
+                  backend: {
+                    ...params.context.preparedBackend.backend,
+                    imagePathScope: "workspace",
+                  },
+                  prompt: text,
+                  workspaceDir: params.context.workspaceDir,
+                  localRoots: getAgentScopedMediaLocalRoots(
+                    contextParams.config ?? {},
+                    contextParams.agentId,
+                  ),
+                  config: contextParams.config,
+                  images: options.images,
+                  imageOrder: options.imageOrder,
+                  media: options.media,
+                })
+              ).prompt,
+          }
+        : {}),
     }),
   });
   const hardTimeoutResult = () => ({

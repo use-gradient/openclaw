@@ -22,7 +22,10 @@ export function attachCliReplyBackend(
   cancel: () => void,
   capabilities?: Pick<
     ReplyBackendHandle,
-    "messageInjectionV2" | "supportsTranscriptCommitWait" | "turnStatus"
+    | "messageInjectionV2"
+    | "supportsQueueMessageImages"
+    | "supportsTranscriptCommitWait"
+    | "turnStatus"
   >,
 ) {
   if (!params.replyOperation) {

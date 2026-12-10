@@ -35,7 +35,7 @@ import {
 import { resolveCliSessionId } from "./cli-run-recovery.js";
 import { createCliEventHandlers } from "./execute-events.js";
 import { NODE_CLAUDE_FORWARD_ENV_KEYS, resolveNodeClaudeAuthEnv } from "./execute-logging.js";
-import { stripGatewayLocalClaudeArgs } from "./execute-node-claude.js";
+import { nodeSharesGatewayWorkspace, stripGatewayLocalClaudeArgs } from "./execute-node-claude.js";
 import { executeCliProcess } from "./execute-process.js";
 import { createCliToolTracking } from "./execute-tool-tracking.js";
 import { resolveCliChildEnv } from "./execution-env.js";
@@ -182,9 +182,7 @@ export async function executePreparedCliRun(
     prompt = request.prompt;
     promptContext = readCliPromptContext(request);
   }
-  // A node that sees the Gateway workspace at the same path (for example a shared network
-  // filesystem) reads the workspace-scoped image files like a local turn does.
-  const nodeSharesWorkspace = process.env.OPENCLAW_NODE_SHARED_WORKSPACE === "1";
+  const nodeSharesWorkspace = nodeSharesGatewayWorkspace();
   if (
     nodePlacement &&
     !nodeSharesWorkspace &&

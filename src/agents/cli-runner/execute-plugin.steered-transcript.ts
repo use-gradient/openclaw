@@ -5,6 +5,7 @@ import {
 import { formatErrorMessage, toErrorObject } from "../../infra/errors.js";
 import { labelRuntimeContextText } from "../../llm/types.js";
 import { isMeaningfulMediaFact, readPersistedMediaFacts } from "../../media/media-facts.js";
+import { hasPromptImageInput } from "../../media/prompt-image-input.js";
 import type {
   CliBackendMessageInjection,
   CliBackendPromptContext,
@@ -34,6 +35,8 @@ export function createSteeredCliMessageInjection(params: {
   onInputSubmitted?: () => void;
   /** Saves the run's earlier replies so the steered user turn is stored after them. */
   beforeUserTurnPersist?: () => Promise<void>;
+  /** Makes the steer's images readable by the CLI and returns the text that points to them. */
+  prepareImages?: (text: string, options: ReplyBackendQueueMessageOptions) => Promise<string>;
 }): ReplyBackendMessageInjectionV2 {
   const gate = params.context.beforeModelRequest;
   const queueMessage = async (
@@ -72,6 +75,10 @@ export function createSteeredCliMessageInjection(params: {
         );
         steeredText = request.prompt;
         promptContext = readCliPromptContext(request);
+      }
+      // Like the opening prompt, image paths are host-owned and added after the gate.
+      if (params.prepareImages && options && hasPromptImageInput(options)) {
+        steeredText = await params.prepareImages(steeredText, options);
       }
       const nativeInput = await injection.queueMessage(
         steeredText,
