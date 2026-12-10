@@ -7,12 +7,14 @@ import {
 import { loadTranscriptEvents } from "../config/sessions/session-accessor.js";
 import { MemoryCliSessionHistoryIndex } from "../gateway/cli-session-history-index-memory.js";
 import { upsertSessionEntry } from "../plugin-sdk/session-store-runtime.js";
+import { createUserTurnTranscriptRecorder } from "../sessions/user-turn-transcript.js";
 import { useSessionStoreTempDirs } from "../test-utils/session-state-cleanup.js";
 import type { CliNativeReply, CliOutput } from "./cli-output-contracts.js";
 import { transformCliResultText } from "./cli-output-results.js";
 import { createClaudeParser, joinJsonlFrames } from "./cli-output.test-helpers.js";
 import { runPreparedCliAgent } from "./cli-runner.js";
 import { buildPreparedCliRunContext } from "./cli-runner.test-helpers.js";
+import { createSteeredCliMessageInjection } from "./cli-runner/execute-plugin.steered-transcript.js";
 import { loadCliSessionHistoryMessages } from "./cli-runner/session-history.js";
 
 const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
@@ -156,6 +158,81 @@ it.each([
     expect(index.count).toBe(2);
     expect(index.rows(0, 2).map((row) => row.local_seq)).toEqual([1, 2]);
     index.close();
+  },
+);
+
+// A steered user turn is saved when Claude takes it; earlier replies must already be above it.
+it.each([{ interrupted: false }, { interrupted: true }])(
+  "stores a steered turn after the replies Claude wrote before it: %j",
+  async ({ interrupted }) => {
+    const { target, context } = await prepareHistoryRun("steered", "steered-run");
+    const recorder = (text: string) =>
+      createUserTurnTranscriptRecorder({
+        input: { text },
+        target: { ...target, sessionEntry: undefined },
+      });
+    const texts = async () =>
+      (await loadTranscriptEvents(target)).flatMap((event) => {
+        const message = (event as { message?: { content?: unknown } }).message;
+        const content = message?.content;
+        return message
+          ? [
+              typeof content === "string"
+                ? content
+                : (content as { text?: string }[]).map((block) => block.text ?? "").join(""),
+            ]
+          : [];
+      });
+    const reply = (text: string, offset: number): CliNativeReply => ({
+      text,
+      cliSessionId: "native-steered",
+      externalId: `${text}-uuid`,
+      timestamp: Date.now() - 10_000 + offset,
+    });
+    await recorder("prompt").persistApproved();
+    let afterSteer: string[] = [];
+    execute.mockImplementation(async (_context, _session, options) => {
+      options?.onNativeReply?.(reply("A", 0));
+      const steer = createSteeredCliMessageInjection({
+        getInjection: () => ({
+          isAvailable: () => true,
+          queueMessage: async (_text, withCurrent) => await withCurrent(() => {}),
+        }),
+        signal: new AbortController().signal,
+        context: {
+          params: { workspaceDir: context.workspaceDir },
+          backendResolved: { id: "claude-cli" },
+        },
+        beforeUserTurnPersist: options?.beforeSteeredUserTurnPersist,
+      });
+      await steer.queueMessage(
+        "steer",
+        { userTurnTranscriptRecorder: recorder("steer") },
+        () => {},
+        "run",
+      );
+      afterSteer = await texts();
+      if (interrupted) {
+        return {
+          text: "A",
+          sessionId: "native-steered",
+          terminalInterruption: { reason: "aborted" },
+        };
+      }
+      options?.onNativeReply?.(reply("B", 1));
+      options?.onNativeReply?.(reply("final", 2));
+      return {
+        text: "A\nB\nfinal",
+        rawFinalText: "final",
+        sessionId: "native-steered",
+        resumeCheckpointId: "final-uuid",
+      };
+    });
+    await runPreparedCliAgent(context);
+    expect(afterSteer).toEqual(["prompt", "A", "steer"]);
+    expect(await texts()).toEqual(
+      interrupted ? ["prompt", "A", "steer"] : ["prompt", "A", "steer", "B", "final"],
+    );
   },
 );
 

@@ -151,6 +151,8 @@ export type CliToolResultDelta = Pick<CliToolUseStartDelta, "toolCallId" | "name
 export type CliNativeReplyCallbacks = {
   onNativeReply?: (reply: CliNativeReply) => void;
   onNativeReplyRejected?: (externalId: string) => void;
+  /** Saves the completed replies so far before a steered user turn is saved after them. */
+  beforeSteeredUserTurnPersist?: () => Promise<void>;
 };
 
 export type CliJsonlStreamingParserOptions = CliNativeReplyCallbacks & {

@@ -176,6 +176,7 @@ export async function executeNodeClaudeRun(params: {
   noOutputTimeoutMs: number;
   consumeStdout: (chunk: string) => void;
   consumeStderr: (chunk: string) => void;
+  beforeSteeredUserTurnPersist?: () => Promise<void>;
 }): Promise<{
   result: RunExit;
   nodeRunAbortSignal: AbortSignal;
@@ -203,6 +204,7 @@ export async function executeNodeClaudeRun(params: {
       getInjection: () => nodeInput.injection,
       signal: nodeRunAbortSignal,
       context: params.context,
+      beforeUserTurnPersist: params.beforeSteeredUserTurnPersist,
     }),
   });
   const hardTimeoutResult = () => ({

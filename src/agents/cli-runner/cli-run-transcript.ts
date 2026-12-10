@@ -27,7 +27,6 @@ import { appendExactAssistantMessageToSessionTranscript } from "../../config/ses
 import type { InternalSessionEntry } from "../../config/sessions/types.js";
 import { resolveStateDir } from "../../config/state-dir.js";
 import { buildGenericCliContextEngineHostSupport } from "../../context-engine/host-compat.js";
-import { isAbortError } from "../../infra/abort-signal.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import { estimateTranscriptUsageCost } from "../../infra/session-cost-usage-pricing.js";
 import type { StopReason, Usage } from "../../llm/types.js";
@@ -80,6 +79,8 @@ export function resolveCliAssistantRows(params: {
   finalMessageText?: string;
   cliSessionId?: string;
   nativeReplies: Iterable<CliNativeReply>;
+  /** Native ids already saved before a steered user turn. */
+  flushedReplies?: ReadonlySet<string>;
   sourceReplyWasDelivered: boolean;
 }): {
   text: string;
@@ -92,6 +93,10 @@ export function resolveCliAssistantRows(params: {
   const replies = output.yielded
     ? []
     : [...params.nativeReplies].filter((reply) => !mirrored.has(reply.text.trim()));
+  // A saved reply already has its own row; the run row must not repeat it.
+  const lastReply = replies.at(-1);
+  const unsavedLastReply =
+    lastReply && !params.flushedReplies?.has(lastReply.externalId) ? lastReply : undefined;
   const terminal =
     !output.yielded &&
     !output.terminalInterruption &&
@@ -104,7 +109,7 @@ export function resolveCliAssistantRows(params: {
           externalId: output.resumeCheckpointId,
         }
       : !params.sourceReplyWasDelivered && !output.pendingNativeText
-        ? replies.at(-1)
+        ? unsavedLastReply
         : undefined;
   return {
     // Dispatch owns source-reply transcript mirrors and their idempotency keys.
@@ -115,26 +120,6 @@ export function resolveCliAssistantRows(params: {
       ? { nativeIdentity: { cliSessionId: terminal.cliSessionId, externalId: terminal.externalId } }
       : {}),
     nativeReplies: replies,
-  };
-}
-
-/** One attempt's completed Claude text records; a failed attempt still keeps them. */
-export function collectCliNativeReplies(runParams: RunCliAgentParams, modelId: string) {
-  const replies = new Map<string, CliNativeReply>();
-  return {
-    replies,
-    callbacks: {
-      onNativeReply: (reply: CliNativeReply) => replies.set(reply.externalId, reply),
-      onNativeReplyRejected: (externalId: string) => replies.delete(externalId),
-    },
-    persistFailed: (error: unknown) =>
-      persistCliAssistantTranscript({
-        runParams,
-        text: "",
-        modelId,
-        stopReason: isAbortError(error) ? "aborted" : "error",
-        nativeReplies: replies.values(),
-      }),
   };
 }
 

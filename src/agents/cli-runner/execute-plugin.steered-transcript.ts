@@ -32,6 +32,8 @@ export function createSteeredCliMessageInjection(params: {
   };
   /** Native owns the steered input; tool tracking starts a new input's reply state. */
   onInputSubmitted?: () => void;
+  /** Saves the run's earlier replies so the steered user turn is stored after them. */
+  beforeUserTurnPersist?: () => Promise<void>;
 }): ReplyBackendMessageInjectionV2 {
   const gate = params.context.beforeModelRequest;
   const queueMessage = async (
@@ -101,6 +103,14 @@ export function createSteeredCliMessageInjection(params: {
       accepted = true;
       options?.onQueueAccepted?.(true);
       if (recorder && !recorder.hasPersisted() && !recorder.isBlocked()) {
+        try {
+          await params.beforeUserTurnPersist?.();
+        } catch (error) {
+          // Ordering is best effort; the accepted steer is still saved.
+          cliBackendLog.warn(
+            `could not save earlier CLI replies before a steered turn: ${formatErrorMessage(error)}`,
+          );
+        }
         const persisted = await recorder.persistApproved({ cwd });
         if (!persisted && !recorder.hasPersisted() && (await recorder.resolveMessage())) {
           // Native owns the input, but an absent receipt does not prove write rejection.

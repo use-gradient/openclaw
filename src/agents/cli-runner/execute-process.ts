@@ -362,6 +362,7 @@ export async function executeCliProcess(params: {
         noOutputTimeoutMs: params.noOutputTimeoutMs,
         consumeStdout,
         consumeStderr,
+        beforeSteeredUserTurnPersist: params.options?.beforeSteeredUserTurnPersist,
       });
       result = nodeRun.result;
       nodeRunAbortSignal = nodeRun.nodeRunAbortSignal;
@@ -417,6 +418,7 @@ export async function executeCliProcess(params: {
           waitForTurnInterrupt: params.toolTracking.waitForTurnInterrupt,
           onInputSubmitted: params.toolTracking.onInputSubmitted,
         },
+        beforeSteeredUserTurnPersist: params.options?.beforeSteeredUserTurnPersist,
         ...(params.useManagedClaudeLiveSession
           ? {
               liveSession: {

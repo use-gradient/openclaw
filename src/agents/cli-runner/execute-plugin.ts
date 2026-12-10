@@ -316,6 +316,7 @@ export async function executePluginOwnedProcess(params: {
   liveSession?: {
     requiredGeneration?: string;
   };
+  beforeSteeredUserTurnPersist?: () => Promise<void>;
 }): Promise<RunExit> {
   const run = params.context.params;
   const cwd = params.context.cwd ?? params.context.workspaceDir;
@@ -394,6 +395,7 @@ export async function executePluginOwnedProcess(params: {
         signal,
         context: params.context,
         onInputSubmitted: params.mcpCapture?.onInputSubmitted,
+        beforeUserTurnPersist: params.beforeSteeredUserTurnPersist,
       }),
     },
   );
