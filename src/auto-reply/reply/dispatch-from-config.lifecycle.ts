@@ -48,6 +48,7 @@ import type {
 import { restoreArchivedDispatchSession } from "./dispatch-session-archive.js";
 import { DispatchSessionRefreshRequiredError } from "./dispatch-session-refresh-error.js";
 import { isExplicitSteerCommandTurn } from "./explicit-steer-routing.js";
+import { createGatewaySlashCommandTurnCheck } from "./gateway-command-text.js";
 import type { ReplyDispatchDeliveryOutcome } from "./reply-dispatch-outcome.types.js";
 import { waitForReplyDispatcherIdle } from "./reply-dispatcher.js";
 import { resolveReplyOperationRunState } from "./reply-operation-run-state.js";
@@ -204,6 +205,7 @@ export function createDispatchReplyOperationCoordinator(
     return await work;
   };
 
+  const isGatewaySlashCommandTurn = createGatewaySlashCommandTurnCheck(params);
   const ensureDispatchReplyOperation = async (
     phase: "pre_dispatch" | "command_resolution" | "dispatch",
     hasPluginOwnedBinding = false,
@@ -304,19 +306,24 @@ export function createDispatchReplyOperationCoordinator(
     // steering or followup outcome can be reported before that turn ends.
     const explicitQueueCommandTurn =
       isExplicitSteerCommandTurn(params.ctx) || isExplicitFollowupCommandTurn(params.ctx);
-    const commandRequiresTurn =
-      (isExplicitCommandTurnContext(params.ctx, params.cfg) ||
-        isUnauthorizedTextSlashCommand(params.ctx)) &&
-      !activeRunSafe &&
-      !explicitQueueCommandTurn;
     const queueEligible =
       replyTurnKind === "visible" || params.replyOptions?.internalEventExecution !== undefined;
-    const allowQueuePreparation =
+    const queuePreparationRequested =
       queueEligible &&
-      !commandRequiresTurn &&
       (explicitQueueCommandTurn ||
         params.replyOptions?.turnAdoptionLifecycle !== undefined ||
         params.allowActiveQueueResolution === true);
+    // Any text starting with "/" arrives as a slash turn. Only a real Gateway command needs
+    // its own turn; other slash text (a Claude skill such as /ponytail) is model input and
+    // takes the session's steer/followup policy like any message.
+    const commandRequiresTurn =
+      queuePreparationRequested &&
+      (isExplicitCommandTurnContext(params.ctx, params.cfg) ||
+        isUnauthorizedTextSlashCommand(params.ctx)) &&
+      !activeRunSafe &&
+      !explicitQueueCommandTurn &&
+      (commandTurn.kind !== "text-slash" || (await isGatewaySlashCommandTurn()));
+    const allowQueuePreparation = queuePreparationRequested && !commandRequiresTurn;
     const allowActiveResolution =
       queueEligible && (phase === "pre_dispatch" || phase === "command_resolution");
     const allowGatewayQueueResolution =

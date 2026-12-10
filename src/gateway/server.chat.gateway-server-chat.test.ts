@@ -610,6 +610,50 @@ describe("gateway server chat", () => {
     }
   });
 
+  // Steering is decided inside the reply layer, which a slash turn reached only after the
+  // active turn ended. Only a real Gateway command waits for its own turn.
+  test.each([
+    { message: "/banana-x end your reply with ok", reachesActiveTurn: true },
+    { message: "/reasoning on", reachesActiveTurn: false },
+  ])(
+    "chat.send slash text $message reaches the active turn: $reachesActiveTurn",
+    async ({ message, reachesActiveTurn }) => {
+      await withMainSessionStore(async () => {
+        const slug = reachesActiveTurn ? "plain" : "command";
+        const activeRunId = `idem-slash-${slug}-active`;
+        const slashRunId = `idem-slash-${slug}-input`;
+        const activeStarted = createDeferred();
+        const releaseActive = createDeferred();
+        mockGetReplyFromConfigOnce(async () => {
+          activeStarted.resolve();
+          await releaseActive.promise;
+          return { text: "Active turn done." };
+        });
+        const slashReached = createDeferred<string | undefined>();
+        mockGetReplyFromConfigOnce(async (ctx) => {
+          slashReached.resolve(ctx.CommandBody);
+          return { text: "Slash input handled." };
+        });
+        try {
+          await sendChatAndExpectStarted(activeRunId, "captured active turn");
+          await activeStarted.promise;
+          await sendChatAndExpectStarted(slashRunId, message);
+          const outcome = await Promise.race([
+            slashReached.promise.then((body) => ({ reached: body })),
+            new Promise<"waiting">((resolve) => {
+              setTimeout(() => resolve("waiting"), 1_500);
+            }),
+          ]);
+          expect(outcome).toEqual(reachesActiveTurn ? { reached: message } : "waiting");
+        } finally {
+          releaseActive.resolve();
+        }
+        await waitForAgentRunDrained(activeRunId);
+        await waitForAgentRunDrained(slashRunId);
+      });
+    },
+  );
+
   test("sessions.abort stops active dashboard runs", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-sessions-abort-"));
     testState.sessionStorePath = path.join(dir, "sessions.json");
