@@ -20,6 +20,7 @@ import {
   type SessionSourceAssertion,
 } from "../config/sessions/session-source-authority.js";
 import { registerAgentRunDelegatedAuthorityClosedHandler } from "../infra/agent-run-registry.js";
+import { formatErrorMessage } from "../infra/errors.js";
 import {
   NODE_CLAUDE_SKILLS_CAPABILITY,
   NODE_CLAUDE_SKILLS_MESSAGE_BYTES,
@@ -32,6 +33,7 @@ import {
   type NodeClaudeSkillInit,
 } from "../infra/node-claude-skill-protocol.js";
 import { createNodeDuplexEndpoint } from "../infra/node-duplex-framing.js";
+import { createSubsystemLogger } from "../logging/subsystem.js";
 import { createPluginToolsMcpHandlers } from "../mcp/plugin-tools-handlers.js";
 import { getInProcessGatewayRequestContext } from "../plugins/runtime/gateway-request-scope.js";
 import { projectSkillsPromptCatalog } from "../skills/loading/skill-prompt-catalog.js";
@@ -39,6 +41,8 @@ import { prepareSkillResourceDelivery } from "../skills/runtime/resources.js";
 import { registerOpenClawAgentDatabaseAsyncResource } from "../state/openclaw-agent-db-resources.js";
 import { buildMcpToolSchema } from "./mcp-http.schema.js";
 import type { NodeRegistry, NodeSession } from "./node-registry.js";
+
+const log = createSubsystemLogger("gateway/node-claude-skills");
 
 export type NodeClaudeSkillRuntime = {
   node: NodeSession;
@@ -79,7 +83,12 @@ export async function prepareNodeClaudeSkillRuntime(
     ) {
       return undefined;
     }
-    return await openNodeClaudeSkillRuntime(context, signal).catch(() => undefined);
+    return await openNodeClaudeSkillRuntime(context, signal).catch((error: unknown) => {
+      log.warn(
+        `could not open the node Claude input channel; turn is not steerable: ${formatErrorMessage(error)}`,
+      );
+      return undefined;
+    });
   }
   return await openNodeClaudeSkillRuntime(context, signal);
 }
