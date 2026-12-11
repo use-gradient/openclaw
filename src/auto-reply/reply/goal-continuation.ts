@@ -2,6 +2,7 @@ import { hasCompletionMessageSessionSpawn } from "../../agents/accepted-session-
 import { getRegisteredAgentHarness } from "../../agents/harness/registry.js";
 import type { EmbeddedAgentRunResult } from "../../agents/run-shared/types.js";
 import { accountSessionGoalUsage } from "../../config/sessions/goals-transitions.js";
+import { updateSessionGoalStatus } from "../../config/sessions/goals.js";
 import { matchesSessionGeneration } from "../../config/sessions/session-delivery-generation.types.js";
 import { readSessionEntryReadOnlyInWorker } from "../../config/sessions/session-entry-read-runtime.js";
 import type { SessionEntryCohortReader } from "../../config/sessions/session-entry-read-runtime.types.js";
@@ -236,6 +237,28 @@ export async function enqueueGoalContinuation(params: GoalContinuationParams): P
     ...(codexPlacement === "local" ? { localCodexGoal: true as const } : {}),
   };
   if (!isGoalContinuationCurrent(continuation, entry)) {
+    return false;
+  }
+  const { resolveRunToolSurfaceBlock } =
+    await import("../../agents/tool-availability-session-gates.runtime.js");
+  const { sessionKey, storePath } = params;
+  const { agentId, config, provider, model } = params.base.run;
+  const sessionEntry = entry;
+  if (resolveRunToolSurfaceBlock({ config, agentId, sessionKey, provider, model, sessionEntry })) {
+    // Without OpenClaw tools (a Claude turn on a paired node) the agent cannot call update_goal,
+    // so no automatic turn could ever end the goal. The turn that just ended is the only signal.
+    if (eligible()) {
+      const note = "Finished when the agent's turn ended; this runtime can't update goals.";
+      const actor = { type: "system" } as const;
+      await updateSessionGoalStatus({
+        sessionKey,
+        storePath,
+        agentId,
+        actor,
+        status: "complete",
+        note,
+      }).catch(() => undefined);
+    }
     return false;
   }
   if (native.size) {
