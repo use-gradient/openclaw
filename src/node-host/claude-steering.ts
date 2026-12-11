@@ -38,8 +38,8 @@ export function withClaudeSteeringArgs(argv: readonly string[]): string[] {
  * user row on builds without lifecycle records; `cancelled`, `discarded`, `refused` or the
  * process ending first answer false, so the Gateway delivers the message as the next turn.
  *
- * A `result` while a steered message is still waiting is not the end: Claude runs the waiting
- * message as one more turn in this process. That result is forwarded marked
+ * A `result` while a steered message is still waiting, or while Claude runs background tasks,
+ * is not the end: Claude runs the waiting message, or the task's answer, as one more turn. That result is forwarded marked
  * `openclaw_interim_result`, as the Gateway-local Claude runtime does. The first result with
  * nothing waiting is terminal: stdin closes and no more input is accepted.
  */
@@ -50,6 +50,8 @@ export function createClaudeSteering(params: {
   let stdin: ManagedRunStdin | undefined;
   let ended = false;
   let steered = 0;
+  // Background tasks Claude is running (its latest `background_tasks_changed` snapshot).
+  let backgroundTasks = 0;
   const waiting = new Map<string, (accepted: boolean) => void>();
   const rewrite = params.rewrite ?? ((text: string) => text);
 
@@ -110,8 +112,12 @@ export function createClaudeSteering(params: {
       }
     } else if (record.type === "user" && record.isReplay === true) {
       settle(record.uuid, true);
+    } else if (record.type === "system" && record.subtype === "background_tasks_changed") {
+      backgroundTasks = Array.isArray(record.tasks) ? record.tasks.length : 0;
     } else if (record.type === "result" && !ended) {
-      if (waiting.size > 0) {
+      // Claude stays alive for background work (a subagent) and answers it with one more
+      // turn, so input stays open: the user's next message runs now, not after the subagent.
+      if (waiting.size > 0 || backgroundTasks > 0) {
         return line.replace(/^\s*\{/u, `{${INTERIM_RESULT_FIELD}`);
       }
       end();

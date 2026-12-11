@@ -109,6 +109,22 @@ describe("createClaudeSteering", () => {
     expect(t.stdin.writableEnded).toBe(true);
   });
 
+  it("keeps input open while Claude runs a background task, then ends on its answer", async () => {
+    const t = setup();
+    t.steering.attach(t.stdin, "first");
+    t.emit({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: "a1" }] });
+    t.emit(result);
+    expect(JSON.parse(t.out.at(-1)!)).toEqual({ ...result, openclaw_interim_result: true });
+    expect(t.stdin.writableEnded).toBe(false);
+    const receipt = t.send("meanwhile");
+    t.emit(lifecycle(t.lines.at(-1)!.uuid, "started"));
+    await expect(receipt).resolves.toBe(true);
+    t.emit({ type: "system", subtype: "background_tasks_changed", tasks: [] });
+    t.emit(result);
+    expect(JSON.parse(t.out.at(-1)!)).toEqual(result);
+    expect(t.stdin.writableEnded).toBe(true);
+  });
+
   it("accepts the replayed user row on builds without lifecycle records", async () => {
     const t = setup();
     t.steering.attach(t.stdin, "first");
