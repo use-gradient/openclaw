@@ -460,6 +460,12 @@ describe("cli session history", () => {
       expected: [answer(window * 2), answer(0), answer(window * 2, "later", null)],
     },
     {
+      name: "matches a queued turn Claude received long after it was sent",
+      localMessages: [answer(0)],
+      importedMessages: [answer(window * 3, "late")],
+      expected: [answer(0, "late")],
+    },
+    {
       name: "preserves local candidates after an unmatched import",
       localMessages: [answer(window * 2)],
       importedMessages: [answer(0), answer(window * 2, "later", null)],

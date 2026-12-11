@@ -8,6 +8,7 @@ import {
   type CliHistoryMergeStore,
   type HistoryRow,
   type HistoryTextMatch,
+  type HistoryTimeMatch,
 } from "./cli-session-history-index-policy.js";
 
 function addToGroup(groups: Map<string, HistoryRow[]>, key: string, row: HistoryRow): void {
@@ -78,7 +79,7 @@ export class MemoryCliSessionHistoryIndex implements CliHistoryIndex {
       }
     }
     const textMatchers = (withIdentity: boolean) => {
-      const create = (time: "any" | "window" | "missing") => (params: HistoryTextMatch) => {
+      const create = (time: HistoryTimeMatch) => (params: HistoryTextMatch) => {
         const candidates = textGroups.get(key(params.role, params.text)) ?? [];
         let start = 0;
         let end = candidates.length;
@@ -105,11 +106,23 @@ export class MemoryCliSessionHistoryIndex implements CliHistoryIndex {
           ) {
             continue;
           }
+          if (
+            time === "earlier" &&
+            (row.timestamp === null ||
+              row.timestamp - (params.timestamp ?? 0) > DEDUPE_TIMESTAMP_WINDOW_MS)
+          ) {
+            continue;
+          }
           return row;
         }
         return undefined;
       };
-      return { any: create("any"), window: create("window"), missing: create("missing") };
+      return {
+        any: create("any"),
+        window: create("window"),
+        missing: create("missing"),
+        earlier: create("earlier"),
+      };
     };
     const store: CliHistoryMergeStore = {
       matchExternal: (identity) => external.get(identity),

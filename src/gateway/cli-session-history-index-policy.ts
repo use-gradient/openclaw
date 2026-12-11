@@ -199,9 +199,10 @@ export type HistoryTextMatch = {
   floor: number;
   timestamp: number | null;
 };
+export type HistoryTimeMatch = "any" | "window" | "missing" | "earlier";
 type HistoryTextMatchers = Record<
   "withIdentity" | "withoutIdentity",
-  Record<"any" | "window" | "missing", (params: HistoryTextMatch) => HistoryMatch | undefined>
+  Record<HistoryTimeMatch, (params: HistoryTextMatch) => HistoryMatch | undefined>
 >;
 export type CliHistoryMergeStore = {
   matchExternal: (key: string) => HistoryMatch | undefined;
@@ -256,7 +257,8 @@ export function mergeCliHistoryRow(
       duplicate =
         imported.timestamp === null
           ? match.any(params)
-          : (match.window(params) ?? match.missing(params));
+          : // A queued turn can reach Claude long after it was sent; only then look further back.
+            (match.window(params) ?? match.missing(params) ?? match.earlier(params));
       if (duplicate) {
         break;
       }

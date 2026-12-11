@@ -20,6 +20,7 @@ import {
   type HistoryMatch,
   type HistoryRow,
   type HistoryTextMatch,
+  type HistoryTimeMatch,
 } from "./cli-session-history-index-policy.js";
 import {
   decodeIndexedHistoryText,
@@ -356,7 +357,7 @@ export class CliSessionHistoryIndex {
           .limit(1),
     );
     const textMatchers = (external: boolean) => {
-      const create = (time: "any" | "window" | "missing") =>
+      const create = (time: HistoryTimeMatch) =>
         prepareSqliteQueryTakeFirstSync<HistoryTextMatch, HistoryMatch>(
           this.database,
           (parameter) => {
@@ -394,13 +395,24 @@ export class CliSessionHistoryIndex {
                   "<=",
                   parameter((row) => (row.timestamp ?? 0) + DEDUPE_TIMESTAMP_WINDOW_MS),
                 );
+            } else if (time === "earlier") {
+              query = query.where(
+                "timestamp",
+                "<=",
+                parameter((row) => (row.timestamp ?? 0) + DEDUPE_TIMESTAMP_WINDOW_MS),
+              );
             } else if (time === "missing") {
               query = query.where("timestamp", "is", null);
             }
             return query;
           },
         );
-      return { any: create("any"), window: create("window"), missing: create("missing") };
+      return {
+        any: create("any"),
+        window: create("window"),
+        missing: create("missing"),
+        earlier: create("earlier"),
+      };
     };
     const matchers = { withIdentity: textMatchers(true), withoutIdentity: textMatchers(false) };
     const consume = prepareSqliteQuerySync<Pick<HistoryRow, "id" | "metadata" | "external_key">>(
